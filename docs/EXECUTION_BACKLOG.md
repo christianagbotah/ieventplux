@@ -167,3 +167,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Finish legacy source-bearing checkout review and remove only byte-recoverable copies without references, unknown media or signing material. Reconcile embedded rollback build copies and obsolete startup dependencies.
 - [ ] Review remaining QA/browser profiles, generated native-project scratch trees, and disposable database provenance before removing them. Do not delete live databases, certificates, signing material, backups or evidence.
 - [ ] Complete deployment-controller integration and authenticated staging, rollback and offsite restore tests; resume fixture-backed product pilot verification.
+
+- [ ] Browser meeting account/admission fence: key live media by room, account and admission, abort late permission/token completions, no overlapping device tests, strip private invite query from copy-for-browser links. Verify combined web CI and release.
