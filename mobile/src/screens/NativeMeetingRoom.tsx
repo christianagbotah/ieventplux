@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef,useState } from 'react'
 import {
-  ActivityIndicator, FlatList, Linking,Pressable, StyleSheet, Text, View,
+  ActivityIndicator, FlatList, Linking,Platform,Pressable, StyleSheet, Text, View,
 } from 'react-native'
 import {useCameraPermissions,useMicrophonePermissions} from 'expo-camera'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -14,9 +14,10 @@ import {
   registerGlobals, useParticipants, useRoomContext, useTracks,
   type TrackReferenceOrPlaceholder,
 } from '@livekit/react-native'
-import { Track } from 'livekit-client'
+import { Track, RoomEvent, ConnectionQuality } from 'livekit-client'
 import { api, ApiClientError } from '../api/client'
 import type { NativeMeetingScreenProps } from '../navigation'
+import {WaitingGuests} from '../components/WaitingGuests'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {useSession} from '../store/session'
 import {FeedbackDialog} from '../components/FeedbackDialog'
@@ -26,14 +27,14 @@ import {PremiumBackdrop,mobileDesign} from '../ui/PremiumUI'
 
 registerGlobals()
 
-type DeviceKind = 'camera' | 'microphone'
+type DeviceKind = 'camera' | 'microphone' | 'screen'
 const VISIBLE_TILES = 8
 
-function RoomControls({ onLeave,voiceOnly=false }: { onLeave: () => void;voiceOnly?:boolean }) {
+function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave: () => void;voiceOnly?:boolean;screenAllowed?:boolean }) {
   const room = useRoomContext()
-  const { isCameraEnabled, isMicrophoneEnabled } = useLocalParticipant()
+  const { isCameraEnabled, isMicrophoneEnabled,isScreenShareEnabled } = useLocalParticipant()
   const [working, setWorking] = useState<DeviceKind | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(''),[sharePrompt,setSharePrompt]=useState<ActionPrompt|null>(null)
   const [,requestCamera,readCamera] = useCameraPermissions()
   const [,requestMicrophone,readMicrophone] = useMicrophonePermissions()
 
@@ -50,6 +51,8 @@ function RoomControls({ onLeave,voiceOnly=false }: { onLeave: () => void;voiceOn
           if(!permission.granted)throw new Error('Microphone permission denied. Enable it in app settings to speak.')
         }
         await room.localParticipant.setMicrophoneEnabled(turnOn)
+      } else if(kind==='screen'){
+        if(!screenAllowed||voiceOnly||Platform.OS!=='android')throw Error('Screen sharing is unavailable in this room.');await room.localParticipant.setScreenShareEnabled(!room.localParticipant.isScreenShareEnabled,{audio:false})
       } else {
         const turnOn=!room.localParticipant.isCameraEnabled
         if(turnOn){
@@ -61,13 +64,13 @@ function RoomControls({ onLeave,voiceOnly=false }: { onLeave: () => void;voiceOn
     } catch(reason) {
       setError(reason instanceof Error?reason.message:kind==='camera'
         ? 'Camera could not start. Allow camera permission in app settings and retry.'
-        : 'Microphone could not start. Allow microphone permission in app settings and retry.')
+        :kind==='screen'?'Screen sharing could not start. Check the Android screen capture prompt and retry.':'Microphone could not start. Allow microphone permission in app settings and retry.')
     } finally {
-      lock.current=false;setWorking(null)
+      lock.current=false;setWorking(null);setSharePrompt(null)
     }
   }
   return <View style={styles.controls}>
-    <FeedbackDialog error={error}/>{error?<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings().catch(()=>setError('Open system settings and allow iEventPlux camera and microphone access.'))}><Text style={styles.pageText}>Open device permissions</Text></Pressable>:null}
+    <FeedbackDialog error={error} blocked={!!sharePrompt} onDismiss={()=>setError('')}/>{error?<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings().catch(()=>setError('Open system settings and allow iEventPlux camera and microphone access.'))}><Text style={styles.pageText}>Open device permissions</Text></Pressable>:null}
     <View style={styles.buttonRow}>
       <Pressable accessibilityRole="button" accessibilityLabel={isMicrophoneEnabled?'Mute microphone':'Turn on microphone'}
         disabled={working!==null} onPress={()=>void toggle('microphone')}
@@ -90,8 +93,12 @@ function RoomControls({ onLeave,voiceOnly=false }: { onLeave: () => void;voiceOn
         <Text style={styles.leaveIcon}>⌁</Text><Text style={styles.leaveText}>Leave</Text>
       </Pressable>
     </View>
+    {screenAllowed&&!voiceOnly&&Platform.OS==='android'?<Pressable accessibilityRole="button" disabled={working!==null} onPress={()=>{if(isScreenShareEnabled)void toggle('screen');else setSharePrompt({title:'Share your screen?',description:'Other meeting participants can see the screen you select. Close private information first. Android will ask you to confirm screen capture.',confirmLabel:'Continue to Android prompt',onConfirm:()=>void toggle('screen')})}} style={[styles.pageButton,{alignItems:'center'}]}><Text style={styles.pageText}>{working==='screen'?'Updating screen sharing…':isScreenShareEnabled?'Stop screen sharing':'Share screen'}</Text></Pressable>:null}
+    <ActionDialog prompt={sharePrompt} busy={working!==null} onDismiss={()=>setSharePrompt(null)}/>
   </View>
 }
+
+function ConnectionStatus(){const room=useRoomContext();const [state,setState]=useState(String(room.state)),[quality,setQuality]=useState(String(room.localParticipant.connectionQuality));useEffect(()=>{const change=()=>setState(String(room.state)),q=()=>setQuality(String(room.localParticipant.connectionQuality));room.on(RoomEvent.ConnectionStateChanged,change);room.on(RoomEvent.ConnectionQualityChanged,q);change();q();return()=>{room.off(RoomEvent.ConnectionStateChanged,change);room.off(RoomEvent.ConnectionQualityChanged,q)}},[room]);const poor=quality===ConnectionQuality.Poor||quality===ConnectionQuality.Lost;return <View style={{paddingHorizontal:15,paddingVertical:6}}><Text accessibilityLiveRegion="polite" style={styles.pageText}>{state==='reconnecting'?'Reconnecting — keep this room open.':state==='connected'?(poor?'Weak connection — turn off video for better audio.':'Connection: '+quality):'Connection: '+state}</Text></View>}
 
 function ParticipantTiles() {
   const participants = useParticipants()
@@ -139,17 +146,17 @@ function ParticipantTiles() {
   </View>
 }
 
-function PersonalHostControls({meetingId,onLeave}:{meetingId:string;onLeave:()=>void}){
+function PersonalHostControls({meetingId,onLeave,waitingRoom}:{meetingId:string;onLeave:()=>void;waitingRoom?:boolean}){
  const {user}=useSession(),participants=useParticipants(),[expanded,setExpanded]=useState(false),[prompt,setPrompt]=useState<ActionPrompt|null>(null),[busy,setBusy]=useState(false),[failure,setFailure]=useState(''),lock=useRef(false)
  const manage=(action:'end'|'remove',userId?:string)=>{if(!user||lock.current)return;lock.current=true;setBusy(true);setFailure('');void api.personalMeetings.action(user.id,action,{id:meetingId,userId}).then(()=>{if(action==='end')onLeave()}).catch(e=>setFailure(e instanceof Error?e.message:'Could not manage the meeting.')).finally(()=>{lock.current=false;setBusy(false);setPrompt(null)})}
- return <View style={styles.controls}><FeedbackDialog error={failure} blocked={!!prompt} onDismiss={()=>setFailure('')}/><Pressable accessibilityRole="button" onPress={()=>setExpanded(v=>!v)}><Text style={styles.pageText}>{expanded?'Hide host controls':'Manage participants'}</Text></Pressable>{expanded?<><FlatList style={{maxHeight:120}} data={participants.filter(p=>p.identity!==user?.id)} keyExtractor={p=>p.identity} renderItem={({item})=><View style={styles.participantsHeader}><Text style={styles.pageText}>{item.name||'Participant'}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setPrompt({title:'Remove participant?',description:'This member will lose admission to this meeting.',confirmLabel:'Remove',destructive:true,onConfirm:()=>manage('remove',item.identity)})}><Text style={styles.pageText}>Remove</Text></Pressable></View>}/><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setPrompt({title:'End meeting for everyone?',description:'All participants will be disconnected.',confirmLabel:'End meeting',destructive:true,onConfirm:()=>manage('end')})}><Text style={styles.leaveText}>End meeting for everyone</Text></Pressable></>:null}<ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/></View>
+ return <View style={styles.controls}><FeedbackDialog error={failure} blocked={!!prompt} onDismiss={()=>setFailure('')}/><Pressable accessibilityRole="button" onPress={()=>setExpanded(v=>!v)}><Text style={styles.pageText}>{expanded?'Hide host controls':'Manage participants'}</Text></Pressable>{expanded?<>{waitingRoom&&user?<WaitingGuests meetingId={meetingId} userId={user.id}/>:null}<FlatList style={{maxHeight:120}} data={participants.filter(p=>p.identity!==user?.id)} keyExtractor={p=>p.identity} renderItem={({item})=><View style={styles.participantsHeader}><Text style={styles.pageText}>{item.name||'Participant'}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setPrompt({title:'Remove participant?',description:'This member will lose admission to this meeting.',confirmLabel:'Remove',destructive:true,onConfirm:()=>manage('remove',item.identity)})}><Text style={styles.pageText}>Remove</Text></Pressable></View>}/><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setPrompt({title:'End meeting for everyone?',description:'All participants will be disconnected.',confirmLabel:'End meeting',destructive:true,onConfirm:()=>manage('end')})}><Text style={styles.leaveText}>End meeting for everyone</Text></Pressable></>:null}<ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/></View>
 }
 
 export default function NativeMeetingRoom({ navigation, route }: NativeMeetingScreenProps) {
-  const { meetingId, serverUrl, token, microphone, camera,personal,voiceOnly,title,host } = route.params
+  const { meetingId, serverUrl, token, microphone, camera,personal,voiceOnly,title,host,waitingRoom } = route.params
   const [audioReady, setAudioReady] = useState(false)
   const [error, setError] = useState('')
-  const [connected, setConnected] = useState(false)
+  const [connected, setConnected] = useState(false),[disconnected,setDisconnected]=useState(false)
   const [leaving, setLeaving] = useState(false)
   const leave = useCallback(() => {
     if (leaving) return
@@ -214,24 +221,25 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
         <Text style={styles.pageText}>Return to meeting</Text>
       </Pressable>
     </View> : null}
-    {audioReady ? <LiveKitRoom
+    {disconnected?<View style={styles.loading}><Text style={styles.loadingText}>Connection ended. Return to the meeting lobby to obtain fresh admission and reconnect.</Text><Pressable accessibilityRole="button" onPress={leave} style={styles.pageButton}><Text style={styles.pageText}>Return to lobby</Text></Pressable></View>:audioReady ? <LiveKitRoom
       token={token} serverUrl={serverUrl} connect={true}
       audio={microphone} video={voiceOnly?false:camera}
       options={{ adaptiveStream: true, dynacast: true }}
       onConnected={() => setConnected(true)}
-      onDisconnected={leave}
+      onDisconnected={()=>{setConnected(false);setDisconnected(true)}}
       onError={() => setError('The media connection could not start. Check connectivity or use the system browser option.')}
       onMediaDeviceFailure={() => setError('A camera or microphone is unavailable. Check device permissions or turn it off and rejoin.')}
     >
+      <ConnectionStatus/>
       <ParticipantTiles />
-      {personal&&host?<PersonalHostControls meetingId={meetingId} onLeave={leave}/>:null}
-      <RoomControls onLeave={leave} voiceOnly={voiceOnly}/>
+      {personal&&host?<PersonalHostControls meetingId={meetingId} onLeave={leave} waitingRoom={waitingRoom}/>:null}
+      <RoomControls onLeave={leave} voiceOnly={voiceOnly} screenAllowed={personal&&!voiceOnly}/>
     </LiveKitRoom> :
       <View style={styles.loading}>
         <ActivityIndicator size="large" color={theme.colors.primary} />
         <Text style={styles.loadingText}>Preparing native audio and media…</Text>
       </View>}
-    <Text style={styles.footer}>SECURE LIVEKIT CALL  ·  MICROPHONE & CAMERA CONTROLS  ·  PHONE SCREEN SHARING NOT YET AVAILABLE</Text>
+    <Text style={styles.footer}>SECURE LIVEKIT CALL  ·  MICROPHONE & CAMERA CONTROLS  ·  {personal&&!voiceOnly&&Platform.OS==='android'?'ANDROID SCREEN SHARING':'MEDIA PRIVACY CONTROLS'}</Text>
   </SafeAreaView>
 }
 

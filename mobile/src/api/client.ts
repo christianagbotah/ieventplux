@@ -740,8 +740,8 @@ export type CharterPlan={id:string;title:string;origin:ServiceArea;destination:S
 export type CharterDraft={title:string;originAreaId:string;destinationAreaId:string;departureAt:string;returnAt:string|null;passengers:number;requestKey:string}
 export type TransportRouteDraft={id:string;label:string;origin:ServiceArea;destination:ServiceArea;departureMinute:number;operatingDays:number[];estimatedMinutes:number;state:string}
 export type DepartureDraft={id:string;state:string;departureAt:string;arrivalAt:string;allocatedSeats:number;route:{label:string};vehicle:{label:string;passengerSeats:number}}
-export interface PersonalMeeting {id:string;hostId:string;title:string;visibility:'PUBLIC'|'PRIVATE';kind:'VOICE'|'VIDEO';status:'SCHEDULED'|'LIVE'|'ENDED';host:{id:string;displayName:string};createdAt:string}
-export interface PersonalMeetingDetail {meeting:PersonalMeeting;access:{canView:boolean;canManage:boolean;canJoin:boolean}}
+export interface PersonalMeeting {id:string;hostId:string;title:string;visibility:'PUBLIC'|'PRIVATE';kind:'VOICE'|'VIDEO';status:'SCHEDULED'|'LIVE'|'ENDED';host:{id:string;displayName:string};createdAt:string;scheduledAt?:string|null;durationMinutes?:number;seriesId?:string|null;waitingRoom?:boolean}
+export interface PersonalMeetingDetail {meeting:PersonalMeeting;access:{canView:boolean;canManage:boolean;canJoin:boolean;waitingStatus?:string}}
 export interface MeetingContact {id:string;displayName:string}
 export interface MeetingContactInvite {id:string;recipient:MeetingContact;status:string;expiresAt:string}
 export interface MeetingInboxInvite {id:string;meeting:PersonalMeeting;expiresAt:string}
@@ -752,6 +752,7 @@ export const api = {
     action:<T>(expectedUserId:string,action:'send'|'accept'|'decline'|'revoke',body:Record<string,unknown>)=>request<T>('POST','/personal-meeting-invitations',{...body,expectedUserId,action}),
   },
   personalMeetings:{
+    waiting:(id:string)=>request<{items:MeetingContact[]}>('GET','/personal-meetings?id='+encodeURIComponent(id)+'&waiting=1'),
     list:()=>request<{enabled:boolean;items:PersonalMeeting[]}>('GET','/personal-meetings'),
     detail:(id:string)=>request<PersonalMeetingDetail>('GET','/personal-meetings?id='+encodeURIComponent(id)),
     action:<T>(expectedUserId:string,action:string,body:Record<string,unknown>={})=>request<T>('POST','/personal-meetings',{...body,action,expectedUserId}),

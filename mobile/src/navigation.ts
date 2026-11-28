@@ -64,6 +64,7 @@ export type RootStackParamList = {
     microphone: boolean
     camera: boolean
     personal?: boolean
+    waitingRoom?: boolean
     voiceOnly?: boolean
     host?: boolean
     title?: string
