@@ -167,8 +167,8 @@ function PersonalHostControls({meetingId,onLeave,waitingRoom}:{meetingId:string;
 export default function NativeMeetingRoom({ navigation, route }: NativeMeetingScreenProps) {
   const { meetingId, serverUrl, token, microphone, camera,personal,voiceOnly,title,host,waitingRoom } = route.params
   const {user,status}=useSession()
-  const entryAccount=useRef(user?.id)
-  const sessionMatches=status==='authenticated'&&!!user&&entryAccount.current===user.id
+  const [entryAccount]=useState(()=>user?.id)
+  const sessionMatches=status==='authenticated'&&!!user&&entryAccount===user.id
   const [audioReady, setAudioReady] = useState(false)
   const [error, setError] = useState('')
   const [connected, setConnected] = useState(false),[disconnected,setDisconnected]=useState(false)
