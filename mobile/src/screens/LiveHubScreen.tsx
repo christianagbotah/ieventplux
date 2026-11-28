@@ -39,6 +39,7 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
           <Pressable style={styles.heroRefresh} accessibilityRole="button" accessibilityLabel="Refresh live broadcasts" onPress={()=>void refresh()}><Text style={styles.heroRefreshText}>Refresh  ↻</Text></Pressable>
         </View>
       </View>
+      <Pressable accessibilityRole="button" style={styles.card} onPress={()=>navigation.navigate('PersonalMeetings')}><View style={styles.cardBody}><Text style={styles.cardTitle}>Group meetings</Text><Text style={styles.cardMeta}>Host your own room or discover public voice and video meetings.</Text></View></Pressable>
       <SectionHeading eyebrow="HAPPENING AT THIS MOMENT" title="Live experiences" subtitle="Join verified live broadcasts as they happen"/>
       {busy?<ActivityIndicator style={styles.loader} color={theme.colors.primary}/>:null}
       {error?<View style={styles.errorBox}><Text style={styles.error} accessibilityRole="alert">{error}</Text><Pressable style={styles.retry} accessibilityRole="button" onPress={()=>void refresh()}><Text style={styles.retryText}>Try again</Text></Pressable></View>:null}

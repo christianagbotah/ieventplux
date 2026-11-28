@@ -55,6 +55,12 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [ ] Shared animated native feedback dialogs: errors and information dismiss manually; success 2.8 seconds. Start with studio, store, purchase requests and meeting permissions; audit remaining legacy screens.
 - [ ] Native camera permission refresh on focus/resume, local preview on grant, camera mount failure feedback, release preview on blur/background and before join; recheck permissions in LiveKit controls. Physical camera, microphone and two-device call acceptance still mandatory.
 
+### Personal group meetings — 2026-11-28
+- [ ] Independent user-owned voice/video rooms, public discovery and private one-use 24h invitation links. Any active account can host; no organizer or ticket required.
+- [ ] Native Create and Live entry, browser hub, shared SFU video tiles, join permissions, host moderation and end for all. No fixed participant cap; capacity is infrastructure-dependent.
+- [ ] Apply additive migration twice in isolated database, full CI/API admission smoke and guard deployment. Enable IEVENTPLUX_PERSONAL_MEETINGS_ENABLED=true in both web and SFU guard only after migration and matching guard runtime are verified. Test two physical phones and browser cross-platform audio/video, ban/expiry/block/revocation, public visibility, expired invites, and voice-only grants before production certification.
+- [ ] Future: account-targeted in-app invitation notifications, recurring meetings, optional waiting room, native screen sharing, verified scale and reconnection tests.
+
 ## P0 — Runtime and release reliability
 - [ ] Run runtime role preflight as application role before and after schema changes; rehearse on disposable PostgreSQL first.
 - [ ] Review additive migration order, role ownership, constraints, defaults, indexes, rollback compatibility; test twice.

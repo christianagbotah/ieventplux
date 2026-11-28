@@ -24,7 +24,7 @@ export function navigationSection(route:string|undefined):MainTabRoute|null{
  if(!route||['Login','Register','Checkin','NativeMeeting','Broadcast'].includes(route))return null
  if(isMainTabRoute(route))return route
  if(['MarketplaceStore','Services','ServiceEnquiries'].includes(route))return 'Marketplace'
- if(['SellerStudio','SellerProduct','SellerPaymentSettings','OrganizerStudio','CreateOrganizer','EventEditor','EventManagement','EventProgramme','OrganizerProfileEditor','AwardsStudio','TransportCharterPlanner','TransportDriverRoster'].includes(route))return 'CreateHub'
+ if(['SellerStudio','SellerProduct','SellerPaymentSettings','OrganizerStudio','CreateOrganizer','EventEditor','EventManagement','EventProgramme','OrganizerProfileEditor','AwardsStudio','PersonalMeetings','TransportCharterPlanner','TransportDriverRoster'].includes(route))return 'CreateHub'
  if(['Notifications','EditProfile','VerifyEmail'].includes(route))return 'Account'
  if(['DirectMessages','Reels'].includes(route))return 'Following'
  if(['LiveHub','EventDetail','MeetingAccess','EventCommunity','EventNetwork','EventCompetitions'].includes(route))return 'Discover'

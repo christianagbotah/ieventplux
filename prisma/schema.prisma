@@ -82,6 +82,8 @@ model User {
   chatMessages        ChatMessage[]
   meetingMessages     MeetingMessage[]
   meetingBans         MeetingBan[]
+  personalMeetings PersonalMeeting[]
+  personalMeetingMembers PersonalMeetingMember[]
   identityProviderJobs KycProviderJob[]
   livePollVotes       LivePollVote[]
   competitionVotes    CompetitionVote[]
@@ -2263,4 +2265,41 @@ model MarketplaceCheckoutDraft {
   closedAt    DateTime?
   hold        MarketplaceStockHold @relation(fields:[holdId],references:[id],onDelete:Restrict)
   @@index([status,createdAt])
+}
+
+// Independent personal meetings do not grant event/ticket privileges.
+model PersonalMeeting {
+  id String @id
+  hostId String
+  title String
+  visibility String @default("PRIVATE")
+  kind String @default("VIDEO")
+  status String @default("SCHEDULED")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  host User @relation(fields:[hostId],references:[id],onDelete:Cascade)
+  members PersonalMeetingMember[]
+  invites PersonalMeetingInvite[]
+  @@index([visibility,status,createdAt])
+  @@index([hostId,status])
+}
+model PersonalMeetingMember {
+  meetingId String
+  userId String
+  status String @default("ADMITTED")
+  createdAt DateTime @default(now())
+  meeting PersonalMeeting @relation(fields:[meetingId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@id([meetingId,userId])
+  @@index([userId,status])
+}
+model PersonalMeetingInvite {
+  tokenHash String @id
+  meetingId String
+  expiresAt DateTime
+  redeemedById String?
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  meeting PersonalMeeting @relation(fields:[meetingId],references:[id],onDelete:Cascade)
+  @@index([meetingId,expiresAt])
 }

@@ -36,6 +36,7 @@ export async function createMeetingSfuToken(
   meetingId: string,
   user: { id: string; displayName: string },
   screenShareEnabled: boolean,
+  voiceOnly = false,
 ): Promise<{ token: string; serverUrl: string }> {
   const config = configuredMeetingSfu()
   if (!config) throw new Error('SFU not configured.')
@@ -49,7 +50,7 @@ export async function createMeetingSfuToken(
     roomJoin: true,
     canSubscribe: true,
     canPublish: true,
-    canPublishSources: meetingAllowedPublishSources(screenShareEnabled),
+    canPublishSources: voiceOnly ? [TrackSource.MICROPHONE] : meetingAllowedPublishSources(screenShareEnabled),
     canPublishData: false, // Durable group chat uses our own authorized API
   })
   return { token: await access.toJwt(), serverUrl: config.publicUrl }
