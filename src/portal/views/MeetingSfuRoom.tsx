@@ -72,7 +72,7 @@ function SfuHostParticipants({ meetingId,personalUserId }: { meetingId: string;p
         <span className="min-w-0 truncate">{person.name || 'Participant'}</span>
         <Button size="sm" variant="destructive" disabled={working !== null}
           onClick={async () => {
-            if (!(await confirm({ title: 'Remove participant?', description: 'This person will lose access to the call and event chat until you restore their access.', confirmLabel: 'Remove participant', tone: 'danger' }))) return
+            if (!(await confirm({ title: 'Remove participant?', description: 'This person will lose access to the call and cannot rejoin unless access is restored.', confirmLabel: 'Remove participant', tone: 'danger' }))) return
             setWorking(person.identity); setError('')
             try {
               if(personalUserId)await api.post('/personal-meetings',{action:'remove',id:meetingId,expectedUserId:personalUserId,userId:person.identity});else await api.post(`/meetings/${meetingId}/remove-participant`, { userId: person.identity })
@@ -171,7 +171,7 @@ export default function MeetingSfuRoom({
           if (removed) return
           if (data.meeting.status !== 'LIVE' || !data.access.canJoin) {
             setCredentials(null)
-            setError('Meeting ended or your event admission is no longer valid.')
+            setError('Meeting ended or your admission is no longer valid.')
           }
         }).catch((err) => {
           if (removed) return

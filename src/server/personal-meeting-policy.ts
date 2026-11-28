@@ -7,4 +7,4 @@ export function personalAdmission(input:{hostId:string;userId:string;hostActive:
  const visible=input.hostActive&&input.userActive&&!input.blocked&&input.memberStatus!=='BANNED'&&(host||input.visibility==='PUBLIC'||input.memberStatus==='ADMITTED')
  return {canView:visible,canManage:visible&&host,canJoin:visible&&input.status==='LIVE'}
 }
-export function personalMeetingDraft(body:Record<string,unknown>){const title=typeof body.title==='string'?body.title.trim():'';if(title.length<3||title.length>100||!['PUBLIC','PRIVATE'].includes(String(body.visibility))||!['VOICE','VIDEO'].includes(String(body.kind)))return null;return {title,visibility:String(body.visibility),kind:String(body.kind)}}
+export function personalMeetingDraft(body:Record<string,unknown>){const title=typeof body.title==='string'?body.title.trim():'';if(title.length<3||title.length>100||(body.visibility!=='PUBLIC'&&body.visibility!=='PRIVATE')||(body.kind!=='VOICE'&&body.kind!=='VIDEO'))return null;return {title,visibility:String(body.visibility),kind:String(body.kind)}}

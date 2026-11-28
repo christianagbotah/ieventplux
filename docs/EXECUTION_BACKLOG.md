@@ -58,7 +58,7 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 ### Personal group meetings — 2026-11-28
 - [ ] Independent user-owned voice/video rooms, public discovery and private one-use 24h invitation links. Any active account can host; no organizer or ticket required.
 - [ ] Native Create and Live entry, browser hub, shared SFU video tiles, join permissions, host moderation and end for all. No fixed participant cap; capacity is infrastructure-dependent.
-- [ ] Apply additive migration twice in isolated database, full CI/API admission smoke and guard deployment. Enable IEVENTPLUX_PERSONAL_MEETINGS_ENABLED=true in both web and SFU guard only after migration and matching guard runtime are verified. Test two physical phones and browser cross-platform audio/video, ban/expiry/block/revocation, public visibility, expired invites, and voice-only grants before production certification.
+- [ ] Apply additive migration twice in isolated database, full CI/API admission smoke with loopback fake media-control endpoint, checksum-verified SFU guard package and guard deployment. Enable IEVENTPLUX_PERSONAL_MEETINGS_ENABLED=true in both web and SFU guard only after migration and matching guard runtime are verified. Test two physical phones and browser cross-platform audio/video, ban/expiry/block/revocation, public visibility, expired invites, and voice-only grants before production certification.
 - [ ] Future: account-targeted in-app invitation notifications, recurring meetings, optional waiting room, native screen sharing, verified scale and reconnection tests.
 
 ## P0 — Runtime and release reliability
