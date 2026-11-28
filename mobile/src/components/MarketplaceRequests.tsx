@@ -87,7 +87,7 @@ export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInve
   <Text style={styles.muted}>Purchase requests are non-binding. Temporary stock holds are separate; no payment is collected.</Text>
   {!seller&&quote?<Pressable accessibilityRole="button" disabled={submitting} style={styles.primary} onPress={()=>setPending(quote)}><Text style={styles.primaryText}>Submit purchase request · {formatMinor(quote.totalMinor,'GHS')}</Text></Pressable>:null}
   {!seller&&!quote?<Text style={styles.muted}>Review your basket to submit a new request.</Text>:null}
-  <FeedbackDialog error={submissionError} notice={notice} blocked={!!holdPrompt}/>
+  <FeedbackDialog onDismiss={()=>{setSubmissionError('');setNotice('')}} error={submissionError} notice={notice} blocked={!!holdPrompt}/>
   <Pressable accessibilityRole="button" disabled={loading} style={styles.secondary} onPress={()=>void load()}><Text style={styles.secondaryText}>{loading?'Refreshing…':'Refresh requests'}</Text></Pressable>
   {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
   {history&&history.requests.length===0?<Text style={styles.muted}>No requests yet.</Text>:null}

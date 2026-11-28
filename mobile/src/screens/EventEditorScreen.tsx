@@ -3,6 +3,7 @@
  * The API independently enforces accepted membership + event edit privilege. */
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {ActivityIndicator,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,type KeyboardTypeOptions} from 'react-native'
+import {FeedbackDialog} from '../components/FeedbackDialog'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {api,type Membership} from '../api/client'
 import {
@@ -49,7 +50,7 @@ export default function EventEditorScreen({navigation,route}:EventEditorScreenPr
   const [saving,setSaving]=useState(false)
   const [error,setError]=useState('')
   const scroll=useRef<ScrollView>(null)
-  const showError=(message:string)=>{setError(message);scroll.current?.scrollTo({y:0,animated:true})}
+  const showError=(message:string)=>setError(message)
   const [resultNotice,setResultNotice]=useState('')
   const timeZone=useMemo(()=>deviceTimeZone(),[])
   const update=<K extends keyof EventDraftForm>(key:K,value:EventDraftForm[K])=>setForm(prev=>({...prev,[key]:value}))
@@ -81,7 +82,7 @@ export default function EventEditorScreen({navigation,route}:EventEditorScreenPr
   },[orgId,eventId,status])
   useEffect(()=>{void load()},[load])
   const submit=async()=>{
-    if(submitLock.current||saving||loading||!org)return
+    if(submitLock.current||saving||loading||!org||resultNotice)return
     const issue=validateEventDraft(form,editing)
     if(issue){showError(issue);return}
     submitLock.current=true;setSaving(true);setError('')
@@ -93,7 +94,6 @@ export default function EventEditorScreen({navigation,route}:EventEditorScreenPr
         const created=await api.organizer.createDraft(newEventDraftPayload(orgId,form))
         setResultNotice('Draft created: '+created.event.title+(created.occurrencesCreated?' · '+created.occurrencesCreated+' additional drafts':''))
       }
-      navigation.navigate('OrganizerStudio')
     }catch(e){showError(e instanceof Error?e.message:'The event could not be saved. Please try again.')}
     finally{submitLock.current=false;setSaving(false);setPrompt(null)}
   }
@@ -113,8 +113,7 @@ export default function EventEditorScreen({navigation,route}:EventEditorScreenPr
         <Text style={styles.subtitle}>{editing?'Update event information safely. Existing publication, tickets and agenda stay untouched.':'Start an unpublished event draft. After saving, open the event workspace to add artwork, ticket tiers and publish.'}</Text>
         <Text style={styles.orgName}>Organization: {org.orgName}</Text>
       </View>
-      {error?<View style={styles.errorBox}><Text style={styles.error} accessibilityRole="alert">{error}</Text></View>:null}
-      {resultNotice?<Text style={styles.notice} accessibilityRole="alert">{resultNotice}</Text>:null}
+      <FeedbackDialog error={error} notice={resultNotice} blocked={!!prompt} onDismiss={()=>{setError('');if(resultNotice){setResultNotice('');navigation.replace('OrganizerStudio')}}}/>
       <View style={styles.panel}>
         <Text style={styles.sectionTitle}>About your event</Text>
         <Field label="Event title *" value={form.title} onChange={v=>update('title',v)} placeholder="e.g. Worship & Leadership Conference" maxLength={140}/>
@@ -144,7 +143,7 @@ export default function EventEditorScreen({navigation,route}:EventEditorScreenPr
         <Field label="City" value={form.city} onChange={v=>update('city',v)} placeholder="Accra" maxLength={60}/>
         <Text style={styles.helper}>Event dates and visibility cannot be changed from this basic native editor. Use the advanced organizer studio for full scheduling and publication controls.</Text>
       </View>}
-      <Pressable accessibilityRole="button" disabled={saving} onPress={confirmSave} style={[styles.save,saving&&styles.disabled]}>
+      <Pressable accessibilityRole="button" disabled={saving||!!resultNotice} onPress={confirmSave} style={[styles.save,saving&&styles.disabled]}>
         {saving?<ActivityIndicator color="#fff"/>:<Text style={styles.saveText}>{editing?'Save event details':'Create unpublished draft'}</Text>}
       </Pressable>
       <Pressable accessibilityRole="button" style={styles.outlined} onPress={()=>navigation.goBack()}><Text style={styles.outlinedText}>Cancel and return</Text></Pressable>

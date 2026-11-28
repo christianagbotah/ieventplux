@@ -1,7 +1,9 @@
 /** Native organizer registration. Server creates owner membership and pending KYC.
  * We do not upload identification or mark a profile as verified on this screen. */
 import {useRef,useState} from 'react'
-import {ActivityIndicator,Alert,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native'
+import {ActivityIndicator,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native'
+import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
+import {FeedbackDialog} from '../components/FeedbackDialog'
 import {api} from '../api/client'
 import {EMPTY_ORGANIZER_FORM,ORGANIZER_CATEGORIES,ORGANIZER_PROFILE_FIELDS,organizerOnboardingPayload,
   validateOrganizerOnboarding,type OrganizerCategory,type OrganizerOnboardingForm} from '../lib/organizer-onboarding'
@@ -25,27 +27,26 @@ export default function CreateOrganizerScreen({navigation}:CreateOrganizerScreen
   const {status,refresh}=useSession()
   const [form,setForm]=useState<OrganizerOnboardingForm>({...EMPTY_ORGANIZER_FORM,profileDetails:{}})
   const [saving,setSaving]=useState(false)
-  const [error,setError]=useState('')
+  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[created,setCreated]=useState(false),[prompt,setPrompt]=useState<ActionPrompt|null>(null)
+  const lock=useRef(false)
   const scroll=useRef<ScrollView>(null)
-  const showError=(message:string)=>{setError(message);scroll.current?.scrollTo({y:0,animated:true})}
+  const showError=(message:string)=>setError(message)
   const update=<K extends keyof OrganizerOnboardingForm>(key:K,value:OrganizerOnboardingForm[K])=>setForm(old=>({...old,[key]:value}))
   const submit=async()=>{
-    if(saving||status!=='authenticated')return
+    if(lock.current||created||saving||status!=='authenticated')return
     const issue=validateOrganizerOnboarding(form)
     if(issue){showError(issue);return}
-    setSaving(true);setError('')
+    lock.current=true;setSaving(true);setError('')
     try{
       await api.organizer.createOrganization(organizerOnboardingPayload(form))
       try{await refresh()}catch{/* Studio re-reads memberships directly. */}
-      Alert.alert('Organizer profile created','Your organizer profile is pending verification. You can start creating event drafts; paid sales require the required identity checks.',[
-        {text:'Open studio',onPress:()=>navigation.replace('OrganizerStudio')},
-      ])
+      setCreated(true);setNotice('Organizer profile created. Verification is pending; you can create event drafts.')
     }catch(e){showError(e instanceof Error?e.message:'Could not create this organizer profile. Please retry.')}
-    finally{setSaving(false)}
+    finally{lock.current=false;setSaving(false);setPrompt(null)}
   }
   if(status!=='authenticated')return <View style={styles.screen}><View style={styles.panel}><Text style={styles.title}>Sign in to organize events</Text><Text style={styles.description}>Organizer registration needs an authenticated iEventPlux account.</Text><Pressable accessibilityRole="button" style={styles.submit} onPress={()=>navigation.navigate('Login')}><Text style={styles.submitText}>Sign in</Text></Pressable></View></View>
   const type=form.orgType
-  return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS==='ios'?'padding':undefined}>
+  return <><KeyboardAvoidingView style={styles.screen} behavior={Platform.OS==='ios'?'padding':undefined}>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       <View style={styles.hero}>
         <PremiumBackdrop mode="midnight"/>
@@ -53,7 +54,7 @@ export default function CreateOrganizerScreen({navigation}:CreateOrganizerScreen
         <Text style={styles.heroTitle}>Start your organizer profile.</Text>
         <Text style={styles.heroBody}>Create a public identity for your events without leaving the app. Your profile starts unverified and private identity documents are handled separately.</Text>
       </View>
-      {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+      <FeedbackDialog error={error} notice={notice} blocked={!!prompt} onDismiss={()=>{setError('');setNotice('');if(created)navigation.replace('OrganizerStudio')}}/>
       <View style={styles.panel}>
         <Text style={styles.section}>1. What kind of organizer are you?</Text>
         <View style={styles.choices}>{ORGANIZER_CATEGORIES.map(item=><Pressable key={item.value} accessibilityRole="button"
@@ -83,20 +84,18 @@ export default function CreateOrganizerScreen({navigation}:CreateOrganizerScreen
           <Field label="Website (HTTPS)" value={form.website} onChange={x=>update('website',x)} placeholder="https://example.com" autoCapitalize="none" maxLength={300}/>
         </View>
         <View style={styles.notice}><Text style={styles.noticeHeading}>Verification and payments</Text><Text style={styles.noticeBody}>This form creates a pending organizer profile. Paid tickets and payouts still require the existing server checks and identity-verification workflow; there is no shortcut around those requirements.</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Create unverified organizer profile" disabled={saving} style={[styles.submit,saving&&{opacity:.6}]}
+        <Pressable accessibilityRole="button" accessibilityLabel="Create unverified organizer profile" disabled={saving||created} style={[styles.submit,saving&&{opacity:.6}]}
           onPress={()=>{
             const issue=validateOrganizerOnboarding(form)
             if(issue){showError(issue);return}
-            Alert.alert('Create organizer profile?',`Create ${form.name.trim()} as a pending-verification organizer?`,[
-              {text:'Cancel',style:'cancel'}, {text:'Create profile',onPress:()=>void submit()},
-            ])
+            setPrompt({title:'Create organizer profile?',description:`Create ${form.name.trim()} as a pending-verification organizer?`,confirmLabel:'Create profile',onConfirm:()=>void submit()})
           }}>
           {saving?<ActivityIndicator color="#fff"/>:<Text style={styles.submitText}>Create organizer profile</Text>}
         </Pressable>
       </>:null}
       <Pressable accessibilityRole="button" style={styles.back} onPress={()=>navigation.goBack()}><Text style={styles.backText}>Back</Text></Pressable>
     </ScrollView>
-  </KeyboardAvoidingView>
+  </KeyboardAvoidingView><ActionDialog prompt={prompt} busy={saving} onDismiss={()=>setPrompt(null)}/></>
 }
 const styles=StyleSheet.create({
   screen:{flex:1,backgroundColor:theme.colors.bg},content:{padding:16,gap:14,paddingBottom:36},

@@ -39,7 +39,7 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
   const focused=useIsFocused(),focusRef=useRef(focused),lock=useRef(false)
   focusRef.current=focused
   const refreshPermissions=useCallback(()=>{void Promise.allSettled([readCamera(),readMicrophone()])},[readCamera,readMicrophone])
-  useEffect(()=>{if(!focused){setPreview(false);return}refreshPermissions();const sub=AppState.addEventListener('change',state=>{setForeground(state==='active');if(state==='active')refreshPermissions();else setPreview(false)});return()=>sub.remove()},[focused,refreshPermissions])
+  useEffect(()=>{if(!focused){setPreview(false);return}setForeground(AppState.currentState==='active');refreshPermissions();const sub=AppState.addEventListener('change',state=>{setForeground(state==='active');if(state==='active')refreshPermissions();else setPreview(false)});return()=>sub.remove()},[focused,refreshPermissions])
 
   const load = useCallback(async () => {
     setRoom({ status: 'loading' })
@@ -157,7 +157,7 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
       <Text style={styles.description}>Join a secure event meeting directly in the app. Choose your camera and microphone preferences before entering.</Text>
       <View style={styles.heroFoot}><Text style={styles.heroFootText}>NATIVE LIVEKIT VIDEO</Text><Text style={styles.heroFootText}>SECURE EVENT ACCESS</Text></View>
     </View>
-    <FeedbackDialog error={failure} notice={notice} kind="info" blocked={busy!==null}/>
+    <FeedbackDialog onDismiss={()=>{setFailure('');setNotice('')}} error={failure} notice={notice} kind="info" blocked={busy!==null}/>
 
     <View style={styles.card}>
       <View style={styles.cardHead}><TileGlyph kind="scanner" size={46}/><View style={styles.cardHeadText}><Text style={styles.cardTitle}>Check your devices</Text><Text style={styles.cardDescription}>OS permissions are requested only when you choose to enable them.</Text></View></View>
@@ -171,6 +171,15 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
           {busy === 'camera' ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.secondaryText}>{camera?.granted ? 'Test camera' : 'Allow camera'}</Text>}
         </Pressable>
       </View>
+      {camera?.granted && <Pressable
+        accessibilityRole="button" accessibilityLabel={preview ? 'Stop local camera preview' : 'Start local camera preview'}
+        style={[styles.secondaryButton, styles.previewToggle]} onPress={() => {setFailure('');setNotice('');setPreview((current) => !current)}}>
+        <Text style={styles.secondaryText}>{preview ? 'Stop camera preview' : 'Preview my camera'}</Text>
+      </Pressable>}
+      {cameraPreviewAllowed(focused,foreground,preview,!!camera?.granted) && <View style={styles.previewWrap}>
+        <CameraView style={styles.cameraView} facing="front" onMountError={()=>{setPreview(false);setFailure('Camera could not start. Close other apps using the camera, check system permissions and try again.')}} />
+        <Text style={styles.previewNote}>Local preview only · no recording or upload</Text>
+      </View>}
       <View style={styles.permissionRow}>
         <View style={styles.permissionInfo}>
           <Text style={styles.permissionTitle}>Microphone  ◉</Text>
@@ -185,15 +194,7 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
         onPress={() => void openSettings()} accessibilityRole="button" style={styles.settingsButton}>
         <Text style={styles.settingsText}>Open app permissions in system settings</Text>
       </Pressable>}
-      {camera?.granted && <Pressable
-        accessibilityRole="button" accessibilityLabel={preview ? 'Stop local camera preview' : 'Start local camera preview'}
-        style={[styles.secondaryButton, styles.previewToggle]} onPress={() => {setFailure('');setNotice('');setPreview((current) => !current)}}>
-        <Text style={styles.secondaryText}>{preview ? 'Stop camera preview' : 'Preview my camera'}</Text>
-      </Pressable>}
-      {cameraPreviewAllowed(focused,foreground,preview,!!camera?.granted) && <View style={styles.previewWrap}>
-        <CameraView style={styles.cameraView} facing="front" onMountError={()=>{setPreview(false);setFailure('Camera could not start. Close other apps using the camera, check system permissions and try again.')}} />
-        <Text style={styles.previewNote}>Local preview only · no recording or upload</Text>
-      </View>}
+
     </View>
 
     <View style={styles.card}>

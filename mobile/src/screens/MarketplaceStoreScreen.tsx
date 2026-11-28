@@ -108,7 +108,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
     {loading&&!detail?<ActivityIndicator size="large" color={theme.colors.primary} style={styles.loader}/>:null}
     {error?<View style={styles.errorBox}><Text style={styles.error} accessibilityRole="alert">{error}</Text>
       <Pressable accessibilityRole="button" onPress={()=>void load()} style={styles.retry}><Text style={styles.retryText}>Try again  ↗</Text></Pressable></View>:null}
-    <StudioFeedback error={manageError||quoteError} notice={manageNotice} blocked={!!prompt||!!stockVariant||!!priceVariant}/>
+    <StudioFeedback onDismiss={()=>{setManageError('');setQuoteError('');setManageNotice('')}} error={manageError||quoteError} notice={manageNotice} blocked={!!prompt||!!stockVariant||!!priceVariant}/>
     {detail&&store?<>
       <View style={styles.hero}>
         <PremiumBackdrop mode="midnight"/>
