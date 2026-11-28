@@ -119,9 +119,9 @@ jobs:
           python3 scripts/android-visual-fixture.py > android-visual-qa/fixture.log 2>&1 &
           fixture_pid=$!
           printf 'no\n' | avdmanager create avd --force --name ievent-visual --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-          emulator -avd ievent-visual -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > android-visual-qa/emulator.log 2>&1 &
+          emulator -avd ievent-visual -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-front emulated -camera-back emulated -no-snapshot -wipe-data > android-visual-qa/emulator.log 2>&1 &
           emulator_pid=$!
-          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$fixture_pid" "$emulator_pid" 2>/dev/null || true' EXIT
+          trap 'adb logcat -d -s CameraX Camera2CameraImpl CameraService CameraDeviceClient ExpoCamera CameraView ReactNativeJS > android-visual-qa/camera-diagnostics.log 2>&1 || true; adb emu kill >/dev/null 2>&1 || true; kill "$fixture_pid" "$emulator_pid" 2>/dev/null || true' EXIT
           timeout 180 adb wait-for-device
           for i in $(seq 1 120); do
             if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi

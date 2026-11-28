@@ -33,11 +33,15 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
   const [joinMic, setJoinMic] = useState(true)
   const [joinCamera, setJoinCamera] = useState(true)
   const [preview, setPreview] = useState(false)
+  const [previewReady,setPreviewReady]=useState(false)
+  const [facing,setFacing]=useState<'front'|'back'>('front')
   const [notice, setNotice] = useState('')
   const [failure,setFailure]=useState('')
   const [foreground,setForeground]=useState(AppState.currentState==='active')
   const focused=useIsFocused(),focusRef=useRef(focused),lock=useRef(false)
   focusRef.current=focused
+  const previewActive=cameraPreviewAllowed(focused,foreground,preview,!!camera?.granted)
+  useEffect(()=>{if(!previewActive){setPreviewReady(false);return}if(previewReady)return;const timeout=setTimeout(()=>{setPreview(false);setFailure('Camera did not finish starting. Try the other camera or close apps using it.')},12000);return()=>clearTimeout(timeout)},[previewActive,previewReady,facing])
   const refreshPermissions=useCallback(()=>{void Promise.allSettled([readCamera(),readMicrophone()])},[readCamera,readMicrophone])
   useEffect(()=>{if(!focused){setPreview(false);return}setForeground(AppState.currentState==='active');refreshPermissions();const sub=AppState.addEventListener('change',state=>{setForeground(state==='active');if(state==='active')refreshPermissions();else setPreview(false)});return()=>sub.remove()},[focused,refreshPermissions])
 
@@ -65,7 +69,7 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
       const result = kind === 'camera' ? await ensureDevicePermission(readCamera,askCamera) : await ensureDevicePermission(readMicrophone,askMicrophone)
       if(!focusRef.current)return
       if (result.granted) {
-        if(kind==='camera'){setPreview(true);return}
+        if(kind==='camera'){setPreviewReady(false);setPreview(true);return}
         setNotice('Microphone permission granted. No audio is recorded by this diagnostic.')
       } else {
         setFailure(kind === 'camera'
@@ -173,12 +177,13 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
       </View>
       {camera?.granted && <Pressable
         accessibilityRole="button" accessibilityLabel={preview ? 'Stop local camera preview' : 'Start local camera preview'}
-        style={[styles.secondaryButton, styles.previewToggle]} onPress={() => {setFailure('');setNotice('');setPreview((current) => !current)}}>
+        style={[styles.secondaryButton, styles.previewToggle]} onPress={() => {setFailure('');setNotice('');setPreviewReady(false);setPreview((current) => !current)}}>
         <Text style={styles.secondaryText}>{preview ? 'Stop camera preview' : 'Preview my camera'}</Text>
       </Pressable>}
-      {cameraPreviewAllowed(focused,foreground,preview,!!camera?.granted) && <View style={styles.previewWrap}>
-        <CameraView style={styles.cameraView} facing="front" onMountError={()=>{setPreview(false);setFailure('Camera could not start. Close other apps using the camera, check system permissions and try again.')}} />
-        <Text style={styles.previewNote}>Local preview only · no recording or upload</Text>
+      {camera?.granted && !preview && <Pressable accessibilityRole="button" style={[styles.secondaryButton,styles.previewToggle]} onPress={()=>setFacing(v=>v==='front'?'back':'front')}><Text style={styles.secondaryText}>{facing==='front'?'Use rear camera':'Use front camera'}</Text></Pressable>}
+      {previewActive && <View style={styles.previewWrap}>
+        <CameraView style={styles.cameraView} facing={facing} mode="picture" onCameraReady={()=>setPreviewReady(true)} onMountError={()=>{setPreviewReady(false);setPreview(false);setFailure('Camera could not start. Try the other camera, close other apps using the camera, or check system permissions.')}} />
+        <Text style={styles.previewNote}>{previewReady?'Local preview ready · no recording or upload':'Starting local camera…'}</Text>
       </View>}
       <View style={styles.permissionRow}>
         <View style={styles.permissionInfo}>

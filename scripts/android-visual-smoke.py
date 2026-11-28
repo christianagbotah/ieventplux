@@ -133,9 +133,10 @@ def scenario(tag,width,height,font_scale):
     tap(scroll_until("Open this event's group meeting and device permissions",width,height))
     test_camera=scroll_until("Request native camera permission",width,height)
     tap(test_camera)
-    preview=scroll_until("Local preview only",width,height)
+    preview=scroll_until("Local preview ready",width,height)
     within(preview,width,height)
-    capture(tag+"-camera-preview",width,height)
+    root=capture(tag+"-camera-preview",width,height)
+    assert find(root,"Local preview ready",True) is not None, "Camera never reported ready or failed before capture"
     tap(scroll_until("Stop local camera preview",width,height,up=True))
     wait("Start local camera preview")
 
