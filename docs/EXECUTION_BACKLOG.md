@@ -80,7 +80,7 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [ ] Native connection state/quality indicators and explicit fresh-admission rejoin implemented in #197. Real SFU CI run 46183616460 passed eight synthetic browser participants, two publishers, decoded video and audio subscriptions, fresh-token rejoin and cleanup. Controlled SDK signaling interruption regression and physical network loss/capacity testing remain separate.
 - [ ] Full staging QA fixture population remains gated by authorized credential provisioning. Isolated fixture baseline regression and duplicate-load rejection already passed; staging load not performed. Do not inject login credentials or enable real payment/SMS/email; verify scoped cleanup after pilot rehearsal. CI-only rollback rehearsal #200 merged; run 46185066615 verified cross-boundary refusal, unrelated row and taxonomy preservation, rollback and fixture baseline. No live deletion.
 
-- [ ] Native public meeting deep link and return-to-lobby: room IDs only, fresh server admission on focus and after sign-in, no private tokens in custom schemes; verify CI, native install and web release.
+- [x] #202 merged and web deployed from verified 262a2ff candidate; branch and main CI passed, local/public health and anonymous rejection checked, no schema or worker changes. Native APK and physical link acceptance still pending. Native public meeting deep link and return-to-lobby: room IDs only, fresh server admission on focus and after sign-in, no private tokens in custom schemes; verify CI, native install and web release.
 
 ## P0 — Runtime and release reliability
 - [ ] Run runtime role preflight as application role before and after schema changes; rehearse on disposable PostgreSQL first.
@@ -146,7 +146,7 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [x] Add manifest-gated runtime retention and GitHub CI tests for path, archive, source checkout, unknown-content and reviewed asset safety. See [runtime retention runbook](RUNTIME_RETENTION.md).
 - [ ] Complete first applied runtime retention pass and review held candidates; legacy full source tracing roots, copied SQLite fixtures and signing files require explicit provenance/data review. Never remove a referenced path.
 - [ ] Integrate the retention manifest refresh into every verified deployment; preserve current and rollback sets, and keep local operational evidence restricted.
-- [ ] Package monitor and SFU guard as isolated source-light services; migrate their existing source-dependent startup paths and legacy browser asset copy dependency without interrupting staging.
+- [ ] SFU guard source-light archive and deployed runtime verified. Monitor source-light packaging, extracted one-shot health/alert recovery smoke, durable preservation and migration of existing source-dependent startup remain in progress. Legacy browser asset copy dependency remains open.
 - [ ] Complete isolated rollback boot acceptance, offsite restore rehearsal and authenticated staging/pilot payment workflow checks. External provider credentials and certification remain separate gates.
 
 

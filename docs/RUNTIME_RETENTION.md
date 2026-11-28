@@ -3,7 +3,7 @@
 ## Promotion and recovery
 
 1. Build and test outside the VPS in the source-light release artifact workflow.
-2. Promote successful, same-repository CI artifacts through the manual **Preserve verified runtime candidate** workflow. Supply its successful run ID and the full source SHA. The resulting prerelease includes web, worker and realtime archives, source and run markers, and SHA256SUMS. It is not a production deployment certification.
+2. Promote successful, same-repository CI artifacts through the manual **Preserve verified runtime candidate** workflow. Supply its successful run ID and the full source SHA. The resulting prerelease includes web, worker and realtime archives, and SFU guard/monitor archives when present, source and run markers, and SHA256SUMS. It is not a production deployment certification.
 3. Deploy only the needed archives after verifying their checksums and archive policy. Maintain the permanent application entry path, private environment configuration, database, media and backup storage separately.
 4. Verify public API/database, worker/realtime and other required service health. Verify the compatible prior runtime set against the durable recovery archives. Do not use a live worker or production database to rehearse a rollback; use an isolated acceptance environment.
 5. Write the root-owned 0600 retention manifest atomically only after deployment acceptance. Do not include credentials or customer information. Do not commit the real manifest.
