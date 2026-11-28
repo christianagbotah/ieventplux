@@ -56,7 +56,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/candidates" release-bundle
-          for component in web worker realtime; do
+          components=(web worker realtime)
+          if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN_ID/artifacts" --paginate --jq ' .artifacts[].name' | grep -Fxq "ieventplux-sfu-guard-candidate-$SOURCE_SHA"; then components+=(sfu-guard); fi
+          for component in "${components[@]}"; do
             suffix=""
             if [[ "$component" != web ]]; then suffix="-$component"; fi
             artifact="ieventplux${suffix}-candidate-$SOURCE_SHA"
@@ -74,6 +76,7 @@ jobs:
               web) python3 scripts/verify-runtime-package.py "$dir/$archive" ;;
               worker) python3 scripts/verify-worker-package.py "$dir/$archive" worker.mjs ;;
               realtime) python3 scripts/verify-worker-package.py "$dir/$archive" realtime.mjs ;;
+              sfu-guard) python3 scripts/verify-worker-package.py "$dir/$archive" sfu-guard.mjs ;;
             esac
             cp -- "$dir/$archive" release-bundle/
           done
@@ -95,6 +98,6 @@ jobs:
           gh release create "$tag" release-bundle/* --repo "$GITHUB_REPOSITORY" \
             --target "$SOURCE_SHA" --draft --prerelease --latest=false \
             --title "Verified runtime candidate $SOURCE_SHA" \
-            --notes "Source-light web, worker and realtime packages from successful CI run $ARTIFACT_RUN_ID. SHA256SUMS and source provenance are included. Candidate only; no environment configuration, database, customer data or deployment certification."
+            --notes "Source-light web, worker, realtime and available media admission guard packages from successful CI run $ARTIFACT_RUN_ID. SHA256SUMS and source provenance are included. Candidate only; no environment configuration, database, customer data or deployment certification."
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets

@@ -1,6 +1,6 @@
 /** Disposable CI-only HTTP admission smoke. Never use against a live account or database. */
 import { db } from '../src/lib/db'
-import { TokenVerifier,TrackSource } from 'livekit-server-sdk'
+import { TokenVerifier } from 'livekit-server-sdk'
 if(process.env.CI!=='true'||process.env.IEVENTPLUX_ISOLATED_DB_TEST!=='yes'||process.env.NODE_ENV==='production')throw new Error('CI-only personal meeting test')
 const dbUrl=new URL(process.env.DATABASE_URL||'');if(!['localhost','127.0.0.1'].includes(dbUrl.hostname)||dbUrl.pathname!=='/ieventplux')throw new Error('Requires isolated test database')
 const base='http://127.0.0.1:3029/api/v1'
@@ -24,7 +24,7 @@ try{
  check((await action(guest,'start',{id})).status===403,'guest cannot manage meeting')
  check((await action(outsider,'join',{id})).status===404,'uninvited guest cannot obtain SFU token')
  const joined=await action(guest,'join',{id});check(joined.status===200&&joined.cache?.includes('no-store'),'admitted guest obtains private room token')
- const verifier=new TokenVerifier(process.env.MEETING_SFU_API_KEY!,process.env.MEETING_SFU_API_SECRET!);const grant=await verifier.verify(joined.data.token);check(grant.sub===guest.id&&grant.video?.room==='ieventplux-meeting-'+id&&grant.video?.roomJoin,'signed grant scoped to guest and room');check(grant.video?.canPublishSources?.length===1&&grant.video.canPublishSources[0]===TrackSource.MICROPHONE,'voice-only grant denies camera and screen sources')
+ const verifier=new TokenVerifier(process.env.MEETING_SFU_API_KEY!,process.env.MEETING_SFU_API_SECRET!);const grant=await verifier.verify(joined.data.token);check(grant.sub===guest.id&&grant.video?.room==='ieventplux-meeting-'+id&&grant.video?.roomJoin,'signed grant scoped to guest and room');check(grant.video?.canPublishSources?.length===1&&String(grant.video.canPublishSources[0])==='microphone','voice-only grant denies camera and screen sources')
  const unused=await action(host,'invite',{id});check(unused.status===200,'additional invite available');check((await action(host,'revoke-invites',{id})).status===200,'host revokes unused links');check((await action(outsider,'redeem',{code:unused.data.code})).status===404,'revoked invite denied')
  const expired=await action(host,'invite',{id});check(expired.status===200,'expiry fixture created');await db.personalMeetingInvite.updateMany({where:{meetingId:id,redeemedById:null,revokedAt:null},data:{expiresAt:new Date(0)}});check((await action(outsider,'redeem',{code:expired.data.code})).status===404,'expired invitation denied')
  check((await action(host,'remove',{id,userId:guest.id})).status===200,'host removes guest');check((await action(guest,'join',{id})).status===404,'removed guest cannot rejoin');check((await action(host,'end',{id})).status===200,'host ends room');check((await action(host,'join',{id})).status===403,'ended room cannot issue media token')
