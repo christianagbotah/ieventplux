@@ -165,3 +165,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Finish legacy source-bearing checkout review and remove only byte-recoverable copies without references, unknown media or signing material. Reconcile embedded rollback build copies and obsolete startup dependencies.
 - [ ] Review remaining QA/browser profiles, generated native-project scratch trees, and disposable database provenance before removing them. Do not delete live databases, certificates, signing material, backups or evidence.
 - [ ] Complete deployment-controller integration and authenticated staging, rollback and offsite restore tests; resume fixture-backed product pilot verification.
+
+### Personal meeting in-call host controls
+- [ ] In-call share invitation, participant search and account-change media teardown; native regression and installable release verification required. No secret or media token in custom-scheme URLs.

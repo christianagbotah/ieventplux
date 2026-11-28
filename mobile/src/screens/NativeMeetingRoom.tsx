@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef,useState } from 'react'
 import {
-  ActivityIndicator, FlatList, Linking,Platform,Pressable,findNodeHandle,NativeModules, StyleSheet, Text, View,
+  ActivityIndicator, FlatList, Linking,Platform,Pressable,findNodeHandle,NativeModules, Share, StyleSheet, Text, TextInput, View,
 } from 'react-native'
 import {useCameraPermissions,useMicrophonePermissions} from 'expo-camera'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -16,8 +16,9 @@ import {
 } from '@livekit/react-native'
 import {ScreenCapturePickerView} from '@livekit/react-native-webrtc'
 import { Track, RoomEvent, ConnectionQuality } from 'livekit-client'
-import { api, ApiClientError } from '../api/client'
+import { api, ApiClientError, absoluteUrl } from '../api/client'
 import type { NativeMeetingScreenProps } from '../navigation'
+import {inCallInvitePath} from '../lib/in-call-invitation'
 import {WaitingGuests} from '../components/WaitingGuests'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {useSession} from '../store/session'
@@ -154,13 +155,20 @@ function ParticipantTiles() {
 }
 
 function PersonalHostControls({meetingId,onLeave,waitingRoom}:{meetingId:string;onLeave:()=>void;waitingRoom?:boolean}){
- const {user}=useSession(),participants=useParticipants(),[expanded,setExpanded]=useState(false),[prompt,setPrompt]=useState<ActionPrompt|null>(null),[busy,setBusy]=useState(false),[failure,setFailure]=useState(''),lock=useRef(false)
- const manage=(action:'end'|'remove',userId?:string)=>{if(!user||lock.current)return;lock.current=true;setBusy(true);setFailure('');void api.personalMeetings.action(user.id,action,{id:meetingId,userId}).then(()=>{if(action==='end')onLeave()}).catch(e=>setFailure(e instanceof Error?e.message:'Could not manage the meeting.')).finally(()=>{lock.current=false;setBusy(false);setPrompt(null)})}
- return <View style={styles.controls}><FeedbackDialog error={failure} blocked={!!prompt} onDismiss={()=>setFailure('')}/><Pressable accessibilityRole="button" onPress={()=>setExpanded(v=>!v)}><Text style={styles.pageText}>{expanded?'Hide host controls':'Manage participants'}</Text></Pressable>{expanded?<>{waitingRoom&&user?<WaitingGuests meetingId={meetingId} userId={user.id}/>:null}<FlatList style={{maxHeight:120}} data={participants.filter(p=>p.identity!==user?.id)} keyExtractor={p=>p.identity} renderItem={({item})=><View style={styles.participantsHeader}><Text style={styles.pageText}>{item.name||'Participant'}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setPrompt({title:'Remove participant?',description:'This member will lose admission to this meeting.',confirmLabel:'Remove',destructive:true,onConfirm:()=>manage('remove',item.identity)})}><Text style={styles.pageText}>Remove</Text></Pressable></View>}/><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setPrompt({title:'End meeting for everyone?',description:'All participants will be disconnected.',confirmLabel:'End meeting',destructive:true,onConfirm:()=>manage('end')})}><Text style={styles.leaveText}>End meeting for everyone</Text></Pressable></>:null}<ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/></View>
+ const {user}=useSession(),participants=useParticipants(),[expanded,setExpanded]=useState(false),[query,setQuery]=useState(''),[prompt,setPrompt]=useState<ActionPrompt|null>(null),[busy,setBusy]=useState(false),[failure,setFailure]=useState(''),lock=useRef(false),active=useRef(false),revision=useRef(0)
+ useEffect(()=>{active.current=true;revision.current++;return()=>{active.current=false;revision.current++}},[user?.id,meetingId])
+ const run=async(fn:(account:string,stillCurrent:()=>boolean)=>Promise<void>)=>{if(!user||lock.current||!active.current)return;const rev=revision.current,account=user.id,stillCurrent=()=>active.current&&rev===revision.current;lock.current=true;setBusy(true);setFailure('');try{await fn(account,stillCurrent)}catch(e){if(stillCurrent())setFailure(e instanceof Error?e.message:'Could not manage the meeting.')}finally{lock.current=false;if(stillCurrent()){setBusy(false);setPrompt(null)}}}
+ const manage=(action:'end'|'remove',userId?:string)=>void run(async(account,current)=>{await api.personalMeetings.action(account,action,{id:meetingId,userId});if(action==='end'&&current())onLeave()})
+ const share=()=>void run(async(account,current)=>{const d=await api.personalMeetings.detail(meetingId);if(!current())return;if(!d.access.canManage||d.meeting.id!==meetingId||d.meeting.status!=='LIVE')throw Error('Host access is no longer available.');let privateLink:unknown;if(d.meeting.visibility==='PRIVATE'){const r=await api.personalMeetings.action<{link:string}>(account,'invite',{id:meetingId});privateLink=r.link}if(!current())return;const path=inCallInvitePath({meetingId,visibility:d.meeting.visibility,status:d.meeting.status,canManage:d.access.canManage,privateLink});const url=path&&absoluteUrl(path);if(!url)throw Error('Secure meeting invitation unavailable.');await Share.share({message:url})})
+ const guests=participants.filter(p=>p.identity!==user?.id),filtered=guests.filter(p=>(p.name||'Participant').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+ return <View style={styles.controls}><FeedbackDialog error={failure} blocked={!!prompt} onDismiss={()=>setFailure('')}/><Pressable accessibilityRole="button" accessibilityState={{expanded}} style={styles.pageButton} onPress={()=>{setExpanded(v=>!v);setQuery('')}}><Text style={styles.pageText}>{expanded?'Hide host controls':'Manage participants · '+guests.length}</Text></Pressable>{expanded?<><Pressable accessibilityRole="button" disabled={busy} style={styles.pageButton} onPress={()=>setPrompt({title:'Invite someone to this meeting?',description:'Public meetings use a public link. Private meetings create one invitation for one account, valid for 24 hours. Guests still need waiting-room approval when enabled.',confirmLabel:'Share invitation',onConfirm:share})}><Text style={styles.pageText}>Invite people</Text></Pressable>{waitingRoom&&user?<WaitingGuests meetingId={meetingId} userId={user.id}/>:null}{guests.length>4?<TextInput accessibilityLabel="Find participant" placeholder="Find participant" placeholderTextColor="#b5d7ca" style={styles.hostSearch} value={query} onChangeText={setQuery}/>:null}<FlatList style={{maxHeight:120}} data={filtered} keyExtractor={p=>p.identity} ListEmptyComponent={<Text style={styles.pageText}>{guests.length?'No matching participants.':'No other participants yet.'}</Text>} renderItem={({item})=><View style={styles.participantsHeader}><Text style={[styles.pageText,{flex:1}]} numberOfLines={1}>{item.name||'Participant'}</Text><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+(item.name||'participant')} style={styles.pageButton} disabled={busy} onPress={()=>setPrompt({title:'Remove participant?',description:'This member will lose admission to this meeting.',confirmLabel:'Remove',destructive:true,onConfirm:()=>manage('remove',item.identity)})}><Text style={styles.pageText}>Remove</Text></Pressable></View>}/><Pressable accessibilityRole="button" style={styles.pageButton} disabled={busy} onPress={()=>setPrompt({title:'End meeting for everyone?',description:'All participants will be disconnected.',confirmLabel:'End meeting',destructive:true,onConfirm:()=>manage('end')})}><Text style={styles.leaveText}>End meeting for everyone</Text></Pressable></>:null}<ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/></View>
 }
 
 export default function NativeMeetingRoom({ navigation, route }: NativeMeetingScreenProps) {
   const { meetingId, serverUrl, token, microphone, camera,personal,voiceOnly,title,host,waitingRoom } = route.params
+  const {user,status}=useSession()
+  const entryAccount=useRef(user?.id)
+  const sessionMatches=status==='authenticated'&&!!user&&entryAccount.current===user.id
   const [audioReady, setAudioReady] = useState(false)
   const [error, setError] = useState('')
   const [connected, setConnected] = useState(false),[disconnected,setDisconnected]=useState(false)
@@ -172,6 +180,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
   }, [leaving, navigation])
 
   useEffect(() => {
+    if(!sessionMatches)return
     let active = true
     void AudioSession.startAudioSession().then(() => {
       if (active) setAudioReady(true)
@@ -183,11 +192,14 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
       active = false
       void AudioSession.stopAudioSession()
     }
-  }, [])
+  }, [sessionMatches])
+
+  useEffect(()=>{if(!sessionMatches&&navigation.isFocused())leave()},[sessionMatches,navigation,leave])
 
   useEffect(() => {
     // Server side also revokes admission and removes participants from LiveKit.
     // Keep a local guard so a revoked user is not left on an inert call screen.
+    if(!sessionMatches)return
     let active = true
     const verify = async () => {
       try {
@@ -207,8 +219,9 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
     }
     const interval = setInterval(() => { void verify() }, 15_000)
     return () => { active = false; clearInterval(interval) }
-  }, [meetingId, leave,personal])
+  }, [meetingId, leave,personal,sessionMatches])
 
+  if(!sessionMatches)return <SafeAreaView style={styles.screen}><View style={styles.loading}><Text style={styles.loadingText}>Meeting access ended because the signed-in account changed.</Text><Pressable accessibilityRole="button" style={styles.pageButton} onPress={leave}><Text style={styles.pageText}>Return to lobby</Text></Pressable></View></SafeAreaView>
   return <SafeAreaView style={styles.screen} edges={['top','bottom']}>
     <View style={styles.header}>
       <PremiumBackdrop mode="midnight"/>
@@ -239,7 +252,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
     >
       <ConnectionStatus/>
       <ParticipantTiles />
-      {personal&&host?<PersonalHostControls meetingId={meetingId} onLeave={leave} waitingRoom={waitingRoom}/>:null}
+      {personal&&host?<PersonalHostControls key={user.id+':'+meetingId} meetingId={meetingId} onLeave={leave} waitingRoom={waitingRoom}/>:null}
       <RoomControls onLeave={leave} voiceOnly={voiceOnly} screenAllowed={personal&&!voiceOnly}/>
     </LiveKitRoom> :
       <View style={styles.loading}>
@@ -267,6 +280,7 @@ const styles=StyleSheet.create({
   empty:{color:'#c9e4dc',padding:24,textAlign:'center',fontSize:13,lineHeight:20},
   pagination:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',padding:10,gap:8},
   pageButton:{borderRadius:13,borderWidth:1,borderColor:'#507a6d',padding:12,minHeight:44,justifyContent:'center'},
+  hostSearch:{color:'#fff',borderColor:'#507a6d',borderWidth:1,borderRadius:12,minHeight:44,paddingHorizontal:12},
   pageText:{color:'#e1f7ea',fontSize:12,fontWeight:'800'},
   controls:{paddingHorizontal:11,paddingVertical:13,borderTopWidth:1,borderColor:'#ffffff2a',backgroundColor:'#0d2732',gap:8},
   buttonRow:{flexDirection:'row',gap:10},
