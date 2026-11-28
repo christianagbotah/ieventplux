@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Actual Android emulator screen capture and accessibility-tree smoke.
+
+This checks a synthetic read-only visual fixture, not production API correctness,
+device certification or final aesthetic approval.
+"""
+import pathlib
+import re
+import struct
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE="com.lightworld.ieventplux.visualqa"
+OUT=pathlib.Path("android-visual-qa")
+OUT.mkdir(exist_ok=True)
+
+def adb(*args, timeout=40):
+    return subprocess.check_output(["adb",*args],timeout=timeout)
+
+def shell(*args):
+    return adb("shell",*args).decode(errors="replace")
+
+def tree():
+    shell("uiautomator","dump","/sdcard/ieventplux-qa.xml")
+    return ET.fromstring(adb("exec-out","cat","/sdcard/ieventplux-qa.xml"))
+
+def bounds(node):
+    values=list(map(int,re.findall(r"\d+",node.attrib.get("bounds",""))))
+    if len(values)!=4 or values[2]<=values[0] or values[3]<=values[1]:
+        return None
+    return values
+
+def find(root, label, contains=False):
+    for node in root.iter("node"):
+        vals=[node.attrib.get("text",""),node.attrib.get("content-desc","")]
+        if any(label in value if contains else label==value for value in vals) and bounds(node):
+            return node
+    return None
+
+def wait(label, timeout=45, contains=False):
+    deadline=time.monotonic()+timeout
+    while time.monotonic()<deadline:
+        try:
+            node=find(tree(),label,contains)
+            if node is not None:
+                return node
+        except (ET.ParseError,subprocess.SubprocessError):
+            pass
+        time.sleep(1)
+    raise AssertionError("Missing visible native control: "+label)
+
+def tap(node):
+    x1,y1,x2,y2=bounds(node)
+    shell("input","tap",str((x1+x2)//2),str((y1+y2)//2))
+
+def capture(name, width, height):
+    data=adb("exec-out","screencap","-p")
+    if data[:8]!=b"\x89PNG\r\n\x1a\n":
+        raise AssertionError("Invalid emulator screenshot")
+    actual=struct.unpack(">II",data[16:24])
+    if actual!=(width,height):
+        raise AssertionError("Unexpected physical viewport "+str(actual))
+    (OUT/(name+".png")).write_bytes(data)
+    root=tree()
+    (OUT/(name+".xml")).write_bytes(ET.tostring(root,encoding="utf-8"))
+    return root
+
+def within(node,w,h):
+    x1,y1,x2,y2=bounds(node)
+    if not (0<=x1<x2<=w and 0<=y1<y2<=h):
+        raise AssertionError("Native element outside viewport: "+str(node.attrib))
+
+def scroll_until(label,w,h,up=False):
+    for _ in range(10):
+        try:
+            node=find(tree(),label,True)
+            if node is not None:return node
+        except (ET.ParseError,subprocess.SubprocessError):
+            pass
+        shell("input","swipe",str(w//2),str(int(h*(.34 if up else .76))),str(w//2),str(int(h*(.76 if up else .34))),"450")
+        time.sleep(.5)
+    raise AssertionError("Unable to find scrollable content: "+label)
+
+def launch():
+    shell("am","force-stop",PACKAGE)
+    shell("monkey","-p",PACKAGE,"-c","android.intent.category.LAUNCHER","1")
+
+def scenario(tag,width,height,font_scale):
+    shell("wm","size",f"{width}x{height}")
+    shell("wm","density","320")
+    shell("settings","put","system","font_scale",str(font_scale))
+    launch()
+    search=wait("Search events")
+    within(search,width,height)
+    if bounds(search)[1]>height*.45:
+        raise AssertionError("Search should be near the top of Discover")
+    account=wait("Account")
+    within(account,width,height)
+    root=capture(tag+"-discover",width,height)
+    assert find(root,"Search events") is not None
+    tap(account)
+    wait("Welcome back")
+    wait("Password",contains=True)
+    capture(tag+"-login",width,height)
+    shell("input","keyevent","4")
+    wait("Search events")
+    # Scroll to the actual feature card (not a rotating hero shortcut).
+    featured=scroll_until("View featured event City Culture Weekend",width,height)
+    tap(featured)
+    wait("City Culture Weekend",contains=True)
+    capture(tag+"-event",width,height)
+    scroll_until("Tickets & entry",width,height)
+    capture(tag+"-tickets",width,height)
+    # Details retain the bottom tab bar. Return to discovery, then open the
+    # fixture store and measure the actual rendered cover using its a11y bounds.
+    within(wait("Shop"),width,height)
+    tap(wait("Shop"))
+    store=scroll_until("Explore Visual QA Boutique storefront",width,height)
+    tap(store)
+    cover=wait("Visual QA Boutique storefront cover")
+    within(cover,width,height)
+    x1,y1,x2,y2=bounds(cover)
+    if y2-y1>(x2-x1)*(0.82 if font_scale==1.0 else 1.05):
+        raise AssertionError("Storefront cover is not compact: "+str(bounds(cover)))
+    within(wait("Create"),width,height)
+    capture(tag+"-storefront",width,height)
+    # Exercise only the native camera diagnostic with the emulator's synthetic
+    # camera; no meeting token, server media, recording or live upload.
+    shell("pm","grant",PACKAGE,"android.permission.CAMERA")
+    launch()
+    tap(scroll_until("View featured event City Culture Weekend",width,height))
+    tap(scroll_until("Open this event's group meeting and device permissions",width,height))
+    test_camera=scroll_until("Request native camera permission",width,height)
+    tap(test_camera)
+    preview=scroll_until("Local preview ready",width,height)
+    within(preview,width,height)
+    root=capture(tag+"-camera-preview",width,height)
+    assert find(root,"Local preview ready",True) is not None, "Camera never reported ready or failed before capture"
+    tap(scroll_until("Stop local camera preview",width,height,up=True))
+    wait("Start local camera preview")
+
+    # Creator entry must remain visible in the bottom navigation and not hide
+    # behind an external browser. All of these routes are anonymous/read-only.
+    launch()
+    create=wait("Create")
+    within(create,width,height)
+    tap(create)
+    wait("Make something happen.",contains=True)
+    event_tile=scroll_until("Create an event",width,height)
+    within(event_tile,width,height)
+    capture(tag+"-create",width,height)
+    store_tile=scroll_until("Create a store",width,height)
+    within(store_tile,width,height)
+    tap(store_tile)
+    wait("Welcome back")
+    register=scroll_until("Create an account",width,height)
+    within(register,width,height)
+    tap(register)
+    wait("Full name",contains=True)
+    capture(tag+"-register",width,height)
+    # Trigger a validation error from the bottom of the page and ensure the
+    # native dialog is visible without scrolling. Dismiss and retry same error.
+    tap(scroll_until("Create account",width,height))
+    wait("Something went wrong")
+    capture(tag+"-validation-dialog",width,height)
+    tap(wait("Close"))
+    tap(scroll_until("Create account",width,height))
+    wait("Something went wrong")
+    tap(wait("Close"))
+
+    # Dedicated verification route must work without a secret in the URI;
+    # signed-out visitors are directed to authentication, not to a mutation.
+    shell("am","start","-W","-a","android.intent.action.VIEW","-d","ieventpluxvisualqa://verify-email","-p",PACKAGE)
+    gate=wait("Sign in to verify your email.",contains=True)
+    within(gate,width,height)
+    capture(tag+"-verify-email",width,height)
+    tap(wait("Sign in"))
+    wait("Welcome back")
+    print("ANDROID_VISUAL_SMOKE_PASS",tag,flush=True)
+
+if __name__=="__main__":
+    try:
+        scenario("320dp-normal",640,1440,1.0)
+        scenario("390dp-normal",780,1688,1.0)
+        scenario("390dp-large-text",780,1688,1.5)
+    except Exception:
+        try:
+            (OUT/"failure.png").write_bytes(adb("exec-out","screencap","-p"))
+            (OUT/"failure.xml").write_bytes(ET.tostring(tree(),encoding="utf-8"))
+        except Exception:
+            pass
+        raise
+    finally:
+        shell("am","force-stop",PACKAGE)
+        shell("wm","size","reset")
+        shell("wm","density","reset")
+        shell("settings","put","system","font_scale","1.0")

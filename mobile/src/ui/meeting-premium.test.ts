@@ -31,3 +31,5 @@ test('native meeting keeps paginated tiles without restricting the server partic
   expect(code).not.toContain('participants.slice(0,8)')
   expect(code).toContain('onDisconnected={leave}')
 })
+
+test('camera diagnostic reports readiness only after the native callback',()=>{const source=readFileSync(new URL('../screens/MeetingAccessScreen.tsx',import.meta.url),'utf8');expect(source).toContain('onCameraReady');expect(source).toContain('previewReady?');expect(source).toContain('Use rear camera');expect(source).toContain('Camera did not finish starting')})
