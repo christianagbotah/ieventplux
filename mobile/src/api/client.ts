@@ -168,6 +168,7 @@ export interface EventCompetitionView {
   description: string | null
   status: 'DRAFT' | 'OPEN' | 'CLOSED'
   votingMethod: 'FREE'
+  resultsVisibility: 'LIVE'|'AFTER_CLOSE'|'HIDDEN'
   votingStartsAt: string
   votingEndsAt: string
   canVote: boolean
@@ -909,6 +910,9 @@ export const api = {
     ),
   },
   competitions: {
+    saveDraft:(eventId:string,id:string|null,body:import('../lib/awards-form').AwardPayload)=>request<{competition:{id:string;status:string}}>(id?'PATCH':'POST',id?'/competitions/'+encodeURIComponent(id):'/events/'+encodeURIComponent(eventId)+'/competitions',body),
+    removeDraft:(id:string)=>request<{removed:boolean}>('DELETE','/competitions/'+encodeURIComponent(id)),
+    setStatus:(id:string,action:'open'|'close')=>request<unknown>('POST','/competitions/'+encodeURIComponent(id)+'/'+action,{}),
     list: (eventId: string) => request<{ competitions: EventCompetitionView[]; canManage: boolean; paidVotingEnabled: false }>(
       'GET', '/events/' + encodeURIComponent(eventId) + '/competitions',
     ),
