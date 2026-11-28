@@ -43,6 +43,11 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [x] #187 competing-buyer regression, expiry display and realtime request refresh passed all six checks; tree-identical web/worker release activated and health/access checks passed. Android release and physical acceptance pending.
 - [ ] Carry forward useful checkout readiness review from #176/#177 without overwriting current checkout drafts, payment plans or foreground refresh. Keep checkout disabled.
 
+### 2026-11-28 — Android visual acceptance checkpoint
+- [x] #188 checkout readiness and #189 verification combined main CI passed; verified web/worker runtime deployed, public health and unauthenticated verification/resend checks passed. Superseded #176/#177 closed with original history retained.
+- [ ] Publish and inspect combined Android APK; real-device email link return still outstanding.
+- [ ] Bring forward #128 isolated visual harness against current mobile navigation: 320dp, 390dp and 150% text, Discover/login/event/tickets/Create/register/verification screens. No live service data, account credentials or provider calls in the harness.
+
 ## P0 — Runtime and release reliability
 - [ ] Run runtime role preflight as application role before and after schema changes; rehearse on disposable PostgreSQL first.
 - [ ] Review additive migration order, role ownership, constraints, defaults, indexes, rollback compatibility; test twice.
