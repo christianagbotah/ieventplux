@@ -65,7 +65,7 @@ import MarketplaceScreen from './src/screens/MarketplaceScreen'
 import MarketplaceStoreScreen from './src/screens/MarketplaceStoreScreen'
 import { AndroidUpdateNotice } from './src/components/AndroidUpdateNotice'
 import { AppTabBar } from './src/components/AppTabBar'
-import { isMainTabRoute, requiresAuthentication, type MainTabRoute } from './src/lib/main-tabs'
+import { navigationSection, requiresAuthentication, type MainTabRoute } from './src/lib/main-tabs'
 import { AppBrand } from './src/components/AppBrand'
 
 /**
@@ -190,6 +190,7 @@ function AppNavigation() {
   const openPushActivity=useCallback(()=>{
     if(navigationRef.isReady())navigationRef.navigate(activityDestination(status==='authenticated'))
   },[status])
+  const section=navigationSection(currentRoute)
   const navigateTab = (route: MainTabRoute) => {
     if (!navigationRef.isReady() || navigationRef.getCurrentRoute()?.name === route) return
     if (status !== 'authenticated' && requiresAuthentication(route)) {
@@ -206,8 +207,8 @@ function AppNavigation() {
       {status === 'authenticated' && user ? <ForegroundActivity key={user.id} userId={user.id}
         visible={currentRoute !== 'Notifications' && currentRoute !== 'NativeMeeting' && currentRoute !== 'Broadcast' && currentRoute !== 'Login'}
         onOpen={() => { if (navigationRef.isReady()) navigationRef.navigate('Notifications') }} /> : null}
-      {(status === 'authenticated' || status === 'anonymous') && isMainTabRoute(currentRoute) ?
-        <AppTabBar active={currentRoute} onSelect={navigateTab} /> : null}
+      {(status === 'authenticated' || status === 'anonymous') && section ?
+        <AppTabBar active={section} onSelect={navigateTab} /> : null}
       <AndroidUpdateNotice />
     </View>
   </NavigationContainer>

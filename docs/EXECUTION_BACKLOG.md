@@ -43,6 +43,12 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [x] #187 competing-buyer regression, expiry display and realtime request refresh passed all six checks; tree-identical web/worker release activated and health/access checks passed. Android release and physical acceptance pending.
 - [ ] Carry forward useful checkout readiness review from #176/#177 without overwriting current checkout drafts, payment plans or foreground refresh. Keep checkout disabled.
 
+### 2026-11-28 — mobile device usability fixes
+- [ ] Storefront hero compact (315 to 158 dp minimum, edge-to-edge cover, uncropped logo); verify with real supplied store and large text.
+- [ ] Keep main tabs visible on detail/management pages; explicit exceptions for authentication, scanner and immersive live media.
+- [ ] Shared animated native feedback dialogs: errors and information dismiss manually; success 2.8 seconds. Start with studio, store, purchase requests and meeting permissions; audit remaining legacy screens.
+- [ ] Native camera permission refresh on focus/resume, local preview on grant, camera mount failure feedback, release preview on blur/background and before join; recheck permissions in LiveKit controls. Physical camera, microphone and two-device call acceptance still mandatory.
+
 ## P0 — Runtime and release reliability
 - [ ] Run runtime role preflight as application role before and after schema changes; rehearse on disposable PostgreSQL first.
 - [ ] Review additive migration order, role ownership, constraints, defaults, indexes, rollback compatibility; test twice.

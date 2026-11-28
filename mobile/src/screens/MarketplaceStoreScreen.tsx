@@ -6,7 +6,7 @@ import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {StudioField,StudioFeedback} from '../ui/StudioForm'
 import {pickNativeImage} from '../lib/native-image-picker'
 import {sellerStockDelta} from '../lib/seller-creation-policy'
-import {ActivityIndicator,Alert,Image,Modal,TextInput,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native'
+import {ActivityIndicator,Image,Modal,TextInput,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native'
 import {absoluteUrl,api,ApiClientError,formatMinor,type NativeStoreDetail,type NativeMarketplaceProduct,type NativeMarketplaceQuote} from '../api/client'
 import {marketplaceBasketSelection,canAddBasketUnit} from '../lib/marketplace-basket'
 import {theme} from '../theme'
@@ -68,14 +68,14 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   async function savePrice(){
     if(!priceVariant||priceBusy)return
     const match=/^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(priceText.trim())
-    if(!match){setPriceError('Enter a positive price with up to two decimal places.');Alert.alert('Invalid price','Enter a positive price with up to two decimal places.');return}
+    if(!match){setPriceError('Enter a positive price with up to two decimal places.');return}
     const minor=Number(match[1])*100+Number((match[2]??'').padEnd(2,'0'))
-    if(minor<1||minor>100_000_000){setPriceError('Price is out of range.');Alert.alert('Invalid price','Price is out of range.');return}
+    if(minor<1||minor>100_000_000){setPriceError('Price is out of range.');return}
     setPriceBusy(true);setPriceError('')
     try{
       await api.marketplace.changePrice(priceVariant.id,minor,priceVariant.priceMinor)
-      setPriceVariant(null);Alert.alert('Price updated','The new price has been saved.');await load()
-    }catch(e){const message=e instanceof Error?e.message:'Could not update price.';setPriceError(message);Alert.alert('Price not updated',message)}
+      setPriceVariant(null);setManageError('');setManageNotice('The new price has been saved.');await load()
+    }catch(e){const message=e instanceof Error?e.message:'Could not update price.';setPriceError(message)}
     finally{setPriceBusy(false)}
   }
   function askManage(title:string,description:string,fn:()=>Promise<unknown>,message:string){
@@ -85,12 +85,12 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   async function runManage(fn:()=>Promise<unknown>,message:string){
     if(manageLock.current)return;manageLock.current=true;setManageBusy(true);setManageError('');setManageNotice('')
     try{await fn();setManageNotice(message);await load()}
-    catch(e){setManageError(e instanceof Error?e.message:'Could not save change.');scrollRef.current?.scrollTo({y:0,animated:true})}
+    catch(e){setManageError(e instanceof Error?e.message:'Could not save change.');}
     finally{manageLock.current=false;setManageBusy(false);setPrompt(null)}
   }
   async function updateBranding(purpose:'logo'|'cover'){
     if(manageLock.current)return;manageLock.current=true;setManageBusy(true);setManageError('');setManageNotice('')
-    try{const body=await pickNativeImage();if(!body)return;body.append('purpose',purpose);await api.marketplace.uploadImage(slug,body);setManageNotice('Store branding saved.');await load()}catch(e){setManageError(e instanceof Error?e.message:'Unable to upload image.');scrollRef.current?.scrollTo({y:0,animated:true})}finally{manageLock.current=false;setManageBusy(false)}
+    try{const body=await pickNativeImage();if(!body)return;body.append('purpose',purpose);await api.marketplace.uploadImage(slug,body);setManageNotice('Store branding saved.');await load()}catch(e){setManageError(e instanceof Error?e.message:'Unable to upload image.');}finally{manageLock.current=false;setManageBusy(false)}
   }
   function openStock(v:NativeMarketplaceProduct['variants'][number]){setStockVariant(v);setStockDelta('');setStockReason('');setStockError('');stockKey.current=Crypto.randomUUID()}
   async function saveStock(){
@@ -108,16 +108,15 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
     {loading&&!detail?<ActivityIndicator size="large" color={theme.colors.primary} style={styles.loader}/>:null}
     {error?<View style={styles.errorBox}><Text style={styles.error} accessibilityRole="alert">{error}</Text>
       <Pressable accessibilityRole="button" onPress={()=>void load()} style={styles.retry}><Text style={styles.retryText}>Try again  ↗</Text></Pressable></View>:null}
-    <StudioFeedback error={manageError} notice={manageNotice}/>
+    <StudioFeedback error={manageError||quoteError} notice={manageNotice} blocked={!!prompt||!!stockVariant||!!priceVariant}/>
     {detail&&store?<>
       <View style={styles.hero}>
         <PremiumBackdrop mode="midnight"/>
         {cover?<Image source={{uri:cover}} style={styles.cover} resizeMode="cover" accessibilityLabel={store.name+' storefront cover'}/>:null}
         {cover?<View style={styles.coverShade}/>:null}
         <View style={styles.heroTop}><Text style={styles.kicker}>THE iEVENTPLUX MARKETPLACE</Text><Text style={styles.heroMark}>✦</Text></View>
-        <View style={styles.heroSpacer}/>
         <View style={styles.heroIdentity}>
-          <View style={styles.logoBox}>{logo?<Image source={{uri:logo}} style={styles.logo} accessibilityLabel={store.name+' store logo'}/>:<TileGlyph kind="store" size={57}/>}</View>
+          <View style={styles.logoBox}>{logo?<Image source={{uri:logo}} style={styles.logo} resizeMode="contain" accessibilityLabel={store.name+' store logo'}/>:<TileGlyph kind="store" size={39}/>}</View>
           <View style={styles.heroLabels}><LabelPill label={store.verificationState==='VERIFIED'?'✓ VERIFIED SELLER':'INDEPENDENT SELLER'} tone={store.verificationState==='VERIFIED'?'mint':'light'}/>
             <Text style={styles.storeTitle}>{store.name}</Text></View>
         </View>
@@ -224,16 +223,16 @@ function ProductCard({item,basket,onChangeQty,canSelect,selectionLocked,onEditPr
 const styles=StyleSheet.create({
   priceBackdrop:{flex:1,justifyContent:"center",padding:20,backgroundColor:"rgba(9,21,33,.70)"},priceDialog:{backgroundColor:"#fff",borderRadius:24,padding:22,gap:12},priceInput:{borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,padding:13,fontSize:17,color:mobileDesign.ink},
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:18,paddingBottom:42,gap:18},loader:{margin:22},
-  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:28,overflow:'hidden',padding:21,minHeight:315,
+  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:20,overflow:'hidden',padding:13,minHeight:158,gap:7,
     shadowColor:mobileDesign.forestDeep,shadowOpacity:.22,shadowRadius:20,shadowOffset:{width:0,height:12},elevation:5},
-  cover:{position:'absolute',width:'100%',height:'100%'},coverShade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(6,23,34,.48)'},
-  heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{color:'#e1f7e8',fontSize:10,fontWeight:'900',letterSpacing:1.1},heroMark:{fontSize:24,color:mobileDesign.gold},
-  heroSpacer:{minHeight:65,flex:1},heroIdentity:{flexDirection:'row',alignItems:'center',gap:12},
-  logoBox:{height:70,width:70,borderRadius:21,backgroundColor:'#fff',alignItems:'center',justifyContent:'center',overflow:'hidden',borderColor:'#ffffffbd',borderWidth:3},
-  logo:{height:'100%',width:'100%'},heroLabels:{flex:1,alignItems:'flex-start',gap:9},
-  storeTitle:{fontSize:25,lineHeight:31,fontWeight:'900',color:'#fff',letterSpacing:-.8},
-  heroTagline:{fontSize:13,lineHeight:20,color:'#e8f7ed',marginTop:14},
-  heroBottom:{borderTopWidth:1,borderTopColor:'#ffffff3f',marginTop:17,paddingTop:13,flexDirection:'row',justifyContent:'space-between',gap:9,alignItems:'center'},
+  cover:{...StyleSheet.absoluteFillObject,width:'100%',height:'100%'},coverShade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(6,23,34,.48)'},
+  heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{color:'#e1f7e8',fontSize:10,fontWeight:'900',letterSpacing:1.1},heroMark:{fontSize:17,color:mobileDesign.gold},
+  heroIdentity:{flexDirection:'row',alignItems:'center',gap:12},
+  logoBox:{height:52,width:52,borderRadius:14,backgroundColor:'#fff',alignItems:'center',justifyContent:'center',overflow:'hidden',borderColor:'#ffffffbd',borderWidth:3},
+  logo:{height:'100%',width:'100%'},heroLabels:{flex:1,alignItems:'flex-start',gap:3},
+  storeTitle:{fontSize:21,lineHeight:26,fontWeight:'900',color:'#fff',letterSpacing:-.8},
+  heroTagline:{fontSize:13,lineHeight:20,color:'#e8f7ed',marginTop:0},
+  heroBottom:{borderTopWidth:1,borderTopColor:'#ffffff3f',marginTop:2,paddingTop:6,flexDirection:'row',justifyContent:'space-between',gap:9,alignItems:'center'},
   heroMeta:{fontSize:11,color:'#d1e8e0',flex:1},heroCount:{color:'#fff',fontSize:11,fontWeight:'900'},
   about:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:21,padding:17,gap:8},
   aboutTitle:{fontSize:16,fontWeight:'900',color:mobileDesign.ink},aboutText:{fontSize:13,lineHeight:22,color:mobileDesign.inkMuted},
