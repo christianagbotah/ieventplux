@@ -127,7 +127,7 @@ jobs:
         run: bun test src/portal/lib/meeting-device-permissions.test.ts
 
       - name: Authenticated group meeting, WebRTC presentation and production TURN safety
-        run: bun test src/server/meeting-policy.test.ts src/server/meeting-turn-policy.test.ts src/server/meeting-sfu-policy.test.ts src/server/meeting-sfu-guard-policy.test.ts src/server/personal-meeting-policy.test.ts
+        run: bun test src/server/meeting-policy.test.ts src/server/meeting-turn-policy.test.ts src/server/meeting-sfu-policy.test.ts src/server/meeting-sfu-guard-policy.test.ts src/server/personal-meeting-policy.test.ts src/server/personal-meeting-contact-policy.test.ts
 
       - name: Attendee deep-link selection and event-scoped scanner regressions
         run: bun test src/portal/lib/attendee-event-context.test.ts
