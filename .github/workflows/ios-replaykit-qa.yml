@@ -40,7 +40,7 @@ jobs:
           ruby -c native-support/configure-replaykit.rb
           ruby native-support/configure-replaykit.rb
           ruby native-support/configure-replaykit.rb
-          ruby -rxcodeproj -e 'p=Xcodeproj::Project.open(Dir["ios/*.xcodeproj"].first);a=p.targets.find{|t|t.product_type=="com.apple.product-type.application"};e=p.targets.select{|t|t.name=="BroadcastExtension"};abort unless e.size==1 && a.dependencies.count{|d|d.target==e.first}==1 && a.copy_files_build_phases.count{|b|b.name=="Embed App Extensions" && b.files_references.include?(e.first.product_reference)}==1 && e.first.source_build_phase.files_references.size==5;puts "EXTENSION_TARGET_STRUCTURE_PASS"'
+          ruby -rxcodeproj -e 'p=Xcodeproj::Project.open(Dir["ios/*.xcodeproj"].first);a=p.targets.find{|t|t.product_type=="com.apple.product-type.application"};e=p.targets.select{|t|t.name=="BroadcastExtension"};abort unless e.size==1 && a.dependencies.count{|d|d.target==e.first}==1 && a.copy_files_build_phases.count{|b|b.name=="Embed App Extensions" && b.files_references.include?(e.first.product_reference)}==1 && e.first.source_build_phase.files_references.size==5 && e.first.build_configurations.all?{|c|c.build_settings["PRODUCT_NAME"]=="BroadcastExtension"} && e.first.product_reference.path=="BroadcastExtension.appex";puts "EXTENSION_TARGET_STRUCTURE_PASS"'
           pod install --project-directory=ios
       - name: Compile unsigned app and embedded extension for iOS simulator
         working-directory: mobile

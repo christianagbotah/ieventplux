@@ -25,6 +25,8 @@ Xcodeproj::Plist.write_to_path(plist, folder.join('Info.plist').to_s)
 minimum = app.build_configurations.first.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] || '15.1'
 extension = project.targets.find { |t| t.name == name } || project.new_target(:app_extension, name, :ios, minimum)
 abort 'Conflicting extension target' unless extension.product_type == 'com.apple.product-type.app-extension'
+extension.product_name = name
+extension.product_reference.path = "#{name}.appex"
 group = project.main_group.find_subpath(name, true)
 group.set_path(name)
 %w[Atomic.swift DarwinNotificationCenter.swift SampleHandler.swift SampleUploader.swift SocketConnection.swift].each do |file|
@@ -33,7 +35,7 @@ group.set_path(name)
 end
 extension.build_configurations.each do |c|
   main = app.build_configurations.find { |a| a.name == c.name } || app.build_configurations.first
-  c.build_settings.merge!('PRODUCT_BUNDLE_IDENTIFIER'=>bundle,'INFOPLIST_FILE'=>"#{name}/Info.plist",'CODE_SIGN_ENTITLEMENTS'=>"#{name}/BroadcastExtension.entitlements",'GENERATE_INFOPLIST_FILE'=>'NO','SWIFT_VERSION'=>'5.0','APPLICATION_EXTENSION_API_ONLY'=>'YES','SKIP_INSTALL'=>'YES','TARGETED_DEVICE_FAMILY'=>'1,2','MARKETING_VERSION'=>main.build_settings['MARKETING_VERSION'] || '0.1.0','CURRENT_PROJECT_VERSION'=>main.build_settings['CURRENT_PROJECT_VERSION'] || '1','LD_RUNPATH_SEARCH_PATHS'=>'$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks')
+  c.build_settings.merge!('PRODUCT_BUNDLE_IDENTIFIER'=>bundle,'PRODUCT_NAME'=>name,'EXECUTABLE_NAME'=>name,'INFOPLIST_FILE'=>"#{name}/Info.plist",'CODE_SIGN_ENTITLEMENTS'=>"#{name}/BroadcastExtension.entitlements",'GENERATE_INFOPLIST_FILE'=>'NO','SWIFT_VERSION'=>'5.0','APPLICATION_EXTENSION_API_ONLY'=>'YES','SKIP_INSTALL'=>'YES','TARGETED_DEVICE_FAMILY'=>'1,2','MARKETING_VERSION'=>main.build_settings['MARKETING_VERSION'] || '0.1.0','CURRENT_PROJECT_VERSION'=>main.build_settings['CURRENT_PROJECT_VERSION'] || '1','LD_RUNPATH_SEARCH_PATHS'=>'$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks')
 end
 app.build_configurations.each do |c|
   settings = c.build_settings
