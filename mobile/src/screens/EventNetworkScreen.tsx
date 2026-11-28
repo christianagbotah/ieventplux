@@ -11,6 +11,7 @@ import {
 import {
   absoluteUrl, api, ApiClientError, type EventNetworkResponse, type NetworkMember,
 } from '../api/client'
+import {FeedbackDialog} from '../components/FeedbackDialog'
 import { ActionDialog, type ActionPrompt } from '../components/ActionDialog'
 import { mergeNetworkMembers, visibleEventNetwork } from '../lib/event-social-policy'
 import { theme } from '../theme'
@@ -26,6 +27,7 @@ export default function EventNetworkScreen({ route }: EventNetworkScreenProps) {
   const [loadingMore, setLoadingMore] = useState(false)
   const [working, setWorking] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [actionError,setActionError]=useState('')
   const [feedback, setFeedback] = useState('')
   const [prompt, setPrompt] = useState<ActionPrompt | null>(null)
   const requestRevision = useRef(0)
@@ -78,11 +80,11 @@ export default function EventNetworkScreen({ route }: EventNetworkScreenProps) {
               setCursor(null)
             }
             await load()
-            setError('')
+            setActionError('')
             setFeedback(join ? 'Your profile is now available to other consenting attendees.' : 'You have left the attendee network.')
           } catch (reason) {
             setFeedback('')
-            setError(reason instanceof ApiClientError ? reason.message : 'Could not update your networking consent.')
+            setActionError(reason instanceof ApiClientError ? reason.message : 'Could not update your networking consent.')
           } finally { setWorking(null); setPrompt(null) }
         })()
       },
@@ -98,7 +100,7 @@ export default function EventNetworkScreen({ route }: EventNetworkScreenProps) {
         ? { ...row, following: result.following } : row))
       setError('')
     } catch (reason) {
-      setError(reason instanceof ApiClientError ? reason.message : 'Cannot update this follow.')
+      setActionError(reason instanceof ApiClientError ? reason.message : 'Cannot update this follow.')
     } finally { setWorking(null) }
   }
 
@@ -122,11 +124,11 @@ export default function EventNetworkScreen({ route }: EventNetworkScreenProps) {
             } else {
               await api.networking.report(member.id)
             }
-            setError('')
+            setActionError('')
             setFeedback(blocked ? 'Attendee blocked.' : 'Your report was submitted for review.')
           } catch (reason) {
             setFeedback('')
-            setError(reason instanceof ApiClientError ? reason.message : 'Could not complete the action.')
+            setActionError(reason instanceof ApiClientError ? reason.message : 'Could not complete the action.')
           } finally { setWorking(null); setPrompt(null) }
         })()
       },
@@ -213,7 +215,7 @@ export default function EventNetworkScreen({ route }: EventNetworkScreenProps) {
           </Pressable> : null}
         </>}
       </> : null}
-      {feedback ? <Text accessibilityRole="alert" style={styles.success}>{feedback}</Text> : null}
+      <FeedbackDialog error={actionError} notice={feedback} blocked={!!prompt} onDismiss={()=>{setActionError('');setFeedback('')}}/>
       {error ? <View style={styles.errorBox}>
         <Text accessibilityRole="alert" style={styles.feedback}>{error}</Text>
         {!network && <Pressable accessibilityRole="button" onPress={() => void load()}

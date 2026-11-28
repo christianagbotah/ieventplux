@@ -3,6 +3,7 @@
 import {useCallback,useEffect,useState} from 'react'
 import {ActivityIndicator,Image,Pressable,ScrollView,StyleSheet,Text,View,type DimensionValue} from 'react-native'
 import {absoluteUrl,api,ApiClientError,type EventCompetitionView,type CompetitionNomineeView,type CompetitionCategoryView} from '../api/client'
+import {FeedbackDialog} from '../components/FeedbackDialog'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {useSession} from '../store/session'
 import {theme} from '../theme'
@@ -20,6 +21,7 @@ export default function EventCompetitionsScreen({route,navigation}:EventCompetit
   const [competitions,setCompetitions]=useState<EventCompetitionView[]>([])
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
+  const [actionError,setActionError]=useState('')
   const [feedback,setFeedback]=useState('')
   const [busy,setBusy]=useState(false)
   const [prompt,setPrompt]=useState<ActionPrompt|null>(null)
@@ -56,7 +58,7 @@ export default function EventCompetitionsScreen({route,navigation}:EventCompetit
             setFeedback('Your vote for '+nominee.name+' was recorded securely.')
           }catch(reason){
             await load()
-            setError(reason instanceof ApiClientError?reason.message:'Your vote could not be recorded.')
+            setActionError(reason instanceof ApiClientError?reason.message:'Your vote could not be recorded.')
           }finally{setBusy(false);setPrompt(null)}
         })()
       },
@@ -130,7 +132,7 @@ export default function EventCompetitionsScreen({route,navigation}:EventCompetit
           })}
         </View>)}
       </View>)}
-      {feedback?<Text style={styles.success} accessibilityRole="alert">{feedback}</Text>:null}
+      <FeedbackDialog error={actionError} notice={feedback} blocked={!!prompt} onDismiss={()=>{setActionError('');setFeedback('')}}/>
       {error?<Text style={styles.error} accessibilityRole="alert">{error}</Text>:null}
     </ScrollView>
     <ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/>
