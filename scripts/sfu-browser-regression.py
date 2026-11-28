@@ -15,16 +15,22 @@ def wait_count(n):
     raise AssertionError(f'SFU participant count did not reach {n}')
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True,args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--no-sandbox'])
-    contexts=[];pages=[]
+    contexts=[];pages=[];signal_routes=[]
+    def track_signal(ws):
+        ws.connect_to_server()
+        signal_routes.append(ws)
     try:
         for i in range(8):
-            c=browser.new_context(permissions=['camera','microphone']);contexts.append(c);page=c.new_page();pages.append(page);page.goto(BASE);page.wait_for_function('!!window.sfuFixture');page.evaluate('async ([id,publish])=>window.sfuFixture.connect(id,publish)',[f'qa-{i}',i<2])
+            c=browser.new_context(permissions=['camera','microphone']);contexts.append(c);page=c.new_page();pages.append(page)
+            if i==6:page.route_web_socket('ws://127.0.0.1:17880/**',track_signal)
+            page.goto(BASE);page.wait_for_function('!!window.sfuFixture');page.evaluate('async ([id,publish])=>window.sfuFixture.connect(id,publish)',[f'qa-{i}',i<2])
         wait_count(8)
         for page in pages[2:]:
             page.wait_for_function('()=>{const s=window.sfuFixture.status();return s.connected&&s.remote===7&&s.videos>=2&&s.audios>=2}',timeout=45000)
         print('PASS 8 synthetic participants, 2 video and 2 audio subscriptions per receiving browser',flush=True)
         # Close one local SDK signaling socket; wait for the SDK to resume.
-        pages[6].evaluate('()=>window.sfuFixture.interruptSignal()')
+        assert signal_routes,'No signaling route was intercepted'
+        signal_routes[-1].close(code=1011,reason='Synthetic signaling interruption')
         pages[6].wait_for_function('()=>{const s=window.sfuFixture.status();return s.connected&&s.reconnecting>0&&s.reconnected>0&&s.videos>=2&&s.audios>=2}',timeout=45000)
         wait_count(8)
         print('PASS SDK signaling interruption and reconnect with decoded media',flush=True)
