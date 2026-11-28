@@ -29,5 +29,8 @@ test('native meeting keeps paginated tiles without restricting the server partic
   expect(code).toContain('tracks.slice(current * VISIBLE_TILES')
   expect(code).toContain('participants.length.toLocaleString')
   expect(code).not.toContain('participants.slice(0,8)')
-  expect(code).toContain('onDisconnected={leave}')
+  expect(code).toContain('onDisconnected={()=>{setConnected(false);setDisconnected(true)}}')
+  expect(code).toContain('Return to lobby')
 })
+
+test('Android screen capture requires an explicit confirmation and stops on request; connection state is visible',()=>{const code=screen('NativeMeetingRoom');expect(code).toContain("Platform.OS==='android'");expect(code).toContain('Share your screen?');expect(code).toContain('setScreenShareEnabled(!room.localParticipant.isScreenShareEnabled,{audio:false})');expect(code).toContain('Stop screen sharing');expect(code).toContain('RoomEvent.ConnectionStateChanged');expect(code).toContain('RoomEvent.ConnectionQualityChanged');expect(code).toContain('fresh admission')})

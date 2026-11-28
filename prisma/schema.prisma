@@ -2276,6 +2276,10 @@ model PersonalMeeting {
   visibility String @default("PRIVATE")
   kind String @default("VIDEO")
   status String @default("SCHEDULED")
+  scheduledAt DateTime?
+  durationMinutes Int @default(60)
+  seriesId String?
+  waitingRoom Boolean @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   host User @relation(fields:[hostId],references:[id],onDelete:Cascade)
@@ -2284,11 +2288,13 @@ model PersonalMeeting {
   contactInvites PersonalMeetingContactInvite[]
   @@index([visibility,status,createdAt])
   @@index([hostId,status])
+  @@index([seriesId,scheduledAt])
 }
 model PersonalMeetingMember {
   meetingId String
   userId String
   status String @default("ADMITTED")
+  waitingStatus String @default("NONE")
   createdAt DateTime @default(now())
   meeting PersonalMeeting @relation(fields:[meetingId],references:[id],onDelete:Cascade)
   user User @relation(fields:[userId],references:[id],onDelete:Cascade)
