@@ -57,13 +57,13 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 
 ### 2026-11-28 — Android visual acceptance checkpoint
 - [x] #188 checkout readiness and #189 verification combined main CI passed; verified web/worker runtime deployed, public health and unauthenticated verification/resend checks passed. Superseded #176/#177 closed with original history retained.
-- [ ] Publish and inspect combined Android APK; real-device email link return still outstanding.
+- [x] Signed Android QA dfa9ccc published with personal meetings; real-device email link return remains outstanding.
 - [ ] Bring forward #128 isolated visual harness against current mobile navigation: 320dp, 390dp and 150% text, Discover/login/event/tickets/Create/register/verification screens. No live service data, account credentials or provider calls in the harness.
 
 - [ ] Android visual QA re-run against current native fixes: verify compact fixture storefront bounds, persistent tabs on detail screens, repeatable validation dialog at bottom of registration and emulator-only camera preview. Real phone camera and calls remain separate.
 
 ### Personal group meetings — 2026-11-28
-- [ ] Emulator evidence showed a camera mount failure after the initial preview label appeared. Require native onCameraReady before declaring preview ready, expose front/rear selection, explicit synthetic emulator camera configuration and failure diagnostics; rerun visual acceptance without treating mount failure as a pass.
+- [x] #191 camera preview requires native onCameraReady, front/rear selection, startup timeout and diagnostics. Android emulator run 46175274290 passed 320dp, 390dp and 150% text; 30 screenshots and trees captured. Physical devices and live cross-platform media still require acceptance.
 - [x] Android QA `android-qa-3d0e4b5` published after combined CI for #192/#193 (compact storefront, bottom navigation, camera lifecycle and feedback). Physical acceptance still pending.
 - [x] Initial #194 release artifacts, web regression, mobile and production build succeeded; isolated migration passed and private admission smoke passed through signed grant verification. Correct SDK string-wire assertion for microphone-only grant and rerun full CI.
 - [x] #194 independent user-owned voice/video rooms, public discovery and private one-use 24h links merged; eight CI checks passed. Any active account can host. Staging web/worker/realtime/guard packages deployed with additive migration, backup, role and public health checks; authenticated physical-media acceptance remains open.
