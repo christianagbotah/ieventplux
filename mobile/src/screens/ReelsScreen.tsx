@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,AppState,FlatList,Pressable,RefreshControl,Share,StyleSheet,Text,View,useWindowDimensions,type ViewToken} from 'react-native'
 import {api,formatDate,type NativeEventClip} from '../api/client'
 import {useIsFocused} from '@react-navigation/native'
+import {FeedbackDialog} from '../components/FeedbackDialog'
 import {VerifiedReelMedia} from '../components/VerifiedReelMedia'
 import {trustedReelVideoUrl} from '../lib/reel-playback'
 import {useSession} from '../store/session'
@@ -12,7 +13,7 @@ import type {ReelsScreenProps} from '../navigation'
 
 const eventWebUrl=(slug:string)=>'https://ieventplux.lightworldtech.com/#/event/'+encodeURIComponent(slug)
 export default function ReelsScreen({navigation}:ReelsScreenProps){
-  const {status}=useSession()
+  const {status,user}=useSession()
   const focused=useIsFocused()
   const [appActive,setAppActive]=useState(AppState.currentState==='active')
   const [visibleClipId,setVisibleClipId]=useState<string|null>(null)
@@ -24,7 +25,8 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
   const [clips,setClips]=useState<NativeEventClip[]>([])
   const [busy,setBusy]=useState(true)
   const [refreshing,setRefreshing]=useState(false)
-  const [error,setError]=useState('')
+  const [error,setError]=useState(''),[actionError,setActionError]=useState('')
+  const reactionLock=useRef(false),reactionRevision=useRef(0)
   const [reacted,setReacted]=useState<Record<string,boolean>>({})
   const [reactionBusy,setReactionBusy]=useState<string|null>(null)
   const load=useCallback(async()=>{
@@ -34,20 +36,21 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
   },[])
   useEffect(()=>{void load()},[load])
   useEffect(()=>{const sub=AppState.addEventListener('change',state=>setAppActive(state==='active'));return()=>sub.remove()},[])
+  useEffect(()=>{reactionRevision.current++;reactionLock.current=false;setReacted({});setReactionBusy(null);setActionError('')},[user?.id])
   const like=async(clip:NativeEventClip)=>{
     if(status!=='authenticated')return navigation.navigate('Login')
-    if(reactionBusy||reacted[clip.id])return
-    setReactionBusy(clip.id)
-    try{await api.social.react(clip.id);setReacted(prev=>({...prev,[clip.id]:true}));setError('')}
-    catch{setError('Could not save your reaction. Try again.')}
-    finally{setReactionBusy(null)}
+    if(reactionLock.current||reacted[clip.id])return
+    reactionLock.current=true;const revision=reactionRevision.current;setReactionBusy(clip.id);setActionError('')
+    try{await api.social.react(clip.id);if(revision===reactionRevision.current)setReacted(prev=>({...prev,[clip.id]:true}))}
+    catch{if(revision===reactionRevision.current)setActionError('Could not save your reaction. Try again.')}
+    finally{if(revision===reactionRevision.current){reactionLock.current=false;setReactionBusy(null)}}
   }
   const share=async(clip:NativeEventClip)=>{
     try{await Share.share({message:clip.event.title+'\n'+eventWebUrl(clip.event.slug)})}
-    catch{/* Native share sheet cancelled or unavailable. */}
+    catch{setActionError('Could not open the share sheet. Try again.')}
   }
   const cardHeight=Math.max(390,Math.min(height-240,700))
-  return <FlatList style={styles.screen} contentContainerStyle={styles.content}
+  return <View style={styles.screen}><FeedbackDialog error={actionError} onDismiss={()=>setActionError('')}/><FlatList style={styles.screen} contentContainerStyle={styles.content}
     showsVerticalScrollIndicator={false} data={clips} keyExtractor={item=>item.id}
     onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewConfig}
     initialNumToRender={2} maxToRenderPerBatch={3} windowSize={5}
@@ -100,7 +103,7 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
       </View>
     </View>}
     ListFooterComponent={clips.length?<Text style={styles.footer}>Approved real videos play in Reels. Image-only event previews remain static, and simulated broadcasts are never presented as video.</Text>:null}
-  />
+  /></View>
 }
 const styles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:13,paddingTop:16,paddingBottom:32},
