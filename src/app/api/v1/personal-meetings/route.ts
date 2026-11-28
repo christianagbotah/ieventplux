@@ -3,7 +3,7 @@ import {randomUUID,randomBytes,createHash} from 'node:crypto'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
 import {errors,handle,jsonOk,rateLimit,readJson,requireUser} from '@/server/api'
-import {personalMeetingDraft,personalMeetingId,validPersonalInvite,PERSONAL_INVITE_TTL_MS} from '@/server/personal-meeting-policy'
+import {personalSchedule,personalMeetingDraft,personalMeetingId,validPersonalInvite,PERSONAL_INVITE_TTL_MS} from '@/server/personal-meeting-policy'
 import {personalMeetingAccess,personalMeetingEnabled,personalMeetingPublic,personalMeetingSelect} from '@/server/personal-meeting-service'
 import {createMeetingSfuToken,closeMeetingSfuRoom,evictMeetingSfuParticipant} from '@/server/meeting-sfu-service'
 const headers={'Cache-Control':'private, no-store'}
@@ -13,10 +13,10 @@ export async function GET(req:NextRequest){return handle(async()=>{
  const user=await requireUser();await rateLimit(req,'personal-meeting-read',90,60_000)
  if(!personalMeetingEnabled())return jsonOk({enabled:false,items:[]},{headers})
  const id=req.nextUrl.searchParams.get('id')
- if(id){if(!personalMeetingId(id))throw errors.notFound('Meeting unavailable.');const {meeting,access}=await personalMeetingAccess(id,user.id);return jsonOk({meeting:personalMeetingPublic(meeting),access},{headers})}
+ if(id){if(!personalMeetingId(id))throw errors.notFound('Meeting unavailable.');const {meeting,access}=await personalMeetingAccess(id,user.id);if(req.nextUrl.searchParams.get('waiting')==='1'){if(!access.canManage)throw errors.forbidden('Only the host can review waiting guests.');const items=meeting.waitingRoom&&meeting.status!=='ENDED'?await db.personalMeetingMember.findMany({where:{meetingId:id,status:'ADMITTED',waitingStatus:'PENDING',user:{status:'ACTIVE',deletedAt:null}},select:{user:{select:{id:true,displayName:true}}},take:100,orderBy:{createdAt:'asc'}}):[];return jsonOk({items:items.map(x=>x.user)},{headers})}return jsonOk({meeting:personalMeetingPublic(meeting),access},{headers})}
  const blocks=await db.userBlock.findMany({where:{OR:[{blockerId:user.id},{blockedId:user.id}]},select:{blockerId:true,blockedId:true}})
  const blocked=blocks.map(b=>b.blockerId===user.id?b.blockedId:b.blockerId)
- const rows=await db.personalMeeting.findMany({where:{host:{status:'ACTIVE',deletedAt:null},hostId:{notIn:blocked},AND:[{OR:[{hostId:user.id},{visibility:'PUBLIC',status:'LIVE'},{members:{some:{userId:user.id,status:'ADMITTED'}},status:{not:'ENDED'}}]},{members:{none:{userId:user.id,status:'BANNED'}}}]},select:personalMeetingSelect,orderBy:[{createdAt:'desc'},{id:'desc'}],take:100})
+ const rows=await db.personalMeeting.findMany({where:{host:{status:'ACTIVE',deletedAt:null},hostId:{notIn:blocked},AND:[{OR:[{hostId:user.id},{visibility:'PUBLIC',OR:[{status:'LIVE'},{status:'SCHEDULED',scheduledAt:{not:null}}]},{members:{some:{userId:user.id,status:'ADMITTED'}},status:{not:'ENDED'}}]},{members:{none:{userId:user.id,status:'BANNED'}}}]},select:personalMeetingSelect,orderBy:[{createdAt:'desc'},{id:'desc'}],take:100})
  return jsonOk({enabled:true,items:rows.map(personalMeetingPublic)},{headers})
 })}
 export async function POST(req:NextRequest){return handle(async()=>{
@@ -26,8 +26,10 @@ export async function POST(req:NextRequest){return handle(async()=>{
  if(body.action==='create'){
   const draft=personalMeetingDraft(body);if(!draft)throw errors.badRequest('Enter a meeting title, privacy and voice/video type.')
   await rateLimit(req,'personal-meeting-create',6,60_000)
-  const row=await db.personalMeeting.create({data:{...draft,id:'personal-'+randomUUID(),hostId:user.id},select:personalMeetingSelect})
-  return jsonOk({meeting:personalMeetingPublic(row)},{headers})
+  const schedule=personalSchedule(body);if(!schedule)throw errors.badRequest('Choose a valid future date, 15–480 minute duration, and 1–12 weekly occurrences.')
+  const seriesId=schedule.dates.length>1?randomUUID():null
+  const rows=await db.$transaction(schedule.dates.map(scheduledAt=>db.personalMeeting.create({data:{...draft,id:'personal-'+randomUUID(),hostId:user.id,scheduledAt,seriesId,durationMinutes:schedule.durationMinutes,waitingRoom:schedule.waitingRoom},select:personalMeetingSelect})))
+  return jsonOk({meeting:personalMeetingPublic(rows[0]!),meetings:rows.map(personalMeetingPublic)},{headers})
  }
  if(body.action==='redeem'){
   if(!validPersonalInvite(body.code))throw errors.badRequest('Invalid invitation.')
@@ -47,6 +49,11 @@ export async function POST(req:NextRequest){return handle(async()=>{
  }
  if(!personalMeetingId(body.id))throw errors.notFound('Meeting unavailable.')
  const id=body.id,{meeting,access}=await personalMeetingAccess(id,user.id)
+ if(body.action==='request-admission'){
+  if(!meeting.waitingRoom||meeting.status==='ENDED'||access.canManage)throw errors.conflict('Waiting room is unavailable.')
+  await db.$transaction(async tx=>{const member=await tx.personalMeetingMember.findUnique({where:{meetingId_userId:{meetingId:id,userId:user.id}}});if(member?.status==='BANNED'||member?.waitingStatus==='DENIED')throw errors.forbidden('Admission was denied.');if(!member){if(meeting.visibility!=='PUBLIC')throw errors.forbidden('Invitation required.');await tx.personalMeetingMember.create({data:{meetingId:id,userId:user.id,waitingStatus:'PENDING'}})}else if(member.waitingStatus==='NONE')await tx.personalMeetingMember.updateMany({where:{meetingId:id,userId:user.id,status:'ADMITTED',waitingStatus:'NONE'},data:{waitingStatus:'PENDING'}})}, {isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
+  const result=await personalMeetingAccess(id,user.id);return jsonOk({meeting:personalMeetingPublic(result.meeting),access:result.access},{headers})
+ }
  if(body.action==='join'){
   if(!access.canJoin)throw errors.forbidden('This meeting is not live or you have no admission.')
   await rateLimit(req,'personal-meeting-token',15,60_000)
@@ -65,6 +72,9 @@ export async function POST(req:NextRequest){return handle(async()=>{
   return jsonOk({code,expiresAt,link:'/#/personal-meetings?invite='+code},{headers})
  }else if(body.action==='revoke-invites'){
   await db.personalMeetingInvite.updateMany({where:{meetingId:id,redeemedById:null,revokedAt:null},data:{revokedAt:new Date()}})
+ }else if(body.action==='approve-admission'||body.action==='deny-admission'){
+  if(!meeting.waitingRoom||meeting.status==='ENDED'||typeof body.userId!=='string'||body.userId===user.id)throw errors.badRequest('Invalid waiting-room action.')
+  const updated=await db.personalMeetingMember.updateMany({where:{meetingId:id,userId:body.userId,status:'ADMITTED',waitingStatus:'PENDING'},data:{waitingStatus:body.action==='approve-admission'?'APPROVED':'DENIED'}});if(updated.count!==1)throw errors.conflict('This request is no longer pending.')
  }else if(body.action==='remove'){
   const target=body.userId;if(typeof target!=='string'||target.length>128||target===user.id)throw errors.badRequest('Invalid participant.')
   const exists=await db.user.findUnique({where:{id:target},select:{id:true}});if(!exists)throw errors.notFound('Participant unavailable.')

@@ -7,7 +7,7 @@ trap 'psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -c "DROP SCHEMA IF EXISTS
 psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -c "CREATE SCHEMA \"$schema\";"
 export PGOPTIONS="-c search_path=$schema"
 psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -c 'CREATE TABLE "User" ("id" TEXT PRIMARY KEY);'
-for i in 1 2; do psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f ops/migrations/20261128_personal_meetings.sql -f ops/migrations/20261128_personal_meeting_contact_invites.sql; done
+for i in 1 2; do psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f ops/migrations/20261128_personal_meetings.sql -f ops/migrations/20261128_personal_meeting_contact_invites.sql -f ops/migrations/20261128_personal_meeting_scheduling.sql; done
 psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" <<'SQL'
 INSERT INTO "User" ("id") VALUES ('host'),('guest');
 INSERT INTO "PersonalMeeting" ("id","hostId","title","updatedAt") VALUES ('room','host','Private meeting',now());

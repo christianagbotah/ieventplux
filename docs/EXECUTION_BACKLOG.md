@@ -60,7 +60,7 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [x] Signed Android QA dfa9ccc published with personal meetings; real-device email link return remains outstanding.
 - [ ] Bring forward #128 isolated visual harness against current mobile navigation: 320dp, 390dp and 150% text, Discover/login/event/tickets/Create/register/verification screens. No live service data, account credentials or provider calls in the harness.
 
-- [ ] Android visual QA re-run against current native fixes: verify compact fixture storefront bounds, persistent tabs on detail screens, repeatable validation dialog at bottom of registration and emulator-only camera preview. Real phone camera and calls remain separate.
+- [x] #191 merged after full combined CI and emulator acceptance. Android visual QA re-run against current native fixes: verify compact fixture storefront bounds, persistent tabs on detail screens, repeatable validation dialog at bottom of registration and emulator-only camera preview. Real phone camera and calls remain separate.
 
 ### Personal group meetings — 2026-11-28
 - [x] #191 camera preview requires native onCameraReady, front/rear selection, startup timeout and diagnostics. Android emulator run 46175274290 passed 320dp, 390dp and 150% text; 30 screenshots and trees captured. Physical devices and live cross-platform media still require acceptance.
@@ -70,8 +70,11 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [x] Native Create and Live entry, browser hub, shared SFU video tiles, join permissions, host moderation and end for all implemented; branch CI passed; main Android release and device acceptance pending. No fixed participant cap; capacity is infrastructure-dependent.
 - [ ] Apply additive migration twice in isolated database, full CI/API admission smoke with loopback fake media-control endpoint, checksum-verified SFU guard package and guard deployment. Enable IEVENTPLUX_PERSONAL_MEETINGS_ENABLED=true in both web and SFU guard only after migration and matching guard runtime are verified. Test two physical phones and browser cross-platform audio/video, ban/expiry/block/revocation, public visibility, expired invites, and voice-only grants before production certification.
 - [x] #195 deployed: eight checks passed, migration, runtime health and unauthorized access verified. Physical notification delivery remains pending. Account-targeted invitation vertical slice: accepted private contacts, account-bound pending/accepted/declined/revoked records, 24-hour expiry, durable in-app alert, web/native invitation inbox and host management; isolated HTTP privacy and replay tests, additive migration, runtime deployment.
-- [ ] Lobby refresh on web and mobile: automatically reflect host start, revoke stale admission on denial, never auto-activate microphone/camera; verify combined CI and Android QA.
-- [ ] Future: recurring meetings, optional waiting room, native screen sharing, verified scale and reconnection tests.
+- [x] #196 merged, branch CI and source-light build passed; verified web release deployed and preserved. Lobby refresh on web and mobile: automatically reflect host start, revoke stale admission on denial, never auto-activate microphone/camera; verify combined CI and Android QA.
+- [ ] Scheduling/admission: optional future local-time schedule, 1–12 weekly UTC occurrences (each separate room), 15–480 minute duration, calendar export (.ics), optional host waiting-room admission on web/native and SFU guard; isolated integration, migration and deployment pending.
+- [ ] Android native screen sharing: Android system consent, foreground media-projection service, video-only permission, start/stop and remote track rendering; build and real-device acceptance required. iOS publishing requires ReplayKit broadcast extension and signing; receiving screen shares already implemented.
+- [ ] Native connection state/quality indicators, SDK reconnection, explicit fresh-admission rejoin after disconnection; simulated disconnect/real network loss and capacity acceptance pending.
+- [ ] Full QA fixture population remains gated; do not inject login credentials or enable real payment, SMS or email delivery. Validate existing fixtures in isolated rehearsal; verify scoped cleanup separately.
 
 ## P0 — Runtime and release reliability
 - [ ] Run runtime role preflight as application role before and after schema changes; rehearse on disposable PostgreSQL first.

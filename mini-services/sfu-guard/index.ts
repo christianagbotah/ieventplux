@@ -46,11 +46,11 @@ async function reconcile() {
           for(const slice of batchSfuIdentities(people.map(p=>p.identity),200)){
             const [users,members,blocks]=await Promise.all([
               db.user.findMany({where:{id:{in:slice},status:'ACTIVE',deletedAt:null},select:{id:true}}),
-              db.personalMeetingMember.findMany({where:{meetingId,userId:{in:slice}},select:{userId:true,status:true}}),
+              db.personalMeetingMember.findMany({where:{meetingId,userId:{in:slice}},select:{userId:true,status:true,waitingStatus:true}}),
               db.userBlock.findMany({where:{OR:[{blockerId:personal.hostId,blockedId:{in:slice}},{blockedId:personal.hostId,blockerId:{in:slice}}]},select:{blockerId:true,blockedId:true}}),
             ])
-            const active=new Set(users.map(u=>u.id)),admitted=new Map(members.map(m=>[m.userId,m.status])),blocked=new Set(blocks.map(b=>b.blockerId===personal.hostId?b.blockedId:b.blockerId))
-            for(const userId of slice){if(personalAdmission({hostId:personal.hostId,userId,hostActive:true,userActive:active.has(userId),visibility:personal.visibility,status:personal.status,memberStatus:admitted.get(userId),blocked:blocked.has(userId)}).canJoin)continue
+            const active=new Set(users.map(u=>u.id)),admitted=new Map(members.map(m=>[m.userId,m])),blocked=new Set(blocks.map(b=>b.blockerId===personal.hostId?b.blockedId:b.blockerId))
+            for(const userId of slice){if(personalAdmission({hostId:personal.hostId,userId,hostActive:true,userActive:active.has(userId),visibility:personal.visibility,status:personal.status,memberStatus:admitted.get(userId)?.status,waitingRoom:personal.waitingRoom,waitingStatus:admitted.get(userId)?.waitingStatus,blocked:blocked.has(userId)}).canJoin)continue
               if(!dryRun)try{await client.removeParticipant(room.name,userId)}catch(error){if(!/not found|does not exist|participant not connected/i.test(String(error)))stats.errors++;continue}stats.evicted++
             }
           }
