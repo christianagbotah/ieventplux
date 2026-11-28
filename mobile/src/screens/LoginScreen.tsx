@@ -1,3 +1,4 @@
+import {FeedbackDialog} from '../components/FeedbackDialog'
 /**
  * Login — POST /api/v1/auth/login.
  *
@@ -197,8 +198,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
               ) : (
                 <Text style={styles.resetHint}>Enter your email and we will send a verification code. Resetting a password revokes existing sessions.</Text>
               )}
-              {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-              {success ? <Text style={styles.success} accessibilityLiveRegion="polite">{success}</Text> : null}
+              <FeedbackDialog error={error??undefined} notice={success??undefined} kind={resetMode?'info':'success'} onDismiss={()=>{setError(null);setSuccess(null)}}/>
               <Pressable
                 style={[styles.button, busy && styles.buttonDisabled]}
                 onPress={() => void (resetCodeSent ? finishReset() : startReset())}
@@ -235,8 +235,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
                 <Text style={styles.forgotText}>Forgot password?</Text>
               </Pressable>
 
-              {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-              {success ? <Text style={styles.success} accessibilityLiveRegion="polite">{success}</Text> : null}
+              <FeedbackDialog error={error??undefined} notice={success??undefined} kind={resetMode?'info':'success'} onDismiss={()=>{setError(null);setSuccess(null)}}/>
 
               <Pressable
                 style={[styles.button, busy && styles.buttonDisabled]}
