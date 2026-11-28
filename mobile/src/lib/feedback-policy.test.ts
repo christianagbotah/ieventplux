@@ -1,0 +1,5 @@
+import {expect,test} from 'bun:test'
+import {feedbackMessage,feedbackDismissMs} from './feedback-policy'
+import {navigationSection} from './main-tabs'
+test('errors win and only success automatically dismisses',()=>{expect(feedbackMessage('Bad request','Saved')).toEqual({kind:'error',message:'Bad request'});expect(feedbackMessage('', ' Saved ')).toEqual({kind:'success',message:'Saved'});expect(feedbackMessage('','Notice','info')?.kind).toBe('info');expect(feedbackMessage(' ',' ')).toBeNull();expect(feedbackDismissMs('success')).toBe(2800);expect(feedbackDismissMs('error')).toBeNull();expect(feedbackDismissMs('info')).toBeNull()})
+test('detail and management pages keep navigation, active media and authentication hide it',()=>{expect(navigationSection('MarketplaceStore')).toBe('Marketplace');expect(navigationSection('SellerProduct')).toBe('CreateHub');expect(navigationSection('EventDetail')).toBe('Discover');expect(navigationSection('VerifyEmail')).toBe('Account');expect(navigationSection('MeetingAccess')).toBe('Discover');for(const route of ['Login','Register','Checkin','NativeMeeting','Broadcast'])expect(navigationSection(route)).toBeNull()})

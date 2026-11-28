@@ -1,8 +1,9 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
-import {Alert,AppState,Pressable,StyleSheet,Text,View} from 'react-native'
+import {AppState,Pressable,StyleSheet,Text,View} from 'react-native'
 import {useIsFocused} from '@react-navigation/native'
 import {subscribeActivity} from '../lib/activity-signal'
 import {api,formatMinor} from '../api/client'
+import {FeedbackDialog} from './FeedbackDialog'
 import {ActionDialog,type ActionPrompt} from './ActionDialog'
 import {mobileDesign} from '../ui/PremiumUI'
 import {type CheckoutReview,checkoutMethodLabel,stockHoldLabel,inventoryHoldFingerprint,canPrepareCheckout,purchaseRequestBody,purchaseRequestFingerprint,requestStatusLabel,availableRequestDecisions,decisionLabel,type PurchaseRequestRow,type RequestDecision,type ReviewedBasket,type PurchaseRequestHistory} from '../lib/marketplace-requests'
@@ -47,8 +48,8 @@ export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInve
    const result=await api.marketplace.createPurchaseRequest(slug,purchaseRequestBody(pending,retry.current.get(fingerprint)!))
    if(result.checkoutEnabled!==false||result.inventoryReserved!==false)throw new Error('Unexpected purchase request response.')
    if(!active.current)return
-   retry.current.delete(fingerprint);setNotice('Purchase request received. Reference: '+result.request.id);Alert.alert('Request submitted','Your purchase request has been sent to the seller.');onSubmitted(pending);await load()
-  }catch(e){if(active.current){const message=e instanceof Error?e.message:'Could not submit. Retry with the same reviewed basket.';setSubmissionError(message);Alert.alert('Request not submitted',message)}}
+   retry.current.delete(fingerprint);setNotice('Purchase request received. Reference: '+result.request.id);onSubmitted(pending);await load()
+  }catch(e){if(active.current){const message=e instanceof Error?e.message:'Could not submit. Retry with the same reviewed basket.';setSubmissionError(message)}}
   finally{locked.current=false;if(active.current){setPending(null);setSubmitting(false)}}
  }
  async function decide(){
@@ -58,8 +59,8 @@ export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInve
    const result=await api.marketplace.decidePurchaseRequest(decision.id,decision.status)
    if(result.checkoutEnabled!==false||result.inventoryReserved!==false)throw new Error('Unexpected purchase request response.')
    if(!active.current)return
-   setNotice(requestStatusLabel(result.request.status));Alert.alert('Request updated',requestStatusLabel(result.request.status));await load()
-  }catch(e){if(active.current){const message=e instanceof Error?e.message:'Could not update request.';setSubmissionError(message);Alert.alert('Request not updated',message);await load()}}
+   setNotice(requestStatusLabel(result.request.status));await load()
+  }catch(e){if(active.current){const message=e instanceof Error?e.message:'Could not update request.';setSubmissionError(message);await load()}}
   finally{locked.current=false;if(active.current){setDecision(null);setSubmitting(false)}}
  }
  function confirmHold(id:string,release:boolean){
@@ -86,8 +87,7 @@ export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInve
   <Text style={styles.muted}>Purchase requests are non-binding. Temporary stock holds are separate; no payment is collected.</Text>
   {!seller&&quote?<Pressable accessibilityRole="button" disabled={submitting} style={styles.primary} onPress={()=>setPending(quote)}><Text style={styles.primaryText}>Submit purchase request · {formatMinor(quote.totalMinor,'GHS')}</Text></Pressable>:null}
   {!seller&&!quote?<Text style={styles.muted}>Review your basket to submit a new request.</Text>:null}
-  {submissionError?<Text accessibilityRole="alert" style={styles.error}>{submissionError}</Text>:null}
-  {notice?<Text accessibilityLiveRegion="polite" style={styles.muted}>{notice}</Text>:null}
+  <FeedbackDialog onDismiss={()=>{setSubmissionError('');setNotice('')}} error={submissionError} notice={notice} blocked={!!holdPrompt}/>
   <Pressable accessibilityRole="button" disabled={loading} style={styles.secondary} onPress={()=>void load()}><Text style={styles.secondaryText}>{loading?'Refreshing…':'Refresh requests'}</Text></Pressable>
   {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
   {history&&history.requests.length===0?<Text style={styles.muted}>No requests yet.</Text>:null}

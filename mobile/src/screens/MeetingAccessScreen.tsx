@@ -5,18 +5,20 @@
  * This is NOT yet a native LiveKit video client; that requires a compatible
  * react-native-webrtc + LiveKit custom development build, not Expo Go.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {useIsFocused} from '@react-navigation/native'
+import {FeedbackDialog} from '../components/FeedbackDialog'
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera'
 import Constants, { ExecutionEnvironment } from 'expo-constants'
 import {
-  ActivityIndicator, Linking, Platform, Pressable,
+  ActivityIndicator, AppState, Linking, Platform, Pressable,
   ScrollView, StyleSheet, Text, View,
 } from 'react-native'
 import { api, ApiClientError, absoluteUrl } from '../api/client'
 import type { MeetingAccessScreenProps } from '../navigation'
 import { theme } from '../theme'
 import {PremiumBackdrop,TileGlyph,LabelPill,mobileDesign} from '../ui/PremiumUI'
-import { nativePermissionStatus, secureMeetingUrl } from '../lib/meeting-device-access'
+import { nativePermissionStatus, secureMeetingUrl, ensureDevicePermission,cameraPreviewAllowed } from '../lib/meeting-device-access'
 import { mayEnterNativeRoom, validNativeMeetingCredentials } from '../lib/native-meeting-policy'
 
 type MeetingData = Awaited<ReturnType<typeof api.meetings.forEvent>>
@@ -24,14 +26,20 @@ type LoadState = { status: 'loading' } | { status: 'error'; reason: string } | {
 
 export default function MeetingAccessScreen({ route, navigation }: MeetingAccessScreenProps) {
   const { eventId } = route.params
-  const [camera, askCamera] = useCameraPermissions()
-  const [microphone, askMicrophone] = useMicrophonePermissions()
+  const [camera, askCamera, readCamera] = useCameraPermissions()
+  const [microphone, askMicrophone, readMicrophone] = useMicrophonePermissions()
   const [room, setRoom] = useState<LoadState>({ status: 'loading' })
   const [busy, setBusy] = useState<'camera' | 'microphone' | 'opening' | 'joining' | null>(null)
   const [joinMic, setJoinMic] = useState(true)
   const [joinCamera, setJoinCamera] = useState(true)
   const [preview, setPreview] = useState(false)
   const [notice, setNotice] = useState('')
+  const [failure,setFailure]=useState('')
+  const [foreground,setForeground]=useState(AppState.currentState==='active')
+  const focused=useIsFocused(),focusRef=useRef(focused),lock=useRef(false)
+  focusRef.current=focused
+  const refreshPermissions=useCallback(()=>{void Promise.allSettled([readCamera(),readMicrophone()])},[readCamera,readMicrophone])
+  useEffect(()=>{if(!focused){setPreview(false);return}setForeground(AppState.currentState==='active');refreshPermissions();const sub=AppState.addEventListener('change',state=>{setForeground(state==='active');if(state==='active')refreshPermissions();else setPreview(false)});return()=>sub.remove()},[focused,refreshPermissions])
 
   const load = useCallback(async () => {
     setRoom({ status: 'loading' })
@@ -50,34 +58,34 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
   useEffect(() => { if (!camera?.granted) setPreview(false) }, [camera?.granted])
 
   const ask = async (kind: 'camera' | 'microphone') => {
-    if (busy) return
-    setBusy(kind)
-    setNotice('')
+    if (lock.current||!focusRef.current) return
+    lock.current=true;setBusy(kind)
+    setNotice('');setFailure('')
     try {
-      const result = kind === 'camera' ? await askCamera() : await askMicrophone()
+      const result = kind === 'camera' ? await ensureDevicePermission(readCamera,askCamera) : await ensureDevicePermission(readMicrophone,askMicrophone)
+      if(!focusRef.current)return
       if (result.granted) {
-        setNotice(kind === 'camera'
-          ? 'Camera permission granted. You can start a private camera preview below.'
-          : 'Microphone permission granted. No audio is recorded by this diagnostic.')
+        if(kind==='camera'){setPreview(true);return}
+        setNotice('Microphone permission granted. No audio is recorded by this diagnostic.')
       } else {
-        setNotice(kind === 'camera'
+        setFailure(kind === 'camera'
           ? 'Camera permission is still denied. Check the phone settings for iEventPlux.'
           : 'Microphone permission is still denied. Check the phone settings for iEventPlux.')
       }
     } catch {
-      setNotice('This device could not complete the permission request. Review the app permissions in system settings.')
-    } finally { setBusy(null) }
+      setFailure('This device could not complete the permission request. Review the app permissions in system settings.')
+    } finally { lock.current=false;setBusy(null) }
   }
 
   const openSettings = async () => {
     try { await Linking.openSettings() }
     catch {
-      setNotice('Open your phone settings, find iEventPlux, and allow camera and microphone access.')
+      setFailure('Open your phone settings, find iEventPlux, and allow camera and microphone access.')
     }
   }
 
   const joinNativeMeeting = async () => {
-    if (room.status !== 'ready' || !room.data.meeting || busy) return
+    if (room.status !== 'ready' || !room.data.meeting || lock.current||!focusRef.current) return
     const meeting = room.data.meeting
     if (!mayEnterNativeRoom({
       meetingStatus: meeting.status,
@@ -87,17 +95,17 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
       setNotice('Native video calling needs a custom iEventPlux build and an active LiveKit meeting.')
       return
     }
-    setBusy('joining')
-    setNotice('')
+    lock.current=true;setBusy('joining')
+    setNotice('');setFailure('');setPreview(false)
     try {
       // Native OS permission prompts are directly tied to this Join button.
       // Both devices can be disabled to join as a listener without prompts.
-      if (joinMic && !microphone?.granted) {
-        const granted = await askMicrophone()
+      if (joinMic) {
+        const granted = await ensureDevicePermission(readMicrophone,askMicrophone)
         if (!granted.granted) throw new Error('Microphone access is required for joining with microphone on. Switch it off to listen only, or allow access in phone settings.')
       }
-      if (joinCamera && !camera?.granted) {
-        const granted = await askCamera()
+      if (joinCamera) {
+        const granted = await ensureDevicePermission(readCamera,askCamera)
         if (!granted.granted) throw new Error('Camera access is required for joining with camera on. Switch it off to join without video, or allow access in phone settings.')
       }
       setPreview(false)
@@ -106,20 +114,21 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
       if (!validNativeMeetingCredentials(credentials)) {
         throw new Error('The media server returned invalid secure meeting credentials.')
       }
+      if(!focusRef.current)return
       navigation.navigate('NativeMeeting', {
         meetingId: meeting.id, serverUrl: credentials.serverUrl, token: credentials.token,
         microphone: joinMic, camera: joinCamera,
       })
     } catch (error) {
-      setNotice(error instanceof ApiClientError ? error.message :
+      setFailure(error instanceof ApiClientError ? error.message :
         error instanceof Error ? error.message : 'Unable to join the live meeting.')
     } finally {
-      setBusy(null)
+      lock.current=false;setBusy(null)
     }
   }
 
   const openWebMeeting = async () => {
-    if (room.status !== 'ready' || !room.data.meeting || busy) return
+    if (room.status !== 'ready' || !room.data.meeting || lock.current||!focusRef.current) return
     const meeting = room.data.meeting
     if (meeting.status !== 'LIVE') {
       setNotice('The organizer has not started this meeting. Please check again later.')
@@ -131,13 +140,13 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
       return
     }
     setPreview(false) // Release the local camera before a separate browser requests it.
-    setBusy('opening')
+    lock.current=true;setBusy('opening');setFailure('');setNotice('')
     try {
       await Linking.openURL(url)
       setNotice('Opened the meeting in your system browser. You may need to sign in again there, then allow camera and microphone access.')
     } catch {
-      setNotice('Could not open the secure meeting link. Use Chrome or Safari to visit the iEventPlux event page.')
-    } finally { setBusy(null) }
+      setFailure('Could not open the secure meeting link. Use Chrome or Safari to visit the iEventPlux event page.')
+    } finally { lock.current=false;setBusy(null) }
   }
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -148,7 +157,7 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
       <Text style={styles.description}>Join a secure event meeting directly in the app. Choose your camera and microphone preferences before entering.</Text>
       <View style={styles.heroFoot}><Text style={styles.heroFootText}>NATIVE LIVEKIT VIDEO</Text><Text style={styles.heroFootText}>SECURE EVENT ACCESS</Text></View>
     </View>
-    {notice?<Text accessibilityRole="alert" style={styles.notice}>{notice}</Text>:null}
+    <FeedbackDialog onDismiss={()=>{setFailure('');setNotice('')}} error={failure} notice={notice} kind="info" blocked={busy!==null}/>
 
     <View style={styles.card}>
       <View style={styles.cardHead}><TileGlyph kind="scanner" size={46}/><View style={styles.cardHeadText}><Text style={styles.cardTitle}>Check your devices</Text><Text style={styles.cardDescription}>OS permissions are requested only when you choose to enable them.</Text></View></View>
@@ -159,9 +168,18 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Request native camera permission"
           style={styles.secondaryButton} disabled={busy !== null} onPress={() => void ask('camera')}>
-          {busy === 'camera' ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.secondaryText}>{camera?.granted ? 'Recheck' : 'Allow camera'}</Text>}
+          {busy === 'camera' ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.secondaryText}>{camera?.granted ? 'Test camera' : 'Allow camera'}</Text>}
         </Pressable>
       </View>
+      {camera?.granted && <Pressable
+        accessibilityRole="button" accessibilityLabel={preview ? 'Stop local camera preview' : 'Start local camera preview'}
+        style={[styles.secondaryButton, styles.previewToggle]} onPress={() => {setFailure('');setNotice('');setPreview((current) => !current)}}>
+        <Text style={styles.secondaryText}>{preview ? 'Stop camera preview' : 'Preview my camera'}</Text>
+      </Pressable>}
+      {cameraPreviewAllowed(focused,foreground,preview,!!camera?.granted) && <View style={styles.previewWrap}>
+        <CameraView style={styles.cameraView} facing="front" onMountError={()=>{setPreview(false);setFailure('Camera could not start. Close other apps using the camera, check system permissions and try again.')}} />
+        <Text style={styles.previewNote}>Local preview only · no recording or upload</Text>
+      </View>}
       <View style={styles.permissionRow}>
         <View style={styles.permissionInfo}>
           <Text style={styles.permissionTitle}>Microphone  ◉</Text>
@@ -176,15 +194,7 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
         onPress={() => void openSettings()} accessibilityRole="button" style={styles.settingsButton}>
         <Text style={styles.settingsText}>Open app permissions in system settings</Text>
       </Pressable>}
-      {camera?.granted && <Pressable
-        accessibilityRole="button" accessibilityLabel={preview ? 'Stop local camera preview' : 'Start local camera preview'}
-        style={[styles.secondaryButton, styles.previewToggle]} onPress={() => setPreview((current) => !current)}>
-        <Text style={styles.secondaryText}>{preview ? 'Stop camera preview' : 'Preview my camera'}</Text>
-      </Pressable>}
-      {preview && camera?.granted && <View style={styles.previewWrap}>
-        <CameraView style={styles.cameraView} facing="front" />
-        <Text style={styles.previewNote}>Local preview only · no recording or upload</Text>
-      </View>}
+
     </View>
 
     <View style={styles.card}>
@@ -203,11 +213,11 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
             <View style={styles.nativeOptions}>
               <Text style={styles.meetingTitle}>Choose how you join</Text>
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: joinMic }}
-                style={styles.optionRow} onPress={() => setJoinMic((value) => !value)}>
+                style={styles.optionRow} disabled={busy!==null} onPress={() => setJoinMic((value) => !value)}>
                 <Text style={styles.optionText}>{joinMic ? '☑' : '☐'}  Join with microphone</Text>
               </Pressable>
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: joinCamera }}
-                style={styles.optionRow} onPress={() => setJoinCamera((value) => !value)}>
+                style={styles.optionRow} disabled={busy!==null} onPress={() => setJoinCamera((value) => !value)}>
                 <Text style={styles.optionText}>{joinCamera ? '☑' : '☐'}  Join with camera</Text>
               </Pressable>
               <Text style={styles.cardDescription}>Keep both off for listen-only. All attendees join the same LiveKit event room without an artificial attendee limit.</Text>
