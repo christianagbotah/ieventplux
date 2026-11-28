@@ -1,0 +1,70 @@
+name: iOS ReplayKit native build QA
+on:
+  pull_request:
+    paths:
+      - 'mobile/native-support/**'
+      - 'mobile/src/screens/NativeMeetingRoom.tsx'
+      - '.github/workflows/ios-replaykit-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unsigned-ios:
+    runs-on: macos-15
+    timeout-minutes: 50
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      IEVENTPLUX_IOS_REPLAYKIT_BUILD: 'yes'
+      EXPO_PUBLIC_IEVENTPLUX_IOS_REPLAYKIT_QA: 'yes'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.14'
+      - name: Install locked native dependencies and generate iOS project
+        working-directory: mobile
+        run: |
+          bun install --frozen-lockfile
+          bun test src/ui/meeting-premium.test.ts
+          bunx tsc --noEmit
+          bunx expo prebuild --platform ios --no-install
+      - name: Configure and verify extension target idempotently
+        working-directory: mobile
+        run: |
+          ruby -c native-support/configure-replaykit.rb
+          ruby native-support/configure-replaykit.rb
+          ruby native-support/configure-replaykit.rb
+          ruby -rxcodeproj -e 'p=Xcodeproj::Project.open(Dir["ios/*.xcodeproj"].first);a=p.targets.find{|t|t.product_type=="com.apple.product-type.application"};e=p.targets.select{|t|t.name=="BroadcastExtension"};abort unless e.size==1 && a.dependencies.count{|d|d.target==e.first}==1 && a.copy_files_build_phases.count{|b|b.name=="Embed App Extensions" && b.files_references.include?(e.first.product_reference)}==1 && e.first.source_build_phase.files_references.size==5 && e.first.build_configurations.all?{|c|c.build_settings["PRODUCT_NAME"]=="BroadcastExtension"} && e.first.product_reference.path=="BroadcastExtension.appex";puts "EXTENSION_TARGET_STRUCTURE_PASS"'
+          pod install --project-directory=ios
+      - name: Compile unsigned app and embedded extension for iOS simulator
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          workspace=(ios/*.xcworkspace)
+          test "${#workspace[@]}" = 1
+          scheme=$(ruby -rxcodeproj -e 'p=Xcodeproj::Project.open(Dir["ios/*.xcodeproj"].first);puts p.targets.find{|t|t.product_type=="com.apple.product-type.application"}.name')
+          xcodebuild -workspace "${workspace[0]}" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ievx-ios" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > "$RUNNER_TEMP/ievx-ios-build.log" 2>&1 || { tail -120 "$RUNNER_TEMP/ievx-ios-build.log"; exit 1; }
+          python3 - <<'PY'
+          import os, pathlib, plistlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'ievx-ios/Build/Products/Release-iphonesimulator'
+          apps=[a for a in root.glob('*.app') if (a/'PlugIns/BroadcastExtension.appex').is_dir()]
+          assert len(apps)==1, 'Expected embedded ReplayKit extension'
+          app=apps[0]; p=plistlib.loads((app/'Info.plist').read_bytes()); e=plistlib.loads((app/'PlugIns/BroadcastExtension.appex/Info.plist').read_bytes())
+          assert p['RTCAppGroupIdentifier']=='group.com.lightworld.ieventplux'
+          assert p['RTCScreenSharingExtension']==e['CFBundleIdentifier']=='com.lightworld.ieventplux.BroadcastExtension'
+          assert e['NSExtension']['NSExtensionPointIdentifier']=='com.apple.broadcast-services-upload'
+          print('UNSIGNED_REPLAYKIT_NATIVE_BUILD_PASS; physical and signing acceptance still required')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-replaykit-build-diagnostics
+          path: ${{ runner.temp }}/ievx-ios-build.log
+          if-no-files-found: ignore
+          retention-days: 7

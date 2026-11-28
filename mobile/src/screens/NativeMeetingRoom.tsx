@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef,useState } from 'react'
 import {
-  ActivityIndicator, FlatList, Linking,Platform,Pressable, StyleSheet, Text, View,
+  ActivityIndicator, FlatList, Linking,Platform,Pressable,findNodeHandle,NativeModules, StyleSheet, Text, View,
 } from 'react-native'
 import {useCameraPermissions,useMicrophonePermissions} from 'expo-camera'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -14,6 +14,7 @@ import {
   registerGlobals, useParticipants, useRoomContext, useTracks,
   type TrackReferenceOrPlaceholder,
 } from '@livekit/react-native'
+import {ScreenCapturePickerView} from '@livekit/react-native-webrtc'
 import { Track, RoomEvent, ConnectionQuality } from 'livekit-client'
 import { api, ApiClientError } from '../api/client'
 import type { NativeMeetingScreenProps } from '../navigation'
@@ -29,6 +30,8 @@ registerGlobals()
 
 type DeviceKind = 'camera' | 'microphone' | 'screen'
 const VISIBLE_TILES = 8
+// Disabled in ordinary builds until signed-device ReplayKit acceptance passes.
+const IOS_REPLAYKIT_QA=process.env.EXPO_PUBLIC_IEVENTPLUX_IOS_REPLAYKIT_QA==='yes'
 
 function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave: () => void;voiceOnly?:boolean;screenAllowed?:boolean }) {
   const room = useRoomContext()
@@ -38,6 +41,9 @@ function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave
   const [,requestCamera,readCamera] = useCameraPermissions()
   const [,requestMicrophone,readMicrophone] = useMicrophonePermissions()
 
+  const screenCaptureRef=useRef(null)
+  const iosScreenShare=Platform.OS==='ios'&&IOS_REPLAYKIT_QA
+  const screenSupported=Platform.OS==='android'||iosScreenShare
   const lock=useRef(false)
   const toggle = async (kind: DeviceKind) => {
     if (lock.current) return
@@ -52,7 +58,7 @@ function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave
         }
         await room.localParticipant.setMicrophoneEnabled(turnOn)
       } else if(kind==='screen'){
-        if(!screenAllowed||voiceOnly||Platform.OS!=='android')throw Error('Screen sharing is unavailable in this room.');await room.localParticipant.setScreenShareEnabled(!room.localParticipant.isScreenShareEnabled,{audio:false})
+        if(!screenAllowed||voiceOnly||!screenSupported)throw Error('Screen sharing is unavailable in this room.');const turnOn=!room.localParticipant.isScreenShareEnabled;if(turnOn&&iosScreenShare){const tag=findNodeHandle(screenCaptureRef.current);const picker=NativeModules.LKRNScreenCapturePickerViewManager;if(tag==null||typeof picker?.show!=='function')throw Error('This build does not contain the iOS screen capture picker.');await picker.show(tag)}await room.localParticipant.setScreenShareEnabled(turnOn,{audio:false})
       } else {
         const turnOn=!room.localParticipant.isCameraEnabled
         if(turnOn){
@@ -64,7 +70,7 @@ function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave
     } catch(reason) {
       setError(reason instanceof Error?reason.message:kind==='camera'
         ? 'Camera could not start. Allow camera permission in app settings and retry.'
-        :kind==='screen'?'Screen sharing could not start. Check the Android screen capture prompt and retry.':'Microphone could not start. Allow microphone permission in app settings and retry.')
+        :kind==='screen'?'Screen sharing could not start. Check the system screen capture prompt and retry.':'Microphone could not start. Allow microphone permission in app settings and retry.')
     } finally {
       lock.current=false;setWorking(null);setSharePrompt(null)
     }
@@ -93,7 +99,8 @@ function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave
         <Text style={styles.leaveIcon}>⌁</Text><Text style={styles.leaveText}>Leave</Text>
       </Pressable>
     </View>
-    {screenAllowed&&!voiceOnly&&Platform.OS==='android'?<Pressable accessibilityRole="button" disabled={working!==null} onPress={()=>{if(isScreenShareEnabled)void toggle('screen');else setSharePrompt({title:'Share your screen?',description:'Other meeting participants can see the screen you select. Close private information first. Android will ask you to confirm screen capture.',confirmLabel:'Continue to Android prompt',onConfirm:()=>void toggle('screen')})}} style={[styles.pageButton,{alignItems:'center'}]}><Text style={styles.pageText}>{working==='screen'?'Updating screen sharing…':isScreenShareEnabled?'Stop screen sharing':'Share screen'}</Text></Pressable>:null}
+    {screenAllowed&&!voiceOnly&&iosScreenShare?<ScreenCapturePickerView ref={screenCaptureRef}/>:null}
+    {screenAllowed&&!voiceOnly&&screenSupported?<Pressable accessibilityRole="button" disabled={working!==null} onPress={()=>{if(isScreenShareEnabled)void toggle('screen');else setSharePrompt({title:'Share your screen?',description:'Other meeting participants can see the screen you select. Close private information first. Your phone will ask you to confirm screen capture.',confirmLabel:'Continue to system prompt',onConfirm:()=>void toggle('screen')})}} style={[styles.pageButton,{alignItems:'center'}]}><Text style={styles.pageText}>{working==='screen'?'Updating screen sharing…':isScreenShareEnabled?'Stop screen sharing':'Share screen'}</Text></Pressable>:null}
     <ActionDialog prompt={sharePrompt} busy={working!==null} onDismiss={()=>setSharePrompt(null)}/>
   </View>
 }
@@ -239,7 +246,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
         <ActivityIndicator size="large" color={theme.colors.primary} />
         <Text style={styles.loadingText}>Preparing native audio and media…</Text>
       </View>}
-    <Text style={styles.footer}>SECURE LIVEKIT CALL  ·  MICROPHONE & CAMERA CONTROLS  ·  {personal&&!voiceOnly&&Platform.OS==='android'?'ANDROID SCREEN SHARING':'MEDIA PRIVACY CONTROLS'}</Text>
+    <Text style={styles.footer}>SECURE LIVEKIT CALL  ·  MICROPHONE & CAMERA CONTROLS  ·  {personal&&!voiceOnly&&(Platform.OS==='android'||(Platform.OS==='ios'&&IOS_REPLAYKIT_QA))?'SCREEN SHARING':'MEDIA PRIVACY CONTROLS'}</Text>
   </SafeAreaView>
 }
 
