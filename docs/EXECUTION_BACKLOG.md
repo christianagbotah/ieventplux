@@ -60,6 +60,8 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [ ] Publish and inspect combined Android APK; real-device email link return still outstanding.
 - [ ] Bring forward #128 isolated visual harness against current mobile navigation: 320dp, 390dp and 150% text, Discover/login/event/tickets/Create/register/verification screens. No live service data, account credentials or provider calls in the harness.
 
+- [ ] Android visual QA re-run against current native fixes: verify compact fixture storefront bounds, persistent tabs on detail screens, repeatable validation dialog at bottom of registration and emulator-only camera preview. Real phone camera and calls remain separate.
+
 ## P0 — Runtime and release reliability
 - [ ] Run runtime role preflight as application role before and after schema changes; rehearse on disposable PostgreSQL first.
 - [ ] Review additive migration order, role ownership, constraints, defaults, indexes, rollback compatibility; test twice.

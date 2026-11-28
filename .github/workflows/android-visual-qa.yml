@@ -138,7 +138,7 @@ jobs:
           python3 scripts/android-visual-smoke.py
           grep -F 'GET /api/v1/discovery/home' android-visual-qa/fixture.log
           grep -F 'GET /api/v1/events/visual-event' android-visual-qa/fixture.log
-          test "$(find android-visual-qa -name '*.png' | wc -l)" -eq 21
+          test "$(find android-visual-qa -name '*.png' | wc -l)" -eq 30
 
       - name: Upload synthetic native screenshots and accessibility trees
         if: always()

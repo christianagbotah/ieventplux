@@ -30,6 +30,8 @@ HOME = {"featured":[EVENT],"upcoming":[EVENT],"liveNow":[],"categories":[{"id":"
 DETAIL = {"event":EVENT,"stats":{"followers":4,"going":15,"comments":0},
           "mine":{"saved":False,"going":False,"following":False},"canManage":False}
 
+STORE={"id":"visual-store","slug":"visual-boutique","name":"Visual QA Boutique","tagline":"Style for every occasion","category":"Fashion","logoUrl":BASE+"/fixtures/cover.png","coverUrl":BASE+"/fixtures/cover.png","country":"GH","city":"Accra","verificationState":"UNVERIFIED","productCount":0,"status":"ACTIVE","description":"Synthetic visual QA storefront"}
+
 def png():
     """Deterministic geometric sample poster, no external imagery."""
     w,h=640,360
@@ -60,6 +62,9 @@ class Fixture(BaseHTTPRequestHandler):
             "/api/v1/discovery/locations":{"countries":[{"code":"GH","count":1}]},
             "/api/v1/events":{"items":[EVENT],"total":1,"page":1,"pageSize":12},
             "/api/v1/events/visual-event":DETAIL,
+            "/api/v1/events/visual-event/meeting":{"enabled":True,"canManage":False,"meeting":{"id":"visual-meeting","title":"Visual fixture meeting","status":"SCHEDULED","mediaEngine":"sfu","screenShareEnabled":False}},
+            "/api/v1/marketplace/stores":{"stores":[STORE],"checkoutEnabled":False},
+            "/api/v1/marketplace/stores/visual-boutique":{"store":STORE,"products":[],"canManage":False,"checkoutEnabled":False},
             "/api/v1/health":{"status":"fixture-only"}
         }
         if route=="/fixtures/cover.png":

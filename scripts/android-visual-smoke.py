@@ -112,6 +112,32 @@ def scenario(tag,width,height,font_scale):
     capture(tag+"-event",width,height)
     scroll_until("Tickets & entry",width,height)
     capture(tag+"-tickets",width,height)
+    # Details retain the bottom tab bar. Return to discovery, then open the
+    # fixture store and measure the actual rendered cover using its a11y bounds.
+    within(wait("Shop"),width,height)
+    tap(wait("Shop"))
+    store=scroll_until("Explore Visual QA Boutique storefront",width,height)
+    tap(store)
+    cover=wait("Visual QA Boutique storefront cover")
+    within(cover,width,height)
+    x1,y1,x2,y2=bounds(cover)
+    if y2-y1>(x2-x1)*(0.82 if font_scale==1.0 else 1.05):
+        raise AssertionError("Storefront cover is not compact: "+str(bounds(cover)))
+    within(wait("Create"),width,height)
+    capture(tag+"-storefront",width,height)
+    # Exercise only the native camera diagnostic with the emulator's synthetic
+    # camera; no meeting token, server media, recording or live upload.
+    shell("pm","grant",PACKAGE,"android.permission.CAMERA")
+    launch()
+    tap(scroll_until("View featured event City Culture Weekend",width,height))
+    tap(scroll_until("Open this event's group meeting and device permissions",width,height))
+    test_camera=scroll_until("Request native camera permission",width,height)
+    tap(test_camera)
+    preview=scroll_until("Local preview only",width,height)
+    within(preview,width,height)
+    capture(tag+"-camera-preview",width,height)
+    tap(scroll_until("Stop local camera preview",width,height))
+
     # Creator entry must remain visible in the bottom navigation and not hide
     # behind an external browser. All of these routes are anonymous/read-only.
     launch()
@@ -131,6 +157,16 @@ def scenario(tag,width,height,font_scale):
     tap(register)
     wait("Full name",contains=True)
     capture(tag+"-register",width,height)
+    # Trigger a validation error from the bottom of the page and ensure the
+    # native dialog is visible without scrolling. Dismiss and retry same error.
+    tap(scroll_until("Create account",width,height))
+    wait("Something went wrong")
+    capture(tag+"-validation-dialog",width,height)
+    tap(wait("Close"))
+    tap(scroll_until("Create account",width,height))
+    wait("Something went wrong")
+    tap(wait("Close"))
+
     # Dedicated verification route must work without a secret in the URI;
     # signed-out visitors are directed to authentication, not to a mutation.
     shell("am","start","-W","-a","android.intent.action.VIEW","-d","ieventpluxvisualqa://verify-email","-p",PACKAGE)
