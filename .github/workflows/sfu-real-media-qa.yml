@@ -26,7 +26,7 @@ jobs:
       - name: Install locked JS SDK and isolated browser tooling
         run: |
           bun install --frozen-lockfile
-          python3 -m pip install --user playwright==1.56.1
+          python3 -m pip install --user playwright==1.56.0
           python3 -m playwright install --with-deps chromium
           bun build scripts/sfu-browser-fixture.ts --target=browser --outfile "$RUNNER_TEMP/sfu-fixture.js"
       - name: Run real loopback-only SFU with generated CI credentials
