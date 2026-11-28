@@ -19,3 +19,7 @@ Use a local oneshot service to invoke this script after the verified deployment 
 ## Testing
 
 The Runtime retention safety tests workflow checks archive path traversal, unexpected local data, changed files, source checkout protection, compiled upload route separation and reviewed source-asset handling on Python 3.9. Recovery publication is independently verified by the promotion workflow. Neither workflow switches services or migrates a live database.
+
+## Private refresh proposal
+
+After a verified deployment, the operator can prepare a new root-owned 0600 selection file containing only `active` (same service keys, explicit component/name/SHA per service) and `rollback` (three distinct paths from one SHA). Run `python3 scripts/plan-runtime-retention-refresh.py --manifest <private-manifest> --selection <private-selection>`. The planner locks against deployments, checks actual active service paths and health, verifies local provenance and durable release metadata, byte-compares the selected rollback archives, and writes a new 0600 proposal under a unique private `/tmp` directory. It removes newly protected entries from the existing candidate list and never nominates old active/rollback paths. It does **not** update the watched manifest, authorize deletion, or invoke retention. Review the proposal and all reference/candidate evidence before any separate authorized atomic activation; the retention script independently rechecks its gates. Guard and monitor remain outside the three-component deletion allowlist.
