@@ -17,6 +17,8 @@ import {
 import { Track } from 'livekit-client'
 import { api, ApiClientError } from '../api/client'
 import type { NativeMeetingScreenProps } from '../navigation'
+import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
+import {useSession} from '../store/session'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 import {ensureDevicePermission} from '../lib/meeting-device-access'
 import { theme } from '../theme'
@@ -27,7 +29,7 @@ registerGlobals()
 type DeviceKind = 'camera' | 'microphone'
 const VISIBLE_TILES = 8
 
-function RoomControls({ onLeave }: { onLeave: () => void }) {
+function RoomControls({ onLeave,voiceOnly=false }: { onLeave: () => void;voiceOnly?:boolean }) {
   const room = useRoomContext()
   const { isCameraEnabled, isMicrophoneEnabled } = useLocalParticipant()
   const [working, setWorking] = useState<DeviceKind | null>(null)
@@ -75,14 +77,14 @@ function RoomControls({ onLeave }: { onLeave: () => void }) {
           <Text style={styles.controlText}>{isMicrophoneEnabled?'Mute':'Unmute'}</Text>
         </>}
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={isCameraEnabled?'Turn off camera':'Turn on camera'}
+      {!voiceOnly&&<Pressable accessibilityRole="button" accessibilityLabel={isCameraEnabled?'Turn off camera':'Turn on camera'}
         disabled={working!==null} onPress={()=>void toggle('camera')}
         style={[styles.controlButton,!isCameraEnabled&&styles.controlOff]}>
         {working==='camera'?<ActivityIndicator color={mobileDesign.emerald}/>:<>
           <Text style={styles.controlIcon}>{isCameraEnabled?'▣':'⊘'}</Text>
           <Text style={styles.controlText}>{isCameraEnabled?'Video off':'Video on'}</Text>
         </>}
-      </Pressable>
+      </Pressable>}
       <Pressable accessibilityRole="button" accessibilityLabel="Leave the meeting"
         onPress={onLeave} style={[styles.controlButton,styles.leave]}>
         <Text style={styles.leaveIcon}>⌁</Text><Text style={styles.leaveText}>Leave</Text>
@@ -137,8 +139,14 @@ function ParticipantTiles() {
   </View>
 }
 
+function PersonalHostControls({meetingId,onLeave}:{meetingId:string;onLeave:()=>void}){
+ const {user}=useSession(),participants=useParticipants(),[expanded,setExpanded]=useState(false),[prompt,setPrompt]=useState<ActionPrompt|null>(null),[busy,setBusy]=useState(false),[failure,setFailure]=useState(''),lock=useRef(false)
+ const manage=(action:'end'|'remove',userId?:string)=>{if(!user||lock.current)return;lock.current=true;setBusy(true);setFailure('');void api.personalMeetings.action(user.id,action,{id:meetingId,userId}).then(()=>{if(action==='end')onLeave()}).catch(e=>setFailure(e instanceof Error?e.message:'Could not manage the meeting.')).finally(()=>{lock.current=false;setBusy(false);setPrompt(null)})}
+ return <View style={styles.controls}><FeedbackDialog error={failure} blocked={!!prompt} onDismiss={()=>setFailure('')}/><Pressable accessibilityRole="button" onPress={()=>setExpanded(v=>!v)}><Text style={styles.pageText}>{expanded?'Hide host controls':'Manage participants'}</Text></Pressable>{expanded?<><FlatList style={{maxHeight:120}} data={participants.filter(p=>p.identity!==user?.id)} keyExtractor={p=>p.identity} renderItem={({item})=><View style={styles.participantsHeader}><Text style={styles.pageText}>{item.name||'Participant'}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setPrompt({title:'Remove participant?',description:'This member will lose admission to this meeting.',confirmLabel:'Remove',destructive:true,onConfirm:()=>manage('remove',item.identity)})}><Text style={styles.pageText}>Remove</Text></Pressable></View>}/><Pressable accessibilityRole="button" disabled={busy} onPress={()=>setPrompt({title:'End meeting for everyone?',description:'All participants will be disconnected.',confirmLabel:'End meeting',destructive:true,onConfirm:()=>manage('end')})}><Text style={styles.leaveText}>End meeting for everyone</Text></Pressable></>:null}<ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/></View>
+}
+
 export default function NativeMeetingRoom({ navigation, route }: NativeMeetingScreenProps) {
-  const { meetingId, serverUrl, token, microphone, camera } = route.params
+  const { meetingId, serverUrl, token, microphone, camera,personal,voiceOnly,title,host } = route.params
   const [audioReady, setAudioReady] = useState(false)
   const [error, setError] = useState('')
   const [connected, setConnected] = useState(false)
@@ -169,7 +177,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
     let active = true
     const verify = async () => {
       try {
-        const detail = await api.meetings.detail(meetingId)
+        const detail = personal?await api.personalMeetings.detail(meetingId):await api.meetings.detail(meetingId)
         if (!active) return
         if (detail.meeting.status !== 'LIVE' || !detail.access.canJoin) {
           setError('Your meeting access has ended.')
@@ -185,14 +193,14 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
     }
     const interval = setInterval(() => { void verify() }, 15_000)
     return () => { active = false; clearInterval(interval) }
-  }, [meetingId, leave])
+  }, [meetingId, leave,personal])
 
   return <SafeAreaView style={styles.screen} edges={['top','bottom']}>
     <View style={styles.header}>
       <PremiumBackdrop mode="midnight"/>
       <View style={styles.headerMark}><Text style={styles.headerMarkText}>✦</Text></View>
       <View style={styles.grow}>
-        <Text style={styles.heading}>iEventPlux Meeting</Text>
+        <Text style={styles.heading}>{title||'iEventPlux Meeting'}</Text>
         <Text style={styles.subheading}>{connected?'●  Connected securely':'◌  Connecting to secure room…'}</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Leave meeting" onPress={leave} style={styles.headerLeave}>
@@ -203,12 +211,12 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
     {error ? <View style={styles.errorCard}>
       <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
       <Pressable onPress={leave} accessibilityRole="button" style={styles.errorClose}>
-        <Text style={styles.pageText}>Return to event</Text>
+        <Text style={styles.pageText}>Return to meeting</Text>
       </Pressable>
     </View> : null}
     {audioReady ? <LiveKitRoom
       token={token} serverUrl={serverUrl} connect={true}
-      audio={microphone} video={camera}
+      audio={microphone} video={voiceOnly?false:camera}
       options={{ adaptiveStream: true, dynacast: true }}
       onConnected={() => setConnected(true)}
       onDisconnected={leave}
@@ -216,7 +224,8 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
       onMediaDeviceFailure={() => setError('A camera or microphone is unavailable. Check device permissions or turn it off and rejoin.')}
     >
       <ParticipantTiles />
-      <RoomControls onLeave={leave} />
+      {personal&&host?<PersonalHostControls meetingId={meetingId} onLeave={leave}/>:null}
+      <RoomControls onLeave={leave} voiceOnly={voiceOnly}/>
     </LiveKitRoom> :
       <View style={styles.loading}>
         <ActivityIndicator size="large" color={theme.colors.primary} />

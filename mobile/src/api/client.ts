@@ -740,7 +740,14 @@ export type CharterPlan={id:string;title:string;origin:ServiceArea;destination:S
 export type CharterDraft={title:string;originAreaId:string;destinationAreaId:string;departureAt:string;returnAt:string|null;passengers:number;requestKey:string}
 export type TransportRouteDraft={id:string;label:string;origin:ServiceArea;destination:ServiceArea;departureMinute:number;operatingDays:number[];estimatedMinutes:number;state:string}
 export type DepartureDraft={id:string;state:string;departureAt:string;arrivalAt:string;allocatedSeats:number;route:{label:string};vehicle:{label:string;passengerSeats:number}}
+export interface PersonalMeeting {id:string;hostId:string;title:string;visibility:'PUBLIC'|'PRIVATE';kind:'VOICE'|'VIDEO';status:'SCHEDULED'|'LIVE'|'ENDED';host:{id:string;displayName:string};createdAt:string}
+export interface PersonalMeetingDetail {meeting:PersonalMeeting;access:{canView:boolean;canManage:boolean;canJoin:boolean}}
 export const api = {
+  personalMeetings:{
+    list:()=>request<{enabled:boolean;items:PersonalMeeting[]}>('GET','/personal-meetings'),
+    detail:(id:string)=>request<PersonalMeetingDetail>('GET','/personal-meetings?id='+encodeURIComponent(id)),
+    action:<T>(expectedUserId:string,action:string,body:Record<string,unknown>={})=>request<T>('POST','/personal-meetings',{...body,action,expectedUserId}),
+  },
   transportDepartures:{
     list:(id:string)=>request<{items:DepartureDraft[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/departures'),
     create:(id:string,body:{routeId:string;vehicleId:string;date:string;allocatedSeats:number})=>request<{item:DepartureDraft}>('POST','/service-providers/'+encodeURIComponent(id)+'/departures',body),

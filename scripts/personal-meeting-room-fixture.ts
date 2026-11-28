@@ -1,0 +1,2 @@
+if(process.env.CI!=='true'||process.env.IEVENTPLUX_ISOLATED_DB_TEST!=='yes')throw new Error('CI-only fake media control endpoint')
+Bun.serve({hostname:'127.0.0.1',port:17881,fetch(req){const path=new URL(req.url).pathname;if(path.endsWith('/DeleteRoom')||path.endsWith('/RemoveParticipant'))return Response.json({});if(path.endsWith('/ListRooms'))return Response.json({rooms:[]});return new Response('Fixture path not found',{status:404})}})

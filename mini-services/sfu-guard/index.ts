@@ -7,6 +7,7 @@
  * DB lookups are chunked (NOT participant limits). Media rooms are closed
  * only when the durable meeting/event is not currently active.
  */
+import {personalAdmission,personalMeetingId} from '../../src/server/personal-meeting-policy'
 import { RoomServiceClient } from 'livekit-server-sdk'
 import { db } from '../../src/lib/db'
 import { currentMeetingMediaEngine } from '../../src/server/meeting-sfu-policy'
@@ -38,6 +39,23 @@ async function reconcile() {
       if (!/^[A-Za-z0-9_-]{8,128}$/.test(meetingId)) continue
       stats.rooms++
       try {
+        if(personalMeetingId(meetingId)) {
+          const personal=await db.personalMeeting.findUnique({where:{id:meetingId},include:{host:{select:{status:true,deletedAt:true}}}})
+          if(process.env.IEVENTPLUX_PERSONAL_MEETINGS_ENABLED!=='true'||!personal||personal.status!=='LIVE'||personal.host.status!=='ACTIVE'||personal.host.deletedAt){if(!dryRun)await client.deleteRoom(room.name);stats.closed++;continue}
+          const people=await client.listParticipants(room.name);stats.participants+=people.length
+          for(const slice of batchSfuIdentities(people.map(p=>p.identity),200)){
+            const [users,members,blocks]=await Promise.all([
+              db.user.findMany({where:{id:{in:slice},status:'ACTIVE',deletedAt:null},select:{id:true}}),
+              db.personalMeetingMember.findMany({where:{meetingId,userId:{in:slice}},select:{userId:true,status:true}}),
+              db.userBlock.findMany({where:{OR:[{blockerId:personal.hostId,blockedId:{in:slice}},{blockedId:personal.hostId,blockerId:{in:slice}}]},select:{blockerId:true,blockedId:true}}),
+            ])
+            const active=new Set(users.map(u=>u.id)),admitted=new Map(members.map(m=>[m.userId,m.status])),blocked=new Set(blocks.map(b=>b.blockerId===personal.hostId?b.blockedId:b.blockerId))
+            for(const userId of slice){if(personalAdmission({hostId:personal.hostId,userId,hostActive:true,userActive:active.has(userId),visibility:personal.visibility,status:personal.status,memberStatus:admitted.get(userId),blocked:blocked.has(userId)}).canJoin)continue
+              if(!dryRun)try{await client.removeParticipant(room.name,userId)}catch(error){if(!/not found|does not exist|participant not connected/i.test(String(error)))stats.errors++;continue}stats.evicted++
+            }
+          }
+          continue
+        }
         const meeting = await db.eventMeeting.findUnique({
           where: { id: meetingId },
           select: {

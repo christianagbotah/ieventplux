@@ -43,6 +43,7 @@ const Me = lazy(() => import('./views/Me'))
 const DirectMessages=lazy(()=>import('./views/DirectMessages'))
 const OrderView = lazy(() => import('./views/OrderView'))
 const BroadcastView = lazy(() => import('./views/BroadcastView'))
+const PersonalMeetings = lazy(() => import('./views/PersonalMeetings'))
 const MeetingView = lazy(() => import('./views/MeetingView'))
 const OrganizerWorkspace = lazy(() => import('./views/OrganizerWorkspace'))
 const AdminConsole = lazy(() => import('./views/AdminConsole'))
@@ -241,6 +242,8 @@ export default function AppPortal() {
         return param ? <OrderView key={param} reference={param} /> : <Discover route={route} />
       case 'broadcast':
         return param ? <BroadcastView key={param} id={param} /> : <LiveNow />
+      case 'personal-meetings':
+        return <MeetingErrorBoundary scope="page" key={user?.id??'anonymous'}><PersonalMeetings id={param} invite={route.query.get('invite')??undefined}/></MeetingErrorBoundary>
       case 'meeting':
         return param ? <MeetingErrorBoundary scope="page" key={param}><MeetingView id={param} /></MeetingErrorBoundary> : <Discover route={route} />
       case 'organizer':
@@ -389,6 +392,7 @@ export default function AppPortal() {
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {!user.emailVerifiedAt && <DropdownMenuItem onClick={() => navigate('/verify-email')}>Verify email address</DropdownMenuItem>}
+                    <DropdownMenuItem onClick={() => navigate('/personal-meetings')}><UsersRound className="h-4 w-4" /> Personal group meetings</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => navigate('/messages')}><MessageCircle className="h-4 w-4" /> Messages</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => navigate('/me?tab=tickets')}>
                       <Ticket className="h-4 w-4" /> My Tickets
