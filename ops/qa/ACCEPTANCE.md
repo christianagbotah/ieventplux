@@ -18,6 +18,9 @@ Use the staging web and released Android app, then repeat on iOS when a signed b
 | Service directory | Three pending provider profiles | Owner sees onboarding state; unapproved providers absent from public discovery |
 | Transport | Draft charter vehicle | Draft editing; no actual transport dispatch or claimed credentials |
 | Payments | Synthetic paid order history | Display as demo; real checkout/refund/payout blocked. Sandbox-only financial lifecycle testing separately |
+| Personal meetings | Ordinary host, invited guest, unrelated user, public/voice/video, fixed-UTC weekly schedule | No organizer required; private links and account invitations enforce admission; calendar export contains no private invite or media token |
+| Waiting room | Guest requests, host approves or denies; attempt join before approval and after denial | No SFU grant until approved; no nonhost admission control; denied guest cannot retry or obtain a token |
+| Media and recovery | Two physical devices and browser, front/rear local preview, microphone toggles, Android screen sharing, network loss/rejoin | Device consent, real audio/video and screen frames, explicit reconnect after terminal disconnect, no stale admission, complete cleanup. CI synthetic media smoke is not physical-device or capacity certification. |
 | Native parity | Repeat each applicable workflow on released APK | No unnecessary web redirects, good layouts, actionable errors |
 | Pilot readiness | Test registration/organization/store creation with controlled identities | Separate pilot records; no preexisting QA records after reviewed removal |
 
