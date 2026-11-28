@@ -23,6 +23,11 @@ with sync_playwright() as p:
         for page in pages[2:]:
             page.wait_for_function('()=>{const s=window.sfuFixture.status();return s.connected&&s.remote===7&&s.videos>=2&&s.audios>=2}',timeout=45000)
         print('PASS 8 synthetic participants, 2 video and 2 audio subscriptions per receiving browser',flush=True)
+        # Close one local SDK signaling socket; wait for the SDK to resume.
+        pages[6].evaluate('()=>window.sfuFixture.interruptSignal()')
+        pages[6].wait_for_function('()=>{const s=window.sfuFixture.status();return s.connected&&s.reconnecting>0&&s.reconnected>0&&s.videos>=2&&s.audios>=2}',timeout=45000)
+        wait_count(8)
+        print('PASS SDK signaling interruption and reconnect with decoded media',flush=True)
         pages[7].evaluate('()=>window.sfuFixture.disconnect()');wait_count(7)
         pages[7].evaluate('()=>window.sfuFixture.connect("qa-7",false)');wait_count(8)
         pages[7].wait_for_function('()=>{const s=window.sfuFixture.status();return s.connected&&s.remote===7&&s.videos>=2&&s.audios>=2}',timeout=45000)
