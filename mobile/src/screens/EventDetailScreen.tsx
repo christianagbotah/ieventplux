@@ -23,7 +23,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Linking,
   Pressable,
@@ -42,6 +41,7 @@ import {
   type EventDetailResponse,
   type TicketType,
 } from '../api/client'
+import {FeedbackDialog} from '../components/FeedbackDialog'
 import { theme } from '../theme'
 import {PremiumBackdrop,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import { EventProgrammeSections } from '../components/EventProgrammeSections'
@@ -65,6 +65,8 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
   /** ticketTypeId → selected quantity (bounded by perBuyerLimit server-side too). */
   const [quantities, setQuantities] = useState<Record<string, number>>({})
   const [buying, setBuying] = useState(false)
+  const [alert,setAlert]=useState<{kind:'error'|'info'|'success';message:string;openTickets?:boolean}|null>(null)
+  const buyLock=useRef(false)
 
   const load = useCallback(async () => {
     setState({ status: 'loading' })
@@ -108,23 +110,23 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
   const openProgramme = async (path: string) => {
     const url = absoluteUrl(path)
     if (!url) {
-      Alert.alert('Programme unavailable', 'This app is not configured with a secure event server address.')
+      setAlert({kind:'error',message:'Programme unavailable. This app is not configured with a secure event server address.'})
       return
     }
     try {
       await Linking.openURL(url)
     } catch {
-      Alert.alert('Unable to open programme', 'Try again when your browser and internet connection are available. Invitation-only documents may require signing in on the website.')
+      setAlert({kind:'error',message:'Unable to open programme. Try again when your browser and internet connection are available. Invitation-only documents may require signing in on the website.'})
     }
   }
 
   const buy = async () => {
-    if (state.status !== 'ready') return
+    if (state.status !== 'ready'||buyLock.current||alert?.openTickets) return
     if (selectedItems.length === 0) {
-      Alert.alert('Select tickets', 'Choose at least one ticket type and quantity first.')
+      setAlert({kind:'info',message:'Choose at least one ticket type and quantity first.'})
       return
     }
-    setBuying(true)
+    buyLock.current=true;setBuying(true);setAlert(null)
     try {
       const order = await api.orders.create({
         eventId: state.data.event.id,
@@ -132,11 +134,7 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
       })
 
       if (order.kind === 'FREE' || order.status !== 'PENDING_PAYMENT') {
-        Alert.alert(
-          'Reservation placed',
-          `Order ${order.orderReference} is confirmed. Your tickets are in My tickets.`
-        )
-        navigation.navigate('MyTickets')
+        setAlert({kind:order.status==='PAID'?'success':'info',message:order.status==='PAID'?`Order ${order.orderReference} is confirmed. Your tickets are in My tickets.`:`Order ${order.orderReference} received. Check My tickets for the current server-confirmed status.`,openTickets:true})
         return
       }
 
@@ -146,17 +144,11 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
         throw new ApiClientError('NO_CHECKOUT_URL', 'The server did not return a usable checkout URL.', 0)
       }
       await Linking.openURL(checkout)
-      Alert.alert(
-        'Checkout opened',
-        `Complete payment for ${order.orderReference} in your browser. When the provider returns you to the app (ieventplux://order/${order.orderReference}), My tickets will refresh — tickets appear after the payment is confirmed server-side.`
-      )
+      setAlert({kind:'info',message:`Complete payment for ${order.orderReference} in your browser. My tickets will refresh when you return; tickets appear only after server confirmation.`})
     } catch (err) {
-      Alert.alert(
-        'Checkout failed',
-        err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Unexpected error during checkout.'
-      )
+      setAlert({kind:'error',message:err instanceof ApiClientError ? err.message : 'Unexpected error during checkout.'})
     } finally {
-      setBuying(false)
+      buyLock.current=false;setBuying(false)
     }
   }
 
@@ -185,6 +177,7 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
 
   return (
     <ScrollView ref={scrollRef} style={styles.screen} contentContainerStyle={styles.content}>
+      <FeedbackDialog error={alert?.kind==='error'?alert.message:undefined} notice={alert?.kind!=='error'?alert?.message:undefined} kind={alert?.kind??'info'} onDismiss={()=>{const open=alert?.openTickets;setAlert(null);if(open)navigation.navigate('MyTickets')}}/>
       <View style={styles.coverShell}>
         {event.coverImageUrl && absoluteUrl(event.coverImageUrl) ?
           <Image source={{uri:absoluteUrl(event.coverImageUrl)!}} style={styles.cover} resizeMode="cover" accessibilityLabel={event.title+' event artwork'}/>:

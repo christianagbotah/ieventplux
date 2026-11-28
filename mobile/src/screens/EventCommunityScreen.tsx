@@ -8,6 +8,7 @@ import {
   Text, TextInput, View,
 } from 'react-native'
 import { absoluteUrl, api, ApiClientError, type CommunityComment } from '../api/client'
+import {FeedbackDialog} from '../components/FeedbackDialog'
 import { ActionDialog, type ActionPrompt } from '../components/ActionDialog'
 import {
   communityCanPost, communityUnavailableStatus, mergeCommunityThreads, validCommunityPost,
@@ -39,6 +40,7 @@ export default function EventCommunityScreen({ route }: EventCommunityScreenProp
   const [loadingMore, setLoadingMore] = useState(false)
   const [inaccessible, setInaccessible] = useState(false)
   const [error, setError] = useState('')
+  const [actionError,setActionError]=useState('')
   const [feedback, setFeedback] = useState('')
   const [draft, setDraft] = useState('')
   const [replyId, setReplyId] = useState<string | null>(null)
@@ -87,11 +89,11 @@ export default function EventCommunityScreen({ route }: EventCommunityScreenProp
       setReplyDraft('')
       setReplyId(null)
       await load(1)
-      setError('')
+      setActionError('')
       setFeedback(parentId ? 'Reply posted successfully.' : 'Conversation published successfully.')
     } catch (reason) {
       setFeedback('')
-      setError(reason instanceof ApiClientError ? reason.message : 'Your message could not be published.')
+      setActionError(reason instanceof ApiClientError ? reason.message : 'Your message could not be published.')
     } finally {
       setPosting(false)
     }
@@ -114,11 +116,11 @@ export default function EventCommunityScreen({ route }: EventCommunityScreenProp
             if (isRemoval) await api.community.remove(comment.id)
             else await api.community.report(comment.id)
             if (isRemoval) await load(1)
-            setError('')
+            setActionError('')
             setFeedback(isRemoval ? 'Message removed.' : 'Report sent to moderators.')
           } catch (reason) {
             setFeedback('')
-            setError(reason instanceof ApiClientError ? reason.message : 'Could not complete this action.')
+            setActionError(reason instanceof ApiClientError ? reason.message : 'Could not complete this action.')
           } finally { setActionBusy(false); setPrompt(null) }
         })()
       },
@@ -243,7 +245,7 @@ export default function EventCommunityScreen({ route }: EventCommunityScreenProp
           onPress={() => void load(page + 1, true)} disabled={loadingMore}
           style={styles.loadMore}><Text style={styles.secondaryText}>{loadingMore ? 'Loading…' : 'Load older conversations'}</Text></Pressable>}
       </>}
-      {feedback ? <Text accessibilityRole="alert" style={styles.success}>{feedback}</Text> : null}
+      <FeedbackDialog error={actionError} notice={feedback} blocked={!!prompt} onDismiss={()=>{setActionError('');setFeedback('')}}/>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>
     <ActionDialog prompt={prompt} onDismiss={() => setPrompt(null)} busy={actionBusy} />
