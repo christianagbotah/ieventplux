@@ -5,6 +5,7 @@ import {api,ApiClientError,formatDateTime,type NotificationItem} from '../api/cl
 import {useSession} from '../store/session'
 import {subscribeActivity} from '../lib/activity-signal'
 import {alertDestination,mergeAlerts} from '../lib/notification-inbox'
+import {FeedbackDialog} from '../components/FeedbackDialog'
 import {mobileDesign} from '../ui/PremiumUI'
 import type {NotificationsScreenProps} from '../navigation'
 
@@ -27,7 +28,7 @@ function Inbox({navigation}:NotificationsScreenProps){
  const [loaded,setLoaded]=useState(false)
  const [loading,setLoading]=useState(false)
  const [busy,setBusy]=useState(false)
- const [error,setError]=useState('')
+ const [error,setError]=useState(''),[actionError,setActionError]=useState(''),[notice,setNotice]=useState('')
  const revision=useRef(0)
  const pageRef=useRef(1)
  const locked=useRef(false)
@@ -56,7 +57,7 @@ function Inbox({navigation}:NotificationsScreenProps){
  },[load,user?.id]))
  const mark=async(row?:NotificationItem)=>{
   if(locked.current)return
-  locked.current=true;setBusy(true);setError('')
+  locked.current=true;setBusy(true);setActionError('');setNotice('')
   const current=++revision.current
   let navigateAfter=false
   try{
@@ -67,10 +68,10 @@ function Inbox({navigation}:NotificationsScreenProps){
     // Only a successful server acknowledgement changes the local read state.
     const readAt=new Date().toISOString()
     setRows(previous=>previous.map(item=>(!row||item.id===row.id)&&!item.readAt?{...item,readAt}:item))
-    setUnread(previous=>row?Math.max(0,previous-1):0)
+    setUnread(previous=>row?Math.max(0,previous-1):0);if(!row)setNotice('All notifications marked as read.')
    }
    navigateAfter=true
-  }catch(err){if(current===revision.current)setError(errorMessage(err))}
+  }catch(err){if(current===revision.current)setActionError(errorMessage(err))}
   finally{
    if(current===revision.current){locked.current=false;setBusy(false)}
   }
@@ -83,7 +84,7 @@ function Inbox({navigation}:NotificationsScreenProps){
   else if(target?.screen==='MarketplaceStore')navigation.navigate('MarketplaceStore',{slug:target.slug})
   else void load()
  }
- return <FlatList style={styles.screen} contentContainerStyle={styles.content} data={rows} keyExtractor={item=>item.id}
+ return <View style={styles.screen}><FeedbackDialog error={actionError} notice={notice} onDismiss={()=>{setActionError('');setNotice('')}}/><FlatList style={styles.screen} contentContainerStyle={styles.content} data={rows} keyExtractor={item=>item.id}
   refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>void load()} tintColor={mobileDesign.emerald}/>}
   ListHeaderComponent={<View style={styles.header}>
    <View style={styles.headerRow}><Text style={styles.count}>{unread} unread</Text>
@@ -104,7 +105,7 @@ function Inbox({navigation}:NotificationsScreenProps){
    </Pressable>
   }}
   ListFooterComponent={more?<Pressable accessibilityRole="button" disabled={busy||loading} onPress={()=>void load(page+1)} style={styles.secondary}><Text style={styles.secondaryText}>{loading?'Loading…':'Load more'}</Text></Pressable>:null}
- />
+ /></View>
 }
 const styles=StyleSheet.create({
  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:16,paddingBottom:30},

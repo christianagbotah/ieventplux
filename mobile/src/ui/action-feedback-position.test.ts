@@ -1,0 +1,5 @@
+import {expect,test} from 'bun:test'
+import {readFileSync} from 'node:fs'
+const screen=(name:string)=>readFileSync(new URL('../screens/'+name+'Screen.tsx',import.meta.url),'utf8')
+test('native forms preserve the editing scroll position on failure and retain dismissible feedback',()=>{for(const name of ['AwardsStudio','EditProfile','EventManagement','EventProgramme','OrganizerProfileEditor','SellerPaymentSettings','SellerProduct','SellerStudio']){const source=screen(name);expect(source).toMatch(/const fail=\(\w+:string\)=>setError\(\w+\)/);expect(source).toContain('<StudioFeedback');expect(source).toContain('onDismiss=')}})
+test('notifications and reels show explicit action failures outside their scrolling lists without modalizing background errors',()=>{for(const name of ['Notifications','Reels']){const source=screen(name);expect(source).toContain('<View style={styles.screen}><FeedbackDialog error={actionError}');expect(source).toContain('setActionError');expect(source).toContain('ListHeaderComponent');expect(source).toContain('setError(')}const reels=screen('Reels');expect(reels).toContain('reactionRevision.current');expect(reels).toContain('[user?.id]')})
