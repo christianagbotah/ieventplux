@@ -43,6 +43,18 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [x] #187 competing-buyer regression, expiry display and realtime request refresh passed all six checks; tree-identical web/worker release activated and health/access checks passed. Android release and physical acceptance pending.
 - [ ] Carry forward useful checkout readiness review from #176/#177 without overwriting current checkout drafts, payment plans or foreground refresh. Keep checkout disabled.
 
+### 2026-11-28 — release and awards checkpoint
+- [x] #188 read-only checkout readiness reconciliation merged after six CI checks; verified web/worker packages deployed, public health and anonymous review rejection passed. No payment activation.
+- [x] #189 dedicated native email verification and account-scoped mutations merged after six checks.
+- [x] #189 combined main CI passed; web and worker deployed, public health and unauthorized verification/resend checks passed; Android QA adf2871 published. Real-device verification return acceptance remains open.
+- [x] #190 native awards management merged after branch CI; Android combined release and physical acceptance pending. Native awards management: structured category/nominee editor, free ballot lifecycle, private organizer totals, API authorization and native acceptance. Paid voting remains gated.
+
+### 2026-11-28 — mobile device usability fixes
+- [ ] Storefront hero compact (315 to 158 dp minimum, edge-to-edge cover, uncropped logo); verify with real supplied store and large text.
+- [ ] Keep main tabs visible on detail/management pages; explicit exceptions for authentication, scanner and immersive live media.
+- [ ] Shared animated native feedback dialogs: errors and information dismiss manually; success 2.8 seconds. Start with studio, store, purchase requests and meeting permissions; audit remaining legacy screens.
+- [ ] Native camera permission refresh on focus/resume, local preview on grant, camera mount failure feedback, release preview on blur/background and before join; recheck permissions in LiveKit controls. Physical camera, microphone and two-device call acceptance still mandatory.
+
 ### 2026-11-28 — Android visual acceptance checkpoint
 - [x] #188 checkout readiness and #189 verification combined main CI passed; verified web/worker runtime deployed, public health and unauthenticated verification/resend checks passed. Superseded #176/#177 closed with original history retained.
 - [ ] Publish and inspect combined Android APK; real-device email link return still outstanding.

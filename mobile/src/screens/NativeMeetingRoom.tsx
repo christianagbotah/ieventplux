@@ -3,9 +3,9 @@
  * This module is loaded only after an explicit Join gesture and must not be
  * imported on startup in Expo Go: Expo Go lacks the WebRTC native modules.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef,useState } from 'react'
 import {
-  ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View,
+  ActivityIndicator, FlatList, Linking,Pressable, StyleSheet, Text, View,
 } from 'react-native'
 import {useCameraPermissions,useMicrophonePermissions} from 'expo-camera'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -17,6 +17,8 @@ import {
 import { Track } from 'livekit-client'
 import { api, ApiClientError } from '../api/client'
 import type { NativeMeetingScreenProps } from '../navigation'
+import {FeedbackDialog} from '../components/FeedbackDialog'
+import {ensureDevicePermission} from '../lib/meeting-device-access'
 import { theme } from '../theme'
 import {PremiumBackdrop,mobileDesign} from '../ui/PremiumUI'
 
@@ -30,25 +32,26 @@ function RoomControls({ onLeave }: { onLeave: () => void }) {
   const { isCameraEnabled, isMicrophoneEnabled } = useLocalParticipant()
   const [working, setWorking] = useState<DeviceKind | null>(null)
   const [error, setError] = useState('')
-  const [cameraAccess,requestCamera] = useCameraPermissions()
-  const [micAccess,requestMicrophone] = useMicrophonePermissions()
+  const [,requestCamera,readCamera] = useCameraPermissions()
+  const [,requestMicrophone,readMicrophone] = useMicrophonePermissions()
 
+  const lock=useRef(false)
   const toggle = async (kind: DeviceKind) => {
-    if (working) return
-    setWorking(kind)
+    if (lock.current) return
+    lock.current=true;setWorking(kind)
     setError('')
     try {
       if (kind === 'microphone') {
         const turnOn=!room.localParticipant.isMicrophoneEnabled
-        if(turnOn&&!micAccess?.granted){
-          const permission=await requestMicrophone()
+        if(turnOn){
+          const permission=await ensureDevicePermission(readMicrophone,requestMicrophone)
           if(!permission.granted)throw new Error('Microphone permission denied. Enable it in app settings to speak.')
         }
         await room.localParticipant.setMicrophoneEnabled(turnOn)
       } else {
         const turnOn=!room.localParticipant.isCameraEnabled
-        if(turnOn&&!cameraAccess?.granted){
-          const permission=await requestCamera()
+        if(turnOn){
+          const permission=await ensureDevicePermission(readCamera,requestCamera)
           if(!permission.granted)throw new Error('Camera permission denied. Enable it in app settings to show video.')
         }
         await room.localParticipant.setCameraEnabled(turnOn)
@@ -58,11 +61,11 @@ function RoomControls({ onLeave }: { onLeave: () => void }) {
         ? 'Camera could not start. Allow camera permission in app settings and retry.'
         : 'Microphone could not start. Allow microphone permission in app settings and retry.')
     } finally {
-      setWorking(null)
+      lock.current=false;setWorking(null)
     }
   }
   return <View style={styles.controls}>
-    {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+    <FeedbackDialog error={error}/>{error?<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings().catch(()=>setError('Open system settings and allow iEventPlux camera and microphone access.'))}><Text style={styles.pageText}>Open device permissions</Text></Pressable>:null}
     <View style={styles.buttonRow}>
       <Pressable accessibilityRole="button" accessibilityLabel={isMicrophoneEnabled?'Mute microphone':'Turn on microphone'}
         disabled={working!==null} onPress={()=>void toggle('microphone')}
@@ -196,6 +199,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
         <Text style={styles.leaveText}>Leave</Text>
       </Pressable>
     </View>
+    <FeedbackDialog error={error}/>
     {error ? <View style={styles.errorCard}>
       <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
       <Pressable onPress={leave} accessibilityRole="button" style={styles.errorClose}>

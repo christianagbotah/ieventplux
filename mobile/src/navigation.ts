@@ -47,6 +47,7 @@ export type RootStackParamList = {
   EventCommunity: { eventId: string; eventTitle: string; status: string; canManage: boolean }
   /** Private-by-default and consented native event attendee networking. */
   EventNetwork: { eventId: string; eventTitle: string }
+  AwardsStudio: {eventId:string;eventTitle:string}
   EventCompetitions: { eventId: string; eventTitle: string }
   Services: undefined
   TransportCharterPlanner: undefined
@@ -110,3 +111,5 @@ export type EventProgrammeScreenProps=NativeStackScreenProps<RootStackParamList,
 export type SellerPaymentSettingsScreenProps=NativeStackScreenProps<RootStackParamList,'SellerPaymentSettings'>
 
 export type VerifyEmailScreenProps=NativeStackScreenProps<RootStackParamList,'VerifyEmail'>
+
+export type AwardsStudioScreenProps=NativeStackScreenProps<RootStackParamList,'AwardsStudio'>

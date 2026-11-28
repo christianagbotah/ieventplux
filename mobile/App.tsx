@@ -57,6 +57,7 @@ import MeetingAccessScreen from './src/screens/MeetingAccessScreen'
 import EventCommunityScreen from './src/screens/EventCommunityScreen'
 import EventNetworkScreen from './src/screens/EventNetworkScreen'
 import EventCompetitionsScreen from './src/screens/EventCompetitionsScreen'
+import AwardsStudioScreen from './src/screens/AwardsStudioScreen'
 import ServiceEnquiriesScreen from './src/screens/ServiceEnquiriesScreen'
 import TransportCharterPlannerScreen from './src/screens/TransportCharterPlannerScreen'
 import TransportDriverRosterScreen from './src/screens/TransportDriverRosterScreen'
@@ -65,7 +66,7 @@ import MarketplaceScreen from './src/screens/MarketplaceScreen'
 import MarketplaceStoreScreen from './src/screens/MarketplaceStoreScreen'
 import { AndroidUpdateNotice } from './src/components/AndroidUpdateNotice'
 import { AppTabBar } from './src/components/AppTabBar'
-import { isMainTabRoute, requiresAuthentication, type MainTabRoute } from './src/lib/main-tabs'
+import { navigationSection, requiresAuthentication, type MainTabRoute } from './src/lib/main-tabs'
 import { AppBrand } from './src/components/AppBrand'
 
 /**
@@ -166,6 +167,7 @@ function AppRoutes() {
       <Stack.Screen name="MeetingAccess" component={MeetingAccessScreen} options={{ title: 'Meeting & device access' }} />
       <Stack.Screen name="EventCommunity" component={EventCommunityScreen} options={{ title: 'Event conversations' }} />
       <Stack.Screen name="EventNetwork" component={EventNetworkScreen} options={{ title: 'Meet attendees' }} />
+      <Stack.Screen name="AwardsStudio" component={AwardsStudioScreen} options={{title:'Awards studio'}}/>
       <Stack.Screen name="EventCompetitions" component={EventCompetitionsScreen} options={{ title: 'Awards & voting' }} />
       <Stack.Screen name="ServiceEnquiries" component={ServiceEnquiriesScreen} options={{title:'Service enquiries'}}/>
       <Stack.Screen name="TransportCharterPlanner" component={TransportCharterPlannerScreen} options={{title:'Group travel'}}/>
@@ -190,6 +192,7 @@ function AppNavigation() {
   const openPushActivity=useCallback(()=>{
     if(navigationRef.isReady())navigationRef.navigate(activityDestination(status==='authenticated'))
   },[status])
+  const section=navigationSection(currentRoute)
   const navigateTab = (route: MainTabRoute) => {
     if (!navigationRef.isReady() || navigationRef.getCurrentRoute()?.name === route) return
     if (status !== 'authenticated' && requiresAuthentication(route)) {
@@ -206,8 +209,8 @@ function AppNavigation() {
       {status === 'authenticated' && user ? <ForegroundActivity key={user.id} userId={user.id}
         visible={currentRoute !== 'Notifications' && currentRoute !== 'NativeMeeting' && currentRoute !== 'Broadcast' && currentRoute !== 'Login'}
         onOpen={() => { if (navigationRef.isReady()) navigationRef.navigate('Notifications') }} /> : null}
-      {(status === 'authenticated' || status === 'anonymous') && isMainTabRoute(currentRoute) ?
-        <AppTabBar active={currentRoute} onSelect={navigateTab} /> : null}
+      {(status === 'authenticated' || status === 'anonymous') && section ?
+        <AppTabBar active={section} onSelect={navigateTab} /> : null}
       <AndroidUpdateNotice />
     </View>
   </NavigationContainer>

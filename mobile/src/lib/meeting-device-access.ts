@@ -13,3 +13,7 @@ export function secureMeetingUrl(base: string | null, id: string): string | null
     return parsed.origin + '/#/meeting/' + encodeURIComponent(id)
   } catch { return null }
 }
+
+export type DevicePermission={granted:boolean;canAskAgain:boolean}
+export async function ensureDevicePermission(read:()=>Promise<DevicePermission>,request:()=>Promise<DevicePermission>){const current=await read();if(current.granted||!current.canAskAgain)return current;return request()}
+export function cameraPreviewAllowed(focused:boolean,foreground:boolean,enabled:boolean,granted:boolean){return focused&&foreground&&enabled&&granted}
