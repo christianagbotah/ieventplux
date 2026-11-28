@@ -15,5 +15,6 @@ declare const process: {
     /** iEventPlux web deployment base URL, inlined by the Expo babel preset. */
     readonly EXPO_PUBLIC_API_BASE_URL?: string
     readonly EXPO_PUBLIC_EAS_PROJECT_ID?: string
+    readonly EXPO_PUBLIC_IEVENTPLUX_IOS_REPLAYKIT_QA?: string
   }
 }
