@@ -71,14 +71,14 @@ def within(node,w,h):
     if not (0<=x1<x2<=w and 0<=y1<y2<=h):
         raise AssertionError("Native element outside viewport: "+str(node.attrib))
 
-def scroll_until(label,w,h):
+def scroll_until(label,w,h,up=False):
     for _ in range(10):
         try:
             node=find(tree(),label,True)
             if node is not None:return node
         except (ET.ParseError,subprocess.SubprocessError):
             pass
-        shell("input","swipe",str(w//2),str(int(h*.76)),str(w//2),str(int(h*.34)),"450")
+        shell("input","swipe",str(w//2),str(int(h*(.34 if up else .76))),str(w//2),str(int(h*(.76 if up else .34))),"450")
         time.sleep(.5)
     raise AssertionError("Unable to find scrollable content: "+label)
 
@@ -136,7 +136,8 @@ def scenario(tag,width,height,font_scale):
     preview=scroll_until("Local preview only",width,height)
     within(preview,width,height)
     capture(tag+"-camera-preview",width,height)
-    tap(scroll_until("Stop local camera preview",width,height))
+    tap(scroll_until("Stop local camera preview",width,height,up=True))
+    wait("Start local camera preview")
 
     # Creator entry must remain visible in the bottom navigation and not hide
     # behind an external browser. All of these routes are anonymous/read-only.
