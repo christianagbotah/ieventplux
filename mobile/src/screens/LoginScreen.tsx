@@ -1,3 +1,4 @@
+import {meetingLinkId} from '../lib/personal-meeting-links'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 /**
  * Login — POST /api/v1/auth/login.
@@ -63,7 +64,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
         case 'Services': navigation.replace('Services');break
         case 'Checkin': navigation.replace('Checkin');break
         case 'VerifyEmail': navigation.replace('VerifyEmail');break
-        case 'PersonalMeetings': navigation.replace('PersonalMeetings');break
+        case 'PersonalMeetings': navigation.replace('PersonalMeetings',{meetingId:meetingLinkId(route.params?.meetingId)});break
         case 'Account': navigation.replace('Account');break
         case 'MyTickets': navigation.replace('MyTickets');break
         default: navigation.replace('Discover')

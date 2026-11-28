@@ -100,7 +100,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       Discover: '',
       MyTickets: 'order/:orderRef',
       VerifyEmail: 'verify-email',
-      PersonalMeetings: 'personal-meetings',
+      PersonalMeetings: 'personal-meetings/:meetingId?',
     },
   },
 }
