@@ -169,6 +169,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Review remaining QA/browser profiles, generated native-project scratch trees, and disposable database provenance before removing them. Do not delete live databases, certificates, signing material, backups or evidence.
 - [ ] Complete deployment-controller integration and authenticated staging, rollback and offsite restore tests; resume fixture-backed product pilot verification.
 
-- [ ] Waiting room host alerts: one durable account-scoped notice for first pending admission, mute suppression and room-specific native notification routing; isolated integration/CI, deployment and device acceptance pending.
+- [x] #206 merged and web deployed; nine CI checks, verified runtime and health passed. Native combined APK and device acceptance pending. Waiting room host alerts: one durable account-scoped notice for first pending admission, mute suppression and room-specific native notification routing; isolated integration/CI, deployment and device acceptance pending.
 
 - [ ] Browser meeting account/admission fence: key live media by room, account and admission, abort late permission/token completions, no overlapping device tests, strip private invite query from copy-for-browser links. Verify combined web CI and release.
