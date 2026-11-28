@@ -3,8 +3,9 @@ import {randomUUID,randomBytes,createHash} from 'node:crypto'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
 import {errors,handle,jsonOk,rateLimit,readJson,requireUser} from '@/server/api'
-import {personalSchedule,personalMeetingDraft,personalMeetingId,validPersonalInvite,PERSONAL_INVITE_TTL_MS} from '@/server/personal-meeting-policy'
+import {personalAdmission,personalSchedule,personalMeetingDraft,personalMeetingId,validPersonalInvite,PERSONAL_INVITE_TTL_MS} from '@/server/personal-meeting-policy'
 import {personalMeetingAccess,personalMeetingEnabled,personalMeetingPublic,personalMeetingSelect} from '@/server/personal-meeting-service'
+import {publishNotification} from '@/server/services/notify'
 import {createMeetingSfuToken,closeMeetingSfuRoom,evictMeetingSfuParticipant} from '@/server/meeting-sfu-service'
 const headers={'Cache-Control':'private, no-store'}
 const digest=(code:string)=>createHash('sha256').update(code).digest('hex')
@@ -51,7 +52,22 @@ export async function POST(req:NextRequest){return handle(async()=>{
  const id=body.id,{meeting,access}=await personalMeetingAccess(id,user.id)
  if(body.action==='request-admission'){
   if(!meeting.waitingRoom||meeting.status==='ENDED'||access.canManage)throw errors.conflict('Waiting room is unavailable.')
-  await db.$transaction(async tx=>{const member=await tx.personalMeetingMember.findUnique({where:{meetingId_userId:{meetingId:id,userId:user.id}}});if(member?.status==='BANNED'||member?.waitingStatus==='DENIED')throw errors.forbidden('Admission was denied.');if(!member){if(meeting.visibility!=='PUBLIC')throw errors.forbidden('Invitation required.');await tx.personalMeetingMember.create({data:{meetingId:id,userId:user.id,waitingStatus:'PENDING'}})}else if(member.waitingStatus==='NONE')await tx.personalMeetingMember.updateMany({where:{meetingId:id,userId:user.id,status:'ADMITTED',waitingStatus:'NONE'},data:{waitingStatus:'PENDING'}})}, {isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
+  // Recheck eligibility inside the same serializable transaction as the
+  // pending transition and durable host notification. Retries must not alert twice.
+  const requestWaiting=()=>db.$transaction(async tx=>{
+   const room=await tx.personalMeeting.findUnique({where:{id},select:personalMeetingSelect});if(!room||!room.waitingRoom||room.status==='ENDED'||room.hostId===user.id)throw errors.conflict('Waiting room is unavailable.')
+   const [member,guest,block,mute]=await Promise.all([tx.personalMeetingMember.findUnique({where:{meetingId_userId:{meetingId:id,userId:user.id}}}),tx.user.findFirst({where:{id:user.id,status:'ACTIVE',deletedAt:null},select:{id:true}}),tx.userBlock.findFirst({where:{OR:[{blockerId:room.hostId,blockedId:user.id},{blockerId:user.id,blockedId:room.hostId}]},select:{blockerId:true}}),tx.userMute.findUnique({where:{muterId_mutedId:{muterId:room.hostId,mutedId:user.id}},select:{muterId:true}})])
+   if(member?.status==='BANNED'||member?.waitingStatus==='DENIED')throw errors.forbidden('Admission was denied.')
+   const allowed=personalAdmission({hostId:room.hostId,userId:user.id,hostActive:room.host.status==='ACTIVE'&&!room.host.deletedAt,userActive:!!guest,visibility:room.visibility,status:room.status,memberStatus:member?.status,blocked:!!block,waitingRoom:true,waitingStatus:member?.waitingStatus});if(!allowed.canView)throw errors.notFound('Meeting unavailable or invitation required.')
+   let changed=false
+   if(!member){if(room.visibility!=='PUBLIC')throw errors.forbidden('Invitation required.');await tx.personalMeetingMember.create({data:{meetingId:id,userId:user.id,waitingStatus:'PENDING'}});changed=true}
+   else if(member.waitingStatus==='NONE'){changed=(await tx.personalMeetingMember.updateMany({where:{meetingId:id,userId:user.id,status:'ADMITTED',waitingStatus:'NONE'},data:{waitingStatus:'PENDING'}})).count===1}
+   if(!changed||mute)return null
+   return tx.notification.create({data:{userId:room.hostId,type:'PERSONAL_MEETING_WAITING',title:'A guest is waiting',body:'A guest requested admission. Open your meeting to review the request.',link:'#/personal-meetings/'+id}})
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
+  let notice:Awaited<ReturnType<typeof requestWaiting>>
+  try{notice=await requestWaiting()}catch(e){if(!(e instanceof Prisma.PrismaClientKnownRequestError)||!['P2034','P2002'].includes(e.code))throw e;try{notice=await requestWaiting()}catch(retry){if(retry instanceof Prisma.PrismaClientKnownRequestError&&['P2034','P2002'].includes(retry.code))throw errors.conflict('Admission changed. Refresh and retry.');throw retry}}
+  if(notice)await publishNotification(notice)
   const result=await personalMeetingAccess(id,user.id);return jsonOk({meeting:personalMeetingPublic(result.meeting),access:result.access},{headers})
  }
  if(body.action==='join'){

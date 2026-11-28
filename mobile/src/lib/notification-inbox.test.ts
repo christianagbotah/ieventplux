@@ -3,6 +3,7 @@ import {alertDestination,mergeAlerts} from './notification-inbox'
 test('reminder and waitlist links resolve into native destinations',()=>{
  expect(alertDestination('#/personal-meetings')).toEqual({screen:'PersonalMeetings'})
  expect(alertDestination('#/personal-meetings?invite=secret')).toBeNull()
+ const id='personal-12345678-1234-1234-1234-123456789abc';expect(alertDestination('#/personal-meetings/'+id)).toEqual({screen:'PersonalMeetings',meetingId:id});expect(alertDestination('#/personal-meetings/'+id+'?invite=secret')).toBeNull();expect(alertDestination('#/personal-meetings/'+id+'/extra')).toBeNull()
  expect(alertDestination('#/me?tab=tickets')).toEqual({screen:'MyTickets',segment:'tickets'})
  expect(alertDestination('#/event/invite-only-event_123')).toEqual({screen:'EventDetail',eventId:'invite-only-event_123'})
  expect(alertDestination('/me?tab=orders')).toEqual({screen:'MyTickets',segment:'orders'})
