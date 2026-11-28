@@ -1,0 +1,5 @@
+# iEventPlux ReplayKit extension
+
+Adapted from the Apache-2.0 licensed LiveKit React Native 3.2.0 example, commit `562b6bf83200610e0e0a3309408ac6d0e72eb487`, `example/ios/BroadcastExtension`. Original notices and file headers retained. Local changes: use the iEventPlux App Group and display name, suppress per-frame logging. The extension forwards video only over the SDK's local App Group socket; it does not persist captured frames, publish directly to any remote service, or capture microphone/application audio. The meeting client and existing SFU admission grants control publication.
+
+This directory is not an independent application and is never copied into the Android or web runtime. The opt-in iOS QA generator embeds it after Expo prebuild. Do not enable the JS publishing control in a signed release until its matching app/extension profiles, App Group entitlement, explicit Apple picker consent, stopping, background behavior, camera/microphone, voice-only policy and real remote video are verified on physical iPhones.
