@@ -1,6 +1,8 @@
 import {expect,test} from 'bun:test'
 import {alertDestination,mergeAlerts} from './notification-inbox'
 test('reminder and waitlist links resolve into native destinations',()=>{
+ expect(alertDestination('#/personal-meetings')).toEqual({screen:'PersonalMeetings'})
+ expect(alertDestination('#/personal-meetings?invite=secret')).toBeNull()
  expect(alertDestination('#/me?tab=tickets')).toEqual({screen:'MyTickets',segment:'tickets'})
  expect(alertDestination('#/event/invite-only-event_123')).toEqual({screen:'EventDetail',eventId:'invite-only-event_123'})
  expect(alertDestination('/me?tab=orders')).toEqual({screen:'MyTickets',segment:'orders'})

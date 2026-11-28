@@ -1,0 +1,5 @@
+import {expect,test} from 'bun:test'
+import {mayAcceptContactInvite,mayOfferContactInvite} from './personal-meeting-contact-policy'
+const offer={host:true,active:true,meetingOpen:true,acceptedContact:true,blocked:false,muted:false}
+test('only a host can invite an accepted, active, unblocked and unmuted contact without prior admission',()=>{expect(mayOfferContactInvite(offer)).toBe(true);for(const x of [{host:false},{active:false},{meetingOpen:false},{acceptedContact:false},{blocked:true},{muted:true},{memberStatus:'BANNED'},{memberStatus:'ADMITTED'}])expect(mayOfferContactInvite({...offer,...x})).toBe(false)})
+test('recipient must explicitly accept a current pending invite before gaining admission',()=>{const a={recipient:true,active:true,meetingOpen:true,acceptedContact:true,blocked:false,status:'PENDING',expiresAt:new Date(2000),now:new Date(1000)};expect(mayAcceptContactInvite(a)).toBe(true);for(const x of [{recipient:false},{active:false},{meetingOpen:false},{acceptedContact:false},{blocked:true},{memberStatus:'BANNED'},{status:'REVOKED'},{status:'DECLINED'},{expiresAt:new Date(1000)}])expect(mayAcceptContactInvite({...a,...x})).toBe(false)})

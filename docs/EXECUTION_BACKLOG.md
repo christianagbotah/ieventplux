@@ -61,7 +61,8 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [ ] Independent user-owned voice/video rooms, public discovery and private one-use 24h invitation links. Any active account can host; no organizer or ticket required.
 - [ ] Native Create and Live entry, browser hub, shared SFU video tiles, join permissions, host moderation and end for all. No fixed participant cap; capacity is infrastructure-dependent.
 - [ ] Apply additive migration twice in isolated database, full CI/API admission smoke with loopback fake media-control endpoint, checksum-verified SFU guard package and guard deployment. Enable IEVENTPLUX_PERSONAL_MEETINGS_ENABLED=true in both web and SFU guard only after migration and matching guard runtime are verified. Test two physical phones and browser cross-platform audio/video, ban/expiry/block/revocation, public visibility, expired invites, and voice-only grants before production certification.
-- [ ] Future: account-targeted in-app invitation notifications, recurring meetings, optional waiting room, native screen sharing, verified scale and reconnection tests.
+- [ ] Account-targeted invitation vertical slice: accepted private contacts, account-bound pending/accepted/declined/revoked records, 24-hour expiry, durable in-app alert, web/native invitation inbox and host management; isolated HTTP privacy and replay tests, additive migration, runtime deployment.
+- [ ] Future: recurring meetings, optional waiting room, native screen sharing, verified scale and reconnection tests.
 
 ## P0 — Runtime and release reliability
 - [ ] Run runtime role preflight as application role before and after schema changes; rehearse on disposable PostgreSQL first.
