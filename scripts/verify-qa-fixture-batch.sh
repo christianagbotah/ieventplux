@@ -19,3 +19,21 @@ seed
 if seed; then echo 'ERROR: duplicate QA fixture load accepted'; exit 1; fi
 { printf 'SET ROLE ieventplux_app;\n'; cat ops/qa/verify-fixture-batch.sql; } | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
 echo QA_FIXTURE_REHEARSAL_PASS
+# Add unrelated synthetic, non-login sentinel records in the disposable DB.
+{ printf 'SET ROLE ieventplux_app;\n'; cat <<'SQL'
+INSERT INTO "User" (id,email,"passwordHash","displayName","updatedAt") VALUES ('cleanup-ci-sentinel','cleanup-ci-sentinel@example.invalid','CI_FIXTURE_NO_LOGIN','Unrelated CI sentinel',now());
+INSERT INTO "Category" (id,name,slug) VALUES ('cleanup-ci-taxonomy','Unrelated CI taxonomy','cleanup-ci-taxonomy');
+SQL
+} | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
+# The cross-boundary row is created inside the same transaction and rolled back
+# when the cleanup guard refuses it. No real user or payment data is involved.
+set +e
+result=$({ printf 'SET ROLE ieventplux_app;\nBEGIN;\nINSERT INTO "EventInterest" (id,"userId","eventId",kind) VALUES (\x27cleanup-ci-cross-link\x27,\x27cleanup-ci-sentinel\x27,\x27qa27-event-music\x27,\x27SAVE\x27);\n'; cat ops/qa/rehearse-fixture-cleanup.sql; } | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url" 2>&1)
+rc=$?
+set -e
+if [[ "$rc" == 0 || "$result" != *QA_CLEANUP_CROSS_BOUNDARY_REFERENCE* ]]; then printf '%s\n' "$result"; echo 'Cross-boundary cleanup refusal failed'; exit 1; fi
+echo QA_CLEANUP_CROSS_BOUNDARY_REJECTED
+{ printf 'SET ROLE ieventplux_app;\n'; cat ops/qa/rehearse-fixture-cleanup.sql; } | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
+# Rehearsal must roll back: baseline fixture and sentinel rows still exist.
+{ printf 'SET ROLE ieventplux_app;\n'; cat ops/qa/verify-fixture-batch.sql; } | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
+echo QA_CLEANUP_ROLLBACK_VERIFIED
