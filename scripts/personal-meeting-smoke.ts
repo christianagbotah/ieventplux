@@ -4,9 +4,11 @@ import { TokenVerifier } from 'livekit-server-sdk'
 if(process.env.CI!=='true'||process.env.IEVENTPLUX_ISOLATED_DB_TEST!=='yes'||process.env.NODE_ENV==='production')throw new Error('CI-only personal meeting test')
 const dbUrl=new URL(process.env.DATABASE_URL||'');if(!['localhost','127.0.0.1'].includes(dbUrl.hostname)||dbUrl.pathname!=='/ieventplux')throw new Error('Requires isolated test database')
 const base='http://127.0.0.1:3029/api/v1'
+// Represent separate CI actors with stable RFC 5737 documentation IPs. Keep per-actor production rate limiting intact.
+const actorIp=new Map<string,string>()
 const check=(condition:unknown,label:string)=>{if(!condition)throw new Error(label);console.log('PASS '+label)}
-async function request(method:string,path:string,cookie?:string,body?:Record<string,unknown>){const response=await fetch(base+path,{method,headers:{...(cookie?{Cookie:cookie}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:response.status,data:await response.json(),cache:response.headers.get('cache-control')}}
-async function login(email:string){const response=await fetch(base+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:'Dev@12345'})});check(response.ok,'seeded account signs in');const cookie=(response.headers.getSetCookie()[0]??'').split(';')[0];check(cookie.startsWith('ievx_session='),'isolated session');const me=await request('GET','/auth/me',cookie);return {cookie,id:me.data.user.id as string}}
+async function request(method:string,path:string,cookie?:string,body?:Record<string,unknown>){const response=await fetch(base+path,{method,headers:{'X-Forwarded-For':cookie?actorIp.get(cookie)??'192.0.2.250':'192.0.2.250',...(cookie?{Cookie:cookie}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:response.status,data:await response.json(),cache:response.headers.get('cache-control')}}
+async function login(email:string){const response=await fetch(base+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:'Dev@12345'})});check(response.ok,'seeded account signs in');const cookie=(response.headers.getSetCookie()[0]??'').split(';')[0];check(cookie.startsWith('ievx_session='),'isolated session');actorIp.set(cookie,'192.0.2.'+String(actorIp.size+10));const me=await request('GET','/auth/me',cookie);return {cookie,id:me.data.user.id as string}}
 type Actor=Awaited<ReturnType<typeof login>>
 const action=(actor:Actor,name:string,body:Record<string,unknown>={})=>request('POST','/personal-meetings',actor.cookie,{...body,action:name,expectedUserId:actor.id})
 const ids:string[]=[]
