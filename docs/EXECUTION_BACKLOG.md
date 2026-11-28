@@ -80,7 +80,7 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [ ] Native connection state/quality indicators and explicit fresh-admission rejoin implemented in #197. Real SFU CI run 46183616460 passed eight synthetic browser participants, two publishers, decoded video and audio subscriptions, fresh-token rejoin and cleanup. Controlled SDK signaling interruption regression and physical network loss/capacity testing remain separate.
 - [ ] Full staging QA fixture population remains gated by authorized credential provisioning. Isolated fixture baseline regression and duplicate-load rejection already passed; staging load not performed. Do not inject login credentials or enable real payment/SMS/email; verify scoped cleanup after pilot rehearsal. CI-only rollback rehearsal #200 merged; run 46185066615 verified cross-boundary refusal, unrelated row and taxonomy preservation, rollback and fixture baseline. No live deletion.
 
-- [x] #202 merged and web deployed from verified 262a2ff candidate; branch and main CI passed, local/public health and anonymous rejection checked, no schema or worker changes. Native APK and physical link acceptance still pending. Native public meeting deep link and return-to-lobby: room IDs only, fresh server admission on focus and after sign-in, no private tokens in custom schemes; verify CI, native install and web release.
+- [x] #202 merged and web deployed from verified 262a2ff candidate; branch and main CI passed, local/public health and anonymous rejection checked, no schema or worker changes. Android QA 3121e86 published; physical link acceptance still pending. Native public meeting deep link and return-to-lobby: room IDs only, fresh server admission on focus and after sign-in, no private tokens in custom schemes; verify CI, native install and web release.
 
 ## P0 — Runtime and release reliability
 - [ ] Run runtime role preflight as application role before and after schema changes; rehearse on disposable PostgreSQL first.
@@ -145,8 +145,9 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [x] Publish three checksum-verified web/worker/realtime recovery packages through the durable runtime-candidate workflow. Independently compare the previous complete runtime set against its GitHub archives; schema source comparison has no changes. This is archive recovery evidence, not a live rollback switch.
 - [x] Add manifest-gated runtime retention and GitHub CI tests for path, archive, source checkout, unknown-content and reviewed asset safety. See [runtime retention runbook](RUNTIME_RETENTION.md).
 - [ ] Complete first applied runtime retention pass and review held candidates; legacy full source tracing roots, copied SQLite fixtures and signing files require explicit provenance/data review. Never remove a referenced path.
-- [ ] Integrate the retention manifest refresh into every verified deployment; preserve current and rollback sets, and keep local operational evidence restricted.
-- [ ] SFU guard source-light archive and deployed runtime verified. Monitor source-light packaging, extracted one-shot health/alert recovery smoke, durable preservation and migration of existing source-dependent startup remain in progress. Legacy browser asset copy dependency remains open.
+- [ ] #205 merged; private retention proposal verified against live core services and earlier coherent durable rollback archives. Proposal-only; watched manifest not activated. Integrate separately after explicit operator review, preserving active and rollback sets and restricted evidence.
+- [x] #204 SFU guard and monitor source-light archives preserved; monitor deployed and first live cycle app/worker/realtime/database UP; all nine branch checks, isolated recovery test and durable preservation passed.
+- [ ] Legacy browser asset copy dependency remains open.
 - [ ] Complete isolated rollback boot acceptance, offsite restore rehearsal and authenticated staging/pilot payment workflow checks. External provider credentials and certification remain separate gates.
 
 
@@ -167,3 +168,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Finish legacy source-bearing checkout review and remove only byte-recoverable copies without references, unknown media or signing material. Reconcile embedded rollback build copies and obsolete startup dependencies.
 - [ ] Review remaining QA/browser profiles, generated native-project scratch trees, and disposable database provenance before removing them. Do not delete live databases, certificates, signing material, backups or evidence.
 - [ ] Complete deployment-controller integration and authenticated staging, rollback and offsite restore tests; resume fixture-backed product pilot verification.
+
+- [ ] Waiting room host alerts: one durable account-scoped notice for first pending admission, mute suppression and room-specific native notification routing; isolated integration/CI, deployment and device acceptance pending.
