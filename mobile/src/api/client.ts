@@ -742,7 +742,15 @@ export type TransportRouteDraft={id:string;label:string;origin:ServiceArea;desti
 export type DepartureDraft={id:string;state:string;departureAt:string;arrivalAt:string;allocatedSeats:number;route:{label:string};vehicle:{label:string;passengerSeats:number}}
 export interface PersonalMeeting {id:string;hostId:string;title:string;visibility:'PUBLIC'|'PRIVATE';kind:'VOICE'|'VIDEO';status:'SCHEDULED'|'LIVE'|'ENDED';host:{id:string;displayName:string};createdAt:string}
 export interface PersonalMeetingDetail {meeting:PersonalMeeting;access:{canView:boolean;canManage:boolean;canJoin:boolean}}
+export interface MeetingContact {id:string;displayName:string}
+export interface MeetingContactInvite {id:string;recipient:MeetingContact;status:string;expiresAt:string}
+export interface MeetingInboxInvite {id:string;meeting:PersonalMeeting;expiresAt:string}
 export const api = {
+  meetingInvitations:{
+    contacts:(meetingId:string)=>request<{contacts:MeetingContact[];invites:MeetingContactInvite[]}>('GET','/personal-meeting-invitations?meetingId='+encodeURIComponent(meetingId)),
+    inbox:()=>request<{items:MeetingInboxInvite[]}>('GET','/personal-meeting-invitations'),
+    action:<T>(expectedUserId:string,action:'send'|'accept'|'decline'|'revoke',body:Record<string,unknown>)=>request<T>('POST','/personal-meeting-invitations',{...body,expectedUserId,action}),
+  },
   personalMeetings:{
     list:()=>request<{enabled:boolean;items:PersonalMeeting[]}>('GET','/personal-meetings'),
     detail:(id:string)=>request<PersonalMeetingDetail>('GET','/personal-meetings?id='+encodeURIComponent(id)),

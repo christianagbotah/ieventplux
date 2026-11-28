@@ -84,6 +84,7 @@ model User {
   meetingBans         MeetingBan[]
   personalMeetings PersonalMeeting[]
   personalMeetingMembers PersonalMeetingMember[]
+  personalMeetingContactInvites PersonalMeetingContactInvite[]
   identityProviderJobs KycProviderJob[]
   livePollVotes       LivePollVote[]
   competitionVotes    CompetitionVote[]
@@ -2280,6 +2281,7 @@ model PersonalMeeting {
   host User @relation(fields:[hostId],references:[id],onDelete:Cascade)
   members PersonalMeetingMember[]
   invites PersonalMeetingInvite[]
+  contactInvites PersonalMeetingContactInvite[]
   @@index([visibility,status,createdAt])
   @@index([hostId,status])
 }
@@ -2302,4 +2304,18 @@ model PersonalMeetingInvite {
   createdAt DateTime @default(now())
   meeting PersonalMeeting @relation(fields:[meetingId],references:[id],onDelete:Cascade)
   @@index([meetingId,expiresAt])
+}
+
+model PersonalMeetingContactInvite {
+  id String @id
+  meetingId String
+  recipientId String
+  status String @default("PENDING")
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  meeting PersonalMeeting @relation(fields:[meetingId],references:[id],onDelete:Cascade)
+  recipient User @relation(fields:[recipientId],references:[id],onDelete:Cascade)
+  @@unique([meetingId,recipientId])
+  @@index([recipientId,status,expiresAt])
 }
