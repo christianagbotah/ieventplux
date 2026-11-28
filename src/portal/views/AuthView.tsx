@@ -19,9 +19,10 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
   const proposedReturn = route.query.get('continue') ?? ''
   const inviteReturn = /^\/invite\/[A-Za-z0-9_-]{6,32}(?:\?meeting=[A-Za-z0-9_-]{8,64})?$/.test(proposedReturn)
     ? proposedReturn : null
+  const personalReturn=/^\/personal-meetings(?:\/personal-[0-9a-f-]{36}|\?invite=[A-Za-z0-9_-]{43})?$/.test(proposedReturn)?proposedReturn:null
   const verifyReturn = proposedReturn === '/verify-email'
   const authDestination = (view: 'signin' | 'register') =>
-    '/' + view + (inviteReturn || verifyReturn ? '?continue=' + encodeURIComponent(inviteReturn || '/verify-email') : '')
+    '/' + view + (inviteReturn || personalReturn || verifyReturn ? '?continue=' + encodeURIComponent(inviteReturn || personalReturn || '/verify-email') : '')
   const { setUser, setMemberships } = usePortal()
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -78,6 +79,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
       navigate(inviteReturn)
       return
     }
+    if(personalReturn){navigate(personalReturn);return}
     if (verifyReturn || (mode === 'register' && !me.user.emailVerifiedAt)) {
       navigate('/verify-email')
       return

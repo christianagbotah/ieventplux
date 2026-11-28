@@ -13,7 +13,7 @@ import { embeddedBrowserHint, testCaptureDevice, type MediaDeviceKind } from '..
 
 type SfuCredentials = { token: string; serverUrl: string; devices: DeviceChoices }
 
-function MeetingTracks({ screenSharingEnabled }: { screenSharingEnabled: boolean }) {
+function MeetingTracks({ screenSharingEnabled,voiceOnly=false }: { screenSharingEnabled: boolean;voiceOnly?:boolean }) {
   // LiveKit pages large rooms rather than mounting an unbounded number of
   // video elements. Only published camera/screen tracks are subscribed.
   const tracks = useTracks([
@@ -44,12 +44,12 @@ function MeetingTracks({ screenSharingEnabled }: { screenSharingEnabled: boolean
     <RoomAudioRenderer />
     <ConnectionStateToast />
     <div className="overflow-x-auto border-t border-white/10 p-2">
-      <ControlBar controls={{ microphone: true, camera: true, screenShare: screenSharingEnabled, chat: false, settings: true, leave: true }} variation="verbose" />
+      <ControlBar controls={{ microphone: true, camera: !voiceOnly, screenShare: screenSharingEnabled, chat: false, settings: true, leave: true }} variation="verbose" />
     </div>
   </div>
 }
 
-function SfuHostParticipants({ meetingId }: { meetingId: string }) {
+function SfuHostParticipants({ meetingId,personalUserId }: { meetingId: string;personalUserId?:string }) {
   const participants = useParticipants()
   const room = useRoomContext()
   const confirm = useConfirm()
@@ -72,10 +72,10 @@ function SfuHostParticipants({ meetingId }: { meetingId: string }) {
         <span className="min-w-0 truncate">{person.name || 'Participant'}</span>
         <Button size="sm" variant="destructive" disabled={working !== null}
           onClick={async () => {
-            if (!(await confirm({ title: 'Remove participant?', description: 'This person will lose access to the call and event chat until you restore their access.', confirmLabel: 'Remove participant', tone: 'danger' }))) return
+            if (!(await confirm({ title: 'Remove participant?', description: 'This person will lose access to the call and cannot rejoin unless access is restored.', confirmLabel: 'Remove participant', tone: 'danger' }))) return
             setWorking(person.identity); setError('')
             try {
-              await api.post(`/meetings/${meetingId}/remove-participant`, { userId: person.identity })
+              if(personalUserId)await api.post('/personal-meetings',{action:'remove',id:meetingId,expectedUserId:personalUserId,userId:person.identity});else await api.post(`/meetings/${meetingId}/remove-participant`, { userId: person.identity })
             } catch (err) { setError(err instanceof ApiClientError ? err.message : 'Could not remove participant.') }
             finally { setWorking(null) }
           }}>Remove</Button>
@@ -86,20 +86,22 @@ function SfuHostParticipants({ meetingId }: { meetingId: string }) {
 }
 
 export default function MeetingSfuRoom({
-  meetingId, canJoin, canManage, screenSharingEnabled, onEnd,
+  meetingId, canJoin, canManage, screenSharingEnabled, onEnd,personalUserId,voiceOnly=false,
 }: {
   meetingId: string
   canJoin: boolean
   canManage: boolean
   screenSharingEnabled: boolean
   onEnd: () => void
+  personalUserId?:string
+  voiceOnly?:boolean
 }) {
   const [credentials, setCredentials] = useState<SfuCredentials | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [microphoneOn, setMicrophoneOn] = useState(true)
-  const [cameraOn, setCameraOn] = useState(true)
+  const [cameraOn, setCameraOn] = useState(!voiceOnly)
   const [browserHint, setBrowserHint] = useState<string | null>(null)
   const [secureBrowser, setSecureBrowser] = useState(true)
   const [deviceTest, setDeviceTest] = useState<Record<MediaDeviceKind, string>>({ camera: '', microphone: '' })
@@ -142,14 +144,14 @@ export default function MeetingSfuRoom({
       // Request native permissions immediately on this user's Join gesture,
       // before an asynchronous API/token fetch can lose browser activation.
       await requestMeetingDevicePermissions(
-        { microphone: microphoneOn, camera: cameraOn },
+        { microphone: microphoneOn, camera: !voiceOnly&&cameraOn },
         navigator.mediaDevices,
       )
-      const response = await api.post<{ token: string; serverUrl: string }>(`/meetings/${meetingId}/sfu-token`, {})
+      const response=personalUserId?await api.post<{token:string;serverUrl:string}>('/personal-meetings',{action:'join',id:meetingId,expectedUserId:personalUserId}):await api.post<{token:string;serverUrl:string}>(`/meetings/${meetingId}/sfu-token`,{})
       if (!/^wss:\/\//.test(response.serverUrl) || !response.token) {
         throw new Error('The media server has returned an invalid connection.')
       }
-      setCredentials({ ...response, devices: { microphone: microphoneOn, camera: cameraOn } })
+      setCredentials({ ...response, devices: { microphone: microphoneOn, camera: !voiceOnly&&cameraOn } })
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : err instanceof Error ? err.message : 'Unable to join the media room.')
     } finally {
@@ -164,12 +166,12 @@ export default function MeetingSfuRoom({
     if (!credentials) return
     let removed = false
     const timer = window.setInterval(() => {
-      void api.get<{ meeting: { status: string }; access: { canJoin: boolean } }>(`/meetings/${meetingId}/detail`)
+      void api.get<{ meeting: { status: string }; access: { canJoin: boolean } }>(personalUserId?`/personal-meetings?id=${encodeURIComponent(meetingId)}`:`/meetings/${meetingId}/detail`)
         .then((data) => {
           if (removed) return
           if (data.meeting.status !== 'LIVE' || !data.access.canJoin) {
             setCredentials(null)
-            setError('Meeting ended or your event admission is no longer valid.')
+            setError('Meeting ended or your admission is no longer valid.')
           }
         }).catch((err) => {
           if (removed) return
@@ -180,7 +182,7 @@ export default function MeetingSfuRoom({
         })
     }, 15_000)
     return () => { removed = true; window.clearInterval(timer) }
-  }, [credentials, meetingId])
+  }, [credentials, meetingId,personalUserId])
 
   useEffect(() => { setCredentials(null); setError(''); setStatus('') }, [meetingId])
 
@@ -204,8 +206,8 @@ export default function MeetingSfuRoom({
           onDisconnected={() => { setCredentials(null); setStatus('You have left the meeting.') }}
         >
           <LayoutContextProvider>
-            <MeetingTracks screenSharingEnabled={screenSharingEnabled} />
-            {canManage && <SfuHostParticipants meetingId={meetingId} />}
+            <MeetingTracks screenSharingEnabled={screenSharingEnabled} voiceOnly={voiceOnly}/>
+            {canManage && <SfuHostParticipants meetingId={meetingId} personalUserId={personalUserId}/>}
           </LayoutContextProvider>
         </LiveKitRoom>
       : <div className="flex min-h-[240px] min-w-0 flex-col items-center justify-center gap-4 rounded-xl border bg-slate-950 px-4 py-8 text-center text-white">
@@ -218,7 +220,7 @@ export default function MeetingSfuRoom({
               Microphone
             </label>
             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 text-sm">
-              <input type="checkbox" className="size-4 accent-emerald-500" checked={cameraOn} disabled={busy} onChange={(e) => setCameraOn(e.target.checked)} />
+              <input type="checkbox" className="size-4 accent-emerald-500" checked={!voiceOnly&&cameraOn} disabled={busy||voiceOnly} onChange={(e) => setCameraOn(e.target.checked)} />
               Camera
             </label>
           </fieldset>
@@ -231,7 +233,7 @@ export default function MeetingSfuRoom({
             <p className="text-xs font-semibold">Check permissions before joining</p>
             <div className="grid grid-cols-2 gap-2">
               <Button type="button" size="sm" variant="outline" className="min-h-11 rounded-lg bg-white/10 text-white hover:bg-white/20"
-                disabled={testingDevice !== null} onClick={() => void testDevice('camera')}>
+                disabled={voiceOnly||testingDevice !== null} onClick={() => void testDevice('camera')}>
                 {testingDevice === 'camera' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Camera className="size-4" aria-hidden />} Test camera
               </Button>
               <Button type="button" size="sm" variant="outline" className="min-h-11 rounded-lg bg-white/10 text-white hover:bg-white/20"
@@ -251,12 +253,12 @@ export default function MeetingSfuRoom({
             {busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : <UsersRound className="mr-2 size-4" />}
             {busy ? 'Connecting…' : 'Join meeting'}
           </Button>
-          {!canJoin && <p className="text-xs text-amber-200">This room requires an approved free-event RSVP or valid paid-event ticket.</p>}
+          {!canJoin && <p className="text-xs text-amber-200">{personalUserId?'This room requires active personal meeting admission.':'This room requires an approved free-event RSVP or valid paid-event ticket.'}</p>}
           <p className="max-w-sm text-xs leading-5 text-white/65">If an in-app browser blocks camera or microphone access, use its menu to open this meeting in Chrome or Samsung Internet. Screen sharing also requires a supported browser and OS.</p>
         </div>}
     {canManage && <div className="flex justify-end">
       <Button variant="destructive" className="min-h-10" onClick={onEnd}>End meeting for everyone</Button>
     </div>}
-    <p className="text-xs text-muted-foreground">The room has no fixed software participant limit, but capacity depends on the provisioned media nodes and network bandwidth. Event chat is saved separately. Calls are not recorded.</p>
+    <p className="text-xs text-muted-foreground">The room has no fixed software participant limit, but capacity depends on the provisioned media nodes and network bandwidth. {personalUserId?'Calls are not recorded.':'Event chat is saved separately. Calls are not recorded.'}</p>
   </section>
 }

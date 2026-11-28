@@ -127,7 +127,7 @@ jobs:
         run: bun test src/portal/lib/meeting-device-permissions.test.ts
 
       - name: Authenticated group meeting, WebRTC presentation and production TURN safety
-        run: bun test src/server/meeting-policy.test.ts src/server/meeting-turn-policy.test.ts src/server/meeting-sfu-policy.test.ts src/server/meeting-sfu-guard-policy.test.ts
+        run: bun test src/server/meeting-policy.test.ts src/server/meeting-turn-policy.test.ts src/server/meeting-sfu-policy.test.ts src/server/meeting-sfu-guard-policy.test.ts src/server/personal-meeting-policy.test.ts
 
       - name: Attendee deep-link selection and event-scoped scanner regressions
         run: bun test src/portal/lib/attendee-event-context.test.ts
@@ -448,3 +448,69 @@ jobs:
           path: production.log
           if-no-files-found: ignore
           retention-days: 7
+
+  personal-meeting-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ieventplux
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ieventplux
+      APP_URL: http://127.0.0.1:3029
+      IEVENTPLUX_ISOLATED_DB_TEST: 'yes'
+      IEVENTPLUX_PERSONAL_MEETINGS_ENABLED: 'true'
+      IEVENTPLUX_MEETING_MEDIA_ENGINE: sfu
+      MEETING_SFU_PUBLIC_WS_URL: wss://media.example.invalid/livekit
+      MEETING_SFU_INTERNAL_HTTP_URL: http://127.0.0.1:17881
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.14'
+      - name: Prepare disposable schema and isolated configuration
+        run: |
+          bun install --frozen-lockfile
+          bunx prisma generate
+          bunx prisma db push --accept-data-loss
+          bun run db:seed
+          bash scripts/verify-personal-meeting-migration.sh
+          for key in APP_SECRET MEETING_SFU_API_KEY MEETING_SFU_API_SECRET; do
+            value="$(openssl rand -hex 48)"
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
+          done
+      - name: Real HTTP admission checks with simulated loopback media-control endpoint
+        run: |
+          set -euo pipefail
+          bun scripts/personal-meeting-room-fixture.ts > personal-fixture.log 2>&1 &
+          mock=$!
+          bunx next dev -p 3029 -H 127.0.0.1 > personal-dev.log 2>&1 &
+          app=$!
+          trap 'kill "$mock" "$app" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3029/api/v1/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3029/api/v1/health >/dev/null
+          bun scripts/personal-meeting-smoke.ts
+      - name: Upload isolated logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-meeting-ci-logs
+          path: |
+            personal-dev.log
+            personal-fixture.log
+          retention-days: 3

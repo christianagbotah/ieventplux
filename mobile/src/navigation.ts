@@ -6,8 +6,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 
 export type RootStackParamList = {
   /** Signed-out gate. Replaced (not pushed) after a successful login. */
-  Login: {returnTo?:'CreateHub'|'OrganizerStudio'|'CreateOrganizer'|'SellerStudio'|'Services'|'Checkin'|'Account'|'MyTickets'|'VerifyEmail'}|undefined
+  Login: {returnTo?:'CreateHub'|'OrganizerStudio'|'CreateOrganizer'|'SellerStudio'|'Services'|'Checkin'|'Account'|'MyTickets'|'VerifyEmail'|'PersonalMeetings'}|undefined
   /** Event discovery feed (GET /api/v1/discovery/home). */
+  PersonalMeetings: undefined
   Discover: undefined
   LiveHub: undefined
   Following: undefined
@@ -62,6 +63,10 @@ export type RootStackParamList = {
     token: string
     microphone: boolean
     camera: boolean
+    personal?: boolean
+    voiceOnly?: boolean
+    host?: boolean
+    title?: string
   }
 }
 

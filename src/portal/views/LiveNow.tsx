@@ -66,6 +66,7 @@ export default function LiveNow() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <Card className="mb-5 flex flex-wrap items-center justify-between gap-3 p-4"><div><h2 className="font-semibold">Host your own group meeting</h2><p className="text-sm text-muted-foreground">Public rooms, private invitations, voice and video.</p></div><Button onClick={()=>navigate('/personal-meetings')}>Group meetings</Button></Card>
       <div className="mb-8 flex flex-wrap items-center gap-3">
         <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-destructive/10 text-destructive"><Radio className="h-5 w-5" aria-hidden /></span>
         <div>
