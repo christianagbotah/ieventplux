@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+import copy
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location('planner', Path(__file__).with_name('plan-runtime-retention-refresh.py'))
+p = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(p)
+
+
+def item(kind, sha):
+    return {'component':kind,'name':f'{kind}-{sha[:7]}-20261128','sha':sha}
+
+
+class PlannerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        kinds = ('web','worker','realtime')
+        self.old = {'active':{f'unit-{k}':item(k,'a'*40) for k in kinds},'rollback':[item(k,'b'*40) for k in kinds],'candidates':[dict(item('web','c'*40),durable=True),dict(item('worker','d'*40),run_id='123')],'health_urls':['https://example.invalid/health'],'required_units':['guard','monitor'],'reference_paths':['/private/config'],'link_roots':['/private/runtime']}
+        self.selection = {'active':{f'unit-{k}':item(k,'e'*40) for k in kinds},'rollback':[item(k,'a'*40) for k in kinds]}
+    def test_preserves_policy_and_does_not_nominate_old_runtime(self):
+        old = copy.deepcopy(self.old)
+        out = p.propose(self.old,self.selection,self.root)
+        self.assertEqual(self.old,old)
+        self.assertEqual(out['candidates'],old['candidates'])
+        self.assertEqual(out['required_units'],old['required_units'])
+        self.assertEqual(out['reference_paths'],old['reference_paths'])
+        self.assertNotIn(item('web','b'*40),out['candidates'])
+    def test_protects_prior_candidate_selected_as_active(self):
+        self.selection['active']['unit-web'] = item('web','c'*40)
+        self.assertEqual(p.propose(self.old,self.selection,self.root)['candidates'],[self.old['candidates'][1]])
+    def test_refuses_mixed_rollback_and_service_mapping(self):
+        for mutator in (lambda x:x['rollback'].__setitem__(0,item('web','f'*40)),lambda x:x['active'].__setitem__('unit-web',item('worker','e'*40)),lambda x:x.update(candidates=[]),lambda x:x['active'].__setitem__('unit-web',item('web','a'*40))):
+            sel=copy.deepcopy(self.selection);mutator(sel)
+            with self.assertRaises(ValueError):p.propose(self.old,sel,self.root)
+    def test_refuses_duplicate_and_traversal(self):
+        self.old['candidates'].append(self.old['candidates'][0])
+        with self.assertRaises(ValueError):p.propose(self.old,self.selection,self.root)
+        self.old['candidates'].pop()
+        self.selection['active']['unit-web']['name']='../web-eeeeeee-20261128'
+        with self.assertRaises(ValueError):p.propose(self.old,self.selection,self.root)
+
+if __name__=='__main__':unittest.main(verbosity=2)

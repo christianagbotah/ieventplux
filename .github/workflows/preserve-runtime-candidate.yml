@@ -58,6 +58,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/candidates" release-bundle
           components=(web worker realtime)
           if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN_ID/artifacts" --paginate --jq ' .artifacts[].name' | grep -Fxq "ieventplux-sfu-guard-candidate-$SOURCE_SHA"; then components+=(sfu-guard); fi
+          if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACT_RUN_ID/artifacts" --paginate --jq ' .artifacts[].name' | grep -Fxq "ieventplux-monitor-candidate-$SOURCE_SHA"; then components+=(monitor); fi
           for component in "${components[@]}"; do
             suffix=""
             if [[ "$component" != web ]]; then suffix="-$component"; fi
@@ -77,6 +78,7 @@ jobs:
               worker) python3 scripts/verify-worker-package.py "$dir/$archive" worker.mjs ;;
               realtime) python3 scripts/verify-worker-package.py "$dir/$archive" realtime.mjs ;;
               sfu-guard) python3 scripts/verify-worker-package.py "$dir/$archive" sfu-guard.mjs ;;
+              monitor) python3 scripts/verify-worker-package.py "$dir/$archive" monitor.mjs ;;
             esac
             cp -- "$dir/$archive" release-bundle/
           done
@@ -98,6 +100,6 @@ jobs:
           gh release create "$tag" release-bundle/* --repo "$GITHUB_REPOSITORY" \
             --target "$SOURCE_SHA" --draft --prerelease --latest=false \
             --title "Verified runtime candidate $SOURCE_SHA" \
-            --notes "Source-light web, worker, realtime and available media admission guard packages from successful CI run $ARTIFACT_RUN_ID. SHA256SUMS and source provenance are included. Candidate only; no environment configuration, database, customer data or deployment certification."
+            --notes "Source-light web, worker, realtime and available media admission guard and monitor packages from successful CI run $ARTIFACT_RUN_ID. SHA256SUMS and source provenance are included. Candidate only; no environment configuration, database, customer data or deployment certification."
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
