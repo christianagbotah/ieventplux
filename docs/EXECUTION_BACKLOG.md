@@ -173,7 +173,8 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 - [ ] Browser meeting account/admission fence: key live media by room, account and admission, abort late permission/token completions, no overlapping device tests, strip private invite query from copy-for-browser links. Verify combined web CI and release.
 
-- [ ] Waiting room host alerts: one durable account-scoped notice for first pending admission, mute suppression and room-specific native notification routing; isolated integration/CI, deployment and device acceptance pending.
+- [x] #208 personal meeting directory merged after nine passing engineering checks. Tree-identical verified candidate a130cec deployed; checksum, public asset equality, health and anonymous denial verified. Main CI and native physical acceptance remain pending.
 
 ### Personal meeting in-call host controls
 - [ ] In-call share invitation, participant search and account-change media teardown; native regression and installable release verification required. No secret or media token in custom-scheme URLs.
+- [ ] Retention refresh proposal generated and independently verified; watched manifest unchanged pending operator review.

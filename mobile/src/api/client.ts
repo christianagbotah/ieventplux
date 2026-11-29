@@ -1,3 +1,4 @@
+import {meetingDirectoryPath} from '../lib/meeting-directory'
 import type {PurchaseRequestHistory,PurchaseRequestResponse,purchaseRequestBody,RequestDecision,PurchaseRequestRow} from '../lib/marketplace-requests'
 /**
  * Typed API client for the iEventPlux v1 REST surface (src/app/api/v1 on the
@@ -753,7 +754,7 @@ export const api = {
   },
   personalMeetings:{
     waiting:(id:string)=>request<{items:MeetingContact[]}>('GET','/personal-meetings?id='+encodeURIComponent(id)+'&waiting=1'),
-    list:()=>request<{enabled:boolean;items:PersonalMeeting[]}>('GET','/personal-meetings'),
+    list:(query='',cursor?:string|null)=>request<{enabled:boolean;items:PersonalMeeting[];nextCursor?:string|null}>('GET',meetingDirectoryPath(query,cursor)),
     detail:(id:string)=>request<PersonalMeetingDetail>('GET','/personal-meetings?id='+encodeURIComponent(id)),
     action:<T>(expectedUserId:string,action:string,body:Record<string,unknown>={})=>request<T>('POST','/personal-meetings',{...body,action,expectedUserId}),
   },
