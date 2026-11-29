@@ -31,16 +31,23 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   const [prompt,setPrompt]=useState<ActionPrompt|null>(null)
   const stockKey=useRef(''),manageLock=useRef(false),scrollRef=useRef<ScrollView>(null)
   const [basket,setBasket]=useState<Record<string,number>>({})
+  const cartOffset=useRef(0)
   const [quote,setQuote]=useState<NativeMarketplaceQuote|null>(null)
   const [quoteLoading,setQuoteLoading]=useState(false)
   const [quoteError,setQuoteError]=useState('')
   const quoteEpoch=useRef(0)
   const catalogueEpoch=useRef(0)
   const selected=marketplaceBasketSelection(basket)
+  const cartCount=selected.reduce((sum,line)=>sum+line.quantity,0)
   const unavailableLines=selected.filter(line=>!detail?.products.some(p=>p.variants.some(v=>v.id===line.variantId&&v.available>=line.quantity)))
   const changeQuantity=(variantId:string,next:number,available:number)=>{
     if(!Number.isSafeInteger(next)||next<0||next>20||quoteLoading||loading||((basket[variantId]??0)<next&&next>available))return
     setBasket(previous=>{if(next>(previous[variantId]??0)&&!canAddBasketUnit(previous,variantId,available))return previous;const out={...previous};if(next===0)delete out[variantId];else out[variantId]=next;return out})
+    quoteEpoch.current++;setQuote(null);setQuoteError('')
+  }
+  const addToCart=(variant:NativeMarketplaceProduct['variants'][number])=>{
+    if(quoteLoading||loading||!variant.active||!canAddBasketUnit(basket,variant.id,variant.available))return
+    setBasket(prev=>canAddBasketUnit(prev,variant.id,variant.available)?{...prev,[variant.id]:(prev[variant.id]??0)+1}:prev)
     quoteEpoch.current++;setQuote(null);setQuoteError('')
   }
   const reviewBasket=async()=>{
@@ -132,18 +139,23 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
       <SectionHeading eyebrow="DISCOVER WHAT'S AVAILABLE" title="Products & inventory" subtitle={`${detail.products.length} ${detail.canManage?'catalogue':'published'} products at this storefront`}/>
       {detail.products.length===0?<View style={styles.empty}><TileGlyph kind="store" size={70}/><Text style={styles.emptyTitle}>More products are on the way.</Text>
         <Text style={styles.emptyBody}>This store has no published products yet. Check back as the seller adds new items.</Text></View>:
-        detail.products.map(item=><ProductCard key={item.id} item={item} basket={basket} onChangeQty={changeQuantity} canSelect={!detail.canManage} selectionLocked={quoteLoading||loading} onStock={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?openStock:undefined} onPublish={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?()=>askManage(item.status==='ACTIVE'?'Unpublish product?':'Publish product?',item.status==='ACTIVE'?'The item will be hidden from buyers.':'The item will become available for discovery when the store is published.',()=>api.marketplace.publishProduct(item.id,item.status==='ACTIVE'?'DRAFT':'ACTIVE'),'Product status saved.'):undefined} manageBusy={manageBusy} onEditPrice={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?(v)=>{setPriceVariant(v);setPriceText((v.priceMinor/100).toFixed(2));setPriceError('')}:undefined}/>)}
+        detail.products.map(item=><ProductCard key={item.id} item={item} basket={basket} onChangeQty={changeQuantity} onAddToCart={addToCart} canSelect={!detail.canManage} selectionLocked={quoteLoading||loading} onStock={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?openStock:undefined} onPublish={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?()=>askManage(item.status==='ACTIVE'?'Unpublish product?':'Publish product?',item.status==='ACTIVE'?'The item will be hidden from buyers.':'The item will become available for discovery when the store is published.',()=>api.marketplace.publishProduct(item.id,item.status==='ACTIVE'?'DRAFT':'ACTIVE'),'Product status saved.'):undefined} manageBusy={manageBusy} onEditPrice={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?(v)=>{setPriceVariant(v);setPriceText((v.priceMinor/100).toFixed(2));setPriceError('')}:undefined}/>)}
     </>:null}
-    {detail&&!detail.canManage?<View style={styles.basketPanel}>
-      <Text style={styles.basketKicker}>YOUR SHOPPING SELECTION</Text>
-      <Text style={styles.basketTitle}>Review product prices & stock</Text>
-      <Text style={styles.basketInfo}>{selected.reduce((sum,line)=>sum+line.quantity,0)} units · {selected.length} selected options. No stock is held.</Text>
+    {detail&&!detail.canManage?<View style={styles.basketPanel} onLayout={e=>{cartOffset.current=e.nativeEvent.layout.y}}>
+      <Text style={styles.basketKicker}>YOUR CART</Text>
+      <Text style={styles.basketTitle}>Review your cart</Text>
+      <Text style={styles.basketInfo}>{cartCount} units · {selected.length} selected options. No stock is held.</Text>
       <Pressable accessibilityRole="button" disabled={!selected.length||unavailableLines.length>0||quoteLoading||loading} onPress={()=>void reviewBasket()}
         style={[styles.quoteButton,(!selected.length||unavailableLines.length>0||quoteLoading||loading)&&styles.quoteDisabled]}>
         <Text style={styles.quoteButtonText}>{quoteLoading?'Checking live catalogue…':'Check current prices & stock'}</Text>
       </Pressable>
       <Text style={styles.basketInfo}>Up to 15 options and 50 units per review.</Text>
       {selected.length>0?<Pressable accessibilityRole="button" disabled={loading||quoteLoading} style={[styles.reload,(loading||quoteLoading)&&styles.quoteDisabled]} onPress={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}><Text style={styles.reloadText}>Clear selection</Text></Pressable>:null}
+      {selected.map(line=>{
+        const product=detail.products.find(p=>p.variants.some(v=>v.id===line.variantId))
+        const variant=product?.variants.find(v=>v.id===line.variantId)
+        return <View key={line.variantId} style={styles.quoteRow}><Text style={styles.quoteLine}>{product?.name??'Unavailable item'} · {variant?.title??'Option'} × {line.quantity}</Text><Pressable accessibilityRole="button" disabled={quoteLoading||loading} onPress={()=>changeQuantity(line.variantId,0,variant?.available??0)} style={styles.cartRemove}><Text style={styles.reloadText}>Remove</Text></Pressable></View>
+      })}
       {unavailableLines.length>0&&!loading?<Text style={styles.quoteError} accessibilityRole="alert">Some selected items are no longer available in the chosen quantity. Reduce their quantities or clear the selection to start again.</Text>:null}
       {quoteError?<Text style={styles.quoteError} accessibilityRole="alert">{quoteError}</Text>:null}
       {quote?<View style={styles.quoteResult}>
@@ -155,12 +167,13 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
           <Text style={styles.quoteTotal}>{formatMinor(quote.totalMinor,quote.currency)}</Text></View>
         <Text style={styles.basketInfo}>{quote.notice} Delivery fees, taxes and final payment are not calculated.</Text>
       </View>:null}
-      {!quote?<Text style={styles.basketInfo}>Select product quantities above. This is an estimate, not an order or checkout.</Text>:null}
+      {!quote?<Text style={styles.basketInfo}>Add products to your cart. This is an estimate, not an order or checkout.</Text>:null}
     </View>:null}
     {detail&&user?<MarketplaceRequests userId={user.id} key={user.id+':'+slug+':'+detail.canManage} slug={slug} seller={detail.canManage} quote={quote} onInventoryChanged={load} onSubmitted={submitted=>setQuote(current=>current===submitted?null:current)}/>:null}
     {detail&&!user?<Text style={styles.basketInfo}>Sign in to submit purchase requests.</Text>:null}
     {detail?<Pressable onPress={()=>void load()} style={styles.reload} accessibilityRole="button"><Text style={styles.reloadText}>Refresh catalogue  ↻</Text></Pressable>:null}
   </ScrollView>
+    {detail&&!detail.canManage?<View style={styles.cartBar}><Text style={styles.cartCount} accessibilityLiveRegion="polite">{cartCount} {cartCount===1?'item':'items'} in cart</Text><Pressable accessibilityRole="button" onPress={()=>scrollRef.current?.scrollTo({y:cartOffset.current,animated:false})} style={styles.cartAction}><Text style={styles.quoteButtonText}>View cart</Text></Pressable></View>:null}
     <ActionDialog prompt={prompt} busy={manageBusy} onDismiss={()=>setPrompt(null)}/>
     <Modal transparent animationType="fade" visible={stockVariant!==null} onRequestClose={()=>{if(!manageBusy)setStockVariant(null)}} accessibilityViewIsModal><View style={styles.priceBackdrop}><View style={styles.priceDialog}><Text style={styles.basketTitle}>Record stock movement</Text><Text style={styles.basketInfo}>{stockVariant?.title} · {stockVariant?.sku}</Text><StudioField label="Quantity change" hint="Positive to receive, negative to remove" keyboardType="numbers-and-punctuation" value={stockDelta} onChangeText={v=>{setStockDelta(v);stockKey.current=Crypto.randomUUID()}} editable={!manageBusy}/><StudioField label="Reason" value={stockReason} onChangeText={v=>{setStockReason(v);stockKey.current=Crypto.randomUUID()}} maxLength={200} editable={!manageBusy}/><StudioFeedback error={stockError}/><PremiumButton label={manageBusy?'Saving…':'Record movement'} disabled={manageBusy} onPress={()=>void saveStock()}/><PremiumButton label="Cancel" secondary disabled={manageBusy} onPress={()=>setStockVariant(null)}/></View></View></Modal>
     <Modal transparent animationType="fade" visible={priceVariant!==null} onRequestClose={()=>{if(!priceBusy)setPriceVariant(null)}} accessibilityViewIsModal>
@@ -176,7 +189,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
     </Modal>
   </>
 }
-function ProductCard({item,basket,onChangeQty,canSelect,selectionLocked,onEditPrice,onStock,onPublish,manageBusy}:{item:NativeMarketplaceProduct;basket:Record<string,number>;onChangeQty:(id:string,next:number,available:number)=>void;canSelect:boolean;selectionLocked:boolean;onEditPrice?: (variant:NativeMarketplaceProduct['variants'][number])=>void;onStock?:(variant:NativeMarketplaceProduct['variants'][number])=>void;onPublish?:()=>void;manageBusy:boolean}){
+function ProductCard({item,basket,onChangeQty,onAddToCart,canSelect,selectionLocked,onEditPrice,onStock,onPublish,manageBusy}:{item:NativeMarketplaceProduct;basket:Record<string,number>;onChangeQty:(id:string,next:number,available:number)=>void;onAddToCart:(v:NativeMarketplaceProduct['variants'][number])=>void;canSelect:boolean;selectionLocked:boolean;onEditPrice?: (variant:NativeMarketplaceProduct['variants'][number])=>void;onStock?:(variant:NativeMarketplaceProduct['variants'][number])=>void;onPublish?:()=>void;manageBusy:boolean}){
   const photo=item.images[0]?absoluteUrl(item.images[0]):null
   const priced=item.variants.filter(variant=>variant.priceMinor>=0)
   const from=priced.length?priced.reduce((min,v)=>v.priceMinor<min.priceMinor?v:min,priced[0]!):null
@@ -203,7 +216,7 @@ function ProductCard({item,basket,onChangeQty,canSelect,selectionLocked,onEditPr
           </View></View>
           {onEditPrice&&variant.active?<Pressable accessibilityRole="button" onPress={()=>onEditPrice(variant)} style={styles.reload}><Text style={styles.reloadText}>Edit price</Text></Pressable>:null}
           {onStock&&variant.active?<PremiumButton label="Adjust stock" secondary disabled={manageBusy} onPress={()=>onStock(variant)}/>:null}
-          {canSelect?<View style={styles.qtyGroup}>
+          {canSelect&&item.productKind==='GOODS'&&variant.active?<View style={styles.qtyGroup}>
             <Pressable accessibilityRole="button" accessibilityLabel={'Remove one '+variant.title}
               disabled={selectionLocked||!(basket[variant.id]??0)} style={[styles.qtyButton,(selectionLocked||!(basket[variant.id]??0))&&styles.qtyDisabled]}
               onPress={()=>onChangeQty(variant.id,(basket[variant.id]??0)-1,variant.available)}><Text style={styles.qtyGlyph}>−</Text></Pressable>
@@ -213,14 +226,19 @@ function ProductCard({item,basket,onChangeQty,canSelect,selectionLocked,onEditPr
               style={[styles.qtyButton,(selectionLocked||!canAddBasketUnit(basket,variant.id,variant.available))&&styles.qtyDisabled]}
               onPress={()=>onChangeQty(variant.id,(basket[variant.id]??0)+1,variant.available)}><Text style={styles.qtyGlyph}>+</Text></Pressable>
           </View>:null}
+          {canSelect&&item.productKind==='GOODS'&&variant.active?<Pressable accessibilityRole="button" accessibilityLabel={'Add to cart: '+item.name+', '+variant.title} disabled={selectionLocked||!canAddBasketUnit(basket,variant.id,variant.available)} onPress={()=>onAddToCart(variant)} style={[styles.cartAction,(selectionLocked||!canAddBasketUnit(basket,variant.id,variant.available))&&styles.quoteDisabled]}><Text style={styles.quoteButtonText}>{variant.available<=0?'Out of stock':'Add to cart'}</Text></Pressable>:null}
         </View>)}
       </View>:null}
       {onPublish?<PremiumButton label={item.status==='ACTIVE'?'Unpublish product':'Publish product'} secondary disabled={manageBusy} onPress={onPublish}/>:null}
-      {canSelect?<View style={styles.checkoutNotice}><Text style={styles.checkoutNoticeText}>Checkout & delivery not yet available</Text></View>:null}
+      {canSelect&&item.productKind!=='GOODS'?<View style={styles.checkoutNotice}><Text style={styles.checkoutNoticeText}>Catalogue listing only · Checkout & delivery not yet available</Text></View>:null}
     </View>
   </View>
 }
 const styles=StyleSheet.create({
+  cartBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:10,paddingVertical:6,backgroundColor:'#fff',borderTopWidth:1,borderColor:mobileDesign.border},
+  cartCount:{fontSize:14,fontWeight:'700',color:mobileDesign.ink,flex:1},
+  cartAction:{minHeight:44,backgroundColor:mobileDesign.emerald,borderRadius:10,paddingHorizontal:12,justifyContent:'center',alignItems:'center'},
+  cartRemove:{minHeight:44,justifyContent:'center',paddingHorizontal:8},
   priceBackdrop:{flex:1,justifyContent:"center",padding:20,backgroundColor:"rgba(9,21,33,.70)"},priceDialog:{backgroundColor:"#fff",borderRadius:14,padding:14,gap:8},priceInput:{borderWidth:1,borderColor:mobileDesign.border,borderRadius:9,padding:8,fontSize:15,minHeight:44,color:mobileDesign.ink},
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:10,paddingBottom:24,gap:10},loader:{margin:22},
   hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:20,overflow:'hidden',padding:13,minHeight:158,gap:7,
