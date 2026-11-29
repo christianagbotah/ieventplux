@@ -32,16 +32,15 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
   },[])
   useEffect(()=>{void load('')},[load])
   const header=<View>
-    <View style={{padding:10,borderRadius:10,backgroundColor:'#fff',marginBottom:10,borderWidth:1,borderColor:mobileDesign.border,gap:6}}>
-      <Text style={{color:mobileDesign.ink,fontWeight:'800',fontSize:16}}>My cart ({countNativeCart(cart)})</Text>
+    <View style={styles.cartSummary}>
+      <View style={styles.cartHeading}><TileGlyph kind="store" size={36}/><View style={{flex:1}}><Text style={styles.cardTitle}>My cart</Text><Text style={styles.cartSub}>{countNativeCart(cart)} items across {Object.keys(cart).length} stores</Text></View></View>
       {!cartReady?<Text>Loading cart…</Text>:Object.keys(cart).length===0?<Text style={{color:mobileDesign.inkMuted,fontSize:12}}>Your cart is empty.</Text>:Object.entries(cart).map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true})} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:6}}><Text style={{flex:1,color:mobileDesign.ink}}>{stores.find(store=>store.slug===slug)?.name??slug} · {Object.values(basket).reduce((n,q)=>n+q,0)} items</Text><Text style={{color:mobileDesign.emerald,fontWeight:'700'}}>View cart ›</Text></Pressable>)}
     </View>
     {user?<MarketplaceActivity key={user.id} userId={user.id} onOpen={slug=>navigation.navigate('MarketplaceStore',{slug})}/>:null}
     <View style={styles.hero}>
-      <PremiumBackdrop mode="ocean"/>
       <View style={styles.kickerRow}><Text style={styles.kicker}>THE iEVENTPLUX MARKETPLACE</Text><Text style={styles.kickerBadge}>✦</Text></View>
-      <Text style={styles.heroTitle}>Discover brands.{"\n"}<Text style={styles.heroAccent}>Shop inspired.</Text></Text>
-      <Text style={styles.heroDescription}>Meet creators, explore independent storefronts and discover products and services from real sellers.</Text>
+      <Text style={styles.heroTitle}>Find your next favourite.</Text>
+      <Text style={styles.heroDescription}>Discover products and services from independent sellers.</Text>
       <View style={styles.searchRow}>
         <Text style={styles.searchIcon}>⌕</Text>
         <TextInput style={styles.search} value={search} onChangeText={setSearch}
@@ -105,28 +104,28 @@ function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}
   </Pressable>
 }
 const styles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:10,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.forest,borderRadius:14,overflow:'hidden',paddingHorizontal:12,paddingTop:12,paddingBottom:10,marginBottom:10,
-    shadowColor:mobileDesign.forest,shadowOpacity:.22,shadowRadius:19,shadowOffset:{width:0,height:11},elevation:6},
+  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24},
+  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:20,overflow:'hidden',padding:14,marginBottom:10},
+  cartSummary:{padding:12,borderRadius:18,backgroundColor:'#fff',marginBottom:10,gap:6},cartHeading:{flexDirection:'row',alignItems:'center',gap:10},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},
   kickerRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
-  kicker:{fontSize:10,fontWeight:'900',letterSpacing:1.2,color:'#ccf5e6'},kickerBadge:{fontSize:22,color:'#f5dbac'},
-  heroTitle:{fontSize:23,fontWeight:'800',letterSpacing:-.5,lineHeight:29,color:'#fff',marginTop:7},
-  heroAccent:{color:'#c6f6dd'},heroDescription:{color:'#e4f2ef',fontSize:13,lineHeight:18,marginTop:5,maxWidth:340},
-  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:10,backgroundColor:'#fff',paddingHorizontal:8,marginTop:10,minHeight:44},
+  kicker:{fontSize:10,fontWeight:'900',letterSpacing:1.2,color:mobileDesign.emerald},kickerBadge:{fontSize:22,color:mobileDesign.emerald},
+  heroTitle:{fontSize:23,fontWeight:'800',letterSpacing:-.5,lineHeight:29,color:mobileDesign.ink,marginTop:4},
+  heroAccent:{color:'#c6f6dd'},heroDescription:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:18,marginTop:5,maxWidth:340},
+  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:22,backgroundColor:'#fff',paddingHorizontal:10,marginTop:10,minHeight:44},
   searchIcon:{fontSize:20,color:mobileDesign.emerald},search:{flex:1,color:mobileDesign.ink,fontSize:13,minHeight:44},
-  find:{backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',borderRadius:9,paddingHorizontal:10,minHeight:44},
+  find:{backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',borderRadius:22,paddingHorizontal:12,minHeight:44},
   findText:{color:'#fff',fontSize:12,fontWeight:'900'},
   advisory:{flexDirection:'row',gap:6,borderRadius:10,backgroundColor:mobileDesign.mintSoft,padding:8,marginBottom:12,alignItems:'flex-start'},
   advisoryIcon:{color:mobileDesign.emerald,fontWeight:'900',fontSize:17},
   advisoryText:{flex:1,color:'#3b655c',fontSize:11,lineHeight:18},loader:{margin:16},
   errorBox:{backgroundColor:'#fff4f0',borderRadius:13,padding:13,gap:9,marginBottom:12},error:{fontSize:12,color:theme.colors.danger},
-  tryAgain:{alignSelf:'flex-start',minHeight:36,justifyContent:'center'},tryAgainText:{color:mobileDesign.emerald,fontWeight:'900'},
+  tryAgain:{alignSelf:'flex-start',minHeight:44,justifyContent:'center'},tryAgainText:{color:mobileDesign.emerald,fontWeight:'900'},
   empty:{alignItems:'center',backgroundColor:'#fff',padding:14,borderRadius:14,borderWidth:1,borderColor:mobileDesign.border,gap:11},
   emptyTitle:{fontSize:18,fontWeight:'900',color:mobileDesign.ink,textAlign:'center'},
   emptyBody:{fontSize:12,lineHeight:20,color:mobileDesign.inkMuted,textAlign:'center'},
   clearSearch:{backgroundColor:mobileDesign.emerald,padding:13,paddingHorizontal:22,borderRadius:13,marginTop:6},clearText:{color:'#fff',fontWeight:'800'},
   card:{backgroundColor:'#fff',borderRadius:14,borderColor:mobileDesign.border,borderWidth:1,overflow:'hidden',marginBottom:10,
-    elevation:3,shadowColor:mobileDesign.shadow,shadowOpacity:.07,shadowRadius:15,shadowOffset:{width:0,height:9}},
+    elevation:1,shadowColor:mobileDesign.shadow,shadowOpacity:.025,shadowRadius:8,shadowOffset:{width:0,height:2}},
   banner:{height:126,backgroundColor:mobileDesign.forestDeep},cover:{position:'absolute',height:'100%',width:'100%',opacity:.88},
   bannerChip:{alignSelf:'flex-start',margin:15,backgroundColor:'#0e263ca6',paddingVertical:8,paddingHorizontal:11,borderRadius:10,borderWidth:1,borderColor:'#ffffff55'},
   bannerChipText:{fontSize:9,letterSpacing:.8,color:'#fff',fontWeight:'900'},
