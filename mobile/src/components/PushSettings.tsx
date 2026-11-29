@@ -38,13 +38,13 @@ export default function PushSettings({userId}:{userId:string}){
   {configured&&<Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void change(!desired)}>
    {busy?<ActivityIndicator color={mobileDesign.emerald}/>:<Text style={styles.buttonText}>{desired?'Disable phone notifications':'Enable phone notifications'}</Text>}
   </Pressable>}
-  {configured&&desired&&!registered&&!busy&&<Pressable accessibilityRole="button" onPress={()=>void change(true)}><Text style={styles.buttonText}>Renew registration</Text></Pressable>}
-  {denied&&<Pressable accessibilityRole="button" onPress={()=>void Linking.openSettings().catch(()=>setNotice('Open device settings manually.'))}><Text style={styles.buttonText}>Open device settings</Text></Pressable>}
+  {configured&&desired&&!registered&&!busy&&<Pressable accessibilityRole="button" style={styles.button} onPress={()=>void change(true)}><Text style={styles.buttonText}>Renew registration</Text></Pressable>}
+  {denied&&<Pressable accessibilityRole="button" style={styles.button} onPress={()=>void Linking.openSettings().catch(()=>setNotice('Open device settings manually.'))}><Text style={styles.buttonText}>Open device settings</Text></Pressable>}
   {!!notice&&<Text accessibilityLiveRegion="polite" style={styles.detail}>{notice}</Text>}
  </View>
 }
 const styles=StyleSheet.create({
  card:{padding:14,gap:8,backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,marginBottom:20},
  title:{fontSize:15,fontWeight:'700',color:mobileDesign.ink},detail:{fontSize:13,color:mobileDesign.inkMuted,lineHeight:19},
- button:{minHeight:44,justifyContent:'center'},buttonText:{fontWeight:'700',color:mobileDesign.emerald,fontSize:14}
+ button:{minHeight:44,alignSelf:'flex-start',paddingHorizontal:12,borderRadius:22,backgroundColor:mobileDesign.mintSoft,justifyContent:'center'},buttonText:{fontWeight:'700',color:mobileDesign.emerald,fontSize:14}
 })

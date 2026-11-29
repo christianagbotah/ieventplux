@@ -1,0 +1,30 @@
+import {ScrollView,Text,View,StyleSheet,Pressable} from 'react-native'
+import type {NativeStackScreenProps} from '@react-navigation/native-stack'
+import type {RootStackParamList} from '../navigation'
+import {useSession} from '../store/session'
+import {PremiumButton,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
+import PushSettings from '../components/PushSettings'
+import PushDeviceManager from '../components/PushDeviceManager'
+
+type Props=NativeStackScreenProps<RootStackParamList,'AccountSettings'>
+export default function AccountSettingsScreen({navigation}:Props){
+ const {status,user}=useSession()
+ if(status!=='authenticated'||!user)return <View style={styles.center}><Text style={styles.title}>Sign in to manage settings.</Text><PremiumButton label="Sign in" onPress={()=>navigation.navigate('Login',{returnTo:'AccountSettings'})}/></View>
+ return <ScrollView key={user.id} style={styles.screen} contentContainerStyle={styles.content}>
+  <View style={styles.intro}><TileGlyph kind="settings" size={42}/><View style={{flex:1}}><Text style={styles.title}>Your settings</Text><Text style={styles.copy}>Manage your profile and phone preferences.</Text></View></View>
+  <SectionHeading title="Account"/>
+  <View style={styles.card}>
+   <Pressable accessibilityRole="button" style={styles.row} onPress={()=>navigation.navigate('EditProfile')}><TileGlyph kind="organizer" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Personal information</Text><Text style={styles.copy}>Name, city, photo and banner</Text></View><Text style={styles.link}>›</Text></Pressable>
+   <View style={styles.divider}/>
+   <Pressable accessibilityRole="button" style={styles.row} onPress={()=>navigation.navigate('VerifyEmail')}><TileGlyph kind="message" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Email verification</Text><Text style={styles.copy}>{user.emailVerifiedAt?'Verified':'Verification required'}</Text></View><Text style={styles.link}>›</Text></Pressable>
+  </View>
+  <SectionHeading title="Notifications & devices"/>
+  <PushSettings key={user.id} userId={user.id}/>
+  <PushDeviceManager key={'devices:'+user.id} userId={user.id}/>
+  <PremiumButton label="Open notification inbox" secondary onPress={()=>navigation.navigate('Notifications')}/>
+ </ScrollView>
+}
+const styles=StyleSheet.create({
+ screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:14,paddingBottom:24,gap:10},center:{flex:1,backgroundColor:mobileDesign.canvas,padding:18,justifyContent:'center',gap:12},
+ intro:{flexDirection:'row',alignItems:'center',gap:12,backgroundColor:mobileDesign.mintSoft,borderRadius:20,padding:14},title:{fontSize:20,fontWeight:'700',color:mobileDesign.ink},copy:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},card:{backgroundColor:'#fff',borderRadius:18,paddingHorizontal:12},row:{flexDirection:'row',alignItems:'center',gap:10,minHeight:60,paddingVertical:8},grow:{flex:1,minWidth:0},rowTitle:{fontSize:14,fontWeight:'700',color:mobileDesign.ink},link:{fontSize:22,color:mobileDesign.emerald},divider:{height:StyleSheet.hairlineWidth,backgroundColor:mobileDesign.border}
+})
