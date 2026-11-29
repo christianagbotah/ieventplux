@@ -16,3 +16,11 @@
 .ievx-meeting-workspace { overflow:visible; }
 @media (min-width:800px) { .ievx-meeting-grid[data-count="3"] { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (pointer:coarse) { .ievx-meeting-controls .lk-button { min-height:44px; min-width:40px; } }
+
+/* Desktop only: slightly taller video frames without enlarging the toolbar.
+   Keep the small-screen sizing and scroll boundary unchanged. */
+@media (min-width:1024px) {
+  .ievx-meeting-grid { max-height:clamp(200px,65dvh,580px); }
+  .ievx-meeting-tile { height:clamp(160px,31dvh,280px); }
+  .ievx-meeting-grid[data-count="1"] .ievx-meeting-tile { height:clamp(180px,40dvh,360px); }
+}
