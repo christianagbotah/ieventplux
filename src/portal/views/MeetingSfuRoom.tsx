@@ -1,12 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { LiveKitRoom, GridLayout, ParticipantTile, ControlBar, RoomAudioRenderer, useTracks, usePagination, ConnectionStateToast, useParticipants, useRoomContext, LayoutContextProvider } from '@livekit/components-react'
 import { Track } from 'livekit-client'
 import '@livekit/components-styles'
 import { Loader2, MonitorUp, ShieldCheck, UsersRound, Camera, Mic, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api, ApiClientError } from '../api'
+import {usePortal} from '../store'
+import {guardedMeetingJoin} from '../lib/meeting-join-fence'
 import { useConfirm } from '@/components/ui/confirm-dialog-provider'
 import { requestMeetingDevicePermissions, type DeviceChoices } from '../lib/meeting-device-permissions'
 import { embeddedBrowserHint, testCaptureDevice, type MediaDeviceKind } from '../lib/device-access-diagnostics'
@@ -85,23 +87,25 @@ function SfuHostParticipants({ meetingId,personalUserId }: { meetingId: string;p
   </details>
 }
 
-export default function MeetingSfuRoom({
-  meetingId, canJoin, canManage, screenSharingEnabled, onEnd,personalUserId,voiceOnly=false,
-}: {
-  meetingId: string
-  canJoin: boolean
-  canManage: boolean
-  screenSharingEnabled: boolean
-  onEnd: () => void
-  personalUserId?:string
-  voiceOnly?:boolean
-}) {
+type MeetingRoomProps={meetingId:string;canJoin:boolean;canManage:boolean;screenSharingEnabled:boolean;onEnd:()=>void;personalUserId?:string;voiceOnly?:boolean}
+export default function MeetingSfuRoom(props:MeetingRoomProps){
+ const accountId=usePortal(state=>state.user?.id)
+ const accountMatches=!!accountId&&(!props.personalUserId||props.personalUserId===accountId)
+ const admitted=accountMatches&&props.canJoin
+ // Remount synchronously when the room, account or authorization changes.
+ // A departed component cannot attach its late credentials to a new room.
+ return <MeetingRoomSession key={JSON.stringify([props.meetingId,accountId,admitted,props.voiceOnly])} {...props} canJoin={admitted} canManage={accountMatches&&props.canManage} accountId={accountId}/>
+}
+function MeetingRoomSession({meetingId,canJoin,canManage,screenSharingEnabled,onEnd,personalUserId,voiceOnly=false,accountId}:MeetingRoomProps&{accountId?:string}){
+  const lifetime=useRef<AbortController|null>(null),joining=useRef(false),deviceTesting=useRef(false)
+  useLayoutEffect(()=>{const scope=new AbortController();lifetime.current=scope;return()=>{scope.abort();lifetime.current=null}},[])
+  const current=(scope:AbortController)=>!scope.signal.aborted&&lifetime.current===scope&&!!accountId&&usePortal.getState().user?.id===accountId
   const [credentials, setCredentials] = useState<SfuCredentials | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [microphoneOn, setMicrophoneOn] = useState(true)
-  const [cameraOn, setCameraOn] = useState(!voiceOnly)
+  const [cameraOn, setCameraOn] = useState(!voiceOnly&&!personalUserId)
   const [browserHint, setBrowserHint] = useState<string | null>(null)
   const [secureBrowser, setSecureBrowser] = useState(true)
   const [deviceTest, setDeviceTest] = useState<Record<MediaDeviceKind, string>>({ camera: '', microphone: '' })
@@ -112,24 +116,25 @@ export default function MeetingSfuRoom({
   useEffect(() => {
     setBrowserHint(embeddedBrowserHint(navigator.userAgent))
     setSecureBrowser(window.isSecureContext)
-    setShareLink(window.location.href)
-  }, [])
+    setShareLink(personalUserId?window.location.origin+'/#/personal-meetings/'+encodeURIComponent(meetingId):window.location.href)
+  }, [meetingId,personalUserId])
 
   const testDevice = async (kind: MediaDeviceKind) => {
-    if (testingDevice) return
-    setTestingDevice(kind)
+    const scope=lifetime.current;if(!canJoin||!scope||!current(scope)||deviceTesting.current||joining.current)return
+    deviceTesting.current=true;setTestingDevice(kind)
     setDeviceTest((previous) => ({ ...previous, [kind]: '' }))
     try {
       await testCaptureDevice(kind, navigator.mediaDevices)
-      setDeviceTest((previous) => ({ ...previous, [kind]: kind === 'camera' ? 'Camera test succeeded. Access is available.' : 'Microphone test succeeded. Access is available.' }))
+      if(current(scope))setDeviceTest((previous) => ({ ...previous, [kind]: kind === 'camera' ? 'Camera test succeeded. Access is available.' : 'Microphone test succeeded. Access is available.' }))
     } catch (error) {
-      setDeviceTest((previous) => ({ ...previous, [kind]: error instanceof Error ? error.message : 'Device check failed.' }))
-    } finally { setTestingDevice(null) }
+      if(current(scope))setDeviceTest((previous) => ({ ...previous, [kind]: error instanceof Error ? error.message : 'Device check failed.' }))
+    } finally { deviceTesting.current=false;if(current(scope))setTestingDevice(null) }
   }
 
   const copyMeetingLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href)
+      if(!shareLink)return
+      await navigator.clipboard.writeText(shareLink)
       setCopyResult('Meeting link copied. Paste it into Chrome or Samsung Internet.')
     } catch {
       setCopyResult('Select and copy the URL below, then open it in Chrome or Samsung Internet.')
@@ -138,25 +143,17 @@ export default function MeetingSfuRoom({
 
 
   const join = async () => {
-    if (!canJoin || busy) return
-    setBusy(true); setError(''); setStatus('')
-    try {
-      // Request native permissions immediately on this user's Join gesture,
-      // before an asynchronous API/token fetch can lose browser activation.
-      await requestMeetingDevicePermissions(
-        { microphone: microphoneOn, camera: !voiceOnly&&cameraOn },
-        navigator.mediaDevices,
-      )
-      const response=personalUserId?await api.post<{token:string;serverUrl:string}>('/personal-meetings',{action:'join',id:meetingId,expectedUserId:personalUserId}):await api.post<{token:string;serverUrl:string}>(`/meetings/${meetingId}/sfu-token`,{})
-      if (!/^wss:\/\//.test(response.serverUrl) || !response.token) {
-        throw new Error('The media server has returned an invalid connection.')
-      }
-      setCredentials({ ...response, devices: { microphone: microphoneOn, camera: !voiceOnly&&cameraOn } })
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : err instanceof Error ? err.message : 'Unable to join the media room.')
-    } finally {
-      setBusy(false)
-    }
+    const scope=lifetime.current
+    if(!canJoin||!scope||!current(scope)||joining.current||deviceTesting.current)return
+    joining.current=true;setBusy(true);setError('');setStatus('')
+    const devices={microphone:microphoneOn,camera:!voiceOnly&&cameraOn}
+    try{
+      const response=await guardedMeetingJoin(()=>current(scope),()=>requestMeetingDevicePermissions(devices,navigator.mediaDevices),()=>personalUserId?api.post<{token:string;serverUrl:string}>('/personal-meetings',{action:'join',id:meetingId,expectedUserId:personalUserId}):api.post<{token:string;serverUrl:string}>(`/meetings/${meetingId}/sfu-token`,{}))
+      if(!response||!current(scope))return
+      if(!/^wss:\/\//.test(response.serverUrl)||!response.token)throw new Error('The media server has returned an invalid connection.')
+      setCredentials({...response,devices})
+    }catch(err){if(current(scope))setError(err instanceof Error?err.message:'Unable to join the media room.')}
+    finally{joining.current=false;if(current(scope))setBusy(false)}
   }
 
   // The session is monitored independently of the LiveKit UI. On lost RSVP,
@@ -184,7 +181,6 @@ export default function MeetingSfuRoom({
     return () => { removed = true; window.clearInterval(timer) }
   }, [credentials, meetingId,personalUserId])
 
-  useEffect(() => { setCredentials(null); setError(''); setStatus('') }, [meetingId])
 
   return <section className="min-w-0 space-y-3" aria-label="Scalable meeting media">
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -194,7 +190,7 @@ export default function MeetingSfuRoom({
     </div>
     {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {status && <p role="status" className="rounded-lg border p-3 text-sm">{status}</p>}
-    {credentials
+    {credentials&&canJoin
       ? <LiveKitRoom
           token={credentials.token}
           serverUrl={credentials.serverUrl}
@@ -233,23 +229,23 @@ export default function MeetingSfuRoom({
             <p className="text-xs font-semibold">Check permissions before joining</p>
             <div className="grid grid-cols-2 gap-2">
               <Button type="button" size="sm" variant="outline" className="min-h-11 rounded-lg bg-white/10 text-white hover:bg-white/20"
-                disabled={voiceOnly||testingDevice !== null} onClick={() => void testDevice('camera')}>
+                disabled={!canJoin||busy||voiceOnly||testingDevice !== null} onClick={() => void testDevice('camera')}>
                 {testingDevice === 'camera' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Camera className="size-4" aria-hidden />} Test camera
               </Button>
               <Button type="button" size="sm" variant="outline" className="min-h-11 rounded-lg bg-white/10 text-white hover:bg-white/20"
-                disabled={testingDevice !== null} onClick={() => void testDevice('microphone')}>
+                disabled={!canJoin||busy||testingDevice !== null} onClick={() => void testDevice('microphone')}>
                 {testingDevice === 'microphone' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Mic className="size-4" aria-hidden />} Test microphone
               </Button>
             </div>
             {deviceTest.camera && <p role="status" className="text-xs leading-5">{deviceTest.camera}</p>}
             {deviceTest.microphone && <p role="status" className="text-xs leading-5">{deviceTest.microphone}</p>}
             <Button type="button" size="sm" variant="ghost" className="min-h-10 text-white underline underline-offset-2"
-              onClick={() => void copyMeetingLink()}><Copy className="size-4" aria-hidden /> Copy meeting link for another browser</Button>
+              disabled={!shareLink} onClick={() => void copyMeetingLink()}><Copy className="size-4" aria-hidden /> Copy meeting link for another browser</Button>
             {copyResult && <p role="status" className="break-words text-xs">{copyResult}</p>}
             {copyResult && <input aria-label="Meeting link to copy" readOnly value={shareLink}
               onFocus={(event) => event.target.select()} className="w-full rounded-lg border border-white/20 bg-black/30 p-2 text-xs text-white" />}
           </div>
-          <Button disabled={!canJoin || busy} className="min-h-12 w-full max-w-xs rounded-xl" onClick={() => void join()}>
+          <Button disabled={!canJoin || busy || testingDevice!==null} className="min-h-12 w-full max-w-xs rounded-xl" onClick={() => void join()}>
             {busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : <UsersRound className="mr-2 size-4" />}
             {busy ? 'Connecting…' : 'Join meeting'}
           </Button>
