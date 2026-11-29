@@ -47,7 +47,7 @@ export default function FollowingScreen({navigation}:FollowingScreenProps){
 
   if(status!=='authenticated')return <View style={styles.guest}>
     <View style={styles.guestHero}>
-      <PremiumBackdrop mode="midnight"/>
+      
       <View style={styles.guestArt}><TileGlyph kind="organizer" size={76}/></View>
       <Text style={styles.guestEyebrow}>YOUR COMMUNITY, YOUR PEOPLE</Text>
       <Text style={styles.guestTitle}>Stay close to what matters.</Text>
@@ -62,7 +62,7 @@ export default function FollowingScreen({navigation}:FollowingScreenProps){
     refreshControl={<RefreshControl refreshing={refreshing} tintColor={theme.colors.primary} onRefresh={()=>{if(!inFlight.current){setRefreshing(true);void load(null)}}}/>}
     ListHeaderComponent={<View>
       <View style={styles.hero}>
-        <PremiumBackdrop mode="midnight"/>
+        
         <View style={styles.heroKicker}><Text style={styles.heroKickerText}>✦  YOUR INNER CIRCLE</Text><Text style={styles.heroKickerExtra}>FOLLOWING</Text></View>
         <Text style={styles.heading}>Closer to the moments that matter.</Text>
         <Text style={styles.description}>Fresh events and announcements from the people and organizers you choose to follow.</Text>
@@ -108,17 +108,17 @@ function FeedCard({item,onPress}:{item:FeedRow;onPress:()=>void}){
 }
 
 const styles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:10,paddingTop:10,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:14,padding:12,marginBottom:10,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.16,shadowRadius:17,shadowOffset:{width:0,height:9},elevation:4},
-  heroKicker:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},heroKickerText:{fontSize:10,fontWeight:'900',letterSpacing:1.3,color:'#c6f9e7'},
-  heroKickerExtra:{fontSize:9,fontWeight:'900',color:'#f2d69c',letterSpacing:1},
-  heading:{color:'#fff',fontSize:23,lineHeight:29,fontWeight:'800',letterSpacing:-.5,marginTop:7,maxWidth:360},
-  description:{color:'#e0f2ec',fontSize:13,lineHeight:21,marginTop:10},
-  heroFoot:{borderTopWidth:1,borderTopColor:'#ffffff40',marginTop:8,paddingTop:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:14},
-  statNumberBox:{flexDirection:'row',alignItems:'center',gap:10},statNumber:{fontSize:20,fontWeight:'900',color:'#fff'},statLabel:{color:'#c6eae1',fontSize:11,fontWeight:'700'},
-  heroDiscover:{minHeight:44,borderRadius:13,backgroundColor:'#e5f9ef',paddingHorizontal:13,justifyContent:'center'},heroDiscoverText:{fontSize:12,color:mobileDesign.emerald,fontWeight:'900'},
+  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:mobileDesign.layout.edge,paddingTop:10,paddingBottom:24},
+  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:20,padding:14,marginBottom:10,overflow:'hidden'},
+  heroKicker:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},heroKickerText:{fontSize:10,fontWeight:'900',letterSpacing:1.3,color:mobileDesign.emerald},
+  heroKickerExtra:{fontSize:9,fontWeight:'900',color:mobileDesign.inkMuted,letterSpacing:1},
+  heading:{color:mobileDesign.ink,fontSize:23,lineHeight:29,fontWeight:'800',letterSpacing:-.5,marginTop:7,maxWidth:360},
+  description:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:21,marginTop:10},
+  heroFoot:{borderTopWidth:1,borderTopColor:mobileDesign.border,marginTop:8,paddingTop:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:14},
+  statNumberBox:{flexDirection:'row',alignItems:'center',gap:10},statNumber:{fontSize:20,fontWeight:'700',color:mobileDesign.ink},statLabel:{color:mobileDesign.inkMuted,fontSize:11,fontWeight:'700'},
+  heroDiscover:{minHeight:44,borderRadius:13,backgroundColor:'#fff',paddingHorizontal:13,justifyContent:'center'},heroDiscoverText:{fontSize:12,color:mobileDesign.emerald,fontWeight:'900'},
   card:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:14,overflow:'hidden',marginBottom:10,
-    shadowColor:mobileDesign.shadow,shadowOpacity:.07,shadowRadius:15,shadowOffset:{width:0,height:8},elevation:3},
+    shadowColor:mobileDesign.shadow,shadowOpacity:.025,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
   cardTop:{flexDirection:'row',alignItems:'center',gap:8,padding:10},avatar:{height:38,width:38,backgroundColor:mobileDesign.mintSoft,borderRadius:16,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#d6eadf'},
   avatarText:{fontSize:15,fontWeight:'900',color:mobileDesign.emerald},cardAuthor:{flex:1},authorName:{fontSize:14,fontWeight:'900',color:mobileDesign.ink},authorMeta:{fontSize:11,color:mobileDesign.inkMuted,marginTop:4},
   moreIcon:{fontSize:20,color:mobileDesign.emerald},
@@ -134,10 +134,10 @@ const styles=StyleSheet.create({
   emptyAction:{backgroundColor:mobileDesign.emerald,paddingHorizontal:19,borderRadius:15,minHeight:48,justifyContent:'center',marginTop:5},emptyActionText:{color:'#fff',fontWeight:'900',fontSize:13},
   more:{backgroundColor:'#fff',borderRadius:10,minHeight:44,borderWidth:1,borderColor:mobileDesign.border,alignItems:'center',justifyContent:'center'},moreText:{color:mobileDesign.emerald,fontWeight:'800'},
   end:{fontSize:11,color:mobileDesign.inkMuted,textAlign:'center',marginVertical:16},
-  guest:{flex:1,backgroundColor:mobileDesign.canvas,padding:18,justifyContent:'center'},guestHero:{backgroundColor:mobileDesign.forestDeep,borderRadius:14,padding:12,overflow:'hidden',alignItems:'center'},
-  guestArt:{marginBottom:19},guestEyebrow:{fontSize:10,color:'#c7f4e5',fontWeight:'900',letterSpacing:1.3},
-  guestTitle:{color:'#fff',fontSize:27,fontWeight:'900',letterSpacing:-.7,lineHeight:34,textAlign:'center',marginTop:13},
-  guestBody:{color:'#e1f4ef',fontSize:13,lineHeight:22,textAlign:'center',marginTop:12},
-  primary:{backgroundColor:'#d8f7e6',minHeight:50,borderRadius:15,paddingHorizontal:21,alignItems:'center',justifyContent:'center',marginTop:23},
-  primaryText:{color:mobileDesign.emerald,fontSize:13,fontWeight:'900'},guestSecondary:{minHeight:46,justifyContent:'center',marginTop:5},guestSecondaryText:{color:'#e1f4ee',fontWeight:'800',fontSize:12},
+  guest:{flex:1,backgroundColor:mobileDesign.canvas,padding:18,justifyContent:'center'},guestHero:{backgroundColor:mobileDesign.mintSoft,borderRadius:20,padding:14,overflow:'hidden',alignItems:'center'},
+  guestArt:{marginBottom:19},guestEyebrow:{fontSize:10,color:mobileDesign.emerald,fontWeight:'900',letterSpacing:1.3},
+  guestTitle:{color:mobileDesign.ink,fontSize:27,fontWeight:'900',letterSpacing:-.7,lineHeight:34,textAlign:'center',marginTop:13},
+  guestBody:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:22,textAlign:'center',marginTop:12},
+  primary:{backgroundColor:mobileDesign.emerald,minHeight:50,borderRadius:15,paddingHorizontal:21,alignItems:'center',justifyContent:'center',marginTop:23},
+  primaryText:{color:'#fff',fontSize:13,fontWeight:'900'},guestSecondary:{minHeight:46,justifyContent:'center',marginTop:5},guestSecondaryText:{color:mobileDesign.emerald,fontWeight:'800',fontSize:12},
 })
