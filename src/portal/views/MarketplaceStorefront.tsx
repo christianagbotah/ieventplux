@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BadgeCheck, Box, Camera, Pencil, CheckCircle2, Globe, Loader2, Package, Plus, ShieldAlert, Store, Truck } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Box, Camera, Pencil, CheckCircle2, Globe, Loader2, Package, Plus, ShieldAlert, Store, ShoppingCart } from 'lucide-react'
 import { StoreLocationFields,emptyStoreLocation,locationPayload } from '../components/StoreLocationFields'
 import { SubmissionFeedback } from '@/components/ui/submission-feedback'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,8 @@ import { navigate } from '../router'
 import {isEmailVerificationRequired,shopVerificationHref} from '../lib/shop-verification'
 import {basketSelection,canAddBasketUnit,type StoreQuote} from '../lib/marketplace-basket'
 import { usePortal } from '../store'
+import {useShopBasket} from '../lib/shop-cart'
+import {purchaseRequestBody,purchaseRequestFingerprint,type PurchaseRequestResponse} from '../lib/marketplace-requests'
 import { MARKETPLACE_CATEGORIES } from '@/lib/marketplace-options'
 import { MarketplaceSelect } from '../components/MarketplaceSelect'
 import {MarketplaceRequests} from '../components/MarketplaceRequests'
@@ -35,8 +37,8 @@ function toMinor(raw:string){
  return amount
 }
 
-export default function MarketplaceStorefront({slug}:{slug:string}) {
- const {user}=usePortal()
+export default function MarketplaceStorefront({slug,initialCartOpen=false}:{slug:string;initialCartOpen?:boolean}) {
+ const {user,booted}=usePortal()
  const {toast}=useToast()
  const confirm=useConfirm()
  const [data,setData]=useState<Detail|null>(null)
@@ -73,21 +75,42 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
  const [stockVariant,setStockVariant]=useState<Variant|null>(null)
  const [delta,setDelta]=useState('10')
  const [reason,setReason]=useState('New stock received from supplier')
- const [basket,setBasket]=useState<Record<string,number>>({})
+ const scope=booted?(user?'user:'+user.id:'guest'):''
+ const [basket,setBasket]=useShopBasket(scope,slug)
+ const [cartOpen,setCartOpen]=useState(initialCartOpen)
+ const [submitted,setSubmitted]=useState('')
+ const [submitting,setSubmitting]=useState(false)
+ const submitLock=useRef(false)
+ const retries=useRef(new Map<string,string>())
+ useEffect(()=>{if(initialCartOpen)setCartOpen(true)},[initialCartOpen])
  const [quote,setQuote]=useState<StoreQuote|null>(null)
  const [quoteLoading,setQuoteLoading]=useState(false)
  const [quoteError,setQuoteError]=useState('')
  const quoteEpoch=useRef(0)
  const catalogueEpoch=useRef(0)
  const lines=basketSelection(basket)
+ const cartCount=lines.reduce((n,line)=>n+line.quantity,0)
+ const openCart=()=>{setCartOpen(true);setSubmitted('')}
+ const estimate=lines.reduce((sum,line)=>{const v=data?.products.flatMap(p=>p.variants).find(v=>v.id===line.variantId);return sum+(v?.priceMinor??0)*line.quantity},0)
+ const selectionKey=JSON.stringify(lines)
+ useEffect(()=>{quoteEpoch.current++;setQuote(null);setQuoteError('');setQuoteLoading(false)},[selectionKey])
+ const checkoutLocked=submitting||quoteLoading||loading||!scope
  const unavailableLines=lines.filter(line=>!data?.products.some(p=>p.variants.some(v=>v.id===line.variantId&&v.available>=line.quantity)))
  const selectQty=(variantId:string,next:number,available:number)=>{
-   if(!Number.isSafeInteger(next)||next<0||next>20||quoteLoading||loading||((basket[variantId]??0)<next&&next>available))return
+   if(!Number.isSafeInteger(next)||next<0||next>20||checkoutLocked||((basket[variantId]??0)<next&&next>available))return
    setBasket(prev=>{if(next>(prev[variantId]??0)&&!canAddBasketUnit(prev,variantId,available))return prev;const output={...prev};if(next===0)delete output[variantId];else output[variantId]=next;return output})
    quoteEpoch.current++;setQuote(null);setQuoteError('')
  }
+ function addToCart(variant:Variant){
+   if(checkoutLocked||!variant.active||!canAddBasketUnit(basket,variant.id,variant.available))return
+   const added=setBasket(prev=>canAddBasketUnit(prev,variant.id,variant.available)?{...prev,[variant.id]:(prev[variant.id]??0)+1}:prev)
+   if(!added)return
+   setSubmitted('');quoteEpoch.current++;setQuote(null);setQuoteError('')
+   const product=data?.products.find(p=>p.variants.some(v=>v.id===variant.id))
+   toast({title:'Added to cart',description:(product?.name??variant.title)+' · '+price(variant.priceMinor)})
+ }
  async function reviewBasket(){
-   if(!lines.length||unavailableLines.length||quoteLoading||loading)return
+   if(!lines.length||unavailableLines.length||checkoutLocked)return
    const request=++quoteEpoch.current
    setQuoteLoading(true);setQuoteError('');setQuote(null)
    try{
@@ -96,6 +119,23 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
      if(request===quoteEpoch.current)setQuote(result)
    }catch(e){if(request===quoteEpoch.current)setQuoteError(e instanceof Error?e.message:'Current prices could not be verified. Refresh and try again.')}
    finally{if(request===quoteEpoch.current)setQuoteLoading(false)}
+ }
+ async function submitCheckout(){
+   if(!user||!quote||!lines.length||checkoutLocked||submitLock.current)return
+   if(JSON.stringify(quote.items.map(i=>({variantId:i.variantId,quantity:i.quantity})).sort((a,b)=>a.variantId.localeCompare(b.variantId)))!==selectionKey)return
+   submitLock.current=true;setSubmitting(true);setQuoteError('')
+   const fingerprint=purchaseRequestFingerprint(quote)
+   if(!retries.current.has(fingerprint))retries.current.set(fingerprint,crypto.randomUUID())
+   try{
+     const result=await api.post<PurchaseRequestResponse>('/marketplace/stores/'+encodeURIComponent(slug)+'/requests',purchaseRequestBody(quote,retries.current.get(fingerprint)!))
+     if(result.checkoutEnabled!==false||result.inventoryReserved!==false)throw new Error('Unexpected purchase request response.')
+     retries.current.delete(fingerprint)
+     setBasket(prev=>{const next={...prev};for(const item of quote.items){if((next[item.variantId]??0)<=item.quantity)delete next[item.variantId];else next[item.variantId]-=item.quantity}return next})
+     setQuote(null);setSubmitted(result.request.id)
+     toast({title:'Purchase request submitted',description:'Awaiting seller confirmation. No payment collected.'})
+     window.dispatchEvent(new Event('ievx:marketplace-changed'))
+   }catch(e){setQuoteError(e instanceof Error?e.message:'Could not submit the request. Please retry.')}
+   finally{submitLock.current=false;setSubmitting(false)}
  }
  const load=useCallback(async()=>{
    const request=++catalogueEpoch.current
@@ -108,7 +148,7 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
      if(request===catalogueEpoch.current){setData(null);setError(e instanceof ApiClientError?e.message:'Store could not be loaded.')}
    }finally{if(request===catalogueEpoch.current)setLoading(false)}
  },[slug])
- useEffect(()=>{setData(null);setBasket({});setQuote(null);setQuoteError('');void load();return()=>{quoteEpoch.current++;catalogueEpoch.current++}},[load,user?.id])
+ useEffect(()=>{setData(null);setQuote(null);setQuoteError('');setSubmitted('');void load();return()=>{quoteEpoch.current++;catalogueEpoch.current++}},[load,user?.id])
 
  async function setStoreStatus(status:'DRAFT'|'ACTIVE'){
    if(!data||busy)return
@@ -286,7 +326,7 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
         <div><h2 className="text-xl font-extrabold sm:text-2xl">Product catalogue</h2>
           <p className="mt-1 text-sm text-muted-foreground">Detailed goods, seller-defined variants and current available stock.</p>
         </div>
-        {data.canManage&&<Button onClick={()=>{setCategory(data.store.category);setFormError('');setProductOpen(true)}}><Plus className="mr-2 size-4"/>Add product</Button>}
+        {data.canManage?<Button onClick={()=>{setCategory(data.store.category);setFormError('');setProductOpen(true)}}><Plus className="mr-2 size-4"/>Add product</Button>:<Button type="button" variant="outline" onClick={openCart}><ShoppingCart className="size-4"/> View cart <span aria-live="polite">({cartCount})</span></Button>}
       </div>
       {data.products.length?<div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {data.products.map(product=><Card key={product.id} className="overflow-hidden rounded-2xl border-border/70">
@@ -305,8 +345,8 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
               {product.variants.map(v=><div key={v.id} className="rounded-xl border bg-card p-3 text-xs">
                 <div className="flex items-center justify-between gap-2"><span className="font-semibold">{v.title}</span><span className="text-base font-extrabold text-primary">{price(v.priceMinor)}</span></div>
                 <p className="mt-1 text-muted-foreground">SKU: {v.sku}{product.productKind==='GOODS'?' · Available: '+v.available:''}</p>
-                {!data.canManage&&product.productKind==='GOODS'&&<div className="mt-3 flex items-center justify-between gap-3">
-                  <span className="text-xs font-medium text-muted-foreground">{v.available>0?'Select quantity':'Unavailable'}</span>
+                {!data.canManage&&product.productKind==='GOODS'&&v.active&&<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">{v.available>0?'In cart':'Unavailable'}</span>
                   <div className="flex items-center gap-2" role="group" aria-label={`${product.name}, ${v.title}, quantity`}>
                     <Button type="button" size="sm" variant="outline" className="size-9 p-0" disabled={!basket[v.id]||quoteLoading||loading}
                       onClick={()=>selectQty(v.id,(basket[v.id]??0)-1,v.available)} aria-label={`Remove one ${v.title}`}>−</Button>
@@ -316,44 +356,58 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
                       onClick={()=>selectQty(v.id,(basket[v.id]??0)+1,v.available)} aria-label={`Add one ${v.title}`}>+</Button>
                   </div>
                 </div>}
+                {!data.canManage&&product.productKind==='GOODS'&&v.active&&<Button type="button" size="sm" className="mt-2 w-full" disabled={checkoutLocked||!canAddBasketUnit(basket,v.id,v.available)} onClick={()=>addToCart(v)} aria-label={'Add to cart: '+product.name+', '+v.title}><ShoppingCart className="size-4"/>{v.available<=0?'Out of stock':basket[v.id]?'Add another':'Add to cart'}</Button>}
                 {data.canManage&&v.active&&product.status!=='ARCHIVED'&&data.store.status!=='SUSPENDED'&&<Button size="sm" variant="outline" className="mt-2 w-full" disabled={busy} onClick={()=>{setFormError('');setPriceVariant(v);setNewPrice((v.priceMinor/100).toFixed(2))}}>Edit price</Button>}
                 {data.canManage&&product.productKind==='GOODS'&&<Button size="sm" variant="outline" className="mt-2 w-full" onClick={()=>{setFormError('');setStockVariant(v);setDelta('10');setReason('New stock received from supplier')}}>Adjust inventory</Button>}
               </div>)}
             </div>
             {data.canManage&&product.status==='DRAFT'&&<Button className="w-full" disabled={busy} onClick={()=>void publishProduct(product,'ACTIVE')}>Publish product</Button>}
             {data.canManage&&product.status==='ACTIVE'&&<Button className="w-full" size="sm" variant="outline" disabled={busy} onClick={()=>void publishProduct(product,'ARCHIVED')}>Archive product</Button>}
-            {!data.canManage&&<Button className="w-full" disabled><Truck className="mr-2 size-4"/>Checkout launching later</Button>}
+            {!data.canManage&&product.productKind!=='GOODS'&&<p className="text-xs text-muted-foreground">Catalogue listing only</p>}
           </CardContent>
         </Card>)}
       </div>:<div className="rounded-2xl border border-dashed px-5 py-14 text-center"><Box className="mx-auto size-12 text-primary/30"/><h3 className="mt-3 font-bold">No published products yet</h3><p className="mt-2 text-sm text-muted-foreground">{data.canManage?'Add your first product and its variants to begin.':'Check this store again as it adds products.'}</p></div>}
     </section>
-    {!data.canManage&&<section className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-6" aria-label="Basket price and stock review">
+    {!data.canManage&&<><div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-30 md:bottom-6 md:right-6"><Button onClick={openCart} className="gap-2 shadow-lg" aria-label={'Open shopping cart ('+cartCount+')'}><ShoppingCart className="size-5"/><span>Cart ({cartCount})</span>{cartCount>0&&<span className="border-l border-primary-foreground/30 pl-2">{price(estimate)}</span>}</Button></div>
+    <Dialog open={cartOpen} onOpenChange={open=>{if(!submitting)setCartOpen(open)}}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-lg flex-col gap-2 overflow-y-auto">
+      <DialogHeader><DialogTitle><ShoppingCart className="mr-2 inline size-5"/>Your cart · {data.store.name}</DialogTitle></DialogHeader>
+      <section className="space-y-2" aria-label="Basket price and stock review">
+      {submitted&&<div role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-3"><strong>Purchase request submitted</strong><p className="break-all text-xs">Reference: {submitted}</p><p className="text-sm">Awaiting seller confirmation. No payment has been collected.</p></div>}
+      {!lines.length&&!submitted&&<p className="py-6 text-center text-sm text-muted-foreground">Your cart is empty. Add a product to get started.</p>}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="text-lg font-extrabold">Review selected items</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{lines.reduce((n,line)=>n+line.quantity,0)} units across {lines.length} options · Stock and prices checked on the server</p></div>
-        <Button disabled={!lines.length||unavailableLines.length>0||quoteLoading||loading} onClick={()=>void reviewBasket()}>
+        <div><h2 className="text-lg font-extrabold">Your cart</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{cartCount} units across {lines.length} options · Stock and prices checked on the server</p></div>
+        <Button disabled={!lines.length||unavailableLines.length>0||checkoutLocked} onClick={()=>void reviewBasket()}>
           {quoteLoading?<Loader2 className="mr-2 size-4 animate-spin"/>:<CheckCircle2 className="mr-2 size-4"/>}
-          {quoteLoading?'Checking catalogue…':'Check prices & stock'}
+          {quoteLoading?'Checking catalogue…':'Proceed to checkout'}
         </Button>
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">Up to 15 options and 50 units per review.</p>
-        {lines.length>0&&<Button variant="outline" size="sm" disabled={loading||quoteLoading} onClick={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}>Clear selection</Button>}
+        {lines.length>0&&<Button variant="outline" size="sm" disabled={checkoutLocked} onClick={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}>Clear cart</Button>}
       </div>
+      {lines.length>0&&<div className="mt-3 space-y-1" aria-label="Cart items">{lines.map(line=>{
+        const product=data.products.find(p=>p.variants.some(v=>v.id===line.variantId))
+        const variant=product?.variants.find(v=>v.id===line.variantId)
+        return <div key={line.variantId} className="flex items-center gap-2 border-b py-2 text-sm">{product?.images[0]?<img src={product.images[0]} alt="" className="size-11 rounded object-cover"/>:<Package className="size-8 text-muted-foreground"/>}<div className="min-w-0 flex-1"><strong>{product?.name??'Unavailable item'}</strong><p className="text-xs text-muted-foreground">{variant?.title??'Option'} × {line.quantity}</p><div className="mt-1 flex items-center gap-1"><Button size="sm" variant="outline" disabled={checkoutLocked} onClick={()=>selectQty(line.variantId,line.quantity-1,variant?.available??0)} aria-label={'Decrease '+(product?.name??'item')}>−</Button><Button size="sm" variant="outline" disabled={checkoutLocked||!variant?.active||!canAddBasketUnit(basket,line.variantId,variant.available)} onClick={()=>selectQty(line.variantId,line.quantity+1,variant?.available??0)} aria-label={'Increase '+(product?.name??'item')}>+</Button><Button type="button" variant="ghost" size="sm" disabled={checkoutLocked} onClick={()=>selectQty(line.variantId,0,variant?.available??0)}>Remove</Button></div></div><strong className="shrink-0">{variant?price(variant.priceMinor*line.quantity):'—'}</strong></div>
+      })}</div>}
       {unavailableLines.length>0&&!loading&&<p role="alert" className="mt-3 rounded-xl border p-3 text-sm">Some selected items are no longer available in the chosen quantity. Reduce their quantities or clear the selection to start again.</p>}
       {quoteError&&<div role="alert"  className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{quoteError}</div>}
-      {quote&&<div className="mt-4 space-y-3 rounded-xl border bg-card p-4" role="status">
+      {lines.length>0&&!quote&&<div className="flex justify-between font-semibold"><span>Estimated subtotal</span><span>{price(estimate)}</span></div>}
+      {quote&&<div className="mt-4 space-y-3 rounded-xl border bg-card p-3"><h3 className="font-bold">Checkout review</h3>
         {quote.items.map(item=><div key={item.variantId} className="flex flex-wrap justify-between gap-3 border-b pb-2 text-sm">
           <div><span className="font-semibold">{item.productName}</span> <span className="text-muted-foreground">{item.variantTitle} × {item.quantity}</span></div>
           <span className="font-bold tabular-nums">{price(item.lineMinor)}</span>
         </div>)}
         <div className="flex items-center justify-between gap-2"><span className="text-sm font-bold">Merchandise subtotal</span><strong className="text-xl tabular-nums text-primary">{price(quote.totalMinor)}</strong></div>
-        <p className="text-xs text-muted-foreground">{quote.notice} Delivery fees, taxes, and final payment are not calculated. Checked at {new Date(quote.quotedAt).toLocaleTimeString()}.</p>
+        <p className="text-xs text-muted-foreground">Seller confirmation is required. Online payment and delivery are not yet enabled; nothing will be charged.</p><p className="text-xs text-muted-foreground">{quote.notice}</p>
+        {user?<Button className="w-full" disabled={checkoutLocked} onClick={()=>void submitCheckout()}>{submitting?'Submitting…':'Submit purchase request'}</Button>:<Button className="w-full" onClick={()=>navigate('/signin')}>Sign in to submit request</Button>}
       </div>}
-      {!quote&&<p className="mt-3 text-xs text-muted-foreground">Select available variants above, then check the live catalogue. No inventory is held and no order or payment will be created.</p>}
-    </section>}
+      {!quote&&<p className="mt-3 text-xs text-muted-foreground">Add available products to your cart, then check the live catalogue. No inventory is held and no order or payment will be created.</p>}
+    </section><DialogFooter><Button variant="outline" disabled={submitting} onClick={()=>setCartOpen(false)}>Continue shopping</Button></DialogFooter></DialogContent></Dialog></>}
     {data.canManage&&<MarketplacePaymentSettings key={slug} slug={slug}/>}
-    {user&&<MarketplaceRequests key={user.id+':'+slug+':'+data.canManage} slug={slug} seller={data.canManage} quote={quote} onInventoryChanged={load} onSubmitted={submitted=>setQuote(current=>current===submitted?null:current)}/>}
+    {user&&<MarketplaceRequests key={user.id+':'+slug+':'+data.canManage} slug={slug} seller={data.canManage} quote={null} onInventoryChanged={load} onSubmitted={()=>{}}/>}
     {!user&&!data.canManage&&<Button variant="outline" onClick={()=>navigate('/signin')}>Sign in to submit purchase requests</Button>}
     <p className="rounded-xl border bg-muted/30 p-4 text-xs leading-6 text-muted-foreground">
       <CheckCircle2 className="mr-1 inline size-4 text-primary"/> Product listings show seller-provided descriptions and inventory. Platform checkout, order delivery and refunds are not yet enabled for independent stores. Unverified sellers are not represented as verified.

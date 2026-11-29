@@ -194,6 +194,10 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 - [ ] Owner follow-up: increase desktop meeting frame height modestly from 24 to 31dvh (max 280px), preserve mobile and control sizing; verify viewport CSS, CI and staging.
 
+- [ ] Marketplace: explicit per-product/variant Add to cart on web and native, live cart count, view cart shortcut and remove action; preserve per-store draft, availability ceilings and authoritative quote. CI, staging and native release pending; live payment gates unchanged.
+
+- [ ] Visible persistent cart + checkout UX: global cart icon and count, dedicated cart page, immediate add confirmation, per-store cart review modal, price/stock review, real non-binding purchase request submission and receipt. Native cart persistence and storefront review. CI and staged release required; payment and delivery remain gated.
+
 ### Staging QA data — 2026-11-29
 - [x] Additive QA seed loaded: 5 standard users, 3 organizers, 8 public sample events, 8 ticket types, 3 free orders and tickets, 3 stores, 12 products and variants, 4 non-regulated offline providers, 8 event updates, 4 follows, 3 messages, 4 notifications, 3 scheduled personal meetings. Public APIs confirmed events, stores and providers. No external delivery or payment operations. No production or privileged credentials in repository.
 - [ ] Authenticated sample-account UI acceptance and additional modules: marketplace requests, service enquiries, votes, media, operational dashboards.

@@ -202,6 +202,7 @@ export interface NativeMarketplaceVariant {
   active: boolean
 }
 export interface NativeMarketplaceProduct {
+  productKind: string
   status: string
   id: string
   name: string
