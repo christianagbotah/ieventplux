@@ -39,3 +39,18 @@ test('both storefronts invalidate in-flight quotes when catalogue or store chang
    expect(page).toContain('next>20||quoteLoading||loading||((basket[variantId]??0)<next&&next>available)')
  }
 })
+
+test('each purchasable variant has an explicit cart action and an accessible cart review without fake checkout',()=>{
+ const web=contents('portal/views/MarketplaceStorefront.tsx')
+ const native=contents('../mobile/src/screens/MarketplaceStoreScreen.tsx')
+ expect(web).toContain('onClick={()=>addToCart(v)}')
+ expect(native).toContain('onPress={()=>onAddToCart(variant)}')
+ for(const page of [web,native]){
+   expect(page).toContain('Add to cart')
+   expect(page).toContain('View cart')
+   expect(page).toContain('canAddBasketUnit(prev,')
+   expect(page).toContain("quoteEpoch.current++;setQuote(null);setQuoteError('')")
+   expect(page).toContain("'GOODS'")
+ }
+ expect(web).not.toContain('Checkout launching later')
+})
