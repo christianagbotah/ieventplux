@@ -4,9 +4,13 @@ import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Tex
 import {absoluteUrl,api,ApiClientError,type NativeMarketplaceStore} from '../api/client'
 import {PremiumBackdrop,LabelPill,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import {theme} from '../theme'
+import {useSession} from '../store/session'
+import {useNativeCart,countNativeCart} from '../lib/shop-cart'
 import type {MarketplaceScreenProps} from '../navigation'
 
 export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
+  const {user}=useSession()
+  const {cart,ready:cartReady}=useNativeCart(user?'user:'+user.id:'guest')
   const [stores,setStores]=useState<NativeMarketplaceStore[]>([])
   const [search,setSearch]=useState('')
   const [loading,setLoading]=useState(true)
@@ -27,6 +31,10 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
   },[])
   useEffect(()=>{void load('')},[load])
   const header=<View>
+    <View style={{padding:10,borderRadius:10,backgroundColor:'#fff',marginBottom:10,borderWidth:1,borderColor:mobileDesign.border,gap:6}}>
+      <Text style={{color:mobileDesign.ink,fontWeight:'800',fontSize:16}}>My cart ({countNativeCart(cart)})</Text>
+      {!cartReady?<Text>Loading cart…</Text>:Object.keys(cart).length===0?<Text style={{color:mobileDesign.inkMuted,fontSize:12}}>Your cart is empty.</Text>:Object.entries(cart).map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true})} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:6}}><Text style={{flex:1,color:mobileDesign.ink}}>{stores.find(store=>store.slug===slug)?.name??slug} · {Object.values(basket).reduce((n,q)=>n+q,0)} items</Text><Text style={{color:mobileDesign.emerald,fontWeight:'700'}}>View cart ›</Text></Pressable>)}
+    </View>
     <View style={styles.hero}>
       <PremiumBackdrop mode="ocean"/>
       <View style={styles.kickerRow}><Text style={styles.kicker}>THE iEVENTPLUX MARKETPLACE</Text><Text style={styles.kickerBadge}>✦</Text></View>

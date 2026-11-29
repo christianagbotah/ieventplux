@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import { Compass, Radio, Film, UsersRound, ShoppingBag, Search, Ticket, LayoutDashboard, ShieldCheck, LogOut, Bell, MessageCircle, Sparkles, UserRound, Command as CommandIcon } from 'lucide-react'
+import { Compass, Radio, Film, UsersRound, ShoppingBag, ShoppingCart, Search, Ticket, LayoutDashboard, ShieldCheck, LogOut, Bell, MessageCircle, Sparkles, UserRound, Command as CommandIcon } from 'lucide-react'
 import { connectRealtime } from './realtime'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useToast } from '@/hooks/use-toast'
 import { useRoute, navigate } from './router'
 import { usePortal, isOrganizer, isPlatformStaff } from './store'
+import {useShopCart,countCart} from './lib/shop-cart'
 import { api } from './api'
 import { animateIn, animateOut } from './animate'
 import { initials } from './format'
@@ -34,6 +35,7 @@ const ServiceEnquiries = lazy(() => import('./views/ServiceEnquiries'))
 const ServiceDirectory = lazy(() => import('./views/ServiceDirectory'))
 const MarketplaceExplore = lazy(() => import('./views/MarketplaceExplore'))
 const MarketplaceStorefront = lazy(() => import('./views/MarketplaceStorefront'))
+const MarketplaceCart = lazy(() => import('./views/MarketplaceCart'))
 const MarketplaceSellerStudio = lazy(() => import('./views/MarketplaceSellerStudio'))
 const EffectsStudio = lazy(() => import('./views/EffectsStudio'))
 const OrgProfile = lazy(() => import('./views/OrgProfile'))
@@ -86,7 +88,8 @@ export default function AppPortal() {
   const workspaceMode = route.segments[0] === 'admin' || route.segments[0] === 'organizer'
   // Keep immersive media and workspace canvases separate from ordinary content.
   const immersiveMode = ['meeting','broadcast','reels','effects'].includes(route.segments[0] ?? '')
-  const { user, memberships, unread, setUser, setMemberships, setUnread, setRealtimeConnected, setBooted } = usePortal()
+  const { user, booted, memberships, unread, setUser, setMemberships, setUnread, setRealtimeConnected, setBooted } = usePortal()
+  const cartCount=countCart(useShopCart(booted?(user?'user:'+user.id:'guest'):''))
   const { toast } = useToast()
   const viewRef = useRef<HTMLDivElement>(null)
   const prevPathRef = useRef<string>('')
@@ -216,7 +219,9 @@ export default function AppPortal() {
       case 'following':
         return <FollowingFeed />
       case 'shop':
-        return param ? <MarketplaceStorefront key={param} slug={param} /> : <MarketplaceExplore />
+        return param ? <MarketplaceStorefront key={param+':'+(user?.id??'guest')} slug={param} initialCartOpen={route.query.get('cart')==='1'} /> : <MarketplaceExplore />
+      case 'cart':
+        return <MarketplaceCart />
       case 'services':
         return param==='charters'?<TransportCharterPlanner/>:param==='drivers'?<TransportDriverRoster/>:param==='enquiries'?<ServiceEnquiries route={route}/>:<ServiceDirectory key={param||'discover'} manage={param==='manage'}/>
       case 'seller':
@@ -360,6 +365,7 @@ export default function AppPortal() {
             </Button>
             <Button variant="ghost" size="icon" className="hidden rounded-full sm:inline-flex lg:hidden" aria-label="Local services" onClick={() => navigate('/services')}><Compass className="size-5" aria-hidden /></Button>
             <div className="hidden sm:block"><ThemeToggle /></div>
+            {!workspaceMode&&<Button variant="ghost" size="icon" className="relative rounded-lg" aria-label={`My shopping cart (${cartCount})`} title="Shopping cart" onClick={()=>navigate('/cart')}><ShoppingCart className="size-5"/>{cartCount>0&&<span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{cartCount>99?'99+':cartCount}</span>}</Button>}
             {user ? (
               <>
                 <Button variant="ghost" size="icon" className="hidden rounded-lg xl:inline-flex" aria-label="Messages" onClick={()=>navigate('/messages')}><MessageCircle className="size-5"/></Button>
