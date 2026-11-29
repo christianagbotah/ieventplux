@@ -1595,3 +1595,10 @@ body {
   .ievx-public .ievx-discovery-search :is(input, select) { font-size:16px; min-height:44px; }
   .ievx-payment-option { min-height:44px; }
 }
+
+/* Narrow payment choices: keep both accessible and on the same row. */
+@media (max-width:639px) {
+  .ievx-settlement-options { gap:4px; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .ievx-settlement-options .ievx-payment-option { gap:4px; padding:4px 5px; font-size:12px; line-height:1.25; }
+  .ievx-settlement-options .ievx-payment-option > span { min-width:0; overflow-wrap:normal; }
+}

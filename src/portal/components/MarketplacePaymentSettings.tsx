@@ -22,18 +22,18 @@ export function MarketplacePaymentSettings({slug}:{slug:string}){
  function fail(e:unknown,fallback:string){const message=e instanceof Error?e.message:fallback;setError(message);setVerificationRequired(isEmailVerificationRequired(e));setAttempt(n=>n+1);toast({title:'Action could not be completed',description:message,variant:'destructive',duration:10000})}
  async function save(){if(busy)return;setBusy(true);setError('');setSuccess('');try{const result=await api.patch<Settings>(path,draft);setSettings(result);setDraft(result.preferences);setSuccess('Payment preferences saved.');toast({title:'Payment preferences saved'})}catch(e){fail(e,'Unable to save.')}finally{setBusy(false)}}
  async function requestReview(){if(busy)return;setBusy(true);setError('');setSuccess('');try{await api.post(path.replace(/payment-settings$/,'settlement-onboarding'),{});setSettings(await api.get<Settings>(path));setSuccess('Settlement onboarding requested.');toast({title:'Settlement onboarding requested'})}catch(e){fail(e,'Request failed.')}finally{setBusy(false)}}
- return <section className="space-y-4 rounded-2xl border bg-card p-4 sm:p-6" aria-label="Payment and settlement settings">
- <div className="flex items-start gap-3"><Wallet className="size-6 shrink-0 text-primary"/><div><h2 className="text-xl font-bold">Payment & settlement settings</h2><p className="text-sm text-muted-foreground">Choose how you would like to accept payments once checkout is available.</p></div></div>
+ return <section className="space-y-3 rounded-xl border bg-card p-2.5 sm:p-4" aria-label="Payment and settlement settings">
+ <div className="flex items-start gap-3"><Wallet className="size-6 shrink-0 text-primary"/><div><h2 className="text-lg font-bold">Payment & settlement settings</h2><p className="text-sm text-muted-foreground">Choose how you would like to accept payments once checkout is available.</p></div></div>
  <div className="rounded-xl border border-amber-500/30 p-3 text-sm"><ShieldCheck className="mr-2 inline size-4"/>Checkout is disabled. Sandbox bank onboarding only. Live settlement is not available. No money will be collected.</div>
  <SubmissionFeedback message={error} attempt={attempt} bringIntoView={attempt>0} action={verificationRequired&&<a className="inline-flex min-h-10 items-center font-semibold underline underline-offset-4" href={shopVerificationHref(slug)}>Click here to verify your email</a>}/>
  {!settings?<p className="text-sm text-muted-foreground">{error?'Payment preferences unavailable.':'Loading preferences…'}</p>:<>
- <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-payment-preference-groups>
+ <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-payment-preference-groups>
  <fieldset disabled={busy} className="min-w-0" data-payment-methods><legend className="mb-2 text-sm font-semibold">Preferred payment methods</legend>
  <div className="ievx-payment-options">
  {([['mobileMoney','Mobile money'],['card','Debit / credit card'],['cash','Cash on delivery / pickup']] as const).map(([key,label])=><label key={key} className="ievx-payment-option"><input type="checkbox" className="size-4 shrink-0 accent-primary" checked={draft[key]} onChange={e=>setDraft({...draft,[key]:e.target.checked})}/><span>{label}</span></label>)}
  </div>
  </fieldset>
- <fieldset disabled={busy} className="min-w-0 lg:border-l lg:border-border lg:pl-5" data-settlement-destination><legend className="mb-2 text-sm font-semibold">Preferred settlement destination</legend>
+ <fieldset disabled={busy} className="min-w-0 lg:border-l lg:border-border lg:pl-3" data-settlement-destination><legend className="mb-2 text-sm font-semibold">Preferred settlement destination</legend>
  <div className="ievx-settlement-options">{(['BANK','MOMO'] as const).map(value=><label key={value} className="ievx-payment-option"><input type="radio" className="size-4 shrink-0 accent-primary" name={'destination-'+slug} value={value} checked={draft.destination===value} onChange={()=>setDraft({...draft,destination:value})}/><span>{value==='BANK'?'Bank account':'Mobile money wallet'}</span></label>)}</div>
  <p className="mt-2 text-xs text-muted-foreground">Mobile money settlement is subject to provider approval.</p>
  </fieldset>
