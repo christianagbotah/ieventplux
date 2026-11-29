@@ -172,3 +172,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [x] #206 merged and web deployed; nine CI checks, verified runtime and health passed. Native combined APK and device acceptance pending. Waiting room host alerts: one durable account-scoped notice for first pending admission, mute suppression and room-specific native notification routing; isolated integration/CI, deployment and device acceptance pending.
 
 - [ ] Browser meeting account/admission fence: key live media by room, account and admission, abort late permission/token completions, no overlapping device tests, strip private invite query from copy-for-browser links. Verify combined web CI and release.
+
+- [ ] Personal meeting directory: bounded server search by title/host, deterministic keyset pagination, privacy on every page, native/web search and load more; isolated integration, release and physical acceptance pending.

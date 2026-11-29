@@ -1,0 +1,2 @@
+export function meetingDirectoryPath(query='',cursor?:string|null){const p=new URLSearchParams({limit:'30'});if(query.trim())p.set('q',query.trim());if(cursor)p.set('cursor',cursor);return '/personal-meetings?'+p.toString()}
+export function mergeMeetingPages<T extends {id:string}>(before:T[],next:T[]){const merged=new Map(before.map(item=>[item.id,item]));for(const item of next)merged.set(item.id,item);return [...merged.values()]}

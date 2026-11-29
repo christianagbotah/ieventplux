@@ -5,6 +5,7 @@ import {db} from '@/lib/db'
 import {errors,handle,jsonOk,rateLimit,readJson,requireUser} from '@/server/api'
 import {personalAdmission,personalSchedule,personalMeetingDraft,personalMeetingId,validPersonalInvite,PERSONAL_INVITE_TTL_MS} from '@/server/personal-meeting-policy'
 import {personalMeetingAccess,personalMeetingEnabled,personalMeetingPublic,personalMeetingSelect} from '@/server/personal-meeting-service'
+import {parseMeetingDirectory,meetingDirectoryCursor,literalMeetingSearch} from '@/server/personal-meeting-directory'
 import {publishNotification} from '@/server/services/notify'
 import {createMeetingSfuToken,closeMeetingSfuRoom,evictMeetingSfuParticipant} from '@/server/meeting-sfu-service'
 const headers={'Cache-Control':'private, no-store'}
@@ -12,13 +13,17 @@ const digest=(code:string)=>createHash('sha256').update(code).digest('hex')
 const requireEnabled=()=>{if(!personalMeetingEnabled())throw errors.unavailable('PERSONAL_MEETINGS_NOT_READY','Personal meetings are not available yet.')}
 export async function GET(req:NextRequest){return handle(async()=>{
  const user=await requireUser();await rateLimit(req,'personal-meeting-read',90,60_000)
- if(!personalMeetingEnabled())return jsonOk({enabled:false,items:[]},{headers})
  const id=req.nextUrl.searchParams.get('id')
+ if(!personalMeetingEnabled()){if(id)requireEnabled();return jsonOk({enabled:false,items:[],nextCursor:null},{headers})}
  if(id){if(!personalMeetingId(id))throw errors.notFound('Meeting unavailable.');const {meeting,access}=await personalMeetingAccess(id,user.id);if(req.nextUrl.searchParams.get('waiting')==='1'){if(!access.canManage)throw errors.forbidden('Only the host can review waiting guests.');const items=meeting.waitingRoom&&meeting.status!=='ENDED'?await db.personalMeetingMember.findMany({where:{meetingId:id,status:'ADMITTED',waitingStatus:'PENDING',user:{status:'ACTIVE',deletedAt:null}},select:{user:{select:{id:true,displayName:true}}},take:100,orderBy:{createdAt:'asc'}}):[];return jsonOk({items:items.map(x=>x.user)},{headers})}return jsonOk({meeting:personalMeetingPublic(meeting),access},{headers})}
  const blocks=await db.userBlock.findMany({where:{OR:[{blockerId:user.id},{blockedId:user.id}]},select:{blockerId:true,blockedId:true}})
  const blocked=blocks.map(b=>b.blockerId===user.id?b.blockedId:b.blockerId)
- const rows=await db.personalMeeting.findMany({where:{host:{status:'ACTIVE',deletedAt:null},hostId:{notIn:blocked},AND:[{OR:[{hostId:user.id},{visibility:'PUBLIC',OR:[{status:'LIVE'},{status:'SCHEDULED',scheduledAt:{not:null}}]},{members:{some:{userId:user.id,status:'ADMITTED'}},status:{not:'ENDED'}}]},{members:{none:{userId:user.id,status:'BANNED'}}}]},select:personalMeetingSelect,orderBy:[{createdAt:'desc'},{id:'desc'}],take:100})
- return jsonOk({enabled:true,items:rows.map(personalMeetingPublic)},{headers})
+ const page=parseMeetingDirectory(req.nextUrl.searchParams);if(!page)throw errors.badRequest('Invalid meeting search or page.')
+ const filters:Prisma.PersonalMeetingWhereInput[]=[{OR:[{hostId:user.id},{visibility:'PUBLIC',OR:[{status:'LIVE'},{status:'SCHEDULED',scheduledAt:{not:null}}]},{members:{some:{userId:user.id,status:'ADMITTED'}},status:{not:'ENDED'}}]},{members:{none:{userId:user.id,status:'BANNED'}}}]
+ if(page.q){const contains=literalMeetingSearch(page.q);filters.push({OR:[{title:{contains,mode:'insensitive'}},{host:{displayName:{contains,mode:'insensitive'}}}]})}
+ if(page.cursor){const {createdAt,id}=page.cursor;filters.push({OR:[{createdAt:{lt:createdAt}},{createdAt,id:{lt:id}}]})}
+ const rows=await db.personalMeeting.findMany({where:{host:{status:'ACTIVE',deletedAt:null},hostId:{notIn:blocked},AND:filters},select:personalMeetingSelect,orderBy:[{createdAt:'desc'},{id:'desc'}],take:page.limit+1})
+ const items=rows.slice(0,page.limit);return jsonOk({enabled:true,items:items.map(personalMeetingPublic),nextCursor:rows.length>page.limit?meetingDirectoryCursor(items[items.length-1]!):null},{headers})
 })}
 export async function POST(req:NextRequest){return handle(async()=>{
  const user=await requireUser();requireEnabled();await rateLimit(req,'personal-meeting-write',30,60_000)
