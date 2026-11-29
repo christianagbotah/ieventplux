@@ -6,6 +6,7 @@ import {PremiumBackdrop,LabelPill,SectionHeading,TileGlyph,mobileDesign} from '.
 import {theme} from '../theme'
 import {useSession} from '../store/session'
 import {useNativeCart,countNativeCart} from '../lib/shop-cart'
+import {MarketplaceActivity} from '../components/MarketplaceActivity'
 import type {MarketplaceScreenProps} from '../navigation'
 
 export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
@@ -35,6 +36,7 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
       <Text style={{color:mobileDesign.ink,fontWeight:'800',fontSize:16}}>My cart ({countNativeCart(cart)})</Text>
       {!cartReady?<Text>Loading cart…</Text>:Object.keys(cart).length===0?<Text style={{color:mobileDesign.inkMuted,fontSize:12}}>Your cart is empty.</Text>:Object.entries(cart).map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true})} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:6}}><Text style={{flex:1,color:mobileDesign.ink}}>{stores.find(store=>store.slug===slug)?.name??slug} · {Object.values(basket).reduce((n,q)=>n+q,0)} items</Text><Text style={{color:mobileDesign.emerald,fontWeight:'700'}}>View cart ›</Text></Pressable>)}
     </View>
+    {user?<MarketplaceActivity key={user.id} userId={user.id} onOpen={slug=>navigation.navigate('MarketplaceStore',{slug})}/>:null}
     <View style={styles.hero}>
       <PremiumBackdrop mode="ocean"/>
       <View style={styles.kickerRow}><Text style={styles.kicker}>THE iEVENTPLUX MARKETPLACE</Text><Text style={styles.kickerBadge}>✦</Text></View>

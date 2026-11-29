@@ -200,6 +200,18 @@ try{
  assert((await send('GET',requestPath,stranger)).data.requests.length===1,'buyer views their purchase request')
  assert((await send('GET',requestPath,third)).data.requests.length===0,'other buyer cannot see private requests')
  assert((await send('GET',requestPath)).status===401,'anonymous purchase history denied')
+ const activity='/marketplace/activity'
+ assert((await send('GET',activity)).status===401,'anonymous cross-store activity denied')
+ assert((await send('GET',activity+'?role=admin',stranger)).status===400,'unknown marketplace activity role rejected')
+ const buyerActivity=await send('GET',activity+'?role=buyer',stranger)
+ const sellerActivity=await send('GET',activity+'?role=seller',owner)
+ assert(buyerActivity.status===200&&buyerActivity.data.requests.some((r:Row)=>r.id===submitted.data.request.id&&r.store.slug===slug),'buyer cross-store activity includes own request and store')
+ assert(sellerActivity.status===200&&sellerActivity.data.requests.some((r:Row)=>r.id===submitted.data.request.id),'seller cross-store activity includes incoming request')
+ for(const role of ['buyer','seller']){
+  const other=await send('GET',activity+'?role='+role,third)
+  assert(other.status===200&&!other.data.requests.some((r:Row)=>r.id===submitted.data.request.id),'unrelated '+role+' activity excludes private request')
+ }
+ assert(!JSON.stringify(buyerActivity.data).includes('buyerId')&&!JSON.stringify(buyerActivity.data).includes('ownerId'),'cross-store history does not expose participant account IDs')
  const decisionPath='/marketplace/requests/'+submitted.data.request.id
  assert((await send('PATCH',decisionPath,third,{status:'ACKNOWLEDGED'})).status===404,'third party cannot change purchase request')
  assert((await send('PATCH',decisionPath,stranger,{status:'ACKNOWLEDGED'})).status===403,'buyer cannot acknowledge as seller')
@@ -208,6 +220,8 @@ try{
  assert(acknowledged.status===200&&acknowledged.data.request.status==='ACKNOWLEDGED'&&acknowledged.data.inventoryReserved===false&&acknowledged.data.checkoutEnabled===false,'seller acknowledges without confirming order')
  assert((await send('PATCH',decisionPath,owner,{status:'ACKNOWLEDGED'})).status===200,'same decision replay is safe')
  assert((await send('GET',requestPath,stranger)).data.requests[0].status==='ACKNOWLEDGED','buyer sees seller response')
+ const responseActivity=await send('GET',activity+'?role=buyer',stranger)
+ assert(responseActivity.data.requests.some((r:Row)=>r.id===submitted.data.request.id&&r.status==='ACKNOWLEDGED'),'cross-store history reflects seller response')
  assert((await send('PATCH',decisionPath,stranger,{status:'WITHDRAWN'})).data.request.status==='WITHDRAWN','buyer can withdraw acknowledged request')
  assert((await send('PATCH',decisionPath,owner,{status:'DECLINED'})).status===409,'withdrawn request cannot be changed')
  const notices=await db.notification.findMany({where:{link:notificationLink,type:'MARKETPLACE_REQUEST'}})
@@ -247,6 +261,8 @@ try{
  assert(await prepareMarketplaceCheckout(hId,buyerUser.id,{expectedTotalMinor:60000}).then(()=>false,e=>e.status===409),'stale buyer total rejected')
  const prepared=await prepareMarketplaceCheckout(hId,buyerUser.id,{expectedTotalMinor:70000})
  assert(prepared.draft.status==='PREPARED'&&!prepared.paymentCollected&&!prepared.checkoutEnabled,'buyer review persists without payment')
+ const preparedActivity=await send('GET',activity+'?role=buyer',stranger)
+ assert(preparedActivity.data.requests.some((r:Row)=>r.id===hId&&r.stockHold?.checkoutDraft?.status==='PREPARED'),'cross-store activity includes active reservation and checkout draft')
  const checkoutReplay=await prepareMarketplaceCheckout(hId,buyerUser.id,{expectedTotalMinor:70000})
  assert(checkoutReplay.replayed&&checkoutReplay.draft.id===prepared.draft.id,'checkout replay returns original draft')
  assert(await db.platformPaymentIntent.count({where:{sourceId:prepared.draft.id}})===0,'review never creates a payment intent')

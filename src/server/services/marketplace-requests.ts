@@ -100,3 +100,13 @@ export async function decidePurchaseRequest(id:string,userId:string,raw:unknown)
   throw e
  }
 }
+
+/** Private cross-store history; caller identity is always derived from the session. */
+export async function listMarketplaceActivity(userId:string,role:'buyer'|'seller'){
+ const requests=await db.marketplacePurchaseRequest.findMany({
+  where:role==='buyer'?{buyerId:userId}:{store:{ownerId:userId}},
+  select:{...requestSelect,store:{select:{slug:true,name:true}},stockHold:{select:{id:true,status:true,expiresAt:true,releasedAt:true,checkoutDraft:{select:checkoutDraftView}}}},
+  orderBy:[{createdAt:'desc'},{id:'desc'}],take:51,
+ })
+ return {requests:requests.slice(0,50),hasMore:requests.length>50,role,checkoutEnabled:false as const}
+}
