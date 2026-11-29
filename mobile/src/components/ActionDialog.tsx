@@ -36,13 +36,13 @@ export function ActionDialog({prompt,onDismiss,busy=false}:{prompt:ActionPrompt|
   </Modal>
 }
 const styles=StyleSheet.create({
-  backdrop:{flex:1,justifyContent:'center',alignItems:'center',paddingHorizontal:20,backgroundColor:'rgba(9,21,33,.70)'},
-  panel:{width:'100%',maxWidth:420,borderRadius:24,maxHeight:'85%',flexGrow:0,backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,
+  backdrop:{flex:1,justifyContent:'center',alignItems:'center',paddingHorizontal:14,backgroundColor:'rgba(9,21,33,.70)'},
+  panel:{width:'100%',maxWidth:380,borderRadius:16,maxHeight:'85%',flexGrow:0,backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,
     shadowColor:mobileDesign.shadow,shadowOpacity:.19,shadowRadius:24,shadowOffset:{width:0,height:12},elevation:12},
-  panelContent:{padding:20,gap:10},
-  iconSurface:{width:44,height:44,borderRadius:14,backgroundColor:mobileDesign.mintSoft,alignItems:'center',justifyContent:'center',marginBottom:5},
+  panelContent:{padding:14,gap:7},
+  iconSurface:{width:36,height:36,borderRadius:10,backgroundColor:mobileDesign.mintSoft,alignItems:'center',justifyContent:'center',marginBottom:5},
   iconSurfaceDanger:{backgroundColor:'#fff0eb'},icon:{color:mobileDesign.emerald,fontSize:22,fontWeight:'700'},iconDanger:{color:'#b34b3e'},
-  title:{color:mobileDesign.ink,fontSize:20,fontWeight:'700',lineHeight:26,letterSpacing:-.55},
+  title:{color:mobileDesign.ink,fontSize:18,fontWeight:'700',lineHeight:23,letterSpacing:-.55},
   description:{color:mobileDesign.inkMuted,fontSize:14,lineHeight:21},
   actions:{flexDirection:'row',gap:10,marginTop:12},actionsStacked:{flexDirection:'column'},
   cancel:{flex:1,minHeight:48,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,alignItems:'center',justifyContent:'center',padding:8},

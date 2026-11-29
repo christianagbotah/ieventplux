@@ -43,8 +43,8 @@ async function main(){
     return {overflow,offenders,labels,inputFont:parseFloat(getComputedStyle(input).fontSize),inputHeight:input.getBoundingClientRect().height,inputTop:input.getBoundingClientRect().top,titleFont:parseFloat(getComputedStyle(card).fontSize)}
    })
    assert(check.overflow<=2,'Discovery viewport overflow '+width+': '+check.overflow+' '+JSON.stringify(check.offenders))
-   assert(check.inputFont>=16,'Search font too small '+width)
-   assert(check.inputHeight>=48,'Search control too small '+width)
+   assert(check.inputFont>=(width<768?16:14),'Search font too small '+width)
+   assert(check.inputHeight>=(width<768?44:36)&&check.inputHeight<=52,'Search control outside compact usable range '+width+': '+check.inputHeight)
    assert(check.inputTop<180,'Search not near the top of viewport '+width+': '+check.inputTop)
    assert(check.labels.every(label=>label.overflow<=1),'Mobile nav label clipped '+width+': '+JSON.stringify(check.labels))
    assert(check.titleFont>=(width<1024?17:18),'Event card title too small '+width)
@@ -77,7 +77,7 @@ async function main(){
     assert(first&&second&&Math.abs(first.y-second.y)<25&&second.x>first.x,'Settlement destination choices must share a row at '+width)
     await verifyShell(page,width,'shop detail')
     const optionBoxes=await settings.locator('.ievx-payment-option').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height})))
-    assert(optionBoxes.every(box=>box.width<=250&&box.height>=44),'Payment options must be compact, not full-row: '+width+' '+JSON.stringify(optionBoxes))
+    assert(optionBoxes.every(box=>box.width<=250&&box.height>=(width<768?44:36)&&box.height<=52),'Payment options must be compact, not full-row: '+width+' '+JSON.stringify(optionBoxes))
     if(width>=1280){const a=await settings.locator('[data-payment-methods]').boundingBox(),b=await settings.locator('[data-settlement-destination]').boundingBox();assert(a&&b&&Math.abs(a.y-b.y)<5&&a.x<b.x&&a.width>b.width,'Desktop payment/settlement should share a 3:2 row')}
     await settings.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(output,'shop-payment-layout-'+width+'.png'),animations:'disabled'})
   }

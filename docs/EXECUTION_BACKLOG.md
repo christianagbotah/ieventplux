@@ -2,6 +2,9 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## P0 — Compact platform layout (2026-11-29)
+- [ ] Shared web and native compact sizing; default 36px desktop, 44px mobile touch targets, 48dp critical native confirmations. Verify browser viewport and native visual QA; audit remaining screen-specific hardcoded sizes. See [compact density implementation](COMPACT_PLATFORM_DENSITY_20261129.md).
+
 ## Checkpoint — 2026-11-27
 - Baseline: ticket branding #169, shop verification #167 and mail relay/feedback #168 merged and staged; user confirmed email verification worked. External push delivery and real media acceptance remain separate.
 - Runtime role preflight #166 merged; isolated regression verified normal application ownership, rejection of foreign-owned tables and superuser execution. Continue to use guard for each migration.

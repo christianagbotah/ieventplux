@@ -9,10 +9,10 @@ describe('compact native visual hierarchy',()=>{
     expect(t.caption).toBe(12)
     expect(t.label).toBe(13)
     expect(t.action).toBe(14)
-    expect(t.title).toBe(20)
-    expect(t.heading).toBe(24)
+    expect(t.title).toBe(18)
+    expect(t.heading).toBe(22)
     expect(t.bodyLine/t.body).toBeGreaterThanOrEqual(1.4)
-    expect(theme.touch.standard).toBeGreaterThanOrEqual(48)
+    expect(theme.touch.standard).toBe(44)
     expect(theme.touch.compact).toBeGreaterThanOrEqual(44)
   })
   test('native discovery retains meaningful event information outside cover imagery',()=>{
