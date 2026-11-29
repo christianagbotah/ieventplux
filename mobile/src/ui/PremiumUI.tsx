@@ -64,11 +64,11 @@ export function SurfaceCard({children,style,padding=10}:{children:ReactNode;styl
   return <View style={[styles.card,{padding},style]}>{children}</View>
 }
 
-export function PremiumButton({label,onPress,secondary=false,disabled=false,wide=false}:{
-  label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean;wide?:boolean
+export function PremiumButton({label,onPress,secondary=false,disabled=false,wide=false,fullWidth=false}:{
+  label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean;wide?:boolean;fullWidth?:boolean
 }){
   return <Pressable accessibilityRole="button" disabled={disabled} accessibilityLabel={label} accessibilityState={{disabled}} onPress={onPress}
-    style={({pressed})=>[styles.button,secondary&&styles.buttonAlt,wide&&styles.buttonWide,(disabled||pressed)&&{opacity:.72}]}>
+    style={({pressed})=>[styles.button,secondary&&styles.buttonAlt,wide&&styles.buttonWide,fullWidth&&styles.buttonFull,(disabled||pressed)&&{opacity:.72}]}>
     <Text style={[styles.buttonText,secondary&&styles.buttonAltText]}>{label}</Text>
   </Pressable>
 }
@@ -104,9 +104,9 @@ const styles=StyleSheet.create({
   sectionActionText:{color:mobileDesign.emerald,fontWeight:'700',fontSize:theme.typography.label},
   card:{backgroundColor:mobileDesign.white,borderRadius:mobileDesign.radius.lg,borderWidth:1,borderColor:mobileDesign.border,
     shadowColor:mobileDesign.shadow,shadowOpacity:.035,shadowOffset:{width:0,height:8},shadowRadius:20,elevation:2},
-  button:{minHeight:theme.touch.standard,borderRadius:10,backgroundColor:mobileDesign.emerald,paddingHorizontal:12,alignItems:'center',justifyContent:'center'},
-  buttonAlt:{backgroundColor:mobileDesign.mintSoft,borderWidth:1,borderColor:'#d1eadf'},buttonWide:{flex:1},
-  buttonText:{color:'#fff',fontSize:theme.typography.action,fontWeight:'700',textAlign:'center'},buttonAltText:{color:mobileDesign.emerald},
+  button:{minHeight:theme.touch.standard,maxWidth:'100%',alignSelf:'flex-start',borderRadius:10,backgroundColor:mobileDesign.emerald,paddingHorizontal:12,alignItems:'center',justifyContent:'center'},
+  buttonAlt:{backgroundColor:mobileDesign.mintSoft,borderWidth:1,borderColor:'#d1eadf'},buttonWide:{flex:1,alignSelf:'stretch'},
+  buttonFull:{alignSelf:'stretch'},buttonText:{color:'#fff',fontSize:theme.typography.action,fontWeight:'700',textAlign:'center'},buttonAltText:{color:mobileDesign.emerald},
   label:{paddingHorizontal:7,paddingVertical:3,borderRadius:999,alignSelf:'flex-start'},
   labelText:{fontSize:theme.typography.caption,fontWeight:'700',letterSpacing:.25},
   glyphBox:{backgroundColor:mobileDesign.mintSoft,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#d7ede4'},
