@@ -201,7 +201,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
         <View style={styles.quoteRow}><Text style={styles.quoteTotalLabel}>Merchandise subtotal</Text>
           <Text style={styles.quoteTotal}>{formatMinor(quote.totalMinor,quote.currency)}</Text></View>
         <Text style={styles.basketInfo}>{quote.notice} Seller confirmation required. No payment will be collected.</Text>
-        {user?<PremiumButton label={submitting?'Submitting…':'Submit purchase request'} disabled={checkoutLocked} onPress={()=>void submitCheckout()}/>:<Text style={styles.basketInfo}>Sign in with your account to submit a purchase request.</Text>}
+        {user?<PremiumButton label={submitting?'Submitting…':'Submit purchase request'} disabled={checkoutLocked} onPress={()=>void submitCheckout()}/>:<PremiumButton label="Sign in to submit request" onPress={()=>{setCartOpen(false);navigation.navigate('Login',{returnTo:'Marketplace'})}}/>}
       </View>:null}
       {!quote?<Text style={styles.basketInfo}>Add products to your cart. This is an estimate, not an order or checkout.</Text>:null}
     </View></ScrollView><View style={styles.cartBar}><PremiumButton label="Continue shopping" secondary disabled={submitting} onPress={()=>setCartOpen(false)}/></View></View></Modal>:null}

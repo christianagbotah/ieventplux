@@ -21,8 +21,8 @@ function decode(raw:string|null):Cart{
  }
  }catch{}return result
 }
-function load(scope:string){if(carts.has(scope)||loads.has(scope))return
- const task=AsyncStorage.getItem(key(scope)).then(raw=>{carts.set(scope,decode(raw))}).catch(()=>{carts.set(scope,emptyCart)}).finally(()=>{loads.delete(scope);notify()});loads.set(scope,task)
+function load(scope:string){if(carts.has(scope))return Promise.resolve();const pending=loads.get(scope);if(pending)return pending
+ const task=AsyncStorage.getItem(key(scope)).then(raw=>{carts.set(scope,decode(raw))}).catch(()=>{carts.set(scope,emptyCart)}).finally(()=>{loads.delete(scope);notify()});loads.set(scope,task);return task
 }
 export function useNativeCart(scope:string){
  const cart=useSyncExternalStore(subscribe,()=>carts.get(scope),()=>undefined)
@@ -41,3 +41,25 @@ export function updateNativeBasket(scope:string,slug:string,next:Basket|((prev:B
 }
 export function useNativeBasket(scope:string,slug:string){const {cart,ready}=useNativeCart(scope);return [cart[slug]??empty,(next:Basket|((prev:Basket)=>Basket))=>updateNativeBasket(scope,slug,next),ready] as const}
 export function countNativeCart(cart:Cart){return Object.values(cart).reduce((sum,basket)=>sum+Object.values(basket).reduce((n,q)=>n+q,0),0)}
+
+export function mergeGuestBasket(previous:Basket,guest:Basket):Basket{
+ const next={...previous}
+ for(const [id,quantity] of Object.entries(guest)){
+  if(!/^[a-zA-Z0-9_-]{8,128}$/.test(id)||!Number.isSafeInteger(quantity)||quantity<1||quantity>20)continue
+  while((next[id]??0)<quantity&&canAddBasketUnit(next,id,20))next[id]=(next[id]??0)+1
+ }
+ return next
+}
+
+/** Explicit copy of guest selections, with account separation and idempotent quantities. */
+export async function copyGuestCartToAccount(userId:string){
+ if(!userId)return
+ const scope='user:'+userId
+ await Promise.all([load('guest'),load(scope)])
+ for(const [slug,basket] of Object.entries(carts.get('guest')??emptyCart)){
+  const existing=carts.get(scope)??emptyCart
+  if(!existing[slug]&&Object.keys(existing).length>=50)continue
+  updateNativeBasket(scope,slug,previous=>mergeGuestBasket(previous,basket))
+ }
+ await writes.get(scope)
+}

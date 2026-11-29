@@ -402,13 +402,13 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false}:{slug
         </div>)}
         <div className="flex items-center justify-between gap-2"><span className="text-sm font-bold">Merchandise subtotal</span><strong className="text-xl tabular-nums text-primary">{price(quote.totalMinor)}</strong></div>
         <p className="text-xs text-muted-foreground">Seller confirmation is required. Online payment and delivery are not yet enabled; nothing will be charged.</p><p className="text-xs text-muted-foreground">{quote.notice}</p>
-        {user?<Button className="w-full" disabled={checkoutLocked} onClick={()=>void submitCheckout()}>{submitting?'Submitting…':'Submit purchase request'}</Button>:<Button className="w-full" onClick={()=>navigate('/signin')}>Sign in to submit request</Button>}
+        {user?<Button className="w-full" disabled={checkoutLocked} onClick={()=>void submitCheckout()}>{submitting?'Submitting…':'Submit purchase request'}</Button>:<Button className="w-full" onClick={()=>navigate('/signin?continue=%2Fcart')}>Sign in to submit request</Button>}
       </div>}
       {!quote&&<p className="mt-3 text-xs text-muted-foreground">Add available products to your cart, then check the live catalogue. No inventory is held and no order or payment will be created.</p>}
     </section><DialogFooter><Button variant="outline" disabled={submitting} onClick={()=>setCartOpen(false)}>Continue shopping</Button></DialogFooter></DialogContent></Dialog></>}
     {data.canManage&&<MarketplacePaymentSettings key={slug} slug={slug}/>}
     {user&&<MarketplaceRequests key={user.id+':'+slug+':'+data.canManage} slug={slug} seller={data.canManage} quote={null} onInventoryChanged={load} onSubmitted={()=>{}}/>}
-    {!user&&!data.canManage&&<Button variant="outline" onClick={()=>navigate('/signin')}>Sign in to submit purchase requests</Button>}
+    {!user&&!data.canManage&&<Button variant="outline" onClick={()=>navigate('/signin?continue=%2Fcart')}>Sign in to submit purchase requests</Button>}
     <p className="rounded-xl border bg-muted/30 p-4 text-xs leading-6 text-muted-foreground">
       <CheckCircle2 className="mr-1 inline size-4 text-primary"/> Product listings show seller-provided descriptions and inventory. Platform checkout, order delivery and refunds are not yet enabled for independent stores. Unverified sellers are not represented as verified.
     </p>

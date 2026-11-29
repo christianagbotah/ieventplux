@@ -12,6 +12,7 @@ import { api, ApiClientError } from '../api'
 import { navigate, useRoute } from '../router'
 import { usePortal, isPlatformStaff } from '../store'
 import { humanize } from '../format'
+import {useShopCart,countCart,copyGuestCartToAccount} from '../lib/shop-cart'
 
 export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
   const { toast } = useToast()
@@ -21,8 +22,11 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
     ? proposedReturn : null
   const personalReturn=/^\/personal-meetings(?:\/personal-[0-9a-f-]{36}|\?invite=[A-Za-z0-9_-]{43})?$/.test(proposedReturn)?proposedReturn:null
   const verifyReturn = proposedReturn === '/verify-email'
+  const cartReturn = proposedReturn === '/cart'
+  const guestCount=countCart(useShopCart('guest'))
+  const [copyGuest,setCopyGuest]=useState(false)
   const authDestination = (view: 'signin' | 'register') =>
-    '/' + view + (inviteReturn || personalReturn || verifyReturn ? '?continue=' + encodeURIComponent(inviteReturn || personalReturn || '/verify-email') : '')
+    '/' + view + (inviteReturn || personalReturn || verifyReturn || cartReturn ? '?continue=' + encodeURIComponent(inviteReturn || personalReturn || (cartReturn?'/cart':'/verify-email')) : '')
   const { setUser, setMemberships } = usePortal()
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -74,12 +78,14 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
     if (!me.user) throw new Error('Your credentials were accepted, but the sign-in session could not be verified. Please try signing in again.')
     setUser(me.user)
     setMemberships(me.memberships ?? [])
+    if(cartReturn&&copyGuest)copyGuestCartToAccount(me.user.id)
     if (inviteReturn) {
       toast({ title: 'Signed in — continue to your invitation' })
       navigate(inviteReturn)
       return
     }
     if(personalReturn){navigate(personalReturn);return}
+    if(cartReturn&&mode==='signin'){navigate('/cart');return}
     if (verifyReturn || (mode === 'register' && !me.user.emailVerifiedAt)) {
       navigate('/verify-email')
       return
@@ -281,6 +287,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
               <span>Send me event updates and offers by SMS (transactional messages like tickets are always sent; you can unsubscribe anytime).</span>
             </label>
           )}
+          {cartReturn&&guestCount>0&&<label className="flex items-start gap-2 text-sm"><Checkbox checked={copyGuest} onCheckedChange={v=>setCopyGuest(v===true)}/><span>Copy the {guestCount} guest cart items on this device into my account. Duplicate options keep the higher quantity; availability will be checked again.</span></label>}
           <Button type="submit" size="lg" variant="premium" className="w-full" loading={busy}>
             {mode === 'signin' ? 'Sign in securely' : 'Create account'}
           </Button>

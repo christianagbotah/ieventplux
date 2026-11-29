@@ -28,10 +28,14 @@ import { theme } from '../theme'
 import { PremiumBackdrop, mobileDesign } from '../ui/PremiumUI'
 import { AppBrand } from '../components/AppBrand'
 import { useSession } from '../store/session'
+import {useNativeCart,countNativeCart,copyGuestCartToAccount} from '../lib/shop-cart'
 import type { LoginScreenProps } from '../navigation'
 
 export default function LoginScreen({ navigation,route }: LoginScreenProps) {
   const { signIn } = useSession()
+  const {cart:guestCart,ready:guestReady}=useNativeCart('guest')
+  const guestCount=countNativeCart(guestCart)
+  const [copyGuest,setCopyGuest]=useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -54,6 +58,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
     setError(null)
     try {
       const res = await api.auth.login(normalizedEmail, password)
+      if(route.params?.returnTo==='Marketplace'&&copyGuest&&guestReady)await copyGuestCartToAccount(res.user.id)
       signIn(res.user, res.memberships)
       const target=route.params?.returnTo
       switch(target){
@@ -61,6 +66,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
         case 'OrganizerStudio': navigation.replace('OrganizerStudio');break
         case 'CreateOrganizer': navigation.replace('CreateOrganizer');break
         case 'SellerStudio': navigation.replace('SellerStudio');break
+        case 'Marketplace': navigation.replace('Marketplace');break
         case 'Services': navigation.replace('Services');break
         case 'Checkin': navigation.replace('Checkin');break
         case 'VerifyEmail': navigation.replace('VerifyEmail');break
@@ -232,6 +238,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
                   <Text style={styles.eyeText}>{showPassword ? 'Hide' : 'Show'}</Text>
                 </Pressable>
               </View>
+              {route.params?.returnTo==='Marketplace'&&guestCount>0?<Pressable accessibilityRole="checkbox" accessibilityState={{checked:copyGuest}} disabled={busy||!guestReady} onPress={()=>setCopyGuest(v=>!v)} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8,paddingVertical:6}}><Text style={{fontSize:20,color:mobileDesign.emerald}}>{copyGuest?'☑':'☐'}</Text><Text style={{flex:1,fontSize:13,color:mobileDesign.ink}}>Copy {guestCount} guest cart items into my account. Duplicate options keep the higher quantity.</Text></Pressable>:null}
               <Pressable style={styles.forgotButton} onPress={() => { setResetMode(true); setError(null); setSuccess(null) }} accessibilityRole="button" accessibilityLabel="Forgot password">
                 <Text style={styles.forgotText}>Forgot password?</Text>
               </Pressable>
