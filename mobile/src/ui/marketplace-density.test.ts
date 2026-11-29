@@ -1,0 +1,15 @@
+import {expect,test} from 'bun:test'
+import {readFileSync} from 'node:fs'
+const read=(name:string)=>readFileSync(new URL('../screens/'+name+'.tsx',import.meta.url),'utf8')
+test('shopping cart entry is visible, native and scoped to each store',()=>{
+ const m=read('MarketplaceScreen'),s=read('MarketplaceStoreScreen')
+ for(const x of ['My cart','countNativeCart(cart)','cart:true','cartSummary','View cart'])expect(m).toContain(x)
+ for(const x of ['SafeAreaView','Close cart','View cart','Add to cart','cartNotice','cartCount','qtyButton:{height:44,width:44'])expect(s).toContain(x)
+ expect(s).toContain("(basket[variant.id]??0)>0")
+})
+test('basket items and estimate precede the review button; no live payment is implied',()=>{
+ const s=read('MarketplaceStoreScreen')
+ expect(s.indexOf('{selected.map(line=>')).toBeLessThan(s.indexOf("'Review purchase request'"))
+ expect(s.indexOf('Estimated subtotal')).toBeLessThan(s.indexOf("'Review purchase request'"))
+ for(const x of ['No payment collected','No stock is held','Submit purchase request',"returnTo:'Marketplace'",'checkoutEnabled!==false','inventoryReserved!==false','purchaseRequestFingerprint'])expect(s).toContain(x)
+})

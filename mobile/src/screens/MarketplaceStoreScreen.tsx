@@ -1,6 +1,7 @@
 /** Real seller catalogue; no checkout until certified provider settlement. */
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
+import {SafeAreaView} from 'react-native-safe-area-context'
 import * as Crypto from 'expo-crypto'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {StudioField,StudioFeedback} from '../ui/StudioForm'
@@ -173,16 +174,14 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
         <Text style={styles.emptyBody}>This store has no published products yet. Check back as the seller adds new items.</Text></View>:
         detail.products.map(item=><ProductCard key={item.id} item={item} basket={basket} onChangeQty={changeQuantity} onAddToCart={addToCart} canSelect={!detail.canManage} selectionLocked={checkoutLocked} onStock={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?openStock:undefined} onPublish={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?()=>askManage(item.status==='ACTIVE'?'Unpublish product?':'Publish product?',item.status==='ACTIVE'?'The item will be hidden from buyers.':'The item will become available for discovery when the store is published.',()=>api.marketplace.publishProduct(item.id,item.status==='ACTIVE'?'DRAFT':'ACTIVE'),'Product status saved.'):undefined} manageBusy={manageBusy} onEditPrice={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?(v)=>{setPriceVariant(v);setPriceText((v.priceMinor/100).toFixed(2));setPriceError('')}:undefined}/>)}
     </>:null}
-    {detail&&!detail.canManage?<Modal visible={cartOpen} animationType="slide" onRequestClose={()=>{if(!submitting)setCartOpen(false)}} accessibilityViewIsModal><View style={[styles.screen,{paddingTop:24}]}><ScrollView contentContainerStyle={styles.content}><View style={styles.basketPanel}>
+    {detail&&!detail.canManage?<Modal visible={cartOpen} animationType="slide" onRequestClose={()=>{if(!submitting)setCartOpen(false)}} accessibilityViewIsModal><SafeAreaView style={styles.screen} edges={['top','bottom']} accessibilityViewIsModal>
+      <View style={styles.cartHeader}><View style={{flex:1}}><Text style={styles.basketTitle}>My cart</Text><Text style={styles.basketInfo}>{store?.name}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close cart" disabled={submitting} onPress={()=>setCartOpen(false)} style={styles.cartClose}><Text style={styles.reloadText}>Close</Text></Pressable></View>
+      <ScrollView contentContainerStyle={styles.content}><View style={styles.basketPanel}>
       {submitted?<View accessibilityLiveRegion="polite"><Text style={styles.basketTitle}>Purchase request submitted</Text><Text style={styles.basketInfo}>Reference: {submitted}. Awaiting seller confirmation. No payment collected.</Text></View>:null}
       {!selected.length&&!submitted?<Text style={styles.basketInfo}>Your cart is empty. Add a product to get started.</Text>:null}
       <Text style={styles.basketKicker}>YOUR CART</Text>
       <Text style={styles.basketTitle}>Review your cart</Text>
       <Text style={styles.basketInfo}>{cartCount} units · {selected.length} selected options. No stock is held.</Text>
-      <Pressable accessibilityRole="button" disabled={!selected.length||unavailableLines.length>0||checkoutLocked} onPress={()=>void reviewBasket()}
-        style={[styles.quoteButton,(!selected.length||unavailableLines.length>0||checkoutLocked)&&styles.quoteDisabled]}>
-        <Text style={styles.quoteButtonText}>{quoteLoading?'Checking live catalogue…':'Proceed to checkout'}</Text>
-      </Pressable>
       <Text style={styles.basketInfo}>Up to 15 options and 50 units per review.</Text>
       {selected.length>0?<Pressable accessibilityRole="button" disabled={checkoutLocked} style={[styles.reload,checkoutLocked&&styles.quoteDisabled]} onPress={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}><Text style={styles.reloadText}>Clear cart</Text></Pressable>:null}
       {selected.map(line=>{
@@ -193,7 +192,11 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
       {unavailableLines.length>0&&!loading?<Text style={styles.quoteError} accessibilityRole="alert">Some selected items are no longer available in the chosen quantity. Reduce their quantities or clear the selection to start again.</Text>:null}
       {quoteError?<Text style={styles.quoteError} accessibilityRole="alert">{quoteError}</Text>:null}
       {selected.length&&!quote?<Text style={styles.basketTitle}>Estimated subtotal {formatMinor(estimate,'GHS')}</Text>:null}
-      {quote?<View style={styles.quoteResult}><Text style={styles.basketTitle}>Checkout review</Text>
+      {!quote?<><Pressable accessibilityRole="button" disabled={!selected.length||unavailableLines.length>0||checkoutLocked} onPress={()=>void reviewBasket()}
+        style={[styles.quoteButton,(!selected.length||unavailableLines.length>0||checkoutLocked)&&styles.quoteDisabled]}>
+        <Text style={styles.quoteButtonText}>{quoteLoading?'Checking live catalogue…':'Review purchase request'}</Text>
+      </Pressable></>:null}
+      {quote?<View style={styles.quoteResult}><Text style={styles.basketTitle}>Purchase request review</Text>
         {quote.items.map(line=><View key={line.variantId} style={styles.quoteRow}>
           <Text style={styles.quoteLine}>{line.productName} · {line.variantTitle} × {line.quantity}</Text>
           <Text style={styles.quotePrice}>{formatMinor(line.lineMinor,line.currency)}</Text>
@@ -203,8 +206,8 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
         <Text style={styles.basketInfo}>{quote.notice} Seller confirmation required. No payment will be collected.</Text>
         {user?<PremiumButton label={submitting?'Submitting…':'Submit purchase request'} disabled={checkoutLocked} onPress={()=>void submitCheckout()}/>:<PremiumButton label="Sign in to submit request" onPress={()=>{setCartOpen(false);navigation.navigate('Login',{returnTo:'Marketplace'})}}/>}
       </View>:null}
-      {!quote?<Text style={styles.basketInfo}>Add products to your cart. This is an estimate, not an order or checkout.</Text>:null}
-    </View></ScrollView><View style={styles.cartBar}><PremiumButton label="Continue shopping" secondary disabled={submitting} onPress={()=>setCartOpen(false)}/></View></View></Modal>:null}
+      {!quote?<Text style={styles.basketInfo}>Review current prices before requesting seller confirmation. No payment or delivery is arranged here.</Text>:null}
+    </View></ScrollView><View style={styles.cartBar}><PremiumButton label="Continue shopping" secondary disabled={submitting} onPress={()=>setCartOpen(false)}/></View></SafeAreaView></Modal>:null}
     {detail&&user?<MarketplaceRequests userId={user.id} key={user.id+':'+slug+':'+detail.canManage} slug={slug} seller={detail.canManage} quote={null} onInventoryChanged={load} onSubmitted={()=>{}}/>:null}
     {detail&&!user?<Text style={styles.basketInfo}>Sign in to submit purchase requests.</Text>:null}
     {detail?<Pressable onPress={()=>void load()} style={styles.reload} accessibilityRole="button"><Text style={styles.reloadText}>Refresh catalogue  ↻</Text></Pressable>:null}
@@ -252,7 +255,7 @@ function ProductCard({item,basket,onChangeQty,onAddToCart,canSelect,selectionLoc
           </View></View>
           {onEditPrice&&variant.active?<Pressable accessibilityRole="button" onPress={()=>onEditPrice(variant)} style={styles.reload}><Text style={styles.reloadText}>Edit price</Text></Pressable>:null}
           {onStock&&variant.active?<PremiumButton label="Adjust stock" secondary disabled={manageBusy} onPress={()=>onStock(variant)}/>:null}
-          {canSelect&&item.productKind==='GOODS'&&variant.active?<View style={styles.qtyGroup}>
+          {canSelect&&item.productKind==='GOODS'&&variant.active&&(basket[variant.id]??0)>0?<View style={styles.qtyGroup}>
             <Pressable accessibilityRole="button" accessibilityLabel={'Remove one '+variant.title}
               disabled={selectionLocked||!(basket[variant.id]??0)} style={[styles.qtyButton,(selectionLocked||!(basket[variant.id]??0))&&styles.qtyDisabled]}
               onPress={()=>onChangeQty(variant.id,(basket[variant.id]??0)-1,variant.available)}><Text style={styles.qtyGlyph}>−</Text></Pressable>
@@ -272,13 +275,14 @@ function ProductCard({item,basket,onChangeQty,onAddToCart,canSelect,selectionLoc
 }
 const styles=StyleSheet.create({
   cartBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:10,paddingVertical:6,backgroundColor:'#fff',borderTopWidth:1,borderColor:mobileDesign.border},
+  cartHeader:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:14,paddingVertical:8,backgroundColor:'#fff'},cartClose:{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:22,backgroundColor:mobileDesign.mintSoft},
   cartCount:{fontSize:14,fontWeight:'700',color:mobileDesign.ink,flex:1},
-  cartAction:{minHeight:44,backgroundColor:mobileDesign.emerald,borderRadius:10,paddingHorizontal:12,justifyContent:'center',alignItems:'center'},
+  cartAction:{minHeight:44,alignSelf:'flex-start',backgroundColor:mobileDesign.emerald,borderRadius:22,paddingHorizontal:14,justifyContent:'center',alignItems:'center'},
   cartRemove:{minHeight:44,justifyContent:'center',paddingHorizontal:8},
   priceBackdrop:{flex:1,justifyContent:"center",padding:20,backgroundColor:"rgba(9,21,33,.70)"},priceDialog:{backgroundColor:"#fff",borderRadius:14,padding:14,gap:8},priceInput:{borderWidth:1,borderColor:mobileDesign.border,borderRadius:9,padding:8,fontSize:15,minHeight:44,color:mobileDesign.ink},
-  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:10,paddingBottom:24,gap:10},loader:{margin:22},
+  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24,gap:10},loader:{margin:22},
   hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:20,overflow:'hidden',padding:13,minHeight:158,gap:7,
-    shadowColor:mobileDesign.forestDeep,shadowOpacity:.22,shadowRadius:20,shadowOffset:{width:0,height:12},elevation:5},
+    shadowColor:mobileDesign.forestDeep,shadowOpacity:.04,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
   cover:{...StyleSheet.absoluteFillObject,width:'100%',height:'100%'},coverShade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(6,23,34,.48)'},
   heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{color:'#e1f7e8',fontSize:10,fontWeight:'900',letterSpacing:1.1},heroMark:{fontSize:17,color:mobileDesign.gold},
   heroIdentity:{flexDirection:'row',alignItems:'center',gap:12},
@@ -295,7 +299,7 @@ const styles=StyleSheet.create({
   empty:{padding:14,backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:24,alignItems:'center',gap:12},
   emptyTitle:{color:mobileDesign.ink,fontSize:20,fontWeight:'900',textAlign:'center'},emptyBody:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:20,textAlign:'center'},
   card:{backgroundColor:'#fff',borderRadius:14,overflow:'hidden',borderWidth:1,borderColor:mobileDesign.border,
-    shadowColor:mobileDesign.shadow,shadowOpacity:.07,shadowRadius:15,shadowOffset:{width:0,height:8},elevation:2},
+    shadowColor:mobileDesign.shadow,shadowOpacity:.025,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
   photoWrap:{height:158,backgroundColor:mobileDesign.forest,overflow:'hidden'},productImage:{width:'100%',height:'100%'},
   productPlaceholder:{flex:1,alignItems:'center',justifyContent:'center',overflow:'hidden'},
   productCategory:{position:'absolute',top:14,left:14,backgroundColor:'#0b2737d7',paddingVertical:8,paddingHorizontal:11,borderRadius:11,borderWidth:1,borderColor:'#ffffff55'},
@@ -311,20 +315,20 @@ const styles=StyleSheet.create({
   variantName:{fontSize:12,fontWeight:'900',color:mobileDesign.ink},variantSku:{fontSize:10,color:mobileDesign.inkSoft,marginTop:4},
   variantRight:{alignItems:'flex-end'},variantPrice:{fontSize:14,color:mobileDesign.emerald,fontWeight:'900'},
   variantStock:{fontSize:10,color:mobileDesign.emerald,marginTop:4},variantOut:{color:'#b34843'},
-  qtyGroup:{flexDirection:'row',alignItems:'center',gap:9,marginTop:10,justifyContent:'flex-end'},
+  qtyGroup:{flexDirection:'row',alignItems:'center',gap:6,marginTop:4,justifyContent:'flex-start'},
   qtyButton:{height:44,width:44,borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,backgroundColor:'#f5faf7',alignItems:'center',justifyContent:'center'},
   qtyDisabled:{opacity:.35},qtyGlyph:{fontSize:21,fontWeight:'900',color:mobileDesign.emerald},
   qtyText:{fontSize:13,fontWeight:'900',color:mobileDesign.ink,minWidth:26,textAlign:'center'},
-  basketPanel:{padding:10,backgroundColor:'#fff',borderRadius:14,borderWidth:1,borderColor:mobileDesign.border,gap:12},
+  basketPanel:{padding:14,backgroundColor:'#fff',borderRadius:18,gap:12},
   basketKicker:{fontSize:10,fontWeight:'900',letterSpacing:1.1,color:mobileDesign.emerald},
   basketTitle:{fontSize:19,lineHeight:25,fontWeight:'900',color:mobileDesign.ink},
-  basketInfo:{fontSize:11,lineHeight:18,color:mobileDesign.inkMuted},
-  quoteButton:{minHeight:44,alignItems:'center',justifyContent:'center',borderRadius:16,backgroundColor:mobileDesign.emerald,padding:12},
+  basketInfo:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},
+  quoteButton:{minHeight:44,alignItems:'center',justifyContent:'center',borderRadius:22,backgroundColor:mobileDesign.emerald,padding:12},
   quoteDisabled:{opacity:.45},quoteButtonText:{color:'#fff',fontSize:12,fontWeight:'900'},
   quoteError:{color:theme.colors.danger,fontSize:12,lineHeight:18},
   quoteResult:{backgroundColor:'#f5faf7',padding:13,borderRadius:15,gap:11},
   quoteRow:{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:9},
-  quoteLine:{flex:1,fontSize:11,lineHeight:18,color:mobileDesign.ink},
+  quoteLine:{flex:1,fontSize:13,lineHeight:19,color:mobileDesign.ink},
   quotePrice:{fontSize:12,fontWeight:'900',color:mobileDesign.emerald},
   quoteTotalLabel:{fontSize:13,fontWeight:'900',color:mobileDesign.ink},
   quoteTotal:{fontSize:18,fontWeight:'900',color:mobileDesign.emerald},
