@@ -193,3 +193,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Organizer and event details compact pass; retain 48dp ticket quantity controls, verify CI and native layout. Physical device acceptance pending.
 
 - [ ] Owner follow-up: increase desktop meeting frame height modestly from 24 to 31dvh (max 280px), preserve mobile and control sizing; verify viewport CSS, CI and staging.
+
+- [ ] Marketplace: explicit per-product/variant Add to cart on web and native, live cart count, view cart shortcut and remove action; preserve per-store draft, availability ceilings and authoritative quote. CI, staging and native release pending; live payment gates unchanged.
