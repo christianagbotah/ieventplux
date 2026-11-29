@@ -10,7 +10,7 @@ type IconName = (typeof MAIN_TABS)[number]['icon']
 function TabIcon({ name, selected }: { name: IconName; selected: boolean }) {
   const color = selected ? theme.colors.primary : theme.colors.textMuted
   const common = { stroke: color, strokeWidth: 1.85, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' }
-  return <Svg width={23} height={23} viewBox="0 0 24 24" accessibilityElementsHidden>
+  return <Svg width={21} height={21} viewBox="0 0 24 24" accessibilityElementsHidden>
     {name === 'compass' ? <>
       <Circle cx="12" cy="12" r="9" {...common} />
       <Path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z" {...common} />
@@ -33,7 +33,7 @@ export function AppTabBar({ active, onSelect }: { active: MainTabRoute; onSelect
   const insets = useSafeAreaInsets()
   const {fontScale,width}=useWindowDimensions()
   const expanded=fontScale>=1.4||width<310
-  return <View style={[styles.outer, expanded&&styles.outerExpanded, { paddingBottom: Math.max(insets.bottom, 8) }]} accessibilityRole="tablist">
+  return <View style={[styles.outer, expanded&&styles.outerExpanded, { paddingBottom: Math.max(insets.bottom, 4) }]} accessibilityRole="tablist">
     {MAIN_TABS.map(tab => {
       const selected = tab.route === active
       return <Pressable key={tab.route} accessibilityRole="tab" accessibilityLabel={tab.label}
@@ -53,15 +53,15 @@ const styles = StyleSheet.create({
   outer: {
     flexDirection:'row',alignItems:'center',backgroundColor:'#ffffff',
     borderRadius:16,borderWidth:1,borderColor:theme.colors.border,
-    paddingTop:4,paddingHorizontal:4,marginHorizontal:8,marginTop:3,marginBottom:2,
+    paddingTop:2,paddingHorizontal:3,marginHorizontal:5,marginTop:2,marginBottom:1,
     elevation:4,shadowColor:'#102f36',shadowOpacity:.06,shadowRadius:22,shadowOffset:{width:0,height:-3},
   },
   outerExpanded:{flexWrap:'wrap'},
   tabExpanded:{flex:0,width:'33.333%'},
-  tab:{flex:1,minHeight:54,alignItems:'center',justifyContent:'center',gap:2,paddingHorizontal:1},
-  iconBox:{height:29,minWidth:36,alignItems:'center',justifyContent:'center',borderRadius:14},
+  tab:{flex:1,minHeight:48,alignItems:'center',justifyContent:'center',gap:2,paddingHorizontal:1},
+  iconBox:{height:25,minWidth:32,alignItems:'center',justifyContent:'center',borderRadius:14},
   selectedIcon:{backgroundColor:'#e4f5ee'},
-  createIcon:{backgroundColor:theme.colors.primary,minWidth:42,height:33,borderRadius:12},
+  createIcon:{backgroundColor:theme.colors.primary,minWidth:38,height:28,borderRadius:12},
   label:{fontSize:11,lineHeight:15,textAlign:'center',fontWeight:'600',color:theme.colors.textMuted,letterSpacing:-.1},
   selectedLabel:{color:theme.colors.primaryDark,fontWeight:'700'},
   indicator:{height:3,width:13,borderRadius:2,backgroundColor:'transparent',marginTop:2},

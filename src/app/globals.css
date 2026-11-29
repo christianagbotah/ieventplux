@@ -1571,3 +1571,21 @@ body {
 @media (min-width: 1024px) {
   .ievx-workspace-shell { width: calc(100% - 48px); max-width: 90rem; }
 }
+
+/* Compact operating density: size shared controls, not page zoom. Preserve
+   explicit large controls, native browser text zoom prevention and media geometry. */
+:root { --ievx-type-body:.9375rem; --ievx-type-title:1.375rem; --ievx-touch-standard:2.25rem; }
+.ievx-primary-nav-item { min-height:36px; }
+.ievx-workspace-nav-item { min-height:36px; font-size:.875rem; }
+.ievx-workspace-toolbar { min-height:44px; border-radius:10px; }
+.ievx-workspace [data-slot="card"], .ievx-workspace .ievx-surface { border-radius:12px; }
+.ievx-workspace .ievx-section-description { font-size:.875rem; }
+.ievx-payment-option { min-height:36px; padding:.375rem .625rem; }
+.ievx-page-shell { max-width:var(--ievx-page-max); }
+@media (pointer:coarse) {
+  :root { --ievx-touch-standard:2.75rem; }
+  [data-slot="button"]:not([data-variant="link"]), [data-slot="select-trigger"], [data-slot="input"], [data-slot="tabs-trigger"], [data-slot="select-item"], [data-slot="dropdown-menu-item"] { min-height:44px; }
+  [data-slot="button"][data-size^="icon"] { min-width:44px; }
+  .ievx-primary-nav-item, .ievx-workspace-nav-item, .ievx-payment-option { min-height:44px; }
+  [data-slot="input"], [data-slot="textarea"], .ievx-public .ievx-discovery-search input { font-size:16px; }
+}

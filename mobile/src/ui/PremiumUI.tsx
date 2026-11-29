@@ -14,7 +14,7 @@ export const mobileDesign = {
   mintSoft:'#e9f7f2', gold:'#f2c879', white:'#ffffff', canvas:'#f5f7fa',
   border:'#d7dfe7', shadow:'#11253f',
   radius:{sm:10,md:14,lg:18,xl:24},
-  layout:{edge:16,section:24,card:14},
+  layout:{edge:12,section:16,card:10},
 } as const
 
 /** Decorative premium gradient is scalable SVG, independent of device pixel ratio. */
@@ -60,7 +60,7 @@ export function SectionHeading({eyebrow,title,subtitle,action,onAction}:{
   </View>
 }
 
-export function SurfaceCard({children,style,padding=14}:{children:ReactNode;style?:ViewStyle;padding?:number}){
+export function SurfaceCard({children,style,padding=10}:{children:ReactNode;style?:ViewStyle;padding?:number}){
   return <View style={[styles.card,{padding},style]}>{children}</View>
 }
 
@@ -79,7 +79,7 @@ export function LabelPill({label,tone='mint'}:{label:string;tone?:'mint'|'cream'
   </View>
 }
 
-export function TileGlyph({kind,size=46}:{kind:'ticket'|'event'|'organizer'|'store'|'scanner'|'settings'|'spark';size?:number}){
+export function TileGlyph({kind,size=38}:{kind:'ticket'|'event'|'organizer'|'store'|'scanner'|'settings'|'spark';size?:number}){
   const d=size*.47
   return <View style={[styles.glyphBox,{height:size,width:size,borderRadius:size*.32}]}>
     <Svg height={d} width={d} viewBox="0 0 24 24" fill="none" stroke={mobileDesign.emerald} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
@@ -96,18 +96,18 @@ export function TileGlyph({kind,size=46}:{kind:'ticket'|'event'|'organizer'|'sto
 
 const styles=StyleSheet.create({
   backdrop:{position:'absolute',top:0,left:0,right:0,bottom:0},
-  sectionHeading:{flexDirection:'row',alignItems:'flex-end',justifyContent:'space-between',gap:10,marginBottom:10},
-  sectionMain:{flex:1},eyebrow:{fontSize:theme.typography.caption,fontWeight:'700',letterSpacing:.65,color:mobileDesign.emerald,marginBottom:5},
+  sectionHeading:{flexDirection:'row',alignItems:'flex-end',justifyContent:'space-between',gap:8,marginBottom:6},
+  sectionMain:{flex:1},eyebrow:{fontSize:theme.typography.caption,fontWeight:'700',letterSpacing:.65,color:mobileDesign.emerald,marginBottom:3},
   sectionTitle:{fontSize:theme.typography.title,letterSpacing:-.4,lineHeight:theme.typography.titleLine,fontWeight:'700',color:mobileDesign.ink},
-  sectionSubtitle:{fontSize:theme.typography.body,lineHeight:theme.typography.bodyLine,color:mobileDesign.inkMuted,marginTop:5},
+  sectionSubtitle:{fontSize:theme.typography.body,lineHeight:theme.typography.bodyLine,color:mobileDesign.inkMuted,marginTop:3},
   sectionAction:{paddingHorizontal:10,minHeight:theme.touch.compact,justifyContent:'center',backgroundColor:mobileDesign.mintSoft,borderRadius:13},
   sectionActionText:{color:mobileDesign.emerald,fontWeight:'700',fontSize:theme.typography.label},
   card:{backgroundColor:mobileDesign.white,borderRadius:mobileDesign.radius.lg,borderWidth:1,borderColor:mobileDesign.border,
     shadowColor:mobileDesign.shadow,shadowOpacity:.035,shadowOffset:{width:0,height:8},shadowRadius:20,elevation:2},
-  button:{minHeight:theme.touch.standard,borderRadius:12,backgroundColor:mobileDesign.emerald,paddingHorizontal:16,alignItems:'center',justifyContent:'center'},
+  button:{minHeight:theme.touch.standard,borderRadius:10,backgroundColor:mobileDesign.emerald,paddingHorizontal:12,alignItems:'center',justifyContent:'center'},
   buttonAlt:{backgroundColor:mobileDesign.mintSoft,borderWidth:1,borderColor:'#d1eadf'},buttonWide:{flex:1},
   buttonText:{color:'#fff',fontSize:theme.typography.action,fontWeight:'700',textAlign:'center'},buttonAltText:{color:mobileDesign.emerald},
-  label:{paddingHorizontal:9,paddingVertical:4,borderRadius:999,alignSelf:'flex-start'},
+  label:{paddingHorizontal:7,paddingVertical:3,borderRadius:999,alignSelf:'flex-start'},
   labelText:{fontSize:theme.typography.caption,fontWeight:'700',letterSpacing:.25},
   glyphBox:{backgroundColor:mobileDesign.mintSoft,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#d7ede4'},
 })

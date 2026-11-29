@@ -282,7 +282,7 @@ export default function AppPortal() {
       </button>
 
       <header className="ievx-application-bar sticky top-0 z-30">
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-2 px-3 sm:px-5 lg:px-7">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-3 sm:px-5 lg:px-7">
           <button type="button" className="flex shrink-0 items-center gap-2.5 ievx-press" onClick={() => navigate('/')} aria-label="iEventPlux home">
             <span className="ievx-brand-mark flex h-8 w-8 items-center justify-center rounded-lg">
               <Ticket className="h-5 w-5" aria-hidden />
@@ -450,7 +450,7 @@ export default function AppPortal() {
         <ConnectionStatus />
       </header>
 
-      <main id="main" tabIndex={-1} ref={viewRef} className={`min-w-0 flex-1 outline-none ${workspaceMode ? 'ievx-workspace pb-6 md:h-[calc(100dvh-4rem)] md:min-h-0 md:flex-none md:overflow-hidden md:pb-0' : 'ievx-public pb-24 lg:pb-10'}`}>
+      <main id="main" tabIndex={-1} ref={viewRef} className={`min-w-0 flex-1 outline-none ${workspaceMode ? 'ievx-workspace pb-6 md:h-[calc(100dvh-3.5rem)] md:min-h-0 md:flex-none md:overflow-hidden md:pb-0' : 'ievx-public pb-24 lg:pb-10'}`}>
         {user && !user.emailVerifiedAt && route.path !== '/verify-email' && !workspaceMode && !immersiveMode && <div className="mx-auto flex max-w-[1152px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 text-sm sm:px-6" role="status"><span className="text-muted-foreground">Your email is not verified.</span><a href="#/verify-email" className="inline-flex min-h-10 items-center font-semibold text-primary underline underline-offset-4">Verify email</a></div>}
         <Suspense fallback={<ViewFallback />}>
           <div key={route.path} className={`ievx-view-enter ${workspaceMode ? 'md:h-full' : immersiveMode ? '' : 'ievx-page-shell'}`}>{view}</div>
@@ -474,7 +474,7 @@ export default function AppPortal() {
 
       {/* Mobile bottom navigation */}
       <nav className={`${workspaceMode ? 'hidden' : 'fixed'} inset-x-0 bottom-0 z-30 border-t border-border bg-card shadow-[0_-3px_14px_rgb(16_35_51_/_0.06)] lg:hidden`} aria-label="Mobile primary">
-        <div className="mx-auto flex min-h-16 max-w-lg items-center justify-around px-0 min-[360px]:px-2 py-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex min-h-14 max-w-lg items-center justify-around px-0 min-[360px]:px-2 py-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]">
           {MOBILE_NAV.map((item) => {
             const active = item.path.startsWith('/me')
               ? route.segments[0] === 'me' && (route.query.get('tab') ?? 'tickets') === item.tab
@@ -486,7 +486,7 @@ export default function AppPortal() {
                 onClick={() => navigate(item.path)}
                 aria-current={active ? 'page' : undefined}
                 aria-label={item.label}
-                className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 ievx-mobile-nav-item rounded-xl px-0 min-[360px]:px-0.5 py-1.5 text-[10px] font-semibold transition-colors min-[360px]:text-[11px] sm:text-xs ievx-press ${
+                className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 ievx-mobile-nav-item rounded-lg px-0 min-[360px]:px-0.5 py-1 text-[10px] font-semibold transition-colors min-[360px]:text-[11px] sm:text-xs ievx-press ${
                   active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                 }`}
               >
