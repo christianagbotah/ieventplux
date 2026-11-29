@@ -1,6 +1,6 @@
 /** Premium, native account hub with clear web-only advanced handoffs. */
 import { useState } from 'react'
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { absoluteUrl } from '../api/client'
 import { clearTicketWallet } from '../lib/ticket-wallet'
 import { useSession } from '../store/session'
@@ -10,7 +10,7 @@ import { theme } from '../theme'
 import { LabelPill, PremiumBackdrop, SectionHeading, TileGlyph, mobileDesign } from '../ui/PremiumUI'
 import type { AccountScreenProps } from '../navigation'
 
-type Glyph = 'ticket'|'event'|'organizer'|'store'|'scanner'|'settings'|'spark'
+type Glyph = 'ticket'|'event'|'organizer'|'store'|'scanner'|'settings'|'spark'|'message'|'meeting'
 export default function AccountScreen({ navigation }: AccountScreenProps) {
   const { user, memberships, signOut } = useSession()
   const [busy, setBusy] = useState(false)
@@ -43,7 +43,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
           <Text style={styles.email} numberOfLines={1}>{user?.email || 'Signed-in member'}</Text>
         </View>
       </View>
-      <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('EditProfile')} style={{marginTop:14,borderWidth:1,borderColor:'#ffffff70',borderRadius:12,minHeight:44,justifyContent:'center',alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'700'}}>Edit profile & branding</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('EditProfile')} style={{marginTop:10,alignSelf:'flex-start',paddingHorizontal:12,borderWidth:1,borderColor:'#ffffff70',borderRadius:22,minHeight:44,justifyContent:'center',alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'700'}}>Edit profile & branding</Text></Pressable>
       <View style={styles.profileDivider}/>
       <View style={styles.profileBottom}>
         <View><Text style={styles.metricValue}>{memberships.length.toLocaleString('en-US')}</Text><Text style={styles.metricCaption}>organizations</Text></View>
@@ -58,7 +58,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
     <SectionHeading title="Your account"/>
     <View style={styles.quickGrid}>
       <QuickTile kind="ticket" title="My tickets" detail="Passes & QR codes" onPress={()=>navigation.navigate('MyTickets')}/>
-      <QuickTile kind="spark" title="Messages" detail="Private conversations" onPress={()=>navigation.navigate('DirectMessages')}/>
+      <QuickTile kind="message" title="Messages" detail="Private conversations" onPress={()=>navigation.navigate('DirectMessages')}/>
       <QuickTile kind="spark" title="Notifications" detail="Reminders & updates" onPress={()=>navigation.navigate('Notifications')}/>
       <QuickTile kind="organizer" title="Organizer Studio" detail="Create & manage" onPress={()=>navigation.navigate('OrganizerStudio')}/>
       <QuickTile kind="store" title="Local services" detail="Find help & register" onPress={()=>navigation.navigate('Services')}/>
@@ -82,7 +82,8 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
 }
 
 function QuickTile({kind,title,detail,onPress}:{kind:Glyph;title:string;detail:string;onPress:()=>void}){
-  return <Pressable style={({pressed})=>[styles.quickTile,pressed&&{opacity:.8,transform:[{scale:.985}]}]}
+  const {width,fontScale}=useWindowDimensions()
+  return <Pressable style={({pressed})=>[styles.quickTile,(width<340||fontScale>1.25)&&styles.quickFull,pressed&&{opacity:.8,transform:[{scale:.985}]}]}
     accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
     <View style={styles.tileTop}><TileGlyph kind={kind} size={36}/><Text style={styles.quickArrow}>↗</Text></View>
     <Text style={styles.quickTitle}>{title}</Text>
@@ -99,7 +100,7 @@ function MenuRow({kind,title,detail,onPress,web=false}:{kind:Glyph;title:string;
 }
 
 const styles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:10,paddingTop:8,paddingBottom:24},
+  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:mobileDesign.layout.edge,paddingTop:8,paddingBottom:24},
   profile:{borderRadius:14,overflow:'hidden',padding:10,marginBottom:12,backgroundColor:mobileDesign.forestDeep,
     shadowColor:mobileDesign.forestDeep,shadowOpacity:.08,shadowRadius:20,shadowOffset:{width:0,height:12},elevation:6},
   banner:{position:'absolute',width:'100%',height:'100%'},bannerShade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'#071d2b99'},
@@ -117,8 +118,8 @@ const styles=StyleSheet.create({
   brandPromise:{flex:1},profileArrow:{backgroundColor:'#ffffff1b',width:36,height:36,borderRadius:13,alignItems:'center',justifyContent:'center'},
   profileArrowText:{fontSize:19,color:'#e1f8ec'},
   quickGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8,marginBottom:16},
-  quickTile:{width:'48%',backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,padding:8,minHeight:86,
-    shadowColor:mobileDesign.shadow,shadowOpacity:.06,shadowRadius:14,shadowOffset:{width:0,height:7},elevation:2},
+  quickTile:{width:'48.5%',backgroundColor:'#fff',borderRadius:18,padding:12,minHeight:86},
+  quickFull:{width:'100%'},
   tileTop:{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',marginBottom:5},
   quickArrow:{fontSize:19,color:mobileDesign.emerald,fontWeight:'800'},
   quickTitle:{fontSize:15,lineHeight:20,fontWeight:'700',color:mobileDesign.ink,letterSpacing:-.35},

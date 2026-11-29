@@ -14,10 +14,28 @@ test('shared React Native visual system is image-free, scalable, and genuinely n
   expect(components).not.toContain('https://')
 })
 test('high traffic native screens use the same hero art and typography system',()=>{
-  for(const name of ['DiscoverScreen','LoginScreen','AccountScreen','MarketplaceScreen',
-    'MyTicketsScreen','OrganizerStudioScreen','EventEditorScreen','CreateOrganizerScreen','CreateHubScreen','SellerStudioScreen','SellerProductScreen']){
+  for(const name of ['LoginScreen','AccountScreen','MarketplaceScreen',
+    'MyTicketsScreen','OrganizerStudioScreen','EventEditorScreen','CreateOrganizerScreen','SellerStudioScreen','SellerProductScreen']){
     expect(screen(name)).toContain('PremiumBackdrop')
   }
+})
+test('lightweight discovery and creator screens use native soft cards with accessible reflow',()=>{
+ const discover=screen('DiscoverScreen'),create=screen('CreateHubScreen')
+ for(const code of [discover,create]){
+   expect(code).toContain('TileGlyph')
+   expect(code).toContain('mobileDesign')
+   expect(code).toContain('fontScale')
+   expect(code).not.toContain('PremiumBackdrop')
+   expect(code).not.toContain('WebView')
+ }
+ expect(discover).toContain("width < 340 || fontScale > 1.25")
+ expect(discover).toContain("shortcutFull:{width:'100%'}")
+ expect(discover).toContain("shortcutCard:{width:'48.5%'")
+ for(const route of ['PersonalMeetings','LiveHub','Marketplace','DirectMessages','CreateHub','Reels'])
+   expect(discover).toContain("navigation.navigate('"+route+"'")
+ expect(discover).toContain("returnTo:'PersonalMeetings'")
+ expect(discover).toContain("returnTo:'SellerStudio'")
+ expect(create).toContain("full:{width:'100%'}")
 })
 test('mobile creator journey remains native, and account labels web-only tools honestly',()=>{
   const discover=screen('DiscoverScreen')
