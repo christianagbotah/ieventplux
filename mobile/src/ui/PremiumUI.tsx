@@ -12,9 +12,9 @@ export const mobileDesign = {
   ink:'#142231', inkMuted:'#5c6d7e', inkSoft:'#59697b',
   forest:'#073e3b', forestDeep:'#091f31', emerald:'#087a6d', mint:'#c6f6dd',
   mintSoft:'#e9f7f2', gold:'#f2c879', white:'#ffffff', canvas:'#f5f7fa',
-  border:'#d7dfe7', shadow:'#11253f',
+  border:'#e5eaef', shadow:'#11253f',
   radius:{sm:10,md:14,lg:18,xl:24},
-  layout:{edge:12,section:16,card:10},
+  layout:{edge:14,section:16,card:12},
 } as const
 
 /** Decorative premium gradient is scalable SVG, independent of device pixel ratio. */
@@ -79,11 +79,22 @@ export function LabelPill({label,tone='mint'}:{label:string;tone?:'mint'|'cream'
   </View>
 }
 
-export function TileGlyph({kind,size=38}:{kind:'ticket'|'event'|'organizer'|'store'|'scanner'|'settings'|'spark';size?:number}){
-  const d=size*.47
-  return <View style={[styles.glyphBox,{height:size,width:size,borderRadius:size*.32}]}>
-    <Svg height={d} width={d} viewBox="0 0 24 24" fill="none" stroke={mobileDesign.emerald} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-      {kind==='ticket'?<Path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6V5zm10 0v2m0 4v2m0 4v2"/>:
+export function TileGlyph({kind,size=38}:{kind:'ticket'|'event'|'organizer'|'store'|'scanner'|'settings'|'spark'|'meeting'|'message'|'live';size?:number}){
+  const d=size*.50
+  const palette = {
+    ticket:['#fff2d9','#8c5c14'], event:['#e8efff','#365da2'],
+    organizer:['#e5f5ee','#087a6d'], store:['#f4eaff','#7752a5'],
+    scanner:['#e5f5ee','#087a6d'], settings:['#edf0f4','#59697b'],
+    spark:['#fff2d9','#8c5c14'], meeting:['#e4f4ef','#087a6d'],
+    message:['#e8efff','#365da2'], live:['#fcebe8','#a9443e'],
+  } as const
+  const [backgroundColor,stroke]=palette[kind]
+  return <View style={[styles.glyphBox,{height:size,width:size,borderRadius:size*.32,backgroundColor}]}>
+    <Svg height={d} width={d} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      {kind==='meeting'?<><Rect x="3" y="6" width="13" height="12" rx="3"/><Path d="m16 10 5-3v10l-5-3"/></>:
+        kind==='message'?<Path d="M4 5h16v12H9l-5 4V5zm4 5h8m-8 3h5"/>:
+        kind==='live'?<><Circle cx="12" cy="12" r="2"/><Path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></>:
+        kind==='ticket'?<Path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6V5zm10 0v2m0 4v2m0 4v2"/>:
         kind==='event'?<><Rect x="3" y="5" width="18" height="16" rx="3"/><Path d="M7 3v4m10-4v4M3 11h18m-13 5h4"/></>:
         kind==='organizer'?<><Circle cx="9" cy="8" r="3"/><Path d="M2.7 20c0-4 2.2-6 6.3-6s6.5 2 6.5 6M17 6a3 3 0 0 1 0 6m.5 2c2 .6 3 2.5 3 6"/></>:
         kind==='store'?<><Path d="M4 9 6 4h12l2 5v11H4V9zm0 0h16M9 20v-7h6v7"/></>:
@@ -103,11 +114,11 @@ const styles=StyleSheet.create({
   sectionAction:{paddingHorizontal:10,minHeight:theme.touch.compact,justifyContent:'center',backgroundColor:mobileDesign.mintSoft,borderRadius:13},
   sectionActionText:{color:mobileDesign.emerald,fontWeight:'700',fontSize:theme.typography.label},
   card:{backgroundColor:mobileDesign.white,borderRadius:mobileDesign.radius.lg,borderWidth:1,borderColor:mobileDesign.border,
-    shadowColor:mobileDesign.shadow,shadowOpacity:.035,shadowOffset:{width:0,height:8},shadowRadius:20,elevation:2},
+    shadowColor:mobileDesign.shadow,shadowOpacity:.025,shadowOffset:{width:0,height:2},shadowRadius:8,elevation:1},
   button:{minHeight:theme.touch.standard,maxWidth:'100%',alignSelf:'flex-start',borderRadius:10,backgroundColor:mobileDesign.emerald,paddingHorizontal:12,alignItems:'center',justifyContent:'center'},
   buttonAlt:{backgroundColor:mobileDesign.mintSoft,borderWidth:1,borderColor:'#d1eadf'},buttonWide:{flex:1,alignSelf:'stretch'},
   buttonFull:{alignSelf:'stretch'},buttonText:{color:'#fff',fontSize:theme.typography.action,fontWeight:'700',textAlign:'center'},buttonAltText:{color:mobileDesign.emerald},
   label:{paddingHorizontal:7,paddingVertical:3,borderRadius:999,alignSelf:'flex-start'},
   labelText:{fontSize:theme.typography.caption,fontWeight:'700',letterSpacing:.25},
-  glyphBox:{backgroundColor:mobileDesign.mintSoft,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#d7ede4'},
+  glyphBox:{backgroundColor:mobileDesign.mintSoft,alignItems:'center',justifyContent:'center',borderWidth:0},
 })

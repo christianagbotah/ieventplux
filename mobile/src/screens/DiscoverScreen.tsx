@@ -18,6 +18,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
 import {
@@ -29,7 +30,7 @@ import {
   type DiscoveryHome,
 } from '../api/client'
 import { theme } from '../theme'
-import { PremiumBackdrop, SectionHeading, LabelPill, mobileDesign } from '../ui/PremiumUI'
+import { SectionHeading, LabelPill, TileGlyph, mobileDesign } from '../ui/PremiumUI'
 import { useSession } from '../store/session'
 import { HOME_STORIES } from '../lib/home-stories'
 import { DiscoverFilterSheet } from '../components/DiscoverFilterSheet'
@@ -44,6 +45,8 @@ type ListState =
 
 export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
   const { status } = useSession()
+  const { width, fontScale } = useWindowDimensions()
+  const singleColumn = width < 340 || fontScale > 1.25
   const focused = useIsFocused()
   const listRef = useRef<FlatList<DiscoveryEventCard>>(null)
   const [heroIndex, setHeroIndex] = useState(0)
@@ -278,7 +281,6 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
           </View>
           {!filtered ? (
           <View style={styles.hero} accessibilityLabel="Discover events worldwide">
-            <PremiumBackdrop mode="emerald" />
             <Text style={styles.heroTitle}>{story.line} <Text style={styles.heroAccent}>{story.accent}</Text></Text>
             <View style={styles.heroActions}>
               {heroIndex===0 && featured ? <Pressable accessibilityRole="button" accessibilityLabel={'Open featured event: '+featured.title} style={styles.shopHeroButton} onPress={()=>navigation.navigate('EventDetail',{eventId:featured.id})}><Text style={styles.shopHeroText}>View event ›</Text></Pressable> : heroIndex===1 ? <Pressable accessibilityRole="button" style={styles.shopHeroButton} onPress={()=>navigation.navigate('LiveHub')}><Text style={styles.shopHeroText}>Watch live ›</Text></Pressable> : <Pressable accessibilityRole="button" style={styles.shopHeroButton} onPress={() => navigation.navigate(status === 'authenticated' ? 'OrganizerStudio' : 'Login')}><Text style={styles.shopHeroText}>Host an event ›</Text></Pressable>}
@@ -298,7 +300,25 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
           </View>
 
           ) : null}
-          {!filtered?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8,marginBottom:12}}><Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('CreateHub')}><Text style={styles.quickText}>＋ Create & manage</Text></Pressable><Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('Reels')}><Text style={styles.quickText}>▶ Reels</Text></Pressable><Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('SellerStudio')}><Text style={styles.quickText}>My stores</Text></Pressable></View>:null}
+          {!filtered ? <View style={styles.shortcutSection}>
+            <SectionHeading title="Explore iEventPlux" />
+            <View style={styles.shortcutGrid}>
+              {([
+                {title:'Meetings', detail:'Host or join a meeting', kind:'meeting', run:()=>status==='authenticated'?navigation.navigate('PersonalMeetings'):navigation.navigate('Login',{returnTo:'PersonalMeetings'})},
+                {title:'Live', detail:'Watch live events', kind:'live', run:()=>navigation.navigate('LiveHub')},
+                {title:'Marketplace', detail:'Browse and shop', kind:'store', run:()=>navigation.navigate('Marketplace')},
+                {title:'Messages', detail:'Chat with friends', kind:'message', run:()=>navigation.navigate('DirectMessages')},
+                {title:'Create', detail:'Events and businesses', kind:'event', run:()=>navigation.navigate('CreateHub')},
+                {title:'Reels', detail:'Watch creator videos', kind:'spark', run:()=>navigation.navigate('Reels')},
+              ] as const).map(item => <Pressable key={item.title} accessibilityRole="button" accessibilityLabel={item.title} accessibilityHint={item.detail}
+                onPress={item.run} style={({pressed})=>[styles.shortcutCard,singleColumn&&styles.shortcutFull,pressed&&styles.cardPressed]}>
+                <Text style={styles.shortcutTitle}>{item.title}</Text>
+                <Text style={styles.shortcutDetail}>{item.detail}</Text>
+                <View style={styles.shortcutGlyph}><TileGlyph kind={item.kind} size={38}/></View>
+              </Pressable>)}
+            </View>
+            <Pressable accessibilityRole="button" onPress={()=>status==='authenticated'?navigation.navigate('SellerStudio'):navigation.navigate('Login',{returnTo:'SellerStudio'})} style={styles.storeShortcut}><Text style={styles.storeShortcutText}>My stores ›</Text></Pressable>
+          </View> : null}
           {filtered ? <View style={styles.activeFilterBanner}>
             <Text style={styles.activeFilterLabel}>{activeCount} active</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Clear all event filters" onPress={resetFilters}><Text style={styles.clearFilterLabel}>Clear all</Text></Pressable>
@@ -473,18 +493,18 @@ function EventRow({ event, onPress }: { event: DiscoveryEventCard; onPress: () =
 
 const styles = StyleSheet.create({
   list: { backgroundColor: theme.colors.bg },
-  listContent: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 24 },
+  listContent: { paddingHorizontal: mobileDesign.layout.edge, paddingTop: 8, paddingBottom: 24 },
   introRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   introLabel: { color: theme.colors.primary, fontSize: 12, letterSpacing: 1.7, fontWeight: '700', marginBottom: 6 },
   introTitle: { color: theme.colors.text, fontSize: 24, fontWeight: '700', letterSpacing: -1.0 },
   liveShortcut: { backgroundColor: '#f9eeee', borderRadius: 100, paddingHorizontal: 13, minHeight: 44, justifyContent: 'center' },
   liveShortcutText: { color: '#a73530', fontSize: 12, fontWeight: '700', letterSpacing: .2 },
-  hero: { backgroundColor: '#073e3b', borderRadius: 20, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8, marginBottom: 10, overflow: 'hidden', shadowColor: '#053a39', shadowOpacity:.10, shadowOffset:{width:0,height:13}, shadowRadius:20, elevation:7 },
+  hero: { backgroundColor: '#e9f7f2', borderRadius: 20, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 2, marginBottom: 12, overflow: 'hidden' },
   heroEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   heroDot: { width: 7, height: 7, backgroundColor: '#f3c464', borderRadius: 4 },
   heroKicker: { color: '#d8fbe9', fontSize: 12, fontWeight: '700', letterSpacing: 1.15, flexShrink: 1 },
-  heroTitle: { color: '#ffffff', fontSize: 22, fontWeight: '700', letterSpacing: -.4, lineHeight: 28, maxWidth:320 },
-  heroAccent: { color: '#caf8dc', fontSize: 22, fontWeight: '700', letterSpacing: -.4, lineHeight: 28 },
+  heroTitle: { color: mobileDesign.ink, fontSize: 20, fontWeight: '700', letterSpacing: -.4, lineHeight: 28, maxWidth:320 },
+  heroAccent: { color: mobileDesign.emerald, fontSize: 20, fontWeight: '700', letterSpacing: -.4, lineHeight: 28 },
   heroBody: { color: '#e2f2ee', fontSize: 13, lineHeight: 19, marginTop: 9, maxWidth:340 },
   heroStatsRow: { flexDirection: 'row', flexWrap:'wrap', alignItems: 'center', marginTop: 17, gap: 18 },
   heroStat: { alignItems: 'flex-start' },
@@ -492,24 +512,33 @@ const styles = StyleSheet.create({
   heroStatLabel: { color: '#b9dccd', fontSize: 12, fontWeight: '600', marginTop: 2 },
   heroStatDivider: { height: 25, borderLeftWidth: 1, borderLeftColor: '#7caf9f' },
   heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  shopHeroButton: { flex: 1, minWidth: 104, minHeight: 44, borderRadius: 12, backgroundColor: '#e7faed', justifyContent: 'center', alignItems: 'center' },
-  shopHeroText: { fontSize: 12, fontWeight: '800', color: '#075c3d' },
-  organizerButton: { flex: 1, minWidth: 104, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: '#8bc7b5', backgroundColor:'#ffffff12', justifyContent: 'center', alignItems: 'center' },
-  organizerButtonText: { color: '#e3f7ed', fontSize: 12, fontWeight: '800' },
+  shopHeroButton: { paddingHorizontal: 14, minHeight: 44, borderRadius: 22, backgroundColor: mobileDesign.emerald, justifyContent: 'center', alignItems: 'center' },
+  shopHeroText: { fontSize: 12, fontWeight: '800', color: '#ffffff' },
+  organizerButton: { paddingHorizontal: 12, minHeight: 44, borderRadius: 22, backgroundColor:'#ffffff', justifyContent: 'center', alignItems: 'center' },
+  organizerButtonText: { color: mobileDesign.emerald, fontSize: 12, fontWeight: '800' },
   hostAction: { alignSelf:'flex-start', minHeight:44, justifyContent:'center', marginTop:0 },
   hostText: { color:'#e5f8f2',fontSize: 12,fontWeight:'800' },
   heroControls: { flexDirection:'row',alignItems:'center',marginTop:0,gap:2 },
   heroControlTouch:{width:44,height:44,justifyContent:'center',alignItems:'center'},
   heroControlDot:{width:9,height:6,borderRadius:4,backgroundColor:'#63988c'},
-  heroControlActive:{width:23,backgroundColor:'#b2e7d5'},
+  heroControlActive:{width:23,backgroundColor:mobileDesign.emerald},
   heroPause:{minHeight:44,marginLeft:5,justifyContent:'center',paddingHorizontal:6},
-  heroPauseText:{fontWeight:'800',color:'#d2e9e5',fontSize: 12},
+  heroPauseText:{fontWeight:'800',color:mobileDesign.emerald,fontSize: 12},
   heroFeatured:{marginTop:17,borderRadius:17,backgroundColor:'#ffffff22',borderWidth:1,borderColor:'#ffffff44',padding:10,flexDirection:'row',alignItems:'center',gap:10},
   heroFeaturedImage:{height:43,width:43,borderRadius:9,backgroundColor:'#30685a'},
   heroFeaturedText:{flex:1},heroFeaturedLabel:{color:'#abddce',fontSize: 12,fontWeight:'800',letterSpacing:1.0},
   heroFeaturedTitle:{color:'#ffffff',fontSize: 12,fontWeight:'800',marginTop:3},
   heroFeaturedArrow:{color:'#d5f3e5',fontSize:22,fontWeight:'700'},
   heroFeatureSymbol:{height:43,width:43,overflow:'hidden',backgroundColor:'#ffffff18',borderRadius:10,textAlign:'center',textAlignVertical:'center',color:'#d5f3e5',fontSize:23},
+  shortcutSection:{marginBottom:12},
+  shortcutGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10},
+  shortcutCard:{width:'48.5%',backgroundColor:mobileDesign.white,borderRadius:18,padding:12,gap:3,minHeight:100},
+  shortcutFull:{width:'100%'},
+  shortcutTitle:{fontSize:15,lineHeight:20,fontWeight:'700',color:mobileDesign.ink},
+  shortcutDetail:{fontSize:12,lineHeight:17,color:mobileDesign.inkMuted},
+  shortcutGlyph:{alignItems:'flex-end',marginTop:2},
+  storeShortcut:{minHeight:44,alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:4},
+  storeShortcutText:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},
   searchField: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.card, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.border, minHeight: 44, marginBottom: 7, paddingHorizontal: 10, shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:1 },
   searchIcon: { fontSize: 26, color: theme.colors.primary, marginRight: 8 },
   searchInput: { flex: 1, fontSize: 14, color: theme.colors.text, paddingVertical: 6 },

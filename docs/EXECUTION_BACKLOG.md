@@ -2,6 +2,10 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## P0 — Native visual reference (2026-11-29)
+- [ ] Review compact Discover and Create screens, two-column native navigation cards, lighter brand banners, semantic pastel SVG glyphs and simplified safe-area tab bar. Verify six routes, guest sign-in continuation, search/filter behavior, larger fonts and narrow phones; run mobile typecheck, unit tests and Android visual acceptance before APK promotion.
+- [ ] Continue screen-by-screen native review: feed, profile, messages, calls, meetings, marketplace/cart/checkout, events, forms, alerts and settings. Preserve functional routes, accessible touch targets and existing payment gates; light/dark coverage and physical-device acceptance remain open.
+
 ## P0 — Compact platform layout (2026-11-29)
 - [ ] Shared web and native compact sizing; default 36px desktop, 44px mobile touch targets, 48dp critical native confirmations. Verify browser viewport and native visual QA; audit remaining screen-specific hardcoded sizes. See [compact density implementation](COMPACT_PLATFORM_DENSITY_20261129.md).
 
