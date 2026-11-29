@@ -46,7 +46,7 @@ function VideoTile({ stream, name, local, sharing }: { stream: MediaStream | nul
     return () => { if (video.current) video.current.srcObject = null }
   }, [stream])
   const hasVideo = Boolean(stream?.getVideoTracks().some((track) => track.readyState === 'live' && track.enabled))
-  return <div className="relative flex h-[clamp(96px,24dvh,220px)] items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-white">
+  return <div className="relative flex h-[clamp(96px,24dvh,220px)] lg:h-[clamp(160px,31dvh,280px)] items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-white">
     {/* Keep the media element mounted even for audio-only tracks; conditional
         unmounting silences participants who have no camera. */}
     <video ref={video} autoPlay playsInline muted={local}

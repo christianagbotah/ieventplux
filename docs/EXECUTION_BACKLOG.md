@@ -191,3 +191,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 - [x] #212 compact social/service/meeting-directory pass merged after CI; combined QA APK e0c550b published and public update endpoint confirmed. This APK predates #212.
 - [ ] Organizer and event details compact pass; retain 48dp ticket quantity controls, verify CI and native layout. Physical device acceptance pending.
+
+- [ ] Owner follow-up: increase desktop meeting frame height modestly from 24 to 31dvh (max 280px), preserve mobile and control sizing; verify viewport CSS, CI and staging.

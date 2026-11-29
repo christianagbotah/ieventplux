@@ -24,6 +24,19 @@ async function main(){
  assert(event,'Seeded event required for browser QA')
  const browser=await chromium.launch({headless:true})
  try{
+  // Exercise the actual meeting stylesheet independently of media permissions.
+  const meetingCss=fs.readFileSync(path.resolve('src/portal/views/meeting-workspace.css'),'utf8')
+  const framePage=await browser.newPage()
+  await framePage.setContent('<style>'+meetingCss+'</style><div class="ievx-meeting-stage"><div class="ievx-meeting-grid" data-count="2"><div class="ievx-meeting-tile"></div><div class="ievx-meeting-tile"></div></div><div class="ievx-meeting-controls"><button class="lk-button">Camera</button></div></div>')
+  for(const [width,height] of [[390,844],[1024,640],[1366,768],[1440,1000]]){
+   await framePage.setViewportSize({width,height})
+   const actual=await framePage.locator('.ievx-meeting-tile').first().boundingBox()
+   const expected=width>=1024?Math.max(160,Math.min(height*.31,280)):Math.max(96,Math.min(height*.24,220))
+   assert(actual&&Math.abs(actual.height-expected)<1,'Meeting frame height '+width+': '+JSON.stringify(actual))
+   const toolbar=await framePage.locator('.ievx-meeting-controls').boundingBox()
+   assert(toolbar&&toolbar.height<80,'Meeting toolbar unexpectedly enlarged')
+  }
+  await framePage.close()
   for(const [width,height] of [[320,740],[390,844],[768,1024],[1440,1000]]){
    const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce',deviceScaleFactor:1})
    await page.goto(base+'/#/',{waitUntil:'domcontentloaded'})
