@@ -37,7 +37,7 @@ export function ActionDialog({prompt,onDismiss,busy=false}:{prompt:ActionPrompt|
 }
 const styles=StyleSheet.create({
   backdrop:{flex:1,justifyContent:'center',alignItems:'center',paddingHorizontal:14,backgroundColor:'rgba(9,21,33,.70)'},
-  panel:{width:'100%',maxWidth:380,borderRadius:16,maxHeight:'85%',flexGrow:0,backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,
+  panel:{width:'100%',maxWidth:380,borderRadius:22,maxHeight:'85%',flexGrow:0,backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,
     shadowColor:mobileDesign.shadow,shadowOpacity:.19,shadowRadius:24,shadowOffset:{width:0,height:12},elevation:12},
   panelContent:{padding:14,gap:7},
   iconSurface:{width:36,height:36,borderRadius:10,backgroundColor:mobileDesign.mintSoft,alignItems:'center',justifyContent:'center',marginBottom:5},
@@ -45,9 +45,9 @@ const styles=StyleSheet.create({
   title:{color:mobileDesign.ink,fontSize:18,fontWeight:'700',lineHeight:23,letterSpacing:-.55},
   description:{color:mobileDesign.inkMuted,fontSize:14,lineHeight:21},
   actions:{flexDirection:'row',gap:10,marginTop:12},actionsStacked:{flexDirection:'column'},
-  cancel:{flex:1,minHeight:48,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,alignItems:'center',justifyContent:'center',padding:8},
+  cancel:{flex:1,minHeight:48,borderRadius:22,borderWidth:1,borderColor:mobileDesign.border,alignItems:'center',justifyContent:'center',padding:8},
   cancelText:{fontSize:14,fontWeight:'600',color:mobileDesign.ink},
-  confirm:{flex:1,minHeight:48,borderRadius:12,backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',paddingHorizontal:9},
+  confirm:{flex:1,minHeight:48,borderRadius:22,backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',paddingHorizontal:9},
   confirmText:{fontSize:14,fontWeight:'600',color:'#fff',textAlign:'center',lineHeight:20},
   danger:{backgroundColor:'#a72b25'},pressed:{opacity:.67},
 })

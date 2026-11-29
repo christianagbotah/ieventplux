@@ -4,8 +4,6 @@ import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, T
 import { absoluteUrl } from '../api/client'
 import { clearTicketWallet } from '../lib/ticket-wallet'
 import { useSession } from '../store/session'
-import PushSettings from '../components/PushSettings'
-import PushDeviceManager from '../components/PushDeviceManager'
 import { theme } from '../theme'
 import { LabelPill, PremiumBackdrop, SectionHeading, TileGlyph, mobileDesign } from '../ui/PremiumUI'
 import type { AccountScreenProps } from '../navigation'
@@ -53,8 +51,6 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
 
     <View style={styles.quickGrid}><QuickTile kind="event" title="Create & manage" detail="Events, organizations and stores" onPress={()=>navigation.navigate('CreateHub')}/><QuickTile kind="store" title="Seller Studio" detail="My stores and inventory" onPress={()=>navigation.navigate('SellerStudio')}/></View>
     {user&&<View style={[styles.menu,{padding:14,marginBottom:20,gap:10}]}><Text style={styles.rowTitle}>{user.emailVerifiedAt?'✓ Email verified':'Verify your email'}</Text>{!user.emailVerifiedAt?<><Text style={styles.rowDetail}>Verify your email to publish stores and access account features.</Text><Pressable accessibilityRole="button" onPress={()=>navigation.navigate('VerifyEmail')} style={{minHeight:44,justifyContent:'center'}}><Text style={{color:mobileDesign.emerald,fontWeight:'700'}}>Verify email address ›</Text></Pressable></>:null}</View>}
-    {user&&<PushSettings key={user.id} userId={user.id}/>}
-    {user&&<PushDeviceManager key={'devices:'+user.id} userId={user.id}/>}
     <SectionHeading title="Your account"/>
     <View style={styles.quickGrid}>
       <QuickTile kind="ticket" title="My tickets" detail="Passes & QR codes" onPress={()=>navigation.navigate('MyTickets')}/>
@@ -63,6 +59,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
       <QuickTile kind="organizer" title="Organizer Studio" detail="Create & manage" onPress={()=>navigation.navigate('OrganizerStudio')}/>
       <QuickTile kind="store" title="Local services" detail="Find help & register" onPress={()=>navigation.navigate('Services')}/>
       <QuickTile kind="scanner" title="Check-in" detail="Scan event passes" onPress={()=>navigation.navigate('Checkin')}/>
+      <QuickTile kind="settings" title="Settings" detail="Notifications & devices" onPress={()=>navigation.navigate('AccountSettings')}/>
     </View>
 
     <View style={styles.toolsSection}>
@@ -71,6 +68,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
         <MenuRow kind="store" title="Advanced organizer tools" detail="Tickets, lineup, team & financial settings" web onPress={()=>void openPortal('/organizer')}/>
         <View style={styles.menuDivider}/>
         <MenuRow kind="settings" title="Edit profile" detail="Photo, banner and personal information" onPress={()=>navigation.navigate('EditProfile')}/>
+        <View style={styles.menuDivider}/><MenuRow kind="settings" title="Account settings" detail="Phone notifications and registered devices" onPress={()=>navigation.navigate('AccountSettings')}/>
       </View>
     </View>
 

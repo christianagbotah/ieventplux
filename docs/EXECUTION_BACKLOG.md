@@ -3,8 +3,11 @@
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
 ## P0 — Native visual reference (2026-11-29)
+- [x] PR #222 merged at 27cad68 after green CI and Android fixture visual acceptance on e32ef70. PR #223 merged at 1fe8c0b, combined CI passed and Android QA android-qa-1fe8c0b published. PR #221 merged at 08840a6 after all CI and artifact checks passed. Combined release of #221/#222 remains pending.
 - [ ] Review compact Discover and Create screens, two-column native navigation cards, lighter brand banners, semantic pastel SVG glyphs and simplified safe-area tab bar. Verify six routes, guest sign-in continuation, search/filter behavior, larger fonts and narrow phones; run mobile typecheck, unit tests and Android visual acceptance before APK promotion.
 - [ ] Discover/Create Android fixture visual acceptance passed on d6c0017; previous mobile CI failed on obsolete mandatory dark-banner assertion. Revised regression now covers soft cards, reflow and actual route bindings. Feed, Live and Account source refinements added; combined CI and visual rerun required.
+- [ ] PR #224 equal-width native meeting tiles and compact controls: isolated SFU media QA passed; test matcher typecheck corrected in fe65cd6, CI and unsigned iOS rerun pending.
+- [ ] Separate native account settings workspace, compact profile image controls and shared forms/dialogs: candidate source changes, CI and device acceptance required. No app-wide dark-mode claim.
 - [ ] Continue screen-by-screen native review: feed, profile, messages, calls, meetings, marketplace/cart/checkout, events, forms, alerts and settings. Preserve functional routes, accessible touch targets and existing payment gates; light/dark coverage and physical-device acceptance remain open.
 
 ## P0 — Compact platform layout (2026-11-29)

@@ -30,6 +30,7 @@ import LiveHubScreen from './src/screens/LiveHubScreen'
 import FollowingScreen from './src/screens/FollowingScreen'
 import ReelsScreen from './src/screens/ReelsScreen'
 import AccountScreen from './src/screens/AccountScreen'
+import AccountSettingsScreen from './src/screens/AccountSettingsScreen'
 import VerifyEmailScreen from './src/screens/VerifyEmailScreen'
 import NotificationsScreen from './src/screens/NotificationsScreen'
 import DirectMessagesScreen from './src/screens/DirectMessagesScreen'
@@ -153,6 +154,7 @@ function AppRoutes() {
       <Stack.Screen name="Reels" component={ReelsScreen} options={{ title: 'Reels' }} />
       <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} options={{title:'Verify email'}}/>
       <Stack.Screen name="Account" component={AccountScreen} options={{ title: 'Your space' }} />
+      <Stack.Screen name="AccountSettings" component={AccountSettingsScreen} options={{title:'Settings'}}/>
       <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications' }} />
       <Stack.Screen name="DirectMessages" component={DirectMessagesScreen} options={{title:'Messages'}}/>
       <Stack.Screen name="CreateHub" component={CreateHubScreen} options={{title:'Create & manage'}}/>

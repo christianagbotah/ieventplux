@@ -73,6 +73,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
         case 'PersonalMeetings': navigation.replace('PersonalMeetings',{meetingId:meetingLinkId(route.params?.meetingId)});break
         case 'DirectMessages': navigation.replace('DirectMessages');break
         case 'Notifications': navigation.replace('Notifications');break
+        case 'AccountSettings': navigation.replace('AccountSettings');break
         case 'Account': navigation.replace('Account');break
         case 'MyTickets': navigation.replace('MyTickets');break
         default: navigation.replace('Discover')
