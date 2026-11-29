@@ -193,3 +193,7 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Organizer and event details compact pass; retain 48dp ticket quantity controls, verify CI and native layout. Physical device acceptance pending.
 
 - [ ] Owner follow-up: increase desktop meeting frame height modestly from 24 to 31dvh (max 280px), preserve mobile and control sizing; verify viewport CSS, CI and staging.
+
+### Staging QA data — 2026-11-29
+- [x] Additive QA seed loaded: 5 standard users, 3 organizers, 8 public sample events, 8 ticket types, 3 free orders and tickets, 3 stores, 12 products and variants, 4 non-regulated offline providers, 8 event updates, 4 follows, 3 messages, 4 notifications, 3 scheduled personal meetings. Public APIs confirmed events, stores and providers. No external delivery or payment operations. No production or privileged credentials in repository.
+- [ ] Authenticated sample-account UI acceptance and additional modules: marketplace requests, service enquiries, votes, media, operational dashboards.
