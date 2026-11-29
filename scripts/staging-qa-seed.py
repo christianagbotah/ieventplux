@@ -79,10 +79,45 @@ for i,(sender,body) in enumerate([('friend','[QA] Hello! Ready to test iEventPlu
  add('DirectMessage','message-'+str(i),conversationId=ident('conversation'),senderId=ident(sender),clientKey='qa-ievx-v1-message-'+str(i),body=body)
 for i,(kind,title,body) in enumerate([('SYSTEM','Welcome to QA','This is an isolated sample account.'),('TICKET_ISSUED','QA free ticket ready','Your sample ticket is available in Tickets.'),('FOLLOW','QA social activity','Sample following activity.'),('EVENT_CHANGE','QA event update','A sample event announcement is available.')]):
  add('Notification','notice-'+str(i),userId=ident('buyer'),type=kind,title='[QA] '+title,body=body)
+
+# Advanced QA fixtures: no real payments, outbound delivery, or live streams.
+import hashlib
+for key in ['gospel','conference','workshop','festival','health','church','wedding','business']:
+    for j,title in enumerate(['Welcome and introduction','Main session']):
+        sql.append('INSERT INTO "AgendaItem" ("id","eventId","title","startsAt","endsAt","speaker","sortOrder") SELECT '+','.join([lit(ident('agenda-'+key+'-'+str(j))),'"id"',lit('[QA] '+title),'"startsAt" + interval '+lit(str(j)+' hour'),'"startsAt" + interval '+lit(str(j+1)+' hour'),lit('QA Guest Speaker'),str(j)])+' FROM "Event" WHERE "id"='+lit(ident('event-'+key))+' ON CONFLICT ("id") DO NOTHING;')
+    add('EventContributor','speaker-'+key,eventId=ident('event-'+key),name='[QA] Guest Speaker',role='GUEST_SPEAKER',topic='Synthetic session',bio='Fixture speaker; no actual appearance.',sortOrder=0,updatedAt=dt())
+    add('EventInterest','interest-'+key,userId=ident('buyer'),eventId=ident('event-'+key),kind='SAVE',privacy='PRIVATE')
+    add('Comment','comment-'+key,eventId=ident('event-'+key),userId=ident('friend'),body='[QA] Sample discussion for testing the event interface.',status='VISIBLE')
+for key,product_name,status,qty in [('craft','Gift box','REQUESTED',2),('tech','USB cable','ACKNOWLEDGED',1),('event','Event badge','DECLINED',3)]:
+    v=ident('variant-'+key+'-1'); price=1500; total=qty*price
+    selection={'items':[{'variantId':v,'quantity':qty,'expectedUnitPriceMinor':price}],'total':total}
+    fingerprint=hashlib.sha256(json.dumps(selection,separators=(',',':')).encode()).hexdigest()
+    items=[{'variantId':v,'sku':'QA-'+key.upper()+'-1','variantTitle':'Standard','productId':ident('product-'+key+'-1'),'productName':'[QA] '+product_name,'quantity':qty,'unitPriceMinor':price,'lineMinor':total,'currency':'GHS'}]
+    add('MarketplacePurchaseRequest','purchase-'+key,storeId=ident('store-'+key),buyerId=ident('buyer'),requestKey=ident('purchase-key-'+key),fingerprint=fingerprint,currency='GHS',totalMinor=total,unitCount=qty,items=json.dumps(items),status=status)
+for i,(community,status) in enumerate([('Accra','REQUESTED'),('Tema','QUOTED'),('Kumasi','QUOTE_ACCEPTED'),('Ho','DECLINED')]):
+    q={'quoteMinor':12500,'quoteNote':'[QA] Non-binding sample quote; do not pay.','quoteExpiresAt':dt(0,23)} if status in ('QUOTED','QUOTE_ACCEPTED') else {}
+    add('ServiceEnquiry','enquiry-'+str(i),providerId=ident('provider-'+str(i)),customerId=ident('buyer'),requestKey=ident('enquiry-key-'+str(i)),description='[QA] Synthetic service enquiry; no actual booking.',community=community,status=status,updatedAt=dt(),**q)
+start=(now+timedelta(days=2)).replace(second=0,microsecond=0)
+add('ServiceAppointment','appointment',enquiryId=ident('enquiry-2'),startsAt=start.isoformat(),endsAt=(start+timedelta(hours=1)).isoformat(),status='REQUESTED',updatedAt=dt())
+for k,ev,status in [('creative','workshop','OPEN'),('community','health','DRAFT')]:
+    add('EventCompetition','competition-'+k,eventId=ident('event-'+ev),title='[QA] '+k.title()+' Awards',description='Synthetic free-voting contest. No prizes or charges.',status=status,votingMethod='FREE',resultsVisibility='LIVE',votingStartsAt=dt(-1 if status=='OPEN' else 1),votingEndsAt=dt(7),openedAt=dt() if status=='OPEN' else None,createdBy=ident('organizer'),updatedAt=dt())
+    for i,cat in enumerate(['Community impact','Creative achievement']):
+        ck=k+'-'+str(i)
+        add('CompetitionCategory','award-category-'+ck,competitionId=ident('competition-'+k),title='QA '+cat,position=i)
+        for j in range(3):
+            add('CompetitionNominee','nominee-'+ck+'-'+str(j),categoryId=ident('award-category-'+ck),name='[QA] Nominee '+str(j+1),bio='Synthetic candidate.',position=j)
+        if status=='OPEN':
+            for j,u in enumerate(['buyer','friend','seller']):
+                add('CompetitionVote','vote-'+ck+'-'+u,competitionId=ident('competition-'+k),categoryId=ident('award-category-'+ck),nomineeId=ident('nominee-'+ck+'-'+str(j%2)),userId=ident(u))
+for k in ['conference','church']:
+    add('LiveBroadcast','broadcast-'+k,eventId=ident('event-'+k),title='[QA] Scheduled broadcast',description='Synthetic scheduled stream; no live media or ingest key.',accessPolicy='FREE',status='SCHEDULED',createdById=ident('organizer'))
+for k,user,title in [('seller-request','seller','Sample purchase request'),('provider-enquiry','provider','Sample service enquiry'),('buyer-quote','buyer','Sample service quotation')]:
+    add('Notification','notice-'+k,userId=ident(user),type='SYSTEM',title='[QA] '+title,body='Sample in-app notification only; no external delivery.')
+
 sql.append('COMMIT;')
 # All database writes are atomic and use only reserved QA identifiers.
 db('\n'.join(sql))
-tables=['User','Organization','Event','TicketType','Order','Ticket','MarketplaceStore','MarketplaceProduct','MarketplaceVariant','ServiceProviderProfile','EventUpdate','Follow','DirectMessage','Notification']
+tables=['User','Organization','Event','TicketType','Order','Ticket','MarketplaceStore','MarketplaceProduct','MarketplaceVariant','ServiceProviderProfile','EventUpdate','Follow','DirectMessage','Notification','AgendaItem','EventContributor','EventInterest','Comment','MarketplacePurchaseRequest','ServiceEnquiry','ServiceAppointment','EventCompetition','CompetitionCategory','CompetitionNominee','CompetitionVote','LiveBroadcast']
 print(db('SELECT '+','.join('(SELECT count(*) FROM "'+t+'" WHERE id LIKE '+lit(prefix+'%')+') AS "'+t+'"' for t in tables)+';'))
 print('QA fixture counts in order:',', '.join(tables))
 print('QA sample meetings:',db('SELECT count(*) FROM "PersonalMeeting" WHERE id LIKE '+lit('personal-'+prefix+'%')+';').strip())

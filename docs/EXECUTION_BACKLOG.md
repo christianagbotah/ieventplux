@@ -197,3 +197,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 ### Staging QA data — 2026-11-29
 - [x] Additive QA seed loaded: 5 standard users, 3 organizers, 8 public sample events, 8 ticket types, 3 free orders and tickets, 3 stores, 12 products and variants, 4 non-regulated offline providers, 8 event updates, 4 follows, 3 messages, 4 notifications, 3 scheduled personal meetings. Public APIs confirmed events, stores and providers. No external delivery or payment operations. No production or privileged credentials in repository.
 - [ ] Authenticated sample-account UI acceptance and additional modules: marketplace requests, service enquiries, votes, media, operational dashboards.
+
+- [x] Expanded QA fixtures loaded and idempotence verified: 16 agenda items, 8 contributors, 8 saved events, 8 comments, 3 non-binding purchase requests, 4 service enquiries, 1 appointment, 2 free competitions with 4 categories, 12 nominees and 6 synthetic votes, 2 scheduled broadcasts, 3 additional in-app notifications. Workshop detail and public competition listing confirmed. No financial or live media actions. Authenticated workflow acceptance remains pending.
