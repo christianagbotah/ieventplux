@@ -188,3 +188,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 ### Compact platform rollout — 2026-11-29
 - [x] PRs #209–211 merged; combined web 814b888 deployed from verified CI package; merged main e0c550b CI passed. Android emulator visual QA on earlier 0a171b5 passed; newest combined APK in CI build 46211039123. Physical device and sustained remote media acceptance not yet certified.
 - [ ] Compact custom native messaging, feed, live hub, notifications, services and meeting directory action rows; validate full CI and final APK. Continue screen-specific audit.
+
+- [x] #212 compact social/service/meeting-directory pass merged after CI; combined QA APK e0c550b published and public update endpoint confirmed. This APK predates #212.
+- [ ] Organizer and event details compact pass; retain 48dp ticket quantity controls, verify CI and native layout. Physical device acceptance pending.

@@ -18,3 +18,11 @@ test('social and meeting directory screens retain compact media and grouped acti
  expect(read('PersonalMeetings')).toContain("flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6")
  expect(read('PersonalMeetings')).toContain('{!m&&<View style={s.hero}>')
 })
+
+test('organizer and event detail surfaces use compact spacing without reducing ticket quantity targets',()=>{
+ expect(read('OrganizerStudio')).toContain('minHeight:44,paddingHorizontal:12')
+ expect(read('OrganizerStudio')).toContain('eventImage:{height:72,width:72')
+ expect(read('EventDetail')).toContain('aspectRatio:16/9,maxHeight:220')
+ expect(read('EventDetail')).toContain('minHeight:88')
+ expect(read('EventDetail')).toContain('qtyButton:{width:48,height:48')
+})
