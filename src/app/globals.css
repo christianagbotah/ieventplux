@@ -1589,3 +1589,9 @@ body {
   .ievx-primary-nav-item, .ievx-workspace-nav-item, .ievx-payment-option { min-height:44px; }
   [data-slot="input"], [data-slot="textarea"], .ievx-public .ievx-discovery-search input { font-size:16px; }
 }
+
+@media (max-width:767px) {
+  :root { --ievx-touch-standard:2.75rem; }
+  .ievx-public .ievx-discovery-search :is(input, select) { font-size:16px; min-height:44px; }
+  .ievx-payment-option { min-height:44px; }
+}

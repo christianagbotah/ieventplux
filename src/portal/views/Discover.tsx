@@ -385,7 +385,7 @@ export default function Discover({ route }: { route: Route }) {
   return (
     <div>
       {/* Search + filters */}
-      <section id="browse" className="ievx-discovery-search z-20 lg:sticky lg:top-16">
+      <section id="browse" className="ievx-discovery-search z-20 lg:sticky lg:top-14">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
           <form
             className="flex min-w-[140px] flex-1 items-center"
