@@ -8,7 +8,7 @@ test('two-column native tile widths fit narrow, regular and landscape room conta
  for(const width of [280,320,360,390,768,1024]){
   const tile=meetingTileWidth(width)
   expect(tile).toBeGreaterThan(0)
-  expect(2*tile+24).toBeLessThanOrEqual(width)
+  expect(2*tile+24<=width).toBe(true)
   expect(width-(2*tile+24)).toBeLessThan(2)
  }
  expect(meetingTileWidth(0)).toBe(0)
