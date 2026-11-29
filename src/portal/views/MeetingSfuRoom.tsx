@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { LiveKitRoom, GridLayout, ParticipantTile, ControlBar, RoomAudioRenderer, useTracks, usePagination, ConnectionStateToast, useParticipants, useRoomContext, LayoutContextProvider } from '@livekit/components-react'
+import { LiveKitRoom, ParticipantTile, ControlBar, RoomAudioRenderer, useTracks, ConnectionStateToast, useParticipants, useRoomContext, LayoutContextProvider } from '@livekit/components-react'
 import { Track } from 'livekit-client'
 import '@livekit/components-styles'
+import './meeting-workspace.css'
+import { meetingTrackKey, orderedMeetingTracks, meetingPage } from '../../../mobile/src/lib/meeting-track-layout'
 import { Loader2, MonitorUp, ShieldCheck, UsersRound, Camera, Mic, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api, ApiClientError } from '../api'
@@ -16,37 +18,28 @@ import { embeddedBrowserHint, testCaptureDevice, type MediaDeviceKind } from '..
 type SfuCredentials = { token: string; serverUrl: string; devices: DeviceChoices }
 
 function MeetingTracks({ screenSharingEnabled,voiceOnly=false }: { screenSharingEnabled: boolean;voiceOnly?:boolean }) {
-  // LiveKit pages large rooms rather than mounting an unbounded number of
-  // video elements. Only published camera/screen tracks are subscribed.
+  // Stable participant/source identity survives camera republish and subscription changes.
   const tracks = useTracks([
     { source: Track.Source.Camera, withPlaceholder: true },
     { source: Track.Source.ScreenShare, withPlaceholder: false },
-  ])
-  // Paging controls the number of mounted video elements, NOT who can join.
-  // All connected participants remain in the meeting regardless of page.
-  const pagination = usePagination(12, tracks)
+  ], { onlySubscribed: false })
+  const ordered = orderedMeetingTracks(tracks)
+  const [page, setPage] = useState(0)
+  const pagination = meetingPage(ordered, page, 6)
   const participants = useParticipants()
-  return <div className="flex min-h-[280px] min-w-0 flex-col overflow-hidden rounded-xl bg-slate-950 text-white" data-lk-theme="default">
-    <div className="min-h-[260px] flex-1 overflow-hidden p-2 sm:min-h-[360px]">
-      <GridLayout tracks={pagination.tracks}>
-        <ParticipantTile />
-      </GridLayout>
+  return <div className="ievx-meeting-stage" data-lk-theme="default">
+    <div className="ievx-meeting-stage-meta"><span>{participants.length} participants</span><span aria-live="polite">Page {pagination.current + 1} / {pagination.pages}</span></div>
+    <div className="ievx-meeting-grid" data-count={Math.min(pagination.items.length, 3)}>
+      {pagination.items.map(track => <div className="ievx-meeting-tile" key={meetingTrackKey(track)}><ParticipantTile trackRef={track}/></div>)}
     </div>
-    {pagination.totalPageCount > 1 && <nav aria-label="Meeting video pages"
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-3 py-2 text-xs">
-      <span>{participants.length} participants · Video tiles {pagination.firstItemIndex + 1}–{Math.min(pagination.lastItemIndex, tracks.length)} of {tracks.length}</span>
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="secondary" disabled={pagination.currentPage <= 1}
-          onClick={pagination.prevPage}>Previous</Button>
-        <span>Page {pagination.currentPage} of {pagination.totalPageCount}</span>
-        <Button size="sm" variant="secondary" disabled={pagination.currentPage >= pagination.totalPageCount}
-          onClick={pagination.nextPage}>Next</Button>
-      </div>
+    {pagination.pages > 1 && <nav aria-label="Meeting video pages" className="flex items-center justify-center gap-2 px-2 py-1 text-xs">
+      <Button size="sm" variant="secondary" disabled={pagination.current === 0} onClick={() => setPage(pagination.current - 1)}>Previous</Button>
+      <Button size="sm" variant="secondary" disabled={pagination.current >= pagination.pages - 1} onClick={() => setPage(pagination.current + 1)}>Next</Button>
     </nav>}
     <RoomAudioRenderer />
     <ConnectionStateToast />
-    <div className="overflow-x-auto border-t border-white/10 p-2">
-      <ControlBar controls={{ microphone: true, camera: !voiceOnly, screenShare: screenSharingEnabled, chat: false, settings: true, leave: true }} variation="verbose" />
+    <div className="ievx-meeting-controls">
+      <ControlBar controls={{ microphone: true, camera: !voiceOnly, screenShare: screenSharingEnabled, chat: false, settings: true, leave: true }} variation="minimal" />
     </div>
   </div>
 }
@@ -62,9 +55,9 @@ function SfuHostParticipants({ meetingId,personalUserId }: { meetingId: string;p
     person.identity !== room.localParticipant.identity &&
     (person.name || person.identity).toLowerCase().includes(search.toLowerCase()),
   ).slice(0, 30)
-  return <details className="rounded-xl border bg-card p-3 text-sm">
+  return <details className="rounded-lg border bg-card px-3 py-2 text-sm">
     <summary className="cursor-pointer font-semibold">Manage people in this meeting ({participants.length})</summary>
-    <div className="mt-3 space-y-2">
+    <div className="mt-2 max-h-56 space-y-2 overflow-y-auto">
       <label className="block text-xs">Search participant
         <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={70}
           className="mt-1 h-9 w-full rounded-md border bg-background px-3" placeholder="Name or account..." />
@@ -182,7 +175,7 @@ function MeetingRoomSession({meetingId,canJoin,canManage,screenSharingEnabled,on
   }, [credentials, meetingId,personalUserId])
 
 
-  return <section className="min-w-0 space-y-3" aria-label="Scalable meeting media">
+  return <section className="ievx-meeting-workspace min-w-0 space-y-2" aria-label="Scalable meeting media">
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <UsersRound className="size-4" />
       <span>Scalable video meeting · no fixed application participant limit</span>
@@ -253,7 +246,7 @@ function MeetingRoomSession({meetingId,canJoin,canManage,screenSharingEnabled,on
           <p className="max-w-sm text-xs leading-5 text-white/65">If an in-app browser blocks camera or microphone access, use its menu to open this meeting in Chrome or Samsung Internet. Screen sharing also requires a supported browser and OS.</p>
         </div>}
     {canManage && <div className="flex justify-end">
-      <Button variant="destructive" className="min-h-10" onClick={onEnd}>End meeting for everyone</Button>
+      <Button variant="destructive" size="sm" onClick={onEnd}>End for everyone</Button>
     </div>}
     <p className="text-xs text-muted-foreground">The room has no fixed software participant limit, but capacity depends on the provisioned media nodes and network bandwidth. {personalUserId?'Calls are not recorded.':'Event chat is saved separately. Calls are not recorded.'}</p>
   </section>

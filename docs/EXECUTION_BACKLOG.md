@@ -178,3 +178,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 ### Personal meeting in-call host controls
 - [ ] In-call share invitation, participant search and account-change media teardown; native regression and installable release verification required. No secret or media token in custom-scheme URLs.
 - [ ] Retention refresh proposal generated and independently verified; watched manifest unchanged pending operator review.
+
+### Compact live meeting workspace — 2026-11-29
+- [ ] Bound web video tiles on phones and desktop; two-column mobile grid, non-clipping compact toolbar, compact waiting admission and host actions; stable participant/source identities, include unsubscribed publications, native clipping disabled. CI and real-device media continuity acceptance required. No participant capacity restriction added.

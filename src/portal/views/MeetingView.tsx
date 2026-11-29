@@ -46,7 +46,7 @@ function VideoTile({ stream, name, local, sharing }: { stream: MediaStream | nul
     return () => { if (video.current) video.current.srcObject = null }
   }, [stream])
   const hasVideo = Boolean(stream?.getVideoTracks().some((track) => track.readyState === 'live' && track.enabled))
-  return <div className="relative flex aspect-video min-h-32 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-white">
+  return <div className="relative flex h-[clamp(96px,24dvh,220px)] items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-slate-800 to-slate-950 text-white">
     {/* Keep the media element mounted even for audio-only tracks; conditional
         unmounting silences participants who have no camera. */}
     <video ref={video} autoPlay playsInline muted={local}
@@ -555,7 +555,7 @@ export default function MeetingView({ id }: { id: string }) {
   }
 
   const meeting = data?.meeting
-  return <div className="mx-auto w-full min-w-0 max-w-[1420px] space-y-5 overflow-x-clip px-3 py-5 sm:px-6">
+  return <div className="mx-auto w-full min-w-0 max-w-[1420px] space-y-3 px-2 py-3 sm:px-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
         <p className="text-xs font-semibold uppercase tracking-wider text-primary">iEventPlux • interactive events</p>
@@ -626,13 +626,13 @@ export default function MeetingView({ id }: { id: string }) {
           : meeting.status === 'LIVE' && meeting.mediaEngine === 'unavailable'
           ? <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-5 text-sm">Scalable media is configured but the server connection is not ready. Group chat remains available. Contact the platform administrator.</div>
           : meeting.status === 'LIVE' ? <div className="min-w-0 space-y-3">
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] auto-rows-fr gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-2 auto-rows-fr gap-2">
             {joined ? <>
               <VideoTile name={user?.displayName || 'You'} stream={screen.current || media.current} local sharing={sharing} />
               {peers.map((peer) => <div key={peer.id} className={peer.sharing ? 'col-span-full space-y-1' : 'space-y-1'}>
                 <VideoTile name={peer.name} stream={peer.stream} sharing={peer.sharing} />
                 {data?.access.canManage && peer.userId !== user?.id && <button type="button"
-                  className="w-full rounded-lg border border-destructive/30 px-2 py-1.5 text-xs text-destructive hover:bg-destructive/10"
+                  className="rounded-lg border border-destructive/30 px-2 py-1.5 text-xs text-destructive hover:bg-destructive/10"
                   onClick={() => void removeParticipant(peer)}>Remove participant</button>}
               </div>)}
             </> : <div className="col-span-full flex min-h-[280px] min-w-0 flex-col items-center justify-center gap-4 rounded-2xl border bg-slate-950 px-4 py-6 text-center text-white sm:aspect-video sm:min-h-0 sm:px-6">
