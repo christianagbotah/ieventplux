@@ -49,3 +49,14 @@ export function inventoryHoldFingerprint(history:PurchaseRequestHistory){
 
 export type CheckoutReview={currency:'GHS';totalMinor:number;unitCount:number;holdValid:boolean;catalogueCurrent:boolean;expiresAt:string|null;methods:('MOBILE_MONEY'|'CARD'|'CASH')[];checkoutEnabled:false;seller:boolean;blockers:string[];allocation?:{platformMinor:number;sellerMinor:number;basisPoints:number}|null;sandboxRecipientVerified?:boolean}
 export function checkoutMethodLabel(method:string){return method==='MOBILE_MONEY'?'Mobile money':method==='CARD'?'Card':method==='CASH'?'Cash':'Unavailable'}
+
+export type MarketplaceActivity={requests:(PurchaseRequestRow&{store:{slug:string;name:string}})[];hasMore:boolean;role:'buyer'|'seller';checkoutEnabled:false}
+export function purchaseTracking(row:PurchaseRequestRow,now=Date.now()){
+ if(row.status==='DECLINED'||row.status==='WITHDRAWN')return {step:0,label:requestStatusLabel(row.status),terminal:true}
+ if(row.status==='REQUESTED')return {step:1,label:'Awaiting seller confirmation',terminal:false}
+ if(row.status!=='ACKNOWLEDGED')return {step:0,label:'Status unavailable',terminal:false}
+ const hold=row.stockHold
+ if(!hold||hold.status!=='HELD'||!Number.isFinite(Date.parse(hold.expiresAt))||Date.parse(hold.expiresAt)<=now)return {step:2,label:hold?'Reservation no longer active':'Awaiting stock reservation',terminal:false}
+ if(hold.checkoutDraft?.status==='PREPARED')return {step:4,label:'Checkout draft prepared · payment pending',terminal:false}
+ return {step:3,label:'Stock reserved · review checkout',terminal:false}
+}
