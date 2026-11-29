@@ -59,12 +59,14 @@ test('cart review is visible and checkout submits only a server-reviewed non-pay
  const web=contents('portal/views/MarketplaceStorefront.tsx'),native=contents('../mobile/src/screens/MarketplaceStoreScreen.tsx')
  for(const page of [web,native]){
   expect(page).toContain('Added to cart')
-  expect(page).toContain('Proceed to checkout')
   expect(page).toContain('Submit purchase request')
   expect(page).toContain('purchaseRequestBody(quote,')
   expect(page).toContain('submitLock.current')
   expect(page).toContain('Estimated subtotal')
  }
+ expect(web).toContain('Proceed to checkout')
+ expect(native).toContain('Review purchase request')
+ expect(native).toContain('No payment collected')
  expect(web).toContain('useShopBasket(scope,slug)')
  expect(native).toContain('useNativeBasket(scope,slug)')
  expect(contents('portal/AppPortal.tsx')).toContain("case 'cart':")
