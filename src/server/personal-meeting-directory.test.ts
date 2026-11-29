@@ -1,0 +1,5 @@
+import {expect,test} from 'bun:test'
+import {parseMeetingDirectory,meetingDirectoryCursor,literalMeetingSearch} from './personal-meeting-directory'
+const id='personal-12345678-1234-1234-1234-123456789abc',createdAt=new Date('2026-11-29T00:00:00.000Z')
+test('directory preserves old page size and accepts a bounded search and stable keyset cursor',()=>{expect(parseMeetingDirectory(new URLSearchParams())?.limit).toBe(100);expect(parseMeetingDirectory(new URLSearchParams({q:'  Studio  ',limit:'30',cursor:meetingDirectoryCursor({id,createdAt})}))).toEqual({q:'Studio',limit:30,cursor:{id,createdAt}})})
+test('reject malformed cursor and excessive requests; search literal wildcard characters',()=>{const invalid:Record<string,string>[]=[{limit:'0'},{limit:'101'},{limit:'1e2'},{q:'x'.repeat(101)},{q:'x\u0000'},{cursor:'bad'},{cursor:'2026-02-30T00:00:00.000Z~'+id},{cursor:createdAt.toISOString()+'~other'}];for(const params of invalid)expect(parseMeetingDirectory(new URLSearchParams(params))).toBeNull();expect(literalMeetingSearch('a%b_c\\d')).toBe('a\\%b\\_c\\\\d')})
