@@ -79,6 +79,8 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false}:{slug
  const [basket,setBasket]=useShopBasket(scope,slug)
  const [cartOpen,setCartOpen]=useState(initialCartOpen)
  const [submitted,setSubmitted]=useState('')
+ const requestsRef=useRef<HTMLDivElement>(null)
+ useEffect(()=>{if(data&&new URLSearchParams(window.location.hash.split('?')[1]??'').get('requests')==='1')requestsRef.current?.scrollIntoView({block:'start'})},[data])
  const [submitting,setSubmitting]=useState(false)
  const submitLock=useRef(false)
  const retries=useRef(new Map<string,string>())
@@ -373,7 +375,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false}:{slug
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-lg flex-col gap-2 overflow-y-auto">
       <DialogHeader><DialogTitle><ShoppingCart className="mr-2 inline size-5"/>Your cart · {data.store.name}</DialogTitle></DialogHeader>
       <section className="space-y-2" aria-label="Basket price and stock review">
-      {submitted&&<div role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-3"><strong>Purchase request submitted</strong><p className="break-all text-xs">Reference: {submitted}</p><p className="text-sm">Awaiting seller confirmation. No payment has been collected.</p></div>}
+      {submitted&&<div role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-3"><strong>Purchase request submitted</strong><p className="break-all text-xs">Reference: {submitted}</p><p className="text-sm">Awaiting seller confirmation. No payment has been collected.</p><Button size="sm" variant="outline" onClick={()=>navigate('/cart')}>Track purchase request</Button></div>}
       {!lines.length&&!submitted&&<p className="py-6 text-center text-sm text-muted-foreground">Your cart is empty. Add a product to get started.</p>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-lg font-extrabold">Your cart</h2>
@@ -407,7 +409,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false}:{slug
       {!quote&&<p className="mt-3 text-xs text-muted-foreground">Add available products to your cart, then check the live catalogue. No inventory is held and no order or payment will be created.</p>}
     </section><DialogFooter><Button variant="outline" disabled={submitting} onClick={()=>setCartOpen(false)}>Continue shopping</Button></DialogFooter></DialogContent></Dialog></>}
     {data.canManage&&<MarketplacePaymentSettings key={slug} slug={slug}/>}
-    {user&&<MarketplaceRequests key={user.id+':'+slug+':'+data.canManage} slug={slug} seller={data.canManage} quote={null} onInventoryChanged={load} onSubmitted={()=>{}}/>}
+    {user&&<div ref={requestsRef} className="scroll-mt-20"><MarketplaceRequests key={user.id+':'+slug+':'+data.canManage} slug={slug} seller={data.canManage} quote={null} onInventoryChanged={load} onSubmitted={()=>{}}/></div>}
     {!user&&!data.canManage&&<Button variant="outline" onClick={()=>navigate('/signin')}>Sign in to submit purchase requests</Button>}
     <p className="rounded-xl border bg-muted/30 p-4 text-xs leading-6 text-muted-foreground">
       <CheckCircle2 className="mr-1 inline size-4 text-primary"/> Product listings show seller-provided descriptions and inventory. Platform checkout, order delivery and refunds are not yet enabled for independent stores. Unverified sellers are not represented as verified.

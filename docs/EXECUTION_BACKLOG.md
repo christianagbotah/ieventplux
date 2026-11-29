@@ -197,3 +197,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Marketplace: explicit per-product/variant Add to cart on web and native, live cart count, view cart shortcut and remove action; preserve per-store draft, availability ceilings and authoritative quote. CI, staging and native release pending; live payment gates unchanged.
 
 - [ ] Visible persistent cart + checkout UX: global cart icon and count, dedicated cart page, immediate add confirmation, per-store cart review modal, price/stock review, real non-binding purchase request submission and receipt. Native cart persistence and storefront review. CI and staged release required; payment and delivery remain gated.
+
+- [x] #219 visible persistent cart merged and verified web runtime a1ab7e1 deployed; checkout review and non-binding purchase requests available; native APK pending.
+- [ ] Cross-store buyer/seller activity, explicit request tracking and private bounded history API; CI and staging acceptance pending. Payment collection, confirmed order and delivery not enabled.

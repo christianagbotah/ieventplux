@@ -7,6 +7,7 @@ import {navigate} from '../router'
 import {usePortal} from '../store'
 import {useShopCart,updateShopBasket,countCart,type Basket} from '../lib/shop-cart'
 import {basketSelection} from '../lib/marketplace-basket'
+import {MarketplaceActivity} from '../components/MarketplaceActivity'
 type Catalogue={store:{name:string};products:{name:string;images:string[];variants:{id:string;title:string;priceMinor:number;available:number;active:boolean}[]}[];canManage:boolean}
 const price=(n:number)=>'₵'+(n/100).toLocaleString('en-GH',{minimumFractionDigits:2,maximumFractionDigits:2})
 function StoreCart({slug,basket,scope}:{slug:string;basket:Basket;scope:string}){
@@ -20,5 +21,5 @@ function StoreCart({slug,basket,scope}:{slug:string;basket:Basket;scope:string})
  <div className="flex flex-wrap items-center justify-between gap-2"><strong>Estimated subtotal {data?price(total):'—'}</strong><Button disabled={!data||data.canManage} onClick={()=>navigate('/shop/'+encodeURIComponent(slug)+'?cart=1')}>Proceed to checkout</Button></div><p className="text-xs text-muted-foreground">Prices and stock are rechecked before sending a purchase request to this seller.</p></section>
 }
 export default function MarketplaceCart(){const {user,booted}=usePortal();const scope=booted?(user?'user:'+user.id:'guest'):'';const cart=useShopCart(scope)
- return <div className="space-y-3 p-3 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-2"><h1 className="flex items-center gap-2 text-xl font-bold"><ShoppingCart className="size-5"/> My cart ({countCart(cart)})</h1><Button variant="outline" onClick={()=>navigate('/shop')}>Continue shopping</Button></div>{!booted?<p>Loading cart…</p>:Object.keys(cart).length===0?<p className="rounded-lg border p-6 text-center text-muted-foreground">Your cart is empty. Visit a store to add products.</p>:<><p className="text-sm text-muted-foreground">Check out separately with each seller. No payment is collected until online checkout is enabled.</p>{Object.entries(cart).map(([slug,basket])=><StoreCart key={scope+':'+slug} slug={slug} basket={basket} scope={scope}/>)}</>}</div>
+ return <div className="space-y-3 p-3 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-2"><h1 className="flex items-center gap-2 text-xl font-bold"><ShoppingCart className="size-5"/> My cart ({countCart(cart)})</h1><Button variant="outline" onClick={()=>navigate('/shop')}>Continue shopping</Button></div>{!booted?<p>Loading cart…</p>:Object.keys(cart).length===0?<p className="rounded-lg border p-6 text-center text-muted-foreground">Your cart is empty. Visit a store to add products.</p>:<><p className="text-sm text-muted-foreground">Check out separately with each seller. No payment is collected until online checkout is enabled.</p>{Object.entries(cart).map(([slug,basket])=><StoreCart key={scope+':'+slug} slug={slug} basket={basket} scope={scope}/>)}</>}{user&&<MarketplaceActivity key={user.id} userId={user.id}/>}</div>
 }
