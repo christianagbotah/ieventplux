@@ -1,0 +1,4 @@
+import {expect,test} from 'bun:test'
+import {inCallInvitePath} from './in-call-invitation'
+const base={meetingId:'personal-12345678-1234-1234-1234-123456789abc',visibility:'PUBLIC',canManage:true,status:'LIVE'}
+test('host share uses only an active meeting and trusted relative invitation paths',()=>{expect(inCallInvitePath(base)).toBe('/#/personal-meetings/'+base.meetingId);for(const change of [{canManage:false},{status:'ENDED'},{status:'SCHEDULED'},{meetingId:'https://evil.example'},{visibility:'OTHER'}])expect(inCallInvitePath({...base,...change})).toBeUndefined();const privateLink='/#/personal-meetings?invite='+'a'.repeat(43);expect(inCallInvitePath({...base,visibility:'PRIVATE',privateLink})).toBe(privateLink);for(const link of [undefined,'https://evil.example/'+privateLink,privateLink+'&extra=1',privateLink+'x','ieventplux://personal-meetings?invite='+ 'a'.repeat(43)])expect(inCallInvitePath({...base,visibility:'PRIVATE',privateLink:link})).toBeUndefined()})
