@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BadgeCheck, Box, Camera, Pencil, CheckCircle2, Globe, Loader2, Package, Plus, ShieldAlert, Store, Truck } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Box, Camera, Pencil, CheckCircle2, Globe, Loader2, Package, Plus, ShieldAlert, Store, ShoppingCart } from 'lucide-react'
 import { StoreLocationFields,emptyStoreLocation,locationPayload } from '../components/StoreLocationFields'
 import { SubmissionFeedback } from '@/components/ui/submission-feedback'
 import { Button } from '@/components/ui/button'
@@ -74,16 +74,24 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
  const [delta,setDelta]=useState('10')
  const [reason,setReason]=useState('New stock received from supplier')
  const [basket,setBasket]=useState<Record<string,number>>({})
+ const cartRef=useRef<HTMLElement>(null)
  const [quote,setQuote]=useState<StoreQuote|null>(null)
  const [quoteLoading,setQuoteLoading]=useState(false)
  const [quoteError,setQuoteError]=useState('')
  const quoteEpoch=useRef(0)
  const catalogueEpoch=useRef(0)
  const lines=basketSelection(basket)
+ const cartCount=lines.reduce((n,line)=>n+line.quantity,0)
+ const openCart=()=>cartRef.current?.scrollIntoView({block:'start',behavior:'auto'})
  const unavailableLines=lines.filter(line=>!data?.products.some(p=>p.variants.some(v=>v.id===line.variantId&&v.available>=line.quantity)))
  const selectQty=(variantId:string,next:number,available:number)=>{
    if(!Number.isSafeInteger(next)||next<0||next>20||quoteLoading||loading||((basket[variantId]??0)<next&&next>available))return
    setBasket(prev=>{if(next>(prev[variantId]??0)&&!canAddBasketUnit(prev,variantId,available))return prev;const output={...prev};if(next===0)delete output[variantId];else output[variantId]=next;return output})
+   quoteEpoch.current++;setQuote(null);setQuoteError('')
+ }
+ function addToCart(variant:Variant){
+   if(quoteLoading||loading||!variant.active||!canAddBasketUnit(basket,variant.id,variant.available))return
+   setBasket(prev=>canAddBasketUnit(prev,variant.id,variant.available)?{...prev,[variant.id]:(prev[variant.id]??0)+1}:prev)
    quoteEpoch.current++;setQuote(null);setQuoteError('')
  }
  async function reviewBasket(){
@@ -286,7 +294,7 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
         <div><h2 className="text-xl font-extrabold sm:text-2xl">Product catalogue</h2>
           <p className="mt-1 text-sm text-muted-foreground">Detailed goods, seller-defined variants and current available stock.</p>
         </div>
-        {data.canManage&&<Button onClick={()=>{setCategory(data.store.category);setFormError('');setProductOpen(true)}}><Plus className="mr-2 size-4"/>Add product</Button>}
+        {data.canManage?<Button onClick={()=>{setCategory(data.store.category);setFormError('');setProductOpen(true)}}><Plus className="mr-2 size-4"/>Add product</Button>:<Button type="button" variant="outline" onClick={openCart}><ShoppingCart className="size-4"/> View cart <span aria-live="polite">({cartCount})</span></Button>}
       </div>
       {data.products.length?<div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {data.products.map(product=><Card key={product.id} className="overflow-hidden rounded-2xl border-border/70">
@@ -305,8 +313,8 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
               {product.variants.map(v=><div key={v.id} className="rounded-xl border bg-card p-3 text-xs">
                 <div className="flex items-center justify-between gap-2"><span className="font-semibold">{v.title}</span><span className="text-base font-extrabold text-primary">{price(v.priceMinor)}</span></div>
                 <p className="mt-1 text-muted-foreground">SKU: {v.sku}{product.productKind==='GOODS'?' · Available: '+v.available:''}</p>
-                {!data.canManage&&product.productKind==='GOODS'&&<div className="mt-3 flex items-center justify-between gap-3">
-                  <span className="text-xs font-medium text-muted-foreground">{v.available>0?'Select quantity':'Unavailable'}</span>
+                {!data.canManage&&product.productKind==='GOODS'&&v.active&&<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">{v.available>0?'In cart':'Unavailable'}</span>
                   <div className="flex items-center gap-2" role="group" aria-label={`${product.name}, ${v.title}, quantity`}>
                     <Button type="button" size="sm" variant="outline" className="size-9 p-0" disabled={!basket[v.id]||quoteLoading||loading}
                       onClick={()=>selectQty(v.id,(basket[v.id]??0)-1,v.available)} aria-label={`Remove one ${v.title}`}>−</Button>
@@ -316,21 +324,22 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
                       onClick={()=>selectQty(v.id,(basket[v.id]??0)+1,v.available)} aria-label={`Add one ${v.title}`}>+</Button>
                   </div>
                 </div>}
+                {!data.canManage&&product.productKind==='GOODS'&&v.active&&<Button type="button" size="sm" className="mt-2 w-full" disabled={quoteLoading||loading||!canAddBasketUnit(basket,v.id,v.available)} onClick={()=>addToCart(v)} aria-label={'Add to cart: '+product.name+', '+v.title}><ShoppingCart className="size-4"/>{v.available<=0?'Out of stock':'Add to cart'}</Button>}
                 {data.canManage&&v.active&&product.status!=='ARCHIVED'&&data.store.status!=='SUSPENDED'&&<Button size="sm" variant="outline" className="mt-2 w-full" disabled={busy} onClick={()=>{setFormError('');setPriceVariant(v);setNewPrice((v.priceMinor/100).toFixed(2))}}>Edit price</Button>}
                 {data.canManage&&product.productKind==='GOODS'&&<Button size="sm" variant="outline" className="mt-2 w-full" onClick={()=>{setFormError('');setStockVariant(v);setDelta('10');setReason('New stock received from supplier')}}>Adjust inventory</Button>}
               </div>)}
             </div>
             {data.canManage&&product.status==='DRAFT'&&<Button className="w-full" disabled={busy} onClick={()=>void publishProduct(product,'ACTIVE')}>Publish product</Button>}
             {data.canManage&&product.status==='ACTIVE'&&<Button className="w-full" size="sm" variant="outline" disabled={busy} onClick={()=>void publishProduct(product,'ARCHIVED')}>Archive product</Button>}
-            {!data.canManage&&<Button className="w-full" disabled><Truck className="mr-2 size-4"/>Checkout launching later</Button>}
+            {!data.canManage&&product.productKind!=='GOODS'&&<p className="text-xs text-muted-foreground">Catalogue listing only</p>}
           </CardContent>
         </Card>)}
       </div>:<div className="rounded-2xl border border-dashed px-5 py-14 text-center"><Box className="mx-auto size-12 text-primary/30"/><h3 className="mt-3 font-bold">No published products yet</h3><p className="mt-2 text-sm text-muted-foreground">{data.canManage?'Add your first product and its variants to begin.':'Check this store again as it adds products.'}</p></div>}
     </section>
-    {!data.canManage&&<section className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-6" aria-label="Basket price and stock review">
+    {!data.canManage&&<section ref={cartRef} className="scroll-mt-20 rounded-xl border border-primary/25 bg-primary/5 p-3 sm:p-4" aria-label="Basket price and stock review">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="text-lg font-extrabold">Review selected items</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{lines.reduce((n,line)=>n+line.quantity,0)} units across {lines.length} options · Stock and prices checked on the server</p></div>
+        <div><h2 className="text-lg font-extrabold">Your cart</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{cartCount} units across {lines.length} options · Stock and prices checked on the server</p></div>
         <Button disabled={!lines.length||unavailableLines.length>0||quoteLoading||loading} onClick={()=>void reviewBasket()}>
           {quoteLoading?<Loader2 className="mr-2 size-4 animate-spin"/>:<CheckCircle2 className="mr-2 size-4"/>}
           {quoteLoading?'Checking catalogue…':'Check prices & stock'}
@@ -340,6 +349,11 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
         <p className="text-xs text-muted-foreground">Up to 15 options and 50 units per review.</p>
         {lines.length>0&&<Button variant="outline" size="sm" disabled={loading||quoteLoading} onClick={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}>Clear selection</Button>}
       </div>
+      {lines.length>0&&<div className="mt-3 space-y-1" aria-label="Cart items">{lines.map(line=>{
+        const product=data.products.find(p=>p.variants.some(v=>v.id===line.variantId))
+        const variant=product?.variants.find(v=>v.id===line.variantId)
+        return <div key={line.variantId} className="flex flex-wrap items-center justify-between gap-2 border-b py-1 text-sm"><span className="min-w-0 flex-1">{product?.name??'Unavailable item'} · {variant?.title??'Option'} × {line.quantity}</span><Button type="button" variant="ghost" size="sm" disabled={quoteLoading||loading} onClick={()=>selectQty(line.variantId,0,variant?.available??0)}>Remove</Button></div>
+      })}</div>}
       {unavailableLines.length>0&&!loading&&<p role="alert" className="mt-3 rounded-xl border p-3 text-sm">Some selected items are no longer available in the chosen quantity. Reduce their quantities or clear the selection to start again.</p>}
       {quoteError&&<div role="alert"  className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{quoteError}</div>}
       {quote&&<div className="mt-4 space-y-3 rounded-xl border bg-card p-4" role="status">
@@ -350,7 +364,7 @@ export default function MarketplaceStorefront({slug}:{slug:string}) {
         <div className="flex items-center justify-between gap-2"><span className="text-sm font-bold">Merchandise subtotal</span><strong className="text-xl tabular-nums text-primary">{price(quote.totalMinor)}</strong></div>
         <p className="text-xs text-muted-foreground">{quote.notice} Delivery fees, taxes, and final payment are not calculated. Checked at {new Date(quote.quotedAt).toLocaleTimeString()}.</p>
       </div>}
-      {!quote&&<p className="mt-3 text-xs text-muted-foreground">Select available variants above, then check the live catalogue. No inventory is held and no order or payment will be created.</p>}
+      {!quote&&<p className="mt-3 text-xs text-muted-foreground">Add available products to your cart, then check the live catalogue. No inventory is held and no order or payment will be created.</p>}
     </section>}
     {data.canManage&&<MarketplacePaymentSettings key={slug} slug={slug}/>}
     {user&&<MarketplaceRequests key={user.id+':'+slug+':'+data.canManage} slug={slug} seller={data.canManage} quote={quote} onInventoryChanged={load} onSubmitted={submitted=>setQuote(current=>current===submitted?null:current)}/>}
