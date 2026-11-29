@@ -1,0 +1,11 @@
+import {test,expect} from 'bun:test'
+import {readFileSync} from 'node:fs'
+const read=(screen:string)=>readFileSync(new URL('../screens/'+screen+'Screen.tsx',import.meta.url),'utf8')
+test('marketplace and meeting lobby cap oversized previews while preserving routine touch targets',()=>{
+ expect(read('Marketplace')).toContain('banner:{height:126')
+ expect(read('MarketplaceStore')).toContain('photoWrap:{height:158')
+ expect(read('MarketplaceStore')).toContain('qtyButton:{height:44,width:44')
+ expect(read('MeetingAccess')).toContain("aspectRatio:16/9,maxHeight:180")
+ expect(read('MeetingAccess')).toContain('primaryButton:{backgroundColor:mobileDesign.emerald,minHeight:44')
+ expect(read('MyTickets')).toContain("minHeight:44,justifyContent:'center'")
+})
