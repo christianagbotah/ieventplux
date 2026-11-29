@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef,useState } from 'react'
 import {
-  ActivityIndicator, FlatList, Linking,Platform,Pressable,findNodeHandle,NativeModules, Share, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, FlatList, Linking,Platform,Pressable,findNodeHandle,NativeModules, Share, StyleSheet, Text, TextInput, View, ScrollView,
 } from 'react-native'
 import {useCameraPermissions,useMicrophonePermissions} from 'expo-camera'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -19,6 +19,7 @@ import { Track, RoomEvent, ConnectionQuality } from 'livekit-client'
 import { api, ApiClientError, absoluteUrl } from '../api/client'
 import type { NativeMeetingScreenProps } from '../navigation'
 import {inCallInvitePath} from '../lib/in-call-invitation'
+import {meetingTrackKey,orderedMeetingTracks} from '../lib/meeting-track-layout'
 import {WaitingGuests} from '../components/WaitingGuests'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {useSession} from '../store/session'
@@ -99,9 +100,8 @@ function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave
         onPress={onLeave} style={[styles.controlButton,styles.leave]}>
         <Text style={styles.leaveIcon}>⌁</Text><Text style={styles.leaveText}>Leave</Text>
       </Pressable>
-    </View>
+    {screenAllowed&&!voiceOnly&&screenSupported?<Pressable accessibilityRole="button" disabled={working!==null} onPress={()=>{if(isScreenShareEnabled)void toggle('screen');else setSharePrompt({title:'Share your screen?',description:'Other meeting participants can see the screen you select. Close private information first. Your phone will ask you to confirm screen capture.',confirmLabel:'Continue to system prompt',onConfirm:()=>void toggle('screen')})}} style={[styles.controlButton,{backgroundColor:'#284b55'}]}><Text style={styles.pageText}>{working==='screen'?'Working…':isScreenShareEnabled?'Stop screen sharing':'Share screen'}</Text></Pressable>:null}</View>
     {screenAllowed&&!voiceOnly&&iosScreenShare?<ScreenCapturePickerView ref={screenCaptureRef}/>:null}
-    {screenAllowed&&!voiceOnly&&screenSupported?<Pressable accessibilityRole="button" disabled={working!==null} onPress={()=>{if(isScreenShareEnabled)void toggle('screen');else setSharePrompt({title:'Share your screen?',description:'Other meeting participants can see the screen you select. Close private information first. Your phone will ask you to confirm screen capture.',confirmLabel:'Continue to system prompt',onConfirm:()=>void toggle('screen')})}} style={[styles.pageButton,{alignItems:'center'}]}><Text style={styles.pageText}>{working==='screen'?'Updating screen sharing…':isScreenShareEnabled?'Stop screen sharing':'Share screen'}</Text></Pressable>:null}
     <ActionDialog prompt={sharePrompt} busy={working!==null} onDismiss={()=>setSharePrompt(null)}/>
   </View>
 }
@@ -113,12 +113,12 @@ function ParticipantTiles() {
   const tracks = useTracks([
     { source: Track.Source.Camera, withPlaceholder: true },
     { source: Track.Source.ScreenShare, withPlaceholder: false },
-  ])
+  ], {onlySubscribed:false})
   const [page, setPage] = useState(0)
   const pages = Math.max(1, Math.ceil(tracks.length / VISIBLE_TILES))
   const current = Math.min(page, pages - 1)
   const selected = useMemo(() =>
-    tracks.slice(current * VISIBLE_TILES, current * VISIBLE_TILES + VISIBLE_TILES),
+    orderedMeetingTracks(tracks).slice(current * VISIBLE_TILES, current * VISIBLE_TILES + VISIBLE_TILES),
   [tracks, current])
   const renderTile = ({ item }: { item: TrackReferenceOrPlaceholder }) => (
     <View style={styles.tile}>
@@ -136,7 +136,7 @@ function ParticipantTiles() {
     <View style={styles.participantsHeader}><Text style={styles.peopleCount}>{participants.length.toLocaleString('en-US')} participants</Text>
       <Text style={styles.tilesCount}>{tracks.length} available video tracks</Text></View>
     <FlatList data={selected} renderItem={renderTile}
-      keyExtractor={(item) => item.participant.identity + ':' + item.source}
+      keyExtractor={meetingTrackKey} removeClippedSubviews={false}
       numColumns={2} columnWrapperStyle={styles.tileRow}
       contentContainerStyle={styles.tiles} style={styles.grow}
       ListEmptyComponent={<Text style={styles.empty}>Waiting for video streams. Audio-only participants can still be heard.</Text>} />
@@ -161,7 +161,7 @@ function PersonalHostControls({meetingId,onLeave,waitingRoom}:{meetingId:string;
  const manage=(action:'end'|'remove',userId?:string)=>void run(async(account,current)=>{await api.personalMeetings.action(account,action,{id:meetingId,userId});if(action==='end'&&current())onLeave()})
  const share=()=>void run(async(account,current)=>{const d=await api.personalMeetings.detail(meetingId);if(!current())return;if(!d.access.canManage||d.meeting.id!==meetingId||d.meeting.status!=='LIVE')throw Error('Host access is no longer available.');let privateLink:unknown;if(d.meeting.visibility==='PRIVATE'){const r=await api.personalMeetings.action<{link:string}>(account,'invite',{id:meetingId});privateLink=r.link}if(!current())return;const path=inCallInvitePath({meetingId,visibility:d.meeting.visibility,status:d.meeting.status,canManage:d.access.canManage,privateLink});const url=path&&absoluteUrl(path);if(!url)throw Error('Secure meeting invitation unavailable.');await Share.share({message:url})})
  const guests=participants.filter(p=>p.identity!==user?.id),filtered=guests.filter(p=>(p.name||'Participant').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
- return <View style={styles.controls}><FeedbackDialog error={failure} blocked={!!prompt} onDismiss={()=>setFailure('')}/><Pressable accessibilityRole="button" accessibilityState={{expanded}} style={styles.pageButton} onPress={()=>{setExpanded(v=>!v);setQuery('')}}><Text style={styles.pageText}>{expanded?'Hide host controls':'Manage participants · '+guests.length}</Text></Pressable>{expanded?<><Pressable accessibilityRole="button" disabled={busy} style={styles.pageButton} onPress={()=>setPrompt({title:'Invite someone to this meeting?',description:'Public meetings use a public link. Private meetings create one invitation for one account, valid for 24 hours. Guests still need waiting-room approval when enabled.',confirmLabel:'Share invitation',onConfirm:share})}><Text style={styles.pageText}>Invite people</Text></Pressable>{waitingRoom&&user?<WaitingGuests meetingId={meetingId} userId={user.id}/>:null}{guests.length>4?<TextInput accessibilityLabel="Find participant" placeholder="Find participant" placeholderTextColor="#b5d7ca" style={styles.hostSearch} value={query} onChangeText={setQuery}/>:null}<FlatList style={{maxHeight:120}} data={filtered} keyExtractor={p=>p.identity} ListEmptyComponent={<Text style={styles.pageText}>{guests.length?'No matching participants.':'No other participants yet.'}</Text>} renderItem={({item})=><View style={styles.participantsHeader}><Text style={[styles.pageText,{flex:1}]} numberOfLines={1}>{item.name||'Participant'}</Text><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+(item.name||'participant')} style={styles.pageButton} disabled={busy} onPress={()=>setPrompt({title:'Remove participant?',description:'This member will lose admission to this meeting.',confirmLabel:'Remove',destructive:true,onConfirm:()=>manage('remove',item.identity)})}><Text style={styles.pageText}>Remove</Text></Pressable></View>}/><Pressable accessibilityRole="button" style={styles.pageButton} disabled={busy} onPress={()=>setPrompt({title:'End meeting for everyone?',description:'All participants will be disconnected.',confirmLabel:'End meeting',destructive:true,onConfirm:()=>manage('end')})}><Text style={styles.leaveText}>End meeting for everyone</Text></Pressable></>:null}<ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/></View>
+ return <View style={styles.controls}><FeedbackDialog error={failure} blocked={!!prompt} onDismiss={()=>setFailure('')}/><Pressable accessibilityRole="button" accessibilityState={{expanded}} style={styles.pageButton} onPress={()=>{setExpanded(v=>!v);setQuery('')}}><Text style={styles.pageText}>{expanded?'Hide host controls':'Manage participants · '+guests.length}</Text></Pressable>{expanded?<ScrollView style={{maxHeight:180}} contentContainerStyle={{gap:6}} nestedScrollEnabled><View style={styles.buttonRow}><Pressable accessibilityRole="button" disabled={busy} style={[styles.pageButton,{flex:1}]} onPress={()=>setPrompt({title:'Invite someone to this meeting?',description:'Public meetings use a public link. Private meetings create one invitation for one account, valid for 24 hours. Guests still need waiting-room approval when enabled.',confirmLabel:'Share invitation',onConfirm:share})}><Text style={styles.pageText}>Invite people</Text></Pressable><Pressable accessibilityRole="button" style={[styles.pageButton,{flex:1}]} disabled={busy} onPress={()=>setPrompt({title:'End meeting for everyone?',description:'All participants will be disconnected.',confirmLabel:'End meeting',destructive:true,onConfirm:()=>manage('end')})}><Text style={styles.leaveText}>End for all</Text></Pressable></View>{guests.length>4?<TextInput accessibilityLabel="Find participant" placeholder="Find participant" placeholderTextColor="#b5d7ca" style={styles.hostSearch} value={query} onChangeText={setQuery}/>:null}{!filtered.length&&<Text style={styles.pageText}>{guests.length?'No matching participants.':'No other participants yet.'}</Text>}{filtered.map(item=><View key={item.identity} style={styles.participantsHeader}><Text style={[styles.pageText,{flex:1}]} numberOfLines={1}>{item.name||'Participant'}</Text><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+(item.name||'participant')} style={styles.pageButton} disabled={busy} onPress={()=>setPrompt({title:'Remove participant?',description:'This member will lose admission to this meeting.',confirmLabel:'Remove',destructive:true,onConfirm:()=>manage('remove',item.identity)})}><Text style={styles.pageText}>Remove</Text></Pressable></View>)}</ScrollView>:null}{waitingRoom&&user?<WaitingGuests meetingId={meetingId} userId={user.id} compact/>:null}<ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/></View>
 }
 
 export default function NativeMeetingRoom({ navigation, route }: NativeMeetingScreenProps) {
@@ -227,7 +227,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
       <PremiumBackdrop mode="midnight"/>
       <View style={styles.headerMark}><Text style={styles.headerMarkText}>✦</Text></View>
       <View style={styles.grow}>
-        <Text style={styles.heading}>{title||'iEventPlux Meeting'}</Text>
+        <Text numberOfLines={1} style={styles.heading}>{title||'iEventPlux Meeting'}</Text>
         <Text style={styles.subheading}>{connected?'●  Connected securely':'◌  Connecting to secure room…'}</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Leave meeting" onPress={leave} style={styles.headerLeave}>
@@ -265,30 +265,30 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
 
 const styles=StyleSheet.create({
   screen:{flex:1,backgroundColor:'#091b24'},
-  header:{padding:15,flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:'#ffffff22',gap:10,backgroundColor:mobileDesign.forestDeep,overflow:'hidden'},
+  header:{padding:9,flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:'#ffffff22',gap:10,backgroundColor:mobileDesign.forestDeep,overflow:'hidden'},
   headerMark:{width:41,height:41,backgroundColor:'#ffffff25',borderRadius:14,alignItems:'center',justifyContent:'center'},
   headerMarkText:{color:'#c7f8df',fontSize:22},grow:{flex:1},
   heading:{color:'#fff',fontSize:16,fontWeight:'900',letterSpacing:-.2},subheading:{color:'#c3e4d9',fontSize:11,marginTop:5,fontWeight:'700'},
   headerLeave:{backgroundColor:'#a63534',paddingHorizontal:15,minHeight:43,justifyContent:'center',borderRadius:14},
   leaveText:{color:'#fff',fontSize:12,fontWeight:'900'},
-  participantsHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:9,paddingHorizontal:15,paddingTop:15,paddingBottom:11},
+  participantsHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:9,paddingHorizontal:9,paddingTop:6,paddingBottom:5},
   peopleCount:{color:'#fff',fontSize:14,fontWeight:'900'},tilesCount:{color:'#b5d7ca',fontSize:11,fontWeight:'700'},
   tiles:{paddingHorizontal:8,paddingBottom:16},tileRow:{gap:8,marginBottom:8},
   tile:{flex:1,minWidth:0,borderRadius:18,backgroundColor:'#142d36',overflow:'hidden',borderColor:'#ffffff20',borderWidth:1},
-  video:{width:'100%',aspectRatio:4/3},placeholder:{backgroundColor:'#14333d',justifyContent:'center',alignItems:'center'},
-  placeholderName:{color:'#b7d9d1',fontSize:12,fontWeight:'700'},tileCaption:{color:'#fff',padding:10,fontWeight:'800',fontSize:11},
+  video:{width:'100%',aspectRatio:16/10,maxHeight:170},placeholder:{backgroundColor:'#14333d',justifyContent:'center',alignItems:'center'},
+  placeholderName:{color:'#b7d9d1',fontSize:12,fontWeight:'700'},tileCaption:{color:'#fff',padding:5,fontWeight:'800',fontSize:11},
   empty:{color:'#c9e4dc',padding:24,textAlign:'center',fontSize:13,lineHeight:20},
   pagination:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',padding:10,gap:8},
-  pageButton:{borderRadius:13,borderWidth:1,borderColor:'#507a6d',padding:12,minHeight:44,justifyContent:'center'},
+  pageButton:{borderRadius:10,borderWidth:1,borderColor:'#507a6d',padding:7,minHeight:44,justifyContent:'center'},
   hostSearch:{color:'#fff',borderColor:'#507a6d',borderWidth:1,borderRadius:12,minHeight:44,paddingHorizontal:12},
   pageText:{color:'#e1f7ea',fontSize:12,fontWeight:'800'},
-  controls:{paddingHorizontal:11,paddingVertical:13,borderTopWidth:1,borderColor:'#ffffff2a',backgroundColor:'#0d2732',gap:8},
+  controls:{paddingHorizontal:8,paddingVertical:6,borderTopWidth:1,borderColor:'#ffffff2a',backgroundColor:'#0d2732',gap:8},
   buttonRow:{flexDirection:'row',gap:10},
-  controlButton:{flex:1,minHeight:66,borderRadius:18,backgroundColor:'#e4f5ea',alignItems:'center',justifyContent:'center',gap:4,padding:7},
+  controlButton:{flex:1,minHeight:48,borderRadius:12,backgroundColor:'#e4f5ea',alignItems:'center',justifyContent:'center',gap:4,padding:7},
   controlText:{color:'#0e5b4d',fontSize:11,fontWeight:'900'},controlIcon:{color:'#0e5b4d',fontSize:21,fontWeight:'900'},
   controlOff:{backgroundColor:'#cad5d0'},leave:{backgroundColor:'#b53d3d'},leaveIcon:{color:'#fff',fontSize:22,fontWeight:'900'},
   errorCard:{padding:14,backgroundColor:'#562926',gap:10},error:{color:'#ffe1dd',fontSize:12,lineHeight:20},
   errorClose:{borderRadius:13,borderColor:'#e9a29e',borderWidth:1,padding:12,alignSelf:'flex-start'},
   loading:{flex:1,justifyContent:'center',alignItems:'center',gap:15},loadingText:{color:'#d1f5e9',fontSize:13,fontWeight:'700'},
-  footer:{paddingHorizontal:14,paddingVertical:11,textAlign:'center',color:'#9bc6b8',fontSize:9,lineHeight:15,fontWeight:'800',letterSpacing:.2},
+  footer:{paddingHorizontal:8,paddingVertical:3,textAlign:'center',color:'#9bc6b8',fontSize:9,lineHeight:15,fontWeight:'800',letterSpacing:.2},
 })

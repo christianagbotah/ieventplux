@@ -26,7 +26,7 @@ test('in-call camera and mic toggles ask native OS permissions when enabled from
 test('native meeting keeps paginated tiles without restricting the server participant count',()=>{
   const code=screen('NativeMeetingRoom')
   expect(code).toContain('const VISIBLE_TILES = 8')
-  expect(code).toContain('tracks.slice(current * VISIBLE_TILES')
+  expect(code).toContain('orderedMeetingTracks(tracks).slice(current * VISIBLE_TILES')
   expect(code).toContain('participants.length.toLocaleString')
   expect(code).not.toContain('participants.slice(0,8)')
   expect(code).toContain('onDisconnected={()=>{setConnected(false);setDisconnected(true)}}')
@@ -42,3 +42,5 @@ test('iOS screen publishing is opt-in and invokes native picker only after expli
 test('in-call host share is explicitly confirmed, server checked, and scoped to the current account',()=>{const code=screen('NativeMeetingRoom');expect(code).toContain('Invite people');expect(code).toContain('api.personalMeetings.detail(meetingId)');expect(code).toContain('inCallInvitePath(');expect(code).toContain('await Share.share({message:url})');expect(code).toContain('entryAccount===user.id');expect(code).toContain('if(!sessionMatches)return');expect(code).toContain('accessibilityLabel="Find participant"')})
 
 test('room return is account-scoped and uses fresh server admission rather than persisting media credentials',()=>{const code=screen('PersonalMeetingsScreen');expect(code).toContain("key={user.id+':'+(meetingId??'')}");expect(code).toContain('meetingLinkId(route.params?.meetingId)');expect(code).toContain('returnRoom=useRef(initialMeetingId)');expect(code).toContain('api.personalMeetings.detail(id)');expect(code).toContain('revision===focusRevision.current');expect(code).toContain('setCamera(false)')})
+
+test('native video list retains mounted surfaces and uses stable source keys',()=>{const code=screen('NativeMeetingRoom');expect(code).toContain('keyExtractor={meetingTrackKey} removeClippedSubviews={false}');expect(code).toContain('onlySubscribed:false');expect(code).toContain('maxHeight:170');expect(code).toContain('compact/>')})
