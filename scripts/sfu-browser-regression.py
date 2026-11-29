@@ -30,20 +30,24 @@ with sync_playwright() as p:
         print('PASS 8 synthetic participants, 2 video and 2 audio subscriptions per receiving browser',flush=True)
         # A subscribed element can appear healthy while its decoded frames have
         # stopped. Observe each publisher separately on the same receiving page.
-        def verify_progress(receiver):
+        def verify_progress(receiver,previous=None):
+            if previous is not None:
+                receiver.wait_for_function("""old=>{const v=window.sfuFixture.videoProgress()[\"qa-0:camera\"];return v&&v.ready&&v.sid&&v.sid!==old}""",arg=previous,timeout=45000)
             receiver.wait_for_function("""()=>Object.values(window.sfuFixture.videoProgress()).filter(v=>v.ready).length===2""",timeout=45000)
             baseline=receiver.evaluate('()=>window.sfuFixture.videoProgress()')
             assert len(baseline)==2,baseline
             receiver.wait_for_function("""before=>Object.entries(before).every(([key,v])=>{
                 const current=window.sfuFixture.videoProgress()[key]
-                return current&&current.ready&&current.frames>=v.frames+5&&current.time>v.time
+                return current&&current.sid===v.sid&&current.ready&&current.frames>=v.frames+5&&current.time>v.time
             })""",arg=baseline,timeout=20000)
         verify_progress(pages[2])
         # Explicitly remove and republish the camera while keeping the same account
         # and audio publication. The remote viewer must regain both video streams.
         for _ in range(2):
+            previous=pages[2].evaluate('()=>window.sfuFixture.videoProgress()["qa-0:camera"].sid')
+            assert previous
             pages[0].evaluate('()=>window.sfuFixture.republishCamera()')
-            verify_progress(pages[2])
+            verify_progress(pages[2],previous)
             wait_count(8)
         print('PASS sustained decoded frame progress and repeated camera republish',flush=True)
         # Close one local SDK signaling socket; wait for the SDK to resume.
