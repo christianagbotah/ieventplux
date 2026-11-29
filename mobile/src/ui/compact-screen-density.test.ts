@@ -9,3 +9,12 @@ test('marketplace and meeting lobby cap oversized previews while preserving rout
  expect(read('MeetingAccess')).toContain('primaryButton:{backgroundColor:mobileDesign.emerald,minHeight:44')
  expect(read('MyTickets')).toContain("minHeight:44,justifyContent:'center'")
 })
+
+test('social and meeting directory screens retain compact media and grouped actions',()=>{
+ expect(read('Following')).toContain('poster:{height:158')
+ expect(read('LiveHub')).toContain('imageWrap:{height:158')
+ expect(read('DirectMessages')).toContain('minHeight:44,padding:8')
+ expect(read('Services')).toContain('minHeight:44,backgroundColor')
+ expect(read('PersonalMeetings')).toContain("flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6")
+ expect(read('PersonalMeetings')).toContain('{!m&&<View style={s.hero}>')
+})

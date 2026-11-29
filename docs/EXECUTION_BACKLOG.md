@@ -184,3 +184,7 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 ### Compact live meeting workspace — 2026-11-29
 - [ ] Bound web video tiles on phones and desktop; two-column mobile grid, non-clipping compact toolbar, compact waiting admission and host actions; stable participant/source identities, include unsubscribed publications, native clipping disabled. CI and real-device media continuity acceptance required. No participant capacity restriction added.
+
+### Compact platform rollout — 2026-11-29
+- [x] PRs #209–211 merged; combined web 814b888 deployed from verified CI package; merged main e0c550b CI passed. Android emulator visual QA on earlier 0a171b5 passed; newest combined APK in CI build 46211039123. Physical device and sustained remote media acceptance not yet certified.
+- [ ] Compact custom native messaging, feed, live hub, notifications, services and meeting directory action rows; validate full CI and final APK. Continue screen-specific audit.
