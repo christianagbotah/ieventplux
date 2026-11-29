@@ -18,7 +18,7 @@ export function MarketplaceActivity({userId}:{userId:string}){
  useEffect(()=>{setData(null);void load();const refresh=()=>{if(document.visibilityState==='visible')void load()};const t=window.setInterval(refresh,15000);window.addEventListener('ievx:marketplace-changed',refresh);return()=>{epoch.current++;clearInterval(t);window.removeEventListener('ievx:marketplace-changed',refresh)}},[load])
  return <section className="space-y-3 rounded-xl border bg-card p-3" aria-label="Purchase activity">
   <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">Purchase activity</h2><Button size="sm" variant="outline" disabled={busy} onClick={()=>void load()}>Refresh</Button></div>
-  <div className="flex gap-2"><Button size="sm" variant={role==='buyer'?'default':'outline'} onClick={()=>{setData(null);setRole('buyer')}}>My purchases</Button><Button size="sm" variant={role==='seller'?'default':'outline'} onClick={()=>{setData(null);setRole('seller')}}>Incoming requests</Button></div>
+  <div className="flex gap-2"><Button size="sm" variant={role==='buyer'?'default':'outline'} onClick={()=>{if(role!=='buyer'){setData(null);setRole('buyer')}}}>My purchases</Button><Button size="sm" variant={role==='seller'?'default':'outline'} onClick={()=>{if(role!=='seller'){setData(null);setRole('seller')}}}>Incoming requests</Button></div>
   <p className="text-xs text-muted-foreground">Track seller responses, reservations and checkout drafts. A request is not a paid or confirmed order.</p>
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {busy&&!data&&<p role="status">Loading activity…</p>}
