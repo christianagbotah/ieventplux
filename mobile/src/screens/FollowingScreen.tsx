@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native, private-by-default Following timeline: real server events and updates. */
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,View} from 'react-native'
@@ -9,6 +10,7 @@ import type {FollowingScreenProps} from '../navigation'
 
 type FeedRow=NativeFollowingPage['items'][number]
 export default function FollowingScreen({navigation}:FollowingScreenProps){
+ const styles=useAdaptiveStyles(baseStyles)
   const {status}=useSession()
   const [items,setItems]=useState<FeedRow[]>([])
   const [followingCount,setFollowingCount]=useState(0)
@@ -87,6 +89,7 @@ export default function FollowingScreen({navigation}:FollowingScreenProps){
 }
 
 function FeedCard({item,onPress}:{item:FeedRow;onPress:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
   const cover=item.event.coverImageUrl?absoluteUrl(item.event.coverImageUrl):null
   return <Pressable accessibilityRole="button" accessibilityLabel={'Open '+item.event.title} onPress={onPress}
     style={({pressed})=>[styles.card,pressed&&{opacity:.82}]}>
@@ -107,7 +110,7 @@ function FeedCard({item,onPress}:{item:FeedRow;onPress:()=>void}){
   </Pressable>
 }
 
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:mobileDesign.layout.edge,paddingTop:10,paddingBottom:24},
   hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:20,padding:14,marginBottom:10,overflow:'hidden'},
   heroKicker:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},heroKickerText:{fontSize:10,fontWeight:'900',letterSpacing:1.3,color:mobileDesign.emerald},

@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Premium, native account hub with clear web-only advanced handoffs. */
 import { useState } from 'react'
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
@@ -10,6 +11,7 @@ import type { AccountScreenProps } from '../navigation'
 
 type Glyph = 'ticket'|'event'|'organizer'|'store'|'scanner'|'settings'|'spark'|'message'|'meeting'
 export default function AccountScreen({ navigation }: AccountScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles)
   const { user, memberships, signOut } = useSession()
   const [busy, setBusy] = useState(false)
   const [linkError, setLinkError] = useState('')
@@ -50,7 +52,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
     </View>
 
     <View style={styles.quickGrid}><QuickTile kind="event" title="Create & manage" detail="Events, organizations and stores" onPress={()=>navigation.navigate('CreateHub')}/><QuickTile kind="store" title="Seller Studio" detail="My stores and inventory" onPress={()=>navigation.navigate('SellerStudio')}/></View>
-    {user&&<View style={[styles.menu,{padding:14,marginBottom:20,gap:10}]}><Text style={styles.rowTitle}>{user.emailVerifiedAt?'✓ Email verified':'Verify your email'}</Text>{!user.emailVerifiedAt?<><Text style={styles.rowDetail}>Verify your email to publish stores and access account features.</Text><Pressable accessibilityRole="button" onPress={()=>navigation.navigate('VerifyEmail')} style={{minHeight:44,justifyContent:'center'}}><Text style={{color:mobileDesign.emerald,fontWeight:'700'}}>Verify email address ›</Text></Pressable></>:null}</View>}
+    {user&&<View style={[styles.menu,{padding:14,marginBottom:20,gap:10}]}><Text style={styles.rowTitle}>{user.emailVerifiedAt?'✓ Email verified':'Verify your email'}</Text>{!user.emailVerifiedAt?<><Text style={styles.rowDetail}>Verify your email to publish stores and access account features.</Text><Pressable accessibilityRole="button" onPress={()=>navigation.navigate('VerifyEmail')} style={{minHeight:44,justifyContent:'center'}}><Text style={styles.rowTitle}>Verify email address ›</Text></Pressable></>:null}</View>}
     <SectionHeading title="Your account"/>
     <View style={styles.quickGrid}>
       <QuickTile kind="ticket" title="My tickets" detail="Passes & QR codes" onPress={()=>navigation.navigate('MyTickets')}/>
@@ -80,6 +82,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
 }
 
 function QuickTile({kind,title,detail,onPress}:{kind:Glyph;title:string;detail:string;onPress:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
   const {width,fontScale}=useWindowDimensions()
   return <Pressable style={({pressed})=>[styles.quickTile,(width<340||fontScale>1.25)&&styles.quickFull,pressed&&{opacity:.8,transform:[{scale:.985}]}]}
     accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
@@ -89,6 +92,7 @@ function QuickTile({kind,title,detail,onPress}:{kind:Glyph;title:string;detail:s
   </Pressable>
 }
 function MenuRow({kind,title,detail,onPress,web=false}:{kind:Glyph;title:string;detail:string;onPress:()=>void;web?:boolean}){
+ const styles=useAdaptiveStyles(baseStyles)
   return <Pressable accessibilityRole="button" accessibilityLabel={title} style={({pressed})=>[styles.row,pressed&&{opacity:.7}]} onPress={onPress}>
     <TileGlyph kind={kind} size={36}/>
     <View style={styles.rowCopy}><Text style={styles.rowTitle}>{title}</Text><Text style={styles.rowDetail}>{detail}</Text></View>
@@ -97,7 +101,7 @@ function MenuRow({kind,title,detail,onPress,web=false}:{kind:Glyph;title:string;
   </Pressable>
 }
 
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:mobileDesign.layout.edge,paddingTop:8,paddingBottom:24},
   profile:{borderRadius:14,overflow:'hidden',padding:10,marginBottom:12,backgroundColor:mobileDesign.forestDeep,
     shadowColor:mobileDesign.forestDeep,shadowOpacity:.08,shadowRadius:20,shadowOffset:{width:0,height:12},elevation:6},

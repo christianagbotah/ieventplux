@@ -1,3 +1,4 @@
+import {useAdaptiveStyles,LightSurface} from '../ui/AppearanceProvider'
 /**
  * Discover — GET /api/v1/discovery/home.
  *
@@ -44,6 +45,7 @@ type ListState =
   | { status: 'ready'; home: DiscoveryHome }
 
 export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles)
   const { status } = useSession()
   const { width, fontScale } = useWindowDimensions()
   const singleColumn = width < 340 || fontScale > 1.25
@@ -248,7 +250,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
               value={search}
               onChangeText={setSearch}
               placeholder="Search events or cities"
-              placeholderTextColor={theme.colors.textMuted}
+              placeholderTextColor={styles.meta.color}
               autoCorrect={false}
               returnKeyType="search"
               accessibilityLabel="Search events"
@@ -406,18 +408,19 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
         <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={theme.colors.primary} />
       }
     />
-    <DiscoverFilterSheet visible={filterOpen} filters={activeFilters} categories={state.home.categories}
+    <LightSurface><DiscoverFilterSheet visible={filterOpen} filters={activeFilters} categories={state.home.categories}
       countries={countries} onClose={()=>setFilterOpen(false)} onApply={next=>{
         setSearch(next.q);setCategory(next.category || 'all')
         setAdvanced({country:next.country,city:next.city,mode:next.mode,price:next.price,when:next.when,sort:next.sort??''})
         setFilterOpen(false)
         listRef.current?.scrollToOffset({offset:0,animated:true})
-      }} />
+      }} /></LightSurface>
     </View>
   )
 }
 
 function FeaturedEventCard({ event, onPress }: { event: DiscoveryEventCard; onPress: () => void }) {
+ const styles=useAdaptiveStyles(baseStyles)
   return <Pressable style={({pressed}) => [styles.featuredCard, pressed && styles.cardPressed]}
     onPress={onPress} accessibilityRole="button" accessibilityLabel={'View featured event ' + event.title}>
     {event.coverImageUrl ? <Image source={{uri:event.coverImageUrl}} style={styles.featuredImage} accessibilityLabel={event.title+' event artwork'} />
@@ -432,6 +435,7 @@ function FeaturedEventCard({ event, onPress }: { event: DiscoveryEventCard; onPr
 }
 
 function LiveNowCard({ event, onPress }: { event: DiscoveryHome['liveNow'][number]; onPress: () => void }) {
+ const styles=useAdaptiveStyles(baseStyles)
   return (
     <Pressable
       style={({ pressed }) => [styles.liveCard, pressed && styles.cardPressed]}
@@ -466,6 +470,7 @@ function LiveNowCard({ event, onPress }: { event: DiscoveryHome['liveNow'][numbe
 }
 
 function EventRow({ event, onPress }: { event: DiscoveryEventCard; onPress: () => void }) {
+ const styles=useAdaptiveStyles(baseStyles)
   const priceLabel = discoveryPriceLabel(event.ticketTypes??[],formatMinor)
   return <Pressable style={({pressed}) => [styles.card,pressed && styles.cardPressed]}
     onPress={onPress} accessibilityRole="button" accessibilityLabel={'Open event ' + event.title}>
@@ -491,7 +496,7 @@ function EventRow({ event, onPress }: { event: DiscoveryEventCard; onPress: () =
   </Pressable>
 }
 
-const styles = StyleSheet.create({
+const baseStyles=StyleSheet.create({
   list: { backgroundColor: theme.colors.bg },
   listContent: { paddingHorizontal: mobileDesign.layout.edge, paddingTop: 8, paddingBottom: 24 },
   introRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },

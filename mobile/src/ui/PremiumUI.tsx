@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from './AppearanceProvider'
 /**
  * iEventPlux mobile visual foundation.
  * Screens remain genuine React Native views, not embedded web pages.
@@ -50,26 +51,29 @@ export function PremiumBackdrop({mode='emerald'}:{mode?:'emerald'|'midnight'|'oc
 export function SectionHeading({eyebrow,title,subtitle,action,onAction}:{
   eyebrow?:string; title:string; subtitle?:string; action?:string;onAction?:()=>void
 }){
-  return <View style={styles.sectionHeading}>
-    <View style={styles.sectionMain}>
-      {eyebrow?<Text style={styles.eyebrow}>{eyebrow.toUpperCase()}</Text>:null}
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {subtitle?<Text style={styles.sectionSubtitle}>{subtitle}</Text>:null}
+  const themed=useAdaptiveStyles(styles)
+  return <View style={themed.sectionHeading}>
+    <View style={themed.sectionMain}>
+      {eyebrow?<Text style={themed.eyebrow}>{eyebrow.toUpperCase()}</Text>:null}
+      <Text style={themed.sectionTitle}>{title}</Text>
+      {subtitle?<Text style={themed.sectionSubtitle}>{subtitle}</Text>:null}
     </View>
-    {action&&onAction?<Pressable accessibilityRole="button" onPress={onAction} style={styles.sectionAction}><Text style={styles.sectionActionText}>{action}  ›</Text></Pressable>:null}
+    {action&&onAction?<Pressable accessibilityRole="button" onPress={onAction} style={themed.sectionAction}><Text style={themed.sectionActionText}>{action}  ›</Text></Pressable>:null}
   </View>
 }
 
 export function SurfaceCard({children,style,padding=10}:{children:ReactNode;style?:ViewStyle;padding?:number}){
-  return <View style={[styles.card,{padding},style]}>{children}</View>
+  const themed=useAdaptiveStyles(styles)
+  return <View style={[themed.card,{padding},style]}>{children}</View>
 }
 
 export function PremiumButton({label,onPress,secondary=false,disabled=false,wide=false,fullWidth=false}:{
   label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean;wide?:boolean;fullWidth?:boolean
 }){
+  const themed=useAdaptiveStyles(styles)
   return <Pressable accessibilityRole="button" disabled={disabled} accessibilityLabel={label} accessibilityState={{disabled}} onPress={onPress}
-    style={({pressed})=>[styles.button,secondary&&styles.buttonAlt,wide&&styles.buttonWide,fullWidth&&styles.buttonFull,(disabled||pressed)&&{opacity:.72}]}>
-    <Text style={[styles.buttonText,secondary&&styles.buttonAltText]}>{label}</Text>
+    style={({pressed})=>[themed.button,secondary&&themed.buttonAlt,wide&&themed.buttonWide,fullWidth&&themed.buttonFull,(disabled||pressed)&&{opacity:.72}]}>
+    <Text style={[themed.buttonText,secondary&&themed.buttonAltText]}>{label}</Text>
   </Pressable>
 }
 

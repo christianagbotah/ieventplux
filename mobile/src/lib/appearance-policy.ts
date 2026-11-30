@@ -1,0 +1,16 @@
+export type AppearancePreference='system'|'light'|'dark'
+export const DARK_SURFACE_ROUTES=['Discover','CreateHub','Following','LiveHub','Notifications','Account','AccountSettings'] as const
+export function appearancePreference(value:unknown):AppearancePreference{return value==='light'||value==='dark'?value:'system'}
+export function prefersDark(preference:AppearancePreference,system:string|null|undefined){return preference==='dark'||(preference==='system'&&system==='dark')}
+export function supportsDarkSurface(route:string|undefined){return DARK_SURFACE_ROUTES.some(name=>name===route)}
+export const darkSurface={canvas:'#101a23',card:'#1b2933',text:'#f1f5f9',muted:'#b5c4d1',accent:'#8de0c7',soft:'#203e3b',border:'#405460'} as const
+const backgrounds:Record<string,string>={'#fff':darkSurface.card,'#ffffff':darkSurface.card,'#f5f7fa':darkSurface.canvas,'#e9f7f2':darkSurface.soft,'#e7f5f0':darkSurface.soft,'#edf7f4':darkSurface.soft,'#d6f9e9':darkSurface.soft,'#e5eaef':darkSurface.border,'#f9eeee':'#40282b','#fdf2f2':'#40282b','#fff0ef':'#40282b','#fff0ed':'#40282b','#fff0eb':'#40282b'}
+const foregrounds:Record<string,string>={'#142231':darkSurface.text,'#162333':darkSurface.text,'#5c6d7e':darkSurface.muted,'#59697b':darkSurface.muted,'#087a6d':darkSurface.accent,'#06594f':darkSurface.accent,'#a73530':'#ffb4ae','#a9443e':'#ffb4ae','#dc2626':'#ffb4ae','#b74643':'#ffb4ae'}
+const borders:Record<string,string>={'#e5eaef':darkSurface.border,'#d6eadf':darkSurface.border,'#d1eadf':darkSurface.border,'#c6e6da':darkSurface.border,'#f1d1d1':'#714448'}
+export function adaptiveColor(property:string,value:string){
+ const key=value.toLowerCase()
+ if(property==='color')return foregrounds[key]??value
+ if(property==='backgroundColor')return backgrounds[key]??value
+ if(property==='borderColor'||property==='borderTopColor'||property==='borderBottomColor')return borders[key]??value
+ return value
+}

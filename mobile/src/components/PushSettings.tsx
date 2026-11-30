@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useState,useCallback} from 'react'
 import {ActivityIndicator,AppState,Linking,Pressable,StyleSheet,Text,View} from 'react-native'
 import {canConfigurePush,disablePush,enablePush,localPushState} from '../lib/push-registration'
@@ -5,6 +6,7 @@ import {mobileDesign} from '../ui/PremiumUI'
 import {hasFreshPushLease} from '../lib/push-registration-policy'
 import {useFocusEffect} from '@react-navigation/native'
 export default function PushSettings({userId}:{userId:string}){
+ const styles=useAdaptiveStyles(baseStyles)
  const [busy,setBusy]=useState(false)
  const [registered,setRegistered]=useState(false)
  const [desired,setDesired]=useState(false)
@@ -43,7 +45,7 @@ export default function PushSettings({userId}:{userId:string}){
   {!!notice&&<Text accessibilityLiveRegion="polite" style={styles.detail}>{notice}</Text>}
  </View>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
  card:{padding:14,gap:8,backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,marginBottom:20},
  title:{fontSize:15,fontWeight:'700',color:mobileDesign.ink},detail:{fontSize:13,color:mobileDesign.inkMuted,lineHeight:19},
  button:{minHeight:44,alignSelf:'flex-start',paddingHorizontal:12,borderRadius:22,backgroundColor:mobileDesign.mintSoft,justifyContent:'center'},buttonText:{fontWeight:'700',color:mobileDesign.emerald,fontSize:14}
