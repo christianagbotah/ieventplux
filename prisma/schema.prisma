@@ -2034,6 +2034,7 @@ model ServiceProviderProfile {
   serviceDescription String
   reviewStatus String @default("PENDING")
   published Boolean @default(false)
+  featuredUntil DateTime?
   jurisdictionApproved Boolean @default(false)
   credentialValidUntil DateTime?
   availabilityState String @default("OFFLINE")
@@ -2050,6 +2051,7 @@ model ServiceProviderProfile {
   @@unique([ownerId, category, country])
   @@index([country, category, published, reviewStatus])
   @@index([ownerId, createdAt])
+  @@index([featuredUntil])
 }
 
 // A non-binding enquiry and one immutable provider quotation; no booking or payment.
