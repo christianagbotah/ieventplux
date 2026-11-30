@@ -20,7 +20,7 @@ export async function postTicketReceipt(tx: Prisma.TransactionClient, input:{
  ].filter(x=>x.amountMinor>0)
  // PostgreSQL nullable unique columns do not protect platform account creation.
  // Serialize account lookup/creation in deterministic order for this posting path.
- const entries=[]
+ const entries:{accountId:string;direction:string;amountMinor:number}[]=[]
  for(const line of lines.sort((a,b)=>(a.orgId??'') .localeCompare(b.orgId??'')||a.code.localeCompare(b.code))){
   const scope=line.orgId??'platform'
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext('ticket-receipt-account:' || ${scope}),hashtext(${line.code}))`
