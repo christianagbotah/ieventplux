@@ -22,6 +22,7 @@ import { PlannerPanel } from '../components/PlannerPanel'
 import { usePortal } from '../store'
 import { countryLabel } from '../lib/global-locations'
 import { HeroSpotlight } from '../components/HeroSpotlight'
+import { DiscoverActivity } from '../components/DiscoverActivity'
 import { useToast } from '@/hooks/use-toast'
 import { comparePath, parseCompareIds } from '@/server/public-event-compare'
 
@@ -379,7 +380,8 @@ export default function Discover({ route }: { route: Route }) {
 
   const sponsoredEvents = home?.sponsored ?? []
   // Featured (or first upcoming) gathering powers the hero CTA.
-  const primaryEvent = home?.featured[0] ?? home?.upcoming[0]
+  const heroEvents = Array.from(new Map([...(home?.featured??[]),...(home?.upcoming??[])].map(e=>[e.id,e])).values()).slice(0,3)
+  const primaryEvent = heroEvents[heroIndex%Math.max(1,heroEvents.length)]
   const otherFeatured = (home?.featured ?? []).filter((event) => event.id !== primaryEvent?.id)
 
   return (
@@ -598,13 +600,13 @@ export default function Discover({ route }: { route: Route }) {
                   <div key={heroIndex} className="ievx-hero-story-enter" aria-live="off">
                     <span className="ievx-hero-kicker">
                       <span className="size-2 rounded-full bg-[#7cdec4]" aria-hidden />
-                      {heroStory.kicker}
+                      {primaryEvent?'Discover real events':heroStory.kicker}
                     </span>
                     <h1 className="ievx-hero-title">
-                      {heroStory.line}
-                      <span className="ml-1 text-[#b2e7d5] lg:ml-0 lg:block">{heroStory.accent}</span>
+                      {primaryEvent?primaryEvent.title:heroStory.line}
+                      <span className="ml-1 text-[#b2e7d5] lg:ml-0 lg:block">{primaryEvent?(primaryEvent.city??'Explore the event'):heroStory.accent}</span>
                     </h1>
-                    <p className="ievx-hero-copy hidden lg:block">{heroStory.description}</p>
+                    <p className="ievx-hero-copy hidden lg:block">{primaryEvent?(primaryEvent.summary??'View details and tickets.'):heroStory.description}</p>
                   </div>
                   <div className="ievx-hero-cta hidden flex-wrap items-center gap-2.5 lg:flex">
                     <button type="button" className="ievx-hero-action"
@@ -624,7 +626,7 @@ export default function Discover({ route }: { route: Route }) {
                   </div>
 
                   <div className="ievx-hero-cta flex flex-wrap items-center gap-2 lg:hidden">
-                    {heroIndex === 0 && primaryEvent ? (
+                    {primaryEvent ? (
                       <button type="button" className="ievx-hero-action" onClick={() => navigate('/event/' + primaryEvent.slug)} aria-label={'See featured event ' + primaryEvent.title}>View event <ArrowRight className="size-4" aria-hidden /></button>
                     ) : heroIndex === 1 ? (
                       <button type="button" className="ievx-hero-action" onClick={() => { setBrowseAll(true); applyFilter('mode', 'ONLINE') }}>Explore online <ArrowRight className="size-4" aria-hidden /></button>
@@ -671,8 +673,8 @@ export default function Discover({ route }: { route: Route }) {
                   </div>
                 </div>
 
-                {heroIndex === 0 && primaryEvent ? (
-                  <div key="event" className="ievx-hero-visual ievx-hero-visual-enter hidden min-w-0 lg:block">
+                {primaryEvent ? (
+                  <div key={primaryEvent.id} className="ievx-hero-visual ievx-hero-visual-enter min-w-0 block">
                     <HeroSpotlight event={primaryEvent} />
                   </div>
                 ) : (
@@ -806,6 +808,7 @@ export default function Discover({ route }: { route: Route }) {
                 </div>
               </section>
             )}
+            <DiscoverActivity />
             <section className="mb-10" aria-label="Upcoming events">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-xl font-bold sm:text-2xl">Coming up</h2>
@@ -832,8 +835,8 @@ export default function Discover({ route }: { route: Route }) {
                   {Array.from({ length: 8 }).map((_, i) => <EventCardSkeleton key={i} />)}
                 </div>
               ) : home.upcoming.length > 0 ? (
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {home.upcoming.map((event, i) => <EventCard key={event.id} event={event} index={i} compare={comparison(event)} />)}
+                <div className="flex snap-x gap-3 overflow-x-auto pb-2">
+                  {home.upcoming.map((event, i) => <div key={event.id} className="w-52 shrink-0 snap-start sm:w-60"><EventCard event={event} index={i} compare={comparison(event)} /></div>)}
                 </div>
               ) : (
                 <EmptyState title="No upcoming events yet" description="Check back soon — organizers are preparing their next gatherings." />

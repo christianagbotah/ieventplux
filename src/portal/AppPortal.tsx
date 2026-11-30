@@ -219,7 +219,7 @@ export default function AppPortal() {
       case 'following':
         return <FollowingFeed />
       case 'shop':
-        return param ? <MarketplaceStorefront key={param+':'+(user?.id??'guest')} slug={param} initialCartOpen={route.query.get('cart')==='1'} /> : <MarketplaceExplore />
+        return param ? <MarketplaceStorefront key={param+':'+(user?.id??'guest')} slug={param} initialCartOpen={route.query.get('cart')==='1'} productId={route.query.get('product')??undefined} /> : <MarketplaceExplore />
       case 'cart':
         return <MarketplaceCart />
       case 'services':
