@@ -1039,6 +1039,8 @@ model Invoice {
   number         String   @unique
   subscriptionId String?
   orderId        String?
+  purchasePlanId String?   // immutable subscription purchase identity; legacy rows are unbound
+  purchasePeriodDays Int? // snapshotted billing period, not recomputed on callback
   description    String
   amountMinor    Int
   currency       String   @default("GHS")
