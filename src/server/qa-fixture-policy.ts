@@ -1,5 +1,5 @@
 /** Reserved synthetic namespace: deliberately cannot authorize real money or external delivery. */
-export function isQaFixtureId(value:string|null|undefined){return typeof value==='string'&&value.startsWith('qa27-')}
+export function isQaFixtureId(value:string|null|undefined){return typeof value==='string'&&(value.startsWith('qa27-')||value.startsWith('qa-ievx-v1-')||value.startsWith('personal-qa-ievx-v1-'))}
 export function isQaFixtureEmail(value:string|null|undefined){return typeof value==='string'&&value.trim().toLowerCase().endsWith('@qa.ieventplux.invalid')}
 export function isQaFinancialRecord(row:{id?:string|null;orgId?:string|null;eventId?:string|null;userId?:string|null;buyerEmail?:string|null}){return [row.id,row.orgId,row.eventId,row.userId].some(isQaFixtureId)||isQaFixtureEmail(row.buyerEmail)}
 export const QA_MONEY_BLOCKED='Simulated QA records cannot initiate real payments, refunds or payouts. Use the isolated payment sandbox.'
