@@ -4,7 +4,6 @@ import { env } from '../env'
 import { errors } from '../api'
 import { paymentReference } from '../ids'
 import { initiateCheckout } from '../hubtel/payments'
-import { enqueue } from '../outbox'
 import {isQaFinancialRecord,isQaFixtureId,QA_MONEY_BLOCKED} from '../qa-fixture-policy'
 
 /**
@@ -13,91 +12,50 @@ import {isQaFinancialRecord,isQaFixtureId,QA_MONEY_BLOCKED} from '../qa-fixture-
  * through provider callbacks or authenticated reconciliation.
  */
 
-export async function initiatePaymentForOrder(orderRef: string, userId?: string | null) {
-  const order = await db.order.findUnique({ where: { reference: orderRef }, include: { event: true, payments: true } })
-  if (!order) throw errors.notFound('Order not found.')
-  if (order.userId && userId && order.userId !== userId) throw errors.forbidden('This order belongs to another buyer.')
+/** Reserve one provider attempt before leaving the database. An ambiguous
+ * provider outcome or abandoned browser is not permission to charge again. */
+export async function prepareOrderPayment(orderRef:string,userId:string,provider:'HUBTEL'|'SIMULATOR'){
+ return db.$transaction(async tx=>{
+  const locks=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Order" WHERE "reference"=${orderRef} FOR UPDATE`
+  if(!locks.length)throw errors.notFound('Order not found.')
+  const order=await tx.order.findUniqueOrThrow({where:{id:locks[0].id},include:{event:{include:{org:true}},payments:true,items:true,reservations:true}})
+  if(!userId||order.userId!==userId)throw errors.notFound('Order not found.')
   if(isQaFinancialRecord(order)||isQaFixtureId(userId))throw errors.forbidden(QA_MONEY_BLOCKED)
-  if (order.status !== 'PENDING_PAYMENT') throw errors.conflict(`Order is ${order.status.toLowerCase().replace('_', ' ')} — payment is not required or no longer possible.`)
-  if (order.expiresAt && order.expiresAt < new Date()) {
-    throw errors.conflict('Ticket hold expired. Start a new booking. Any existing payment will be reconciled separately.')
+  const now=new Date()
+  if(order.status!=='PENDING_PAYMENT'||order.kind!=='PAID'||order.totalMinor<=0||order.currency!=='GHS'||!Number.isSafeInteger(order.totalMinor))throw errors.conflict('Payment is not required or available for this order.')
+  if(!order.expiresAt||order.expiresAt<=now)throw errors.conflict('Ticket hold expired. Start a new booking. Existing payments require reconciliation.')
+  if(order.event.deletedAt||order.event.org.deletedAt||order.event.org.status!=='ACTIVE'||!['PUBLISHED','LIVE','POSTPONED'].includes(order.event.status))throw errors.conflict('This event no longer accepts bookings.')
+  if(order.event.visibility==='INVITE_ONLY'&&!await tx.rsvp.findFirst({where:{eventId:order.eventId,userId,status:'APPROVED'},select:{id:true}}))throw errors.forbidden('A valid invitation is required.')
+  const active=order.reservations.filter(r=>r.status==='ACTIVE'&&r.expiresAt>now)
+  if(!order.items.length||active.length!==order.items.length||order.items.some(i=>!active.some(r=>r.ticketTypeId===i.ticketTypeId&&r.qty===i.qty)))throw errors.conflict('Ticket reservation is incomplete. Start a new booking.')
+  const unresolved=order.payments.filter(p=>!['FAILED'].includes(p.status)).sort((a,b)=>b.attemptNo-a.attemptNo)
+  if(unresolved.length){
+   const latest=unresolved[0]
+   if(unresolved.length===1&&['REDIRECTED','PENDING'].includes(latest.status)&&latest.provider===provider&&latest.checkoutUrl&&Date.now()-(latest.redirectedAt??latest.initiatedAt).getTime()<30*60000)return {order,attempt:latest,existing:true as const}
+   throw errors.conflict('An earlier payment is unresolved. Check your order or contact finance before paying again.')
   }
-  // Round 15: an in-flight checkout session is only reusable while it can still
-  // be live at the provider. Attempts left REDIRECTED/PENDING beyond the stale
-  // window (provider sessions expire; the buyer may have cancelled there) are
-  // marked EXPIRED and a FRESH attempt is created — retrying a dead checkout URL
-  // would strand the buyer. A late SUCCESS callback still fulfils normally:
-  // applyProviderOutcome never gates on attempt status.
-  const STALE_ATTEMPT_MS = 30 * 60_000
-  const active = order.payments.filter((p) => ['INITIATED', 'REDIRECTED', 'PENDING'].includes(p.status))
-  if (active.length > 0) {
-    const latest = active.sort((a, b) => b.attemptNo - a.attemptNo)[0]
-    const stamp = latest.redirectedAt ?? latest.initiatedAt
-    const stale = stamp ? Date.now() - stamp.getTime() > STALE_ATTEMPT_MS : false
-    if (latest.checkoutUrl && !stale) return { attemptId: latest.id, checkoutUrl: latest.checkoutUrl, provider: latest.provider, existing: true }
-    if (stale) {
-      await db.paymentAttempt.update({
-        where: { id: latest.id },
-        data: { status: 'EXPIRED', failureReason: 'Checkout session stale — buyer restarted payment' },
-      })
-    }
-  }
-
-  const attemptNo = order.payments.length + 1
-  const reference = paymentReference(order.reference, attemptNo)
-  // Round 14: the simulator gate is dynamic — admin-saved Hubtel credentials
-  // (DB) activate the real provider immediately, no redeploy needed.
-  const { resolveHubtelCreds, paymentsSimulatorActive } = await import('../hubtel/credentials')
-  const creds = await resolveHubtelCreds()
-  const provider = paymentsSimulatorActive(creds) ? 'SIMULATOR' : 'HUBTEL'
-
-  const callbackUrl = `${env.appUrl}/api/v1/payments/callback`
-  const returnUrl = `${env.appUrl}/api/v1/payments/return/${reference}`
-  const cancellationUrl = `${env.appUrl}/api/v1/payments/return/${reference}?cancelled=1`
-
-  const attempt = await db.paymentAttempt.create({
-    data: {
-      orderId: order.id,
-      attemptNo,
-      provider,
-      reference,
-      status: 'INITIATED',
-      amountMinor: order.totalMinor,
-      currency: order.currency,
-    },
-  })
-
-  const result = await initiateCheckout(
-    {
-      reference,
-      description: `iEventPlux — ${order.event.title}`,
-      amountMinor: order.totalMinor,
-      currency: order.currency,
-      callbackUrl,
-      returnUrl,
-      cancellationUrl,
-      buyerPhone: order.buyerPhone,
-      buyerEmail: order.buyerEmail,
-    },
-    creds,
-  )
-
-  if (!result.ok) {
-    await db.paymentAttempt.updateMany({ where: { id: attempt.id,status:{notIn:['SUCCESS','REVERSED']} }, data: { status: 'FAILED', failureReason: result.error } })
-    throw errors.unavailable('PAYMENT_INITIATION_FAILED', `Could not start checkout: ${result.error}`)
-  }
-
-  const checkoutUrl =
-    provider === 'SIMULATOR'
-      ? `/api/v1/payments/simulator/${reference}`
-      : (result.checkoutUrl as string)
-
-  await db.paymentAttempt.updateMany({
-    where: { id: attempt.id,status:{in:['INITIATED','PENDING']} },
-    data: { checkoutUrl, providerToken: result.token ?? reference, status: 'REDIRECTED', redirectedAt: new Date() },
-  })
-
-  return { attemptId: attempt.id, checkoutUrl, provider, simulated: provider === 'SIMULATOR' }
+  const attemptNo=Math.max(0,...order.payments.map(p=>p.attemptNo))+1
+  const attempt=await tx.paymentAttempt.create({data:{orderId:order.id,attemptNo,reference:paymentReference(order.reference,attemptNo),provider,status:'INITIATED',amountMinor:order.totalMinor,currency:order.currency}})
+  return {order,attempt,existing:false as const}
+ })
+}
+export async function initiatePaymentForOrder(orderRef:string,userId:string){
+ const {resolveHubtelCreds,paymentsSimulatorActive}=await import('../hubtel/credentials')
+ const creds=await resolveHubtelCreds()
+ const provider=paymentsSimulatorActive(creds)?'SIMULATOR':'HUBTEL'
+ if(provider==='HUBTEL'&&(!creds.checkout.clientId||!creds.checkout.clientSecret))throw errors.unavailable('CHECKOUT_UNAVAILABLE','Checkout is unavailable.')
+ const {order,attempt,existing}=await prepareOrderPayment(orderRef,userId,provider)
+ if(existing)return {attemptId:attempt.id,checkoutUrl:attempt.checkoutUrl!,provider:attempt.provider,existing:true}
+ const reference=attempt.reference
+ const result=await initiateCheckout({reference,description:'iEventPlux — '+order.event.title,amountMinor:order.totalMinor,currency:order.currency,callbackUrl:env.appUrl+'/api/v1/payments/callback',returnUrl:env.appUrl+'/api/v1/payments/return/'+reference,cancellationUrl:env.appUrl+'/api/v1/payments/return/'+reference+'?cancelled=1',buyerPhone:order.buyerPhone,buyerEmail:order.buyerEmail},creds)
+ if(!result.ok){
+  await db.paymentAttempt.updateMany({where:{id:attempt.id,status:{in:['INITIATED','PENDING']}},data:{status:'UNKNOWN',failureReason:'Checkout initiation unresolved; reconcile before retry.'}})
+  throw errors.unavailable('PAYMENT_INITIATION_FAILED','Checkout could not be confirmed. Check the order before paying again.')
+ }
+ const checkoutUrl=provider==='SIMULATOR'?'/api/v1/payments/simulator/'+reference:result.checkoutUrl!
+ const changed=await db.paymentAttempt.updateMany({where:{id:attempt.id,status:{in:['INITIATED','PENDING']}},data:{checkoutUrl,providerToken:result.token??reference,status:'REDIRECTED',redirectedAt:new Date()}})
+ if(changed.count!==1)throw errors.conflict('Payment status changed. Refresh the order.')
+ return {attemptId:attempt.id,checkoutUrl,provider,simulated:provider==='SIMULATOR'}
 }
 
 /**
@@ -129,25 +87,18 @@ export async function intakeCallback(payload: Record<string, unknown>) {
     return { acknowledged: true, result: 'UNKNOWN_REFERENCE' as const }
   }
 
-  const existing = await db.providerEvent.findUnique({ where: { dedupKey: parsed.dedupKey } })
-  if (existing) {
-    return { acknowledged: true, result: 'DUPLICATE' as const }
-  }
-
-  const event = await db.providerEvent.create({
-    data: {
-      provider: attempt.provider,
-      eventType: 'CALLBACK',
-      reference: parsed.reference,
-      providerPaymentId: parsed.providerPaymentId,
-      dedupKey: parsed.dedupKey,
-      payload: parsed.redactedPayload,
-    },
+  // Store the receipt and durable worker job together, including deduplication.
+  // A concurrent callback or interruption cannot acknowledge a lost job.
+  return db.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext('provider-event'),hashtext(${parsed.dedupKey}))`
+    const existing=await tx.providerEvent.findUnique({where:{dedupKey:parsed.dedupKey}})
+    if(existing)return {acknowledged:true,result:'DUPLICATE' as const}
+    const event=await tx.providerEvent.create({data:{provider:attempt.provider,eventType:'CALLBACK',reference:parsed.reference,providerPaymentId:parsed.providerPaymentId,dedupKey:parsed.dedupKey,payload:parsed.redactedPayload}})
+    await tx.paymentAttempt.update({where:{id:attempt.id},data:{callbackCount:{increment:1}}})
+    await tx.paymentAttempt.updateMany({where:{id:attempt.id,status:'INITIATED'},data:{status:'PENDING'}})
+    await tx.outboxJob.create({data:{type:'PROCESS_PROVIDER_EVENT',payload:JSON.stringify({providerEventId:event.id})}})
+    return {acknowledged:true,result:'STORED' as const}
   })
-  await db.paymentAttempt.update({ where: { id: attempt.id }, data: { callbackCount: { increment: 1 } } })
-  await db.paymentAttempt.updateMany({where:{id:attempt.id,status:'INITIATED'},data:{status:'PENDING'}})
-  await enqueue('PROCESS_PROVIDER_EVENT', { providerEventId: event.id })
-  return { acknowledged: true, result: 'STORED' as const }
 }
 
 /** Process one stored provider event (worker). Idempotent — supports order AND subscription invoice payments. */
@@ -280,7 +231,7 @@ export async function reconcilePayments() {
   const cutoff = new Date(Date.now() - settings.reconcileAfterMinutes * 60_000)
   const candidates = await db.paymentAttempt.findMany({
     where: {
-      status: { in: ['REDIRECTED', 'PENDING'] },
+      status: { in: ['INITIATED','REDIRECTED','PENDING','UNKNOWN','EXPIRED'] },
       initiatedAt: { lt: cutoff },
       reconcileCheckCount: { lt: settings.maxReconcileChecks },
       // Callback receipt is not proof of payment; pending real attempts still need polling.
