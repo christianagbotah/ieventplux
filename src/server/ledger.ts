@@ -1,4 +1,6 @@
 import { db } from '../lib/db'
+import type {Prisma} from '@prisma/client'
+import {validateJournalAmounts,journalLineIdentity,type LedgerLine} from './ledger-line-policy'
 
 /**
  * Balanced, append-only financial ledger.
@@ -37,40 +39,27 @@ export const PLATFORM_ACCOUNT_DEFS = [
   { code: 'promotions_revenue', type: 'REVENUE', name: 'Promotion revenue' },
   { code: 'refunds_clearing', type: 'ASSET', name: 'Refunds clearing' },
   { code: 'adjustments', type: 'EXPENSE', name: 'Operational adjustments' },
+  { code: 'unallocated_receipts', type: 'LIABILITY', name: 'Unallocated customer receipts' },
 ] as const
 
-export async function ensureOrgAccounts(orgId: string) {
-  for (const def of ORG_ACCOUNT_DEFS) {
-    await db.ledgerAccount.upsert({
-      where: { orgId_code: { orgId, code: def.code } },
-      create: { orgId, code: def.code, type: def.type, name: def.name },
-      update: {},
-    })
-  }
+async function accountId(tx:Prisma.TransactionClient,orgId:string|null,code:string):Promise<string>{
+ const def=(orgId?ORG_ACCOUNT_DEFS:PLATFORM_ACCOUNT_DEFS).find(d=>d.code===code)
+ if(!def)throw new Error('Unknown ledger account.')
+ // Same namespace used by atomic ticket receipt posting. One platform
+ // account per code even though PostgreSQL UNIQUE permits repeated NULLs.
+ const scope=orgId??'platform'
+ await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext('ticket-receipt-account:' || ${scope}),hashtext(${code}))`
+ const accounts=await tx.ledgerAccount.findMany({where:{orgId,code},take:2})
+ if(accounts.length>1)throw new Error('Duplicate ledger accounts require reconciliation.')
+ const account=accounts[0]??await tx.ledgerAccount.create({data:{orgId,code,type:def.type,name:def.name,currency:'GHS'}})
+ if(account.type!==def.type||account.currency!=='GHS')throw new Error('Invalid ledger account configuration.')
+ return account.id
 }
-
-export async function ensurePlatformAccounts() {
-  for (const def of PLATFORM_ACCOUNT_DEFS) {
-    const existing = await db.ledgerAccount.findFirst({ where: { orgId: null, code: def.code } })
-    if (!existing) {
-      // Guard against concurrent creation (unique index treats NULLs as distinct in SQLite).
-      const again = await db.ledgerAccount.findFirst({ where: { orgId: null, code: def.code } })
-      if (!again) await db.ledgerAccount.create({ data: { orgId: null, code: def.code, type: def.type, name: def.name } })
-    }
-  }
+export async function ensureOrgAccounts(orgId:string){
+ await db.$transaction(async tx=>{for(const def of [...ORG_ACCOUNT_DEFS].sort((a,b)=>a.code.localeCompare(b.code)))await accountId(tx,orgId,def.code)})
 }
-
-async function accountId(orgId: string | null, code: string): Promise<string> {
-  let account = orgId
-    ? await db.ledgerAccount.findUnique({ where: { orgId_code: { orgId, code } } })
-    : await db.ledgerAccount.findFirst({ where: { orgId: null, code } })
-  if (!account) {
-    const def = PLATFORM_ACCOUNT_DEFS.find((d) => d.code === code)
-    account = await db.ledgerAccount.create({
-      data: { orgId, code, type: def?.type ?? 'EXPENSE', name: def?.name ?? code },
-    })
-  }
-  return account.id
+export async function ensurePlatformAccounts(){
+ await db.$transaction(async tx=>{for(const def of [...PLATFORM_ACCOUNT_DEFS].sort((a,b)=>a.code.localeCompare(b.code)))await accountId(tx,null,def.code)})
 }
 
 export interface PostJournalInput {
@@ -83,98 +72,59 @@ export interface PostJournalInput {
   lines: JournalLine[]
 }
 
-/** Post a journal atomically; returns null when the idempotency key already exists (safe replay). */
-export async function postJournal(input: PostJournalInput): Promise<{ journalId: string; replay: boolean } | null> {
-  const existing = await db.ledgerJournal.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
-  if (existing) return { journalId: existing.id, replay: true }
-
-  const debit = input.lines.filter((l) => l.direction === 'DEBIT').reduce((s, l) => s + l.amountMinor, 0)
-  const credit = input.lines.filter((l) => l.direction === 'CREDIT').reduce((s, l) => s + l.amountMinor, 0)
-  if (debit !== credit) throw new Error(`Unbalanced journal ${input.idempotencyKey}: DR ${debit} vs CR ${credit}`)
-  if (debit <= 0) throw new Error('Journal must carry a positive amount')
-
-  const resolved: { accountId: string; direction: EntryDirection; amountMinor: number }[] = []
-  for (const line of input.lines) {
-    const accId = await accountId(line.orgScoped ? (input.orgId ?? null) : null, line.accountCode)
-    resolved.push({ accountId: accId, direction: line.direction, amountMinor: line.amountMinor })
-  }
-
-  return db.$transaction(async (tx) => {
-    // Re-check inside the transaction to defeat concurrent double-posting.
-    const dupe = await tx.ledgerJournal.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
-    if (dupe) return { journalId: dupe.id, replay: true }
-    const journal = await tx.ledgerJournal.create({
-      data: {
-        idempotencyKey: input.idempotencyKey,
-        orgId: input.orgId ?? null,
-        refType: input.refType,
-        refId: input.refId,
-        memo: input.memo.slice(0, 200),
-        createdBy: input.createdBy,
-      },
-    })
-    await tx.ledgerEntry.createMany({
-      data: resolved.map((r) => ({ journalId: journal.id, accountId: r.accountId, direction: r.direction, amountMinor: r.amountMinor })),
-    })
-    return { journalId: journal.id, replay: false }
-  })
+type ResolvedJournal=Omit<PostJournalInput,'lines'>&{lines:LedgerLine[]}
+/** All callers use one idempotency lock, verify replay identity and validate
+ * account scope. No journal is committed separately from its entries. */
+export async function postResolvedJournal(tx:Prisma.TransactionClient,input:ResolvedJournal){
+ validateJournalAmounts(input.lines)
+ if(!input.idempotencyKey||!input.refId||!input.createdBy)throw new Error('Invalid journal identity.')
+ const lines=input.lines.filter(l=>l.amountMinor>0)
+ const ids=[...new Set(lines.map(l=>l.accountId))]
+ const accounts=await tx.ledgerAccount.findMany({where:{id:{in:ids}}})
+ if(accounts.length!==ids.length||accounts.some(a=>a.currency!=='GHS'||(a.orgId!==null&&a.orgId!==(input.orgId??null))))throw new Error('Invalid ledger account scope.')
+ await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext('ledger-journal'),hashtext(${input.idempotencyKey}))`
+ const existing=await tx.ledgerJournal.findUnique({where:{idempotencyKey:input.idempotencyKey},include:{entries:true}})
+ if(existing){
+  if(existing.orgId!==(input.orgId??null)||existing.refType!==input.refType||existing.refId!==input.refId||journalLineIdentity(existing.entries.map(e=>({...e,direction:e.direction as EntryDirection})))!==journalLineIdentity(lines))throw new Error('Journal idempotency key conflicts with recorded financial effect.')
+  return {journalId:existing.id,replay:true}
+ }
+ const journal=await tx.ledgerJournal.create({data:{idempotencyKey:input.idempotencyKey,orgId:input.orgId??null,refType:input.refType,refId:input.refId,memo:input.memo.slice(0,200),createdBy:input.createdBy}})
+ await tx.ledgerEntry.createMany({data:lines.map(l=>({...l,journalId:journal.id}))})
+ return {journalId:journal.id,replay:false}
 }
-
-export async function reverseJournal(originalJournalId: string, idempotencyKey: string, memo: string, createdBy: string) {
-  const original = await db.ledgerJournal.findUnique({ where: { id: originalJournalId }, include: { entries: true } })
-  if (!original) throw new Error('Original journal not found')
-  if (original.status === 'REVERSED') return { replay: true }
-  const posted = await postJournal({
-    idempotencyKey,
-    orgId: original.orgId,
-    refType: 'ADJUSTMENT',
-    refId: original.id,
-    memo: `Reversal: ${memo}`,
-    createdBy,
-    lines: original.entries.map((e) => ({
-      accountCode: '', // resolved via account id below — see postJournalByAccountIds
-      orgScoped: false,
-      direction: e.direction === 'DEBIT' ? ('CREDIT' as EntryDirection) : ('DEBIT' as EntryDirection),
-      amountMinor: e.amountMinor,
-    })),
-  })
-  if (posted && !posted.replay) {
-    await db.ledgerJournal.update({ where: { id: originalJournalId }, data: { status: 'REVERSED', reversedBy: posted.journalId } })
+export async function postJournalInTransaction(tx:Prisma.TransactionClient,input:PostJournalInput){
+ validateJournalAmounts(input.lines)
+ if(input.lines.some(l=>l.orgScoped&&!input.orgId))throw new Error('Missing organization ledger scope.')
+ const lines:LedgerLine[]=[]
+ for(const line of [...input.lines].filter(l=>l.amountMinor>0).sort((a,b)=>((a.orgScoped?input.orgId??'':'').localeCompare(b.orgScoped?input.orgId??'':''))||a.accountCode.localeCompare(b.accountCode))){
+  const id=await accountId(tx,line.orgScoped?input.orgId!:null,line.accountCode)
+  lines.push({accountId:id,direction:line.direction,amountMinor:line.amountMinor})
+ }
+ return postResolvedJournal(tx,{...input,lines})
+}
+export async function postJournal(input:PostJournalInput){
+ return db.$transaction(tx=>postJournalInTransaction(tx,input),{maxWait:10000,timeout:30000})
+}
+export async function reverseJournal(originalJournalId:string,idempotencyKey:string,memo:string,createdBy:string){
+ return db.$transaction(async tx=>{
+  await tx.$queryRaw`SELECT "id" FROM "LedgerJournal" WHERE "id"=${originalJournalId} FOR UPDATE`
+  const original=await tx.ledgerJournal.findUniqueOrThrow({where:{id:originalJournalId},include:{entries:true}})
+  if(original.status==='REVERSED'){
+   if(!original.reversedBy)throw new Error('Original reversal link requires reconciliation.')
+   return {journalId:original.reversedBy,replay:true}
   }
+  if(original.status!=='POSTED'||!original.entries.length)throw new Error('Journal is not reversible.')
+  const lines:LedgerLine[]=original.entries.map(e=>{
+   if(e.direction!=='DEBIT'&&e.direction!=='CREDIT')throw new Error('Invalid original journal direction.')
+   return {accountId:e.accountId,direction:e.direction==='DEBIT'?'CREDIT':'DEBIT',amountMinor:e.amountMinor}
+  })
+  const posted=await postResolvedJournal(tx,{idempotencyKey,orgId:original.orgId,refType:'ADJUSTMENT',refId:original.id,memo:'Reversal: '+memo,createdBy,lines})
+  await tx.ledgerJournal.update({where:{id:original.id},data:{status:'REVERSED',reversedBy:posted.journalId}})
   return posted
+ },{maxWait:10000,timeout:30000})
 }
-
-/** Post by explicit account ids (used by reversals where codes aren't known). */
-export async function postJournalByAccountIds(input: {
-  idempotencyKey: string
-  orgId?: string | null
-  refType: 'ORDER_PAYMENT' | 'REFUND' | 'PAYOUT' | 'PAYOUT_REVERSAL' | 'SUBSCRIPTION' | 'PROMOTION' | 'ADJUSTMENT'
-  refId: string
-  memo: string
-  createdBy: string
-  lines: { accountId: string; direction: EntryDirection; amountMinor: number }[]
-}) {
-  const existing = await db.ledgerJournal.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
-  if (existing) return { journalId: existing.id, replay: true }
-  const debit = input.lines.filter((l) => l.direction === 'DEBIT').reduce((s, l) => s + l.amountMinor, 0)
-  const credit = input.lines.filter((l) => l.direction === 'CREDIT').reduce((s, l) => s + l.amountMinor, 0)
-  if (debit !== credit) throw new Error(`Unbalanced journal ${input.idempotencyKey}`)
-  return db.$transaction(async (tx) => {
-    const dupe = await tx.ledgerJournal.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
-    if (dupe) return { journalId: dupe.id, replay: true }
-    const journal = await tx.ledgerJournal.create({
-      data: {
-        idempotencyKey: input.idempotencyKey,
-        orgId: input.orgId ?? null,
-        refType: input.refType,
-        refId: input.refId,
-        memo: input.memo.slice(0, 200),
-        createdBy: input.createdBy,
-      },
-    })
-    await tx.ledgerEntry.createMany({ data: input.lines.map((l) => ({ journalId: journal.id, ...l })) })
-    return { journalId: journal.id, replay: false }
-  })
+export async function postJournalByAccountIds(input:ResolvedJournal){
+ return db.$transaction(tx=>postResolvedJournal(tx,input),{maxWait:10000,timeout:30000})
 }
 
 export async function accountBalanceMinor(orgId: string | null, code: string): Promise<number> {
