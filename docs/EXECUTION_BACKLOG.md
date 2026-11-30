@@ -3,7 +3,7 @@
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
 ## 2026-11-30 — owner phone acceptance follow-up
-- [ ] Owner screenshots show legacy single-column storefront and mixed appearance. Published APK was still 8115338 at receipt; do not call source-only changes installed. Consolidated APK build 46369602340 is running.
+- [ ] Owner screenshots show legacy single-column storefront and mixed appearance. Published APK was still 8115338 at receipt; do not call source-only changes installed. Consolidated APK build 46369602340 succeeded; android-qa-b63138e published and update endpoint verified. Web catalogue runtime 1e2e7b0 deployed and active. Account follow-up CI initially failed on unsupported native-stack statusBarColor and strict test typing; corrected using React Native StatusBar and safe indexing. Android edge-to-edge physical acceptance remains open.
 - [ ] Account shortcut grid: add working Group meetings as eighth tile. Preserve two-column standard and accessible reflow.
 - [ ] Verify native emulator two-store geometry, header light/dark switching between Shop/Create and persisted theme across app restart. Global overlays inherit central preference; Android status bar follows route chrome. Keep camera surfaces dark for visibility. Actual owner-device acceptance remains open.
 

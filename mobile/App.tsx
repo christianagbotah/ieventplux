@@ -18,7 +18,7 @@ import {supportsDarkSurface,darkSurface} from './src/lib/appearance-policy'
  * See mobile/README.md and mobile/docs/NATIVE_MODULES.md.
  */
 
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native'
 import Constants, { ExecutionEnvironment } from 'expo-constants'
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { NavigationContainer, DarkTheme, DefaultTheme, createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native'
@@ -190,7 +190,6 @@ function AppRoutes() {
         headerShadowVisible: false,
         headerRight:()=> <ThemeToggle inverted={dark&&supportsDarkSurface(route.name)}/>,
         statusBarStyle: dark&&supportsDarkSurface(route.name)?'light':'dark',
-        statusBarColor: dark&&supportsDarkSurface(route.name)?darkSurface.card:theme.colors.card,
         headerTitleStyle: { fontWeight: '800', color: dark&&supportsDarkSurface(route.name)?darkSurface.text:theme.colors.text, fontSize: 18 },
         contentStyle: { backgroundColor: dark&&supportsDarkSurface(route.name)?darkSurface.canvas:theme.colors.bg },
       })}
@@ -233,7 +232,7 @@ function AppRoutes() {
       <Stack.Screen name="Services" component={AdaptiveServices} options={{ title: 'Local services' }} />
       <Stack.Screen name="Marketplace" component={AdaptiveMarketplace} options={{ title: 'Shop & discover' }} />
       <Stack.Screen name="MarketplaceStore" component={AdaptiveMarketplaceStore} options={{ title: 'Storefront' }} />
-      <Stack.Screen name="NativeMeeting" component={NativeMeetingLoader} options={{ headerShown: false, gestureEnabled: false, statusBarStyle: 'light',statusBarColor:'#091b24' }} />
+      <Stack.Screen name="NativeMeeting" component={NativeMeetingLoader} options={{ headerShown: false, gestureEnabled: false, statusBarStyle: 'light' }} />
     </Stack.Navigator>
   )
 }
@@ -263,6 +262,7 @@ function AppNavigation() {
   const navTheme=dark?{...DarkTheme,colors:{...DarkTheme.colors,background:darkSurface.canvas,card:darkSurface.card,text:darkSurface.text,border:darkSurface.border,primary:darkSurface.accent}}:DefaultTheme
   return <NavigationContainer theme={navTheme} ref={navigationRef} linking={linking} onReady={syncRoute} onStateChange={syncRoute}>
     <View style={[styles.appContainer,dark&&{backgroundColor:darkSurface.canvas}]}>
+      <StatusBar barStyle={dark||currentRoute==='NativeMeeting'?'light-content':'dark-content'} backgroundColor={currentRoute==='NativeMeeting'?'#091b24':dark?darkSurface.card:theme.colors.card}/>
       <AppRoutes />
       {status==='authenticated'&&user&&<IncomingCallInvitation key={user.id} userId={user.id} visible={!!currentRoute&&!['NativeMeeting','Broadcast','Login'].includes(currentRoute)} currentThread={currentThread} onAccepted={id=>{if(navigationRef.isReady())navigationRef.navigate('DirectMessages',{id})}}/>}
       <PushActivityBridge ready={!!currentRoute&&(status==='authenticated'||status==='anonymous')} userId={status==='authenticated'?user?.id:undefined} onOpen={openPushActivity}/>
