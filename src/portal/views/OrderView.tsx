@@ -11,6 +11,7 @@ import { api, ApiClientError } from '../api'
 import { navigate } from '../router'
 import { usePortal } from '../store'
 import { money, dateLong, humanize, statusTone, relative } from '../format'
+import {canRequestFullRefund,isOpenRefund,refundProgress} from '../lib/finance-status'
 import { EmptyState } from '../components/EventCard'
 
 interface SuggestionItem {
@@ -195,8 +196,8 @@ export default function OrderView({ reference }: { reference: string }) {
   // no case already open (one open case per order, server-enforced too).
   const isBuyer = Boolean(user && order.userId && user.id === order.userId)
   const eventEnded = Boolean(order.event.endsAt && new Date(order.event.endsAt) <= new Date())
-  const openCase = order.refundCases.find((c) => ['REQUESTED', 'APPROVED'].includes(c.status))
-  const canRequestRefund = isBuyer && !eventEnded && !openCase && ['PAID', 'EXCEPTION_REVIEW', 'PARTIALLY_REFUNDED'].includes(order.status)
+  const openCase = order.refundCases.find((c) => isOpenRefund(c.status))
+  const canRequestRefund = canRequestFullRefund({buyer:isBuyer,eventEnded,status:order.status,kind:order.kind,totalMinor:order.totalMinor,ticketStatuses:order.tickets.map(t=>t.status),caseStatuses:order.refundCases.map(c=>c.status)})
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
@@ -406,18 +407,14 @@ export default function OrderView({ reference }: { reference: string }) {
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
-                        {openCase.status === 'APPROVED' ? 'Refund approved — money reversal in progress' : 'Refund review in progress'}
+                        {refundProgress(openCase.status).title}
                       </p>
                       <Badge variant="secondary" className="capitalize text-[9px]">{humanize(openCase.status)}</Badge>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Requested {relative(openCase.createdAt)} · {money(openCase.amountMinor)} — “{openCase.reason}”
                     </p>
-                    {openCase.status === 'APPROVED' && (
-                      <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">
-                        The organizer approved this refund. The platform finance desk executes the mobile-money reversal — your tickets are held meanwhile.
-                      </p>
-                    )}
+                    <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">{refundProgress(openCase.status).detail}</p>
                   </div>
                 )}
 
@@ -441,7 +438,7 @@ export default function OrderView({ reference }: { reference: string }) {
                           </p>
                         )}
                         {c.status === 'MANUAL_TRACKED' && (
-                          <p className="mt-1 text-[11px] text-muted-foreground">Provider refund endpoint pending sandbox verification — tracked with evidence, never faked.</p>
+                          <p className="mt-1 text-[11px] text-muted-foreground">Awaiting independently confirmed provider refund evidence.</p>
                         )}
                       </div>
                     ))}
@@ -459,7 +456,7 @@ export default function OrderView({ reference }: { reference: string }) {
                   <div key={p.id} className="flex items-center justify-between rounded-lg bg-secondary/40 px-3 py-2 text-xs">
                     <span className="font-mono">{p.reference}</span>
                     <span className="flex items-center gap-2">
-                      <Badge variant="outline">{p.provider === 'SIMULATOR' ? 'Dev simulator' : 'Hubtel'}</Badge>
+                      <Badge variant="outline">{p.provider === 'SIMULATOR' ? 'Dev simulator' : p.provider === 'HUBTEL' ? 'Hubtel' : p.provider === 'PAYSTACK' ? 'Paystack' : 'Payment provider'}</Badge>
                       <Badge variant={statusTone(p.status) === 'success' ? 'default' : 'secondary'} className="capitalize">{humanize(p.status)}</Badge>
                     </span>
                   </div>

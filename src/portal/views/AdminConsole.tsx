@@ -18,6 +18,7 @@ import { api, ApiClientError } from '../api'
 import { navigate, type Route } from '../router'
 import { usePortal, isPlatformStaff } from '../store'
 import { money, relative, humanize, statusTone } from '../format'
+import {isSimulatorPayout,payoutActionFeedback,refundProgress} from '../lib/finance-status'
 import { refundActionFeedback } from '../lib/refund-feedback'
 import { EmptyState } from '../components/EventCard'
 import { VerificationDocuments } from '../components/VerificationDocuments'
@@ -750,7 +751,6 @@ function Payments() {
 
 function Refunds() {
   const { toast } = useToast()
-  const [elevPassword, setElevPassword] = useState('')
   const [data, reload, loading] = useAdmin<{ items: { id: string; type: string; status: string; amountMinor: number; reason: string; createdAt: string; order: { reference: string; status: string; totalMinor: number; event?: { title: string } | null } }[] }>('/admin/refunds')
 
   const act = async (id: string, op: 'approve' | 'process' | 'reject') => {
@@ -772,9 +772,8 @@ function Refunds() {
   return (
     <div className="space-y-3">
       <Card className="rounded-2xl border-amber-500/30 bg-amber-500/5">
-        <CardContent className="p-4 text-xs text-amber-800">
-          Processing a refund is a privileged financial action: confirm your password first (Profile → Security → Confirm identity). Hubtel supports full-order MoMo refunds;
-          unsupported/partial paths remain tracked MANUAL cases — an internal status is never shown as money movement.
+        <CardContent className="p-4 text-sm text-amber-800 dark:text-amber-300">
+          Confirm your password before processing (Profile → Security → Confirm identity). For real payments, finance must process the refund in the original provider back office and obtain independent evidence. Internal review does not return money or revoke tickets.
         </CardContent>
       </Card>
       {data.items.length === 0 && <EmptyState title="No refund cases" />}
@@ -798,14 +797,13 @@ function Refunds() {
                 </>
               )}
               {rc.status === 'APPROVED' && (
-                <Button size="sm" className="rounded-full" onClick={() => void act(rc.id, 'process')}><Play className="mr-1 h-3.5 w-3.5" /> Process refund</Button>
+                <Button size="sm" className="rounded-full" onClick={() => void act(rc.id, 'process')}><Play className="mr-1 h-3.5 w-3.5" /> Process / review</Button>
               )}
-              {rc.status === 'MANUAL_TRACKED' && <Badge variant="secondary">Manual resolution with evidence</Badge>}
+              {rc.status === 'MANUAL_TRACKED' && <span className="text-xs text-muted-foreground">{refundProgress(rc.status).title}</span>}
             </div>
           </CardContent>
         </Card>
       ))}
-      <div className="max-w-56"><Input type="password" value={elevPassword} onChange={(e) => setElevPassword(e.target.value)} placeholder="(helper) current password" aria-label="Current password" className="hidden" /></div>
     </div>
   )
 }
@@ -816,8 +814,8 @@ function Payouts() {
 
   const act = async (id: string, op: string) => {
     try {
-      const result = await api.post<{ submitted?: boolean; error?: string }>(`/admin/payouts/${id}/${op}`)
-      toast({ title: `Payout ${op}`, description: result.error ?? 'Ledger updated; in-flight hold managed.' })
+      const result = await api.post<{ submitted?: boolean; approved?:boolean;paid?:boolean;failed?:boolean;error?: string }>(`/admin/payouts/${id}/${op}`)
+      toast(payoutActionFeedback(op,result))
       reload()
     } catch (err) {
       toast({ description: err instanceof ApiClientError ? err.message : 'Action failed.', variant: 'destructive' })
@@ -829,8 +827,7 @@ function Payouts() {
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        Provider submission requires Hubtel Send Money credentials + merchant agreement (currently blocked — see Integrations). Requested → Approved → Submitted → Paid;
-        a failed payout reverses the ledger and retries with the SAME reference, never a fresh one.
+        Live transfers are disabled until independent provider settlement certification. Approval reserves a request; it does not dispatch money. Simulator outcomes are separate from actual provider settlement. Never retry an unresolved transfer automatically.
       </p>
       {data.items.length === 0 && <EmptyState title="No payouts" />}
       {data.items.map((p) => (
@@ -846,11 +843,12 @@ function Payouts() {
             </div>
             <div className="flex gap-1.5">
               {p.status === 'REQUESTED' && <Button size="sm" className="rounded-full" onClick={() => void act(p.id, 'approve')}>Approve</Button>}
-              {p.status === 'APPROVED' && <Button size="sm" variant="outline" className="rounded-full" onClick={() => void act(p.id, 'submit')}>Submit to provider</Button>}
-              {p.status === 'SUBMITTED' && (
+              {p.status === 'APPROVED' && <Button size="sm" variant="outline" className="rounded-full" onClick={() => void act(p.id, 'submit')}>Check submission readiness</Button>}
+              {p.status === 'SUBMITTED' && !isSimulatorPayout(p.id,p.providerRef) && <span className="text-xs text-muted-foreground">Awaiting provider settlement evidence</span>}
+              {p.status === 'SUBMITTED' && isSimulatorPayout(p.id,p.providerRef) && (
                 <>
-                  <Button size="sm" className="rounded-full" onClick={() => void act(p.id, 'paid')}>Mark paid</Button>
-                  <Button size="sm" variant="outline" className="rounded-full text-destructive" onClick={() => void act(p.id, 'fail')}>Mark failed</Button>
+                  <Button size="sm" className="rounded-full" onClick={() => void act(p.id, 'paid')}>Record simulator success</Button>
+                  <Button size="sm" variant="outline" className="rounded-full text-destructive" onClick={() => void act(p.id, 'fail')}>Record simulator failure</Button>
                 </>
               )}
             </div>

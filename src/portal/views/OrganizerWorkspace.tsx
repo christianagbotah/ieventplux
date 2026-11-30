@@ -3082,8 +3082,7 @@ function FinanceView({ orgId, role }: { orgId: string; role: string }) {
               )}
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Payouts settle to your verified mobile-money destination after platform review. In-flight amounts are held so they can never be double-spent.
-              Provider submission (Hubtel Send Money) requires credentials + merchant agreement — status below is truthful.
+              Requests reserve eligible proceeds for review. Live transfers remain disabled pending provider certification. Paystack split settlement is a separate workflow; do not request another payout for funds already settled directly.
             </p>
             {payouts && payouts.length > 0 && (
               <div className="space-y-1.5 pt-2">
@@ -3126,9 +3125,9 @@ function FinanceView({ orgId, role }: { orgId: string; role: string }) {
                   <p className="mt-1">
                     <span className="font-medium">{rc.requesterIsStaff ? 'Opened by staff' : 'Buyer request'}</span> · {rc.requester.displayName} — “{rc.reason}”
                   </p>
-                  {rc.status === 'APPROVED' && <p className="mt-1 text-primary">Approved — the platform finance desk executes the money reversal.</p>}
+                  {rc.status === 'APPROVED' && <p className="mt-1 text-primary">Approved — awaiting finance processing and independent provider confirmation.</p>}
                   {rc.status === 'REJECTED' && rc.resolutionNote && <p className="mt-1 text-amber-700 dark:text-amber-400">Declined: “{rc.resolutionNote}”</p>}
-                  {rc.status === 'MANUAL_TRACKED' && <p className="mt-1 text-muted-foreground">Provider endpoint pending sandbox verification — tracked with evidence, never faked.</p>}
+                  {rc.status === 'MANUAL_TRACKED' && <p className="mt-1 text-muted-foreground">Awaiting confirmed provider refund evidence. No refund or ticket reversal is implied.</p>}
 
                   {canPayout && decidable && (
                     <div className="mt-2.5 space-y-2">
