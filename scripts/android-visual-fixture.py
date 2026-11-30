@@ -63,9 +63,9 @@ class Fixture(BaseHTTPRequestHandler):
         routes={
             "/api/v1/auth/me":{"user":None,"memberships":[]},
             "/api/v1/discovery/home":HOME,
-            "/api/v1/discovery/products":{"items":[{"storeSlug":STORE["slug"],"storeName":STORE["name"],"product":{"id":"visual-product","name":"Visual QA Event Bag","images":["/fixtures/cover.png"],"variants":[{"priceMinor":4500,"currency":"GHS","active":True}]}}]},
+            "/api/v1/discovery/products":{"items":[{"storeSlug":STORE["slug"],"storeName":STORE["name"],"product":{"id":"visual-product","name":"Visual QA Event Bag","images":["/fixtures/cover.png"],"variants":[{"priceMinor":4500,"currency":"GHS","active":True}]}},{"storeSlug":STORE["slug"],"storeName":"Visual QA Longer Independent Accessories Store","product":{"id":"visual-long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","images":[],"variants":[{"priceMinor":6900,"currency":"GHS","active":True}]}}]},
             "/api/v1/discovery/reels":{"clips":[]},
-            "/api/v1/service-providers/discover":{"items":[{"id":"visual-provider","displayName":"Visual QA Photography","category":"PHOTOGRAPHY","community":"Accra"}],"categories":[]},
+            "/api/v1/service-providers/discover":{"items":[{"id":"visual-provider","displayName":"Visual QA Photography","category":"PHOTOGRAPHY","community":"Accra"},{"id":"visual-provider-long","displayName":"Visual QA Professional Event Equipment and Production Services","category":"EVENT_EQUIPMENT","community":"Kumasi Metropolitan Community"}],"categories":[]},
             "/api/v1/discovery/locations":{"countries":[{"code":"GH","count":1}]},
             "/api/v1/events":{"items":[EVENT],"total":1,"page":1,"pageSize":12},
             "/api/v1/events/visual-event":DETAIL,

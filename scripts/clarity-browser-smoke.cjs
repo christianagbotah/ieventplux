@@ -39,6 +39,8 @@ async function main(){
   await framePage.close()
   for(const [width,height] of [[320,740],[390,844],[768,1024],[1440,1000]]){
    const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce',deviceScaleFactor:1})
+   await page.route('**/api/v1/discovery/products',route=>route.fulfill({json:{items:[{storeSlug:'qa-store',storeName:'QA Store',product:{id:'p1',name:'QA Bag',images:[],variants:[{priceMinor:4500,currency:'GHS',active:true}]}},{storeSlug:'qa-store',storeName:'Longer independent store title',product:{id:'p2',name:'Professional International Conference Equipment and Accessories',images:[],variants:[{priceMinor:7000,currency:'GHS',active:true}]}}]}}))
+   await page.route('**/api/v1/service-providers/discover?*',route=>route.fulfill({json:{items:[{id:'s1',displayName:'QA Cleaning',category:'CLEANING',community:'Accra'},{id:'s2',displayName:'Professional Conference Event Equipment and Production Services',category:'EVENT_EQUIPMENT',community:'Kumasi Metropolitan Community'}],categories:[]}}))
    await page.goto(base+'/#/',{waitUntil:'domcontentloaded'})
    await page.locator('h1').first().waitFor({state:'visible',timeout:45000})
    const search=page.locator('#browse input[type=search]')
@@ -63,6 +65,13 @@ async function main(){
    assert(check.titleFont>=14,'Event card title too small '+width)
    const teaserGeometry=await page.locator('.ievx-event-teaser').evaluateAll(cards=>cards.map(c=>({height:c.getBoundingClientRect().height,footer:c.querySelector('.ievx-event-footer').getBoundingClientRect().bottom-c.getBoundingClientRect().top})))
    if(teaserGeometry.length>1)assert(teaserGeometry.every(c=>Math.abs(c.height-teaserGeometry[0].height)<1&&Math.abs(c.footer-teaserGeometry[0].footer)<1),'Teaser geometry differs: '+JSON.stringify(teaserGeometry))
+   await page.getByRole('region',{name:'Recently published products'}).waitFor({state:'visible'})
+   await page.getByRole('region',{name:'Find local services'}).waitFor({state:'visible'})
+   for(const label of ['Recently published products','Find local services']){
+    const rows=await page.getByRole('region',{name:label}).locator('.ievx-catalogue-teaser').evaluateAll(cards=>cards.map(c=>({height:c.getBoundingClientRect().height,footer:c.querySelector('.ievx-teaser-footer').getBoundingClientRect().bottom-c.getBoundingClientRect().top})))
+    assert(rows.length===2&&rows.every(c=>Math.abs(c.height-rows[0].height)<1&&Math.abs(c.footer-rows[0].footer)<1),'Catalogue baseline '+label+': '+JSON.stringify(rows))
+   }
+   console.log('PASS catalogue title and footer geometry '+width)
    await page.goto(base+'/#/event/'+encodeURIComponent(event.slug),{waitUntil:'domcontentloaded'})
    await page.getByRole('heading',{level:1,name:event.title,exact:true}).waitFor({state:'visible',timeout:45000})
    await verifyShell(page,width,'event')

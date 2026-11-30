@@ -1635,3 +1635,12 @@ body {
 .ievx-public .ievx-event-teaser .ievx-event-footer { margin-top:auto; flex-wrap:nowrap; flex-shrink:0; min-height:2rem; padding-top:.4rem; }
 .ievx-public .ievx-event-teaser .ievx-event-footer > span { font-size:.75rem; }
 @media(min-width:640px){.ievx-public .ievx-event-card.ievx-event-teaser{height:19rem}.ievx-public .ievx-event-teaser .ievx-event-art{height:8rem}}
+
+.ievx-catalogue-teaser {display:flex;flex-direction:column;align-items:stretch;text-align:left}
+.ievx-teaser-copy {display:flex;flex-direction:column;flex:1}
+.ievx-teaser-title {line-height:1.2rem;height:2.4rem;flex-shrink:0;overflow:hidden}
+.ievx-teaser-meta {line-height:1rem;height:2rem;flex-shrink:0;overflow:hidden}
+.ievx-teaser-footer {margin-top:auto!important;min-height:1.25rem;line-height:1.25rem}
+
+.ievx-grid-two-line {line-height:1.25em;height:2.5em;min-height:2.5em;overflow:hidden;flex-shrink:0}
+.ievx-grid-price {line-height:1.3em;min-height:1.3em}

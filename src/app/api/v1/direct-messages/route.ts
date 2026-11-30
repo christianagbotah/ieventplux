@@ -10,7 +10,7 @@ export async function GET(req:NextRequest){
  return handle(async()=>{
   const user=await requireUser()
   const query=req.nextUrl.searchParams
-  if(query.get('contacts')==='1')return ok(await listDirectContacts(user.id,(query.get('q')??'').trim().slice(0,80)))
+  if(query.get('contacts')==='1'){await rateLimit(req,'direct-contact-search',120,60000);return ok(await listDirectContacts(user.id,(query.get('q')??'').trim().slice(0,80)))}
   const id=query.get('id'),before=query.get('before')
   if(id!==null){
    if(!validDirectId(id)||(before!==null&&!validDirectId(before)))throw errors.badRequest('Invalid conversation or cursor.')

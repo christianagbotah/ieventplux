@@ -1,7 +1,7 @@
 "use client"
 
 import {useCallback,useEffect,useRef,useState} from 'react'
-import {ArrowLeft,Check,CheckCheck,MessageCircle,Paperclip,Search,Send,UserPlus} from 'lucide-react'
+import {ArrowLeft,Check,CheckCheck,MessageCircle,Paperclip,Send,UserPlus} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Input} from '@/components/ui/input'
 import {Textarea} from '@/components/ui/textarea'
@@ -33,7 +33,8 @@ export default function DirectMessages({id}:{id?:string}){
 function Inbox({userId,id}:{userId:string;id?:string}){
  const [conversations,setConversations]=useState<Conversation[]|null>(null)
  const [contacts,setContacts]=useState<Contact[]|null>(null)
- const [query,setQuery]=useState('')
+ const [query,setQuery]=useState(''),[searching,setSearching]=useState(false),[searchError,setSearchError]=useState(''),[searchRetry,setSearchRetry]=useState(0)
+ const searchRevision=useRef(0)
  const [detail,setDetail]=useState<Detail|null>(null)
  const [older,setOlder]=useState<Message[]>([])
  const [cursor,setCursor]=useState<string|null>(null)
@@ -123,12 +124,15 @@ function Inbox({userId,id}:{userId:string;id?:string}){
   const timer=window.setInterval(refresh,5000)
   return()=>{active.current=false;version.current++;window.clearInterval(timer);window.removeEventListener('ievx:direct-changed',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}
  },[load])
- const search=async()=>{
-  setBusy(true);setError('')
-  try{const result=await api.get<{items:Contact[]}>('/direct-messages?contacts=1&q='+encodeURIComponent(query));if(current())setContacts(result.items)}
-  catch(err){if(current())setError(err instanceof Error?err.message:'Could not load contacts.')}
-  finally{if(current())setBusy(false)}
- }
+ const changeQuery=(value:string)=>{searchRevision.current++;setQuery(value);setContacts(null);setSearchError('');setSearching(value.trim().length>=2)}
+ useEffect(()=>{
+  const q=query.trim(),rev=++searchRevision.current,c=new AbortController()
+  if(q.length<2){setContacts(null);setSearching(false);return()=>c.abort()}
+  setSearching(true);setSearchError('');setContacts(null)
+  const timer=setTimeout(()=>{void api.get<{items:Contact[]}>('/direct-messages?contacts=1&q='+encodeURIComponent(q),{signal:c.signal}).then(r=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setContacts(r.items)}).catch(e=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearchError(e instanceof Error?e.message:'Could not find contacts.')}).finally(()=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearching(false)})},250)
+  return()=>{c.abort();clearTimeout(timer);searchRevision.current++}
+ },[query,userId,searchRetry,current])
+ const visibleConversations=conversations?.filter(r=>!query.trim()||(r.peer?.displayName??'').toLowerCase().includes(query.trim().toLowerCase()))
  const mutate=async(payload:Record<string,unknown>)=>{
   if(!current()||busy)return
   setBusy(true);setError('')
@@ -218,10 +222,11 @@ function Inbox({userId,id}:{userId:string;id?:string}){
   {error&&<div role="alert" className="mb-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error} <button className="underline" onClick={()=>{setError('');void load()}}>Refresh</button></div>}
   <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(235px,1fr)_minmax(0,2fr)]">
    <aside className={`min-w-0 rounded-2xl border bg-card p-3 ${id?'hidden md:block':''}`}>
-    <div className="mb-3 flex gap-2"><Input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a connection" aria-label="Find a connection" onKeyDown={e=>{if(e.key==='Enter')void search()}}/><Button variant="outline" size="icon" aria-label="Search connections" disabled={busy} onClick={()=>void search()}><Search className="size-4"/></Button></div>
+    <div className="mb-3 flex gap-2"><Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={80} placeholder="Find a connection" aria-label="Find a connection"/>{query&&<Button variant="outline" size="sm" onClick={()=>changeQuery('')}>Clear</Button>}</div>
+    {query.trim().length===1&&<p className="text-xs text-muted-foreground">Type one more character to find connections.</p>}{searching&&<p role="status" className="text-xs text-muted-foreground">Finding connections…</p>}{searchError&&<p role="alert" className="text-sm">{searchError} <button className="underline" onClick={()=>setSearchRetry(v=>v+1)}>Retry</button></p>}
     {contacts&&<div className="mb-4 border-b pb-3"><p className="mb-2 text-xs font-semibold text-muted-foreground">Your connections</p>{contacts.length===0?<p className="text-sm text-muted-foreground">No matching connections.</p>:contacts.map(p=><button key={p.id} disabled={busy} onClick={()=>void mutate({action:'request',userId:p.id})} className="flex w-full items-center gap-2 rounded-xl p-2 text-left hover:bg-muted"><Avatar contact={p}/><span className="min-w-0 flex-1 truncate text-sm font-medium">{p.displayName}</span><UserPlus className="size-4 shrink-0"/></button>)}</div>}
     <p className="mb-2 text-xs font-semibold text-muted-foreground">Conversations</p>
-    {!conversations?<p className="p-3 text-sm text-muted-foreground">Loading…</p>:conversations.length===0?<p className="p-3 text-sm text-muted-foreground">No conversations yet. Find a connection to start.</p>:conversations.map(row=><button key={row.id} onClick={()=>navigate('/messages/'+row.id)} className={`flex w-full items-center gap-2 rounded-xl p-2 text-left hover:bg-muted ${id===row.id?'bg-primary/10':''}`}><Avatar contact={row.peer}/><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{row.peer?.displayName??'Member'}</span><span className="block text-xs text-muted-foreground">{row.status==='PENDING'?'Message request':row.status==='DECLINED'?'Request declined':row.updatedAt?relative(row.updatedAt):'Conversation'}</span></span>{!!row.unread&&<span className="rounded-full bg-primary px-2 py-1 text-xs text-primary-foreground">{row.unread}</span>}</button>)}
+    {!conversations?<p className="p-3 text-sm text-muted-foreground">Loading…</p>:conversations.length===0?<p className="p-3 text-sm text-muted-foreground">No conversations yet. Find a connection to start.</p>:visibleConversations?.map(row=><button key={row.id} onClick={()=>navigate('/messages/'+row.id)} className={`flex w-full items-center gap-2 rounded-xl p-2 text-left hover:bg-muted ${id===row.id?'bg-primary/10':''}`}><Avatar contact={row.peer}/><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{row.peer?.displayName??'Member'}</span><span className="block text-xs text-muted-foreground">{row.status==='PENDING'?'Message request':row.status==='DECLINED'?'Request declined':row.updatedAt?relative(row.updatedAt):'Conversation'}</span></span>{!!row.unread&&<span className="rounded-full bg-primary px-2 py-1 text-xs text-primary-foreground">{row.unread}</span>}</button>)}
     {(page>1||hasMore)&&<div className="mt-3 flex justify-between"><Button size="sm" variant="ghost" disabled={page===1} onClick={()=>setPage(v=>v-1)}>Previous</Button><Button size="sm" variant="ghost" disabled={!hasMore} onClick={()=>setPage(v=>v+1)}>Next</Button></div>}
    </aside>
    <div className={`min-w-0 overflow-hidden rounded-2xl border bg-card ${id?'':'hidden md:block'}`}>
