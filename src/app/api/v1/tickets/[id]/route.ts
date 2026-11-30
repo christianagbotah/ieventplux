@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
     const ticket = await db.ticket.findUnique({
       where: { id },
       include: {
-        event: { select: { id: true, title: true, slug: true, startsAt: true, endsAt: true, timezone: true, venue: true, org: { select: { name: true } } } },
+        event: { select: { id: true, title: true, slug: true, coverImageUrl: true, startsAt: true, endsAt: true, timezone: true, venue: true, org: { select: { name: true } } } },
         ticketType: { select: { name: true, kind: true, includesVirtualAccess: true } },
         scans: { orderBy: { scannedAt: 'desc' }, take: 5 },
       },
@@ -36,7 +36,8 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       ticket: {
         ...ticket,
         qrPayload: payload,
-        qrSvg: await qrSvg(payload, 220),
+        qrSvg: await qrSvg(payload, 240, true),
+        qrArtworkReady: true,
       },
     })
   })

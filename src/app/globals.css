@@ -1623,3 +1623,15 @@ body {
   .ievx-event-landscape .ievx-event-footer { padding-top:5px; gap:4px; border-top:0; }
   .ievx-event-landscape .ievx-event-footer > span { font-size:12px; }
 }
+
+/* Equal-height discovery teaser cards: fixed artwork, reserved title and a pinned action row. */
+.ievx-public .ievx-event-card.ievx-event-teaser { height: 17rem; display:flex; flex-direction:column; gap:0; }
+.ievx-public .ievx-event-teaser .ievx-event-art { height:6.5rem; flex-shrink:0; aspect-ratio:auto; }
+.ievx-public .ievx-event-teaser .ievx-event-copy { padding:.65rem; gap:.25rem; min-height:0; flex:1; }
+.ievx-public .ievx-event-teaser .ievx-event-copy > div:first-child { flex-wrap:nowrap; overflow:hidden; height:1.25rem; flex-shrink:0; font-size:.7rem; gap:.25rem; }
+.ievx-public .ievx-event-teaser .ievx-event-copy > div:first-child > span { min-width:0; white-space:nowrap; overflow:hidden; }
+.ievx-public .ievx-event-teaser h3 { font-size:.875rem; line-height:1.2rem; height:2.4rem; flex-shrink:0; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.ievx-public .ievx-event-teaser .ievx-event-copy > p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.75rem; }
+.ievx-public .ievx-event-teaser .ievx-event-footer { margin-top:auto; flex-wrap:nowrap; flex-shrink:0; min-height:2rem; padding-top:.4rem; }
+.ievx-public .ievx-event-teaser .ievx-event-footer > span { font-size:.75rem; }
+@media(min-width:640px){.ievx-public .ievx-event-card.ievx-event-teaser{height:19rem}.ievx-public .ievx-event-teaser .ievx-event-art{height:8rem}}

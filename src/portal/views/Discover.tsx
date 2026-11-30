@@ -804,9 +804,7 @@ export default function Discover({ route }: { route: Route }) {
                     Browse all <ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden />
                   </button>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {otherFeatured.map((event, i) => <EventCard key={event.id} event={event} index={i} compare={comparison(event)} />)}
-                </div>
+                <EventPreviewSection events={otherFeatured} comparison={comparison}/>
               </section>
             )}
             <DiscoverActivity />
@@ -952,5 +950,5 @@ function EventPreviewSection({events,comparison}:{events:EventCardData[];compari
  const layout=eventSectionLayout(events.length)
  if(layout==='empty')return null
  if(layout==='landscape')return <div className="grid gap-3 sm:grid-cols-2">{events.map((event,i)=><EventCard key={event.id} event={event} index={i} responsiveLandscape compare={comparison(event)}/>)}</div>
- return <div className="flex snap-x gap-3 overflow-x-auto pb-2">{events.map((event,i)=><div key={event.id} className="w-52 shrink-0 snap-start sm:w-60"><EventCard event={event} index={i} compare={comparison(event)}/></div>)}</div>
+ return <div className="flex snap-x gap-3 overflow-x-auto pb-2">{events.map((event,i)=><div key={event.id} className="w-44 shrink-0 snap-start sm:w-60"><EventCard event={event} index={i} teaser compare={comparison(event)}/></div>)}</div>
 }
