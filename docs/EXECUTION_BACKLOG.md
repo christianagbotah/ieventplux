@@ -2,6 +2,10 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## P0 — Phone feedback: adaptive category previews
+- [ ] Native and responsive web share a one/two item landscape, three-or-more portrait rail policy based on available homepage preview count; zero items omit the section. Native reuses the approved search-result row without changing its visual design. Web search uses mobile landscape, desktop keeps existing cards, and web home gains matching category groups. Verify one/two/three fixtures, light/dark and physical phone layout.
+- [ ] Preserve category See all and event navigation, comparison and real artwork.
+
 ## P0 — Bounded public homepage content
 - [x] PR #227 merged 61cee89 after combined CI and Android native visual acceptance passed on fb9a11e. Main CI 46344949619; APK publication still requires verification.
 - [ ] Server public product teasers: one bounded projection of published products from active, non-deleted stores, only active variants and public prices; native supports older deployment fallback. Verify endpoint after deployment.
