@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Opt-in in-app notice for a NEWLY PUBLISHED and VERIFIED Android QA APK.
  * Never auto-download/install arbitrary binaries and never block entry.
@@ -14,6 +15,7 @@ const ENDPOINT = 'https://ieventplux.lightworldtech.com/api/v1/mobile/releases/a
 const RELEASE_INDEX = 'https://api.github.com/repos/christianagbotah/ieventplux/releases?per_page=20'
 
 export function AndroidUpdateNotice() {
+  const styles=useAdaptiveStyles(baseStyles)
   const [latest, setLatest] = useState<QaAndroidRelease | null>(null)
   const [opening, setOpening] = useState(false)
   const dismissedRevision = useRef<string | null>(null)
@@ -107,7 +109,7 @@ export function AndroidUpdateNotice() {
   </Modal>
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   scrim: {flex:1,backgroundColor:'rgba(4,25,19,0.76)',justifyContent:'center',padding:22},
   dialog:{maxWidth:420,width:'100%',alignSelf:'center',backgroundColor:'#fff',borderRadius:24,padding:23,alignItems:'center',gap:11},
   icon:{height:58,width:58,borderRadius:17,backgroundColor:'#e5f7eb',alignItems:'center',justifyContent:'center'},

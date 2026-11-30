@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import {adaptiveColor,appearancePreference,prefersDark,type AppearancePreference} from '../lib/appearance-policy'
 const KEY='ieventplux.appearance.v1'
 const Preference=createContext<{preference:AppearancePreference;dark:boolean;ready:boolean;setPreference:(value:AppearancePreference)=>void}>({preference:'system',dark:false,ready:false,setPreference:()=>{}})
-const Surface=createContext(false)
+const Surface=createContext<boolean|null>(null)
 export function AppearanceProvider({children}:{children:ReactNode}){
  const system=useColorScheme(),[preference,update]=useState<AppearancePreference>('system'),[ready,setReady]=useState(false),writes=useRef(Promise.resolve())
  useEffect(()=>{let alive=true;void AsyncStorage.getItem(KEY).then(value=>{if(alive)update(appearancePreference(value))}).catch(()=>{}).finally(()=>{if(alive)setReady(true)});return()=>{alive=false}},[])
@@ -17,7 +17,9 @@ export function withDarkSurface<P extends object>(Component:ComponentType<P>){
  return function AdaptiveScreen(props:P){const {dark}=useAppearance();return <Surface.Provider value={dark}><Component {...props}/></Surface.Provider>}
 }
 export function useAdaptiveStyles<T extends object>(base:T):T{
- const dark=useContext(Surface)
+ const override=useContext(Surface)
+ const {dark:globalDark}=useAppearance()
+ const dark=override??globalDark
  return useMemo(()=>{
   if(!dark)return base
   return Object.fromEntries(Object.entries(base).map(([key,style])=>{

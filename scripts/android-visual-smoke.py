@@ -215,11 +215,35 @@ def dark_appearance_scenario():
     wait("Make something happen.",contains=True)
     assert_surface_color(bytes.fromhex("101a23"),width,height)
     capture("390dp-dark-create",width,height)
-    # Unconverted checkout and seller screens retain verified light surfaces.
+    # Verify the same global selection in another route, including two-column cards.
+    tap(wait("Shop"))
+    scroll_until("Explore Visual QA Boutique storefront",width,height)
+    first=wait("Explore Visual QA Boutique storefront")
+    second=wait("Explore Visual QA Crafts storefront")
+    a,b=bounds(first),bounds(second)
+    if abs(a[1]-b[1])>8 or a[2]>b[0] or a[2]-a[0]>width*.57:
+        raise AssertionError("Store cards are not side by side: "+str((a,b)))
+    assert_surface_color(bytes.fromhex("101a23"),width,height)
+    capture("390dp-dark-shop",width,height)
+    tap(wait("Switch to light theme"))
+    wait("Switch to dark theme")
+    assert_surface_color(bytes.fromhex("f5f7fa"),width,height)
+    tap(wait("Create"))
+    wait("Make something happen.",contains=True)
+    assert_surface_color(bytes.fromhex("f5f7fa"),width,height)
+    tap(wait("Switch to dark theme"))
+    wait("Switch to light theme")
     tap(wait("Shop"))
     scroll_until("Explore Visual QA Boutique storefront",width,height)
     assert_surface_color(bytes.fromhex("101a23"),width,height)
-    capture("390dp-dark-shop",width,height)
+    # Switch the system to light so persistence cannot pass merely by following the device.
+    shell("cmd","uimode","night","no")
+    launch()
+    wait("Search events")
+    wait("Switch to light theme")
+    assert_surface_color(bytes.fromhex("101a23"),width,height)
+    # Restore the emulator system theme before ending the isolated test.
+    print("ANDROID_HEADER_THEME_GRID_PASS",flush=True)
     print("ANDROID_DARK_APPEARANCE_PASS",flush=True)
 
 if __name__=="__main__":
