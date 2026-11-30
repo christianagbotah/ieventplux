@@ -458,14 +458,12 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const rc = await db.refundCase.findUnique({ where: { id } })
       if (!rc) throw errors.notFound('Refund case not found.')
       if (op === 'approve') {
-        await db.refundCase.update({ where: { id }, data: { status: 'APPROVED' } })
-        return jsonOk({ approved: true })
+        const {approveRefund}=await import('@/server/services/refunds')
+        return jsonOk(await approveRefund(id,user.id))
       }
       if (op === 'reject') {
-        await db.refundCase.update({ where: { id }, data: { status: 'REJECTED', resolutionNote: sanitizeText(body.note, 300) || 'Rejected by finance review.' } })
-        const order = await db.order.findUnique({ where: { id: rc.orderId } })
-        if (order && order.status === 'REFUND_PENDING') await db.order.update({ where: { id: order.id }, data: { status: 'PAID' } })
-        return jsonOk({ rejected: true })
+        const {rejectRefund}=await import('@/server/services/refunds')
+        return jsonOk(await rejectRefund(id,user.id,sanitizeText(body.note,300)||'Rejected by finance review.'))
       }
       if (op === 'process') {
         // Privileged financial action — requires recent password re-authentication.
