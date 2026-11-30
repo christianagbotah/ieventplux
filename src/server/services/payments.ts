@@ -204,7 +204,7 @@ export async function processProviderEvent(providerEventId: string) {
 
   // Subscription invoice payments (no order attached).
   if (!attempt.orderId) {
-    const result = await applySubscriptionPayment({ attemptId: attempt.id, outcome: parsed.outcome, amountMinor: parsed.amountMinor, providerPaymentId: pe.providerPaymentId })
+    const result = await applySubscriptionPayment({ attemptId: attempt.id, outcome: parsed.outcome, amountMinor: parsed.amountMinor, providerPaymentId: attempt.provider==='HUBTEL'?authenticatedProviderPaymentId:pe.providerPaymentId,source:attempt.provider==='HUBTEL'?'AUTHENTICATED_STATUS':'CALLBACK' })
     await db.providerEvent.update({ where: { id: pe.id }, data: { status: 'PROCESSED', processedAt: new Date() } })
     return { outcome: result }
   }
@@ -221,58 +221,8 @@ export async function processProviderEvent(providerEventId: string) {
   return { outcome }
 }
 
-/** Subscription payment fulfilment (idempotent). */
-export async function applySubscriptionPayment(params: {
-  attemptId: string
-  outcome: 'SUCCESS' | 'FAILURE' | 'PENDING' | 'UNKNOWN'
-  amountMinor: number | null
-  providerPaymentId?: string | null
-}): Promise<'ACTIVATED' | 'FAILED' | 'PENDING' | 'REJECTED'> {
-  const attempt = await db.paymentAttempt.findUnique({ where: { id: params.attemptId }, include: { order: true } })
-  if (!attempt?.invoiceId) return 'FAILED'
-  const invoice = await db.invoice.findUnique({ where: { id: attempt.invoiceId }, include: { subscription: true, org: true } })
-  if (!invoice) return 'FAILED'
-
-  if (params.outcome === 'SUCCESS') {
-    if (!confirmedAmountMatches(params.amountMinor, attempt.amountMinor)) {
-      await db.paymentAttempt.update({ where: { id: attempt.id }, data: { status: 'UNKNOWN', failureReason: 'Amount mismatch' } })
-      return 'REJECTED'
-    }
-    if (attempt.status === 'SUCCESS') return 'PENDING' // already processed
-    await db.paymentAttempt.update({ where: { id: attempt.id }, data: { status: 'SUCCESS', verifiedAt: new Date(), providerPaymentId: params.providerPaymentId ?? null } })
-    if (invoice.status !== 'PAID') {
-      await db.invoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidAt: new Date() } })
-      const { activateSubscription } = await import('./subscriptions')
-      await activateSubscription(invoice.orgId, invoice.subscription?.planId ?? '', undefined)
-      const { ensureOrgAccounts, ensurePlatformAccounts, postJournal } = await import('../ledger')
-      await ensureOrgAccounts(invoice.orgId)
-      await ensurePlatformAccounts()
-      await postJournal({
-        idempotencyKey: `subscription-payment:${attempt.id}`,
-        orgId: invoice.orgId,
-        refType: 'SUBSCRIPTION',
-        refId: invoice.id,
-        memo: `Subscription payment ${invoice.number}`,
-        createdBy: 'system:subscription',
-        lines: [
-          { accountCode: 'collections', orgScoped: false, direction: 'DEBIT', amountMinor: attempt.amountMinor },
-          { accountCode: 'subscriptions_revenue', orgScoped: false, direction: 'CREDIT', amountMinor: attempt.amountMinor },
-        ],
-      })
-      const { notifyUser } = await import('./notify')
-      const org = await db.organization.findUnique({ where: { id: invoice.orgId } })
-      if (org) {
-        await notifyUser({ userId: org.ownerId, type: 'SUBSCRIPTION', title: 'Subscription active', body: 'Your plan is now active.', link: '#/organizer?tab=billing' }).catch(() => {})
-      }
-    }
-    return 'ACTIVATED'
-  }
-  if (params.outcome === 'FAILURE') {
-    await db.paymentAttempt.update({ where: { id: attempt.id }, data: { status: 'FAILED', failureReason: 'Provider reported failure' } })
-    return 'FAILED'
-  }
-  return 'PENDING'
-}
+export {applySubscriptionReceipt as applySubscriptionPayment} from '../subscription-receipts'
+import {applySubscriptionReceipt as applySubscriptionPayment} from '../subscription-receipts'
 
 /** Reconciliation sweep (documented ≥5-minute status-check rule). */
 export async function reconcilePayments() {
@@ -280,7 +230,7 @@ export async function reconcilePayments() {
   const cutoff = new Date(Date.now() - settings.reconcileAfterMinutes * 60_000)
   const candidates = await db.paymentAttempt.findMany({
     where: {
-      status: { in: ['REDIRECTED', 'PENDING'] },
+      status: { in: ['INITIATED','REDIRECTED', 'PENDING','UNKNOWN'] },
       initiatedAt: { lt: cutoff },
       reconcileCheckCount: { lt: settings.maxReconcileChecks },
       // Callback receipt is not proof of payment; pending real attempts still need polling.
@@ -311,6 +261,11 @@ export async function reconcilePayments() {
         data: { status: 'UNKNOWN', failureReason: 'Authenticated payment status had missing or mismatched amount.' },
       })
       results.push({ reference: attempt.reference, outcome: 'REJECTED_PROVIDER_AMOUNT' })
+      continue
+    }
+    if(attempt.invoiceId&&!attempt.orderId){
+      const outcome=await applySubscriptionPayment({attemptId:attempt.id,outcome:status.outcome,amountMinor:status.amountMinor,providerPaymentId:status.providerPaymentId,source:'RECONCILE'})
+      results.push({reference:attempt.reference,outcome})
       continue
     }
     const { applyProviderOutcome } = await import('./fulfilment')
