@@ -65,7 +65,7 @@ export default function MarketplaceExplore() {
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Button variant="outline" className="min-h-11 min-w-0 px-2 text-xs sm:hidden" onClick={()=>navigate('/seller')}><Store className="size-4 shrink-0"/>Create your store</Button>
-        <Button variant="outline" className="min-h-11 min-w-0 px-2 text-xs sm:min-h-9 sm:text-sm" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="size-4 shrink-0"/ aria-label="My purchase requests">My requests</Button>
+        <Button variant="outline" className="min-h-11 min-w-0 px-2 text-xs sm:min-h-9 sm:text-sm" aria-label="My purchase requests" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="size-4 shrink-0"/>My requests</Button>
         <Button variant="outline" className="min-h-11 min-w-0 px-2 text-xs sm:min-h-9 sm:text-sm" onClick={()=>navigate('/cart')}>View cart</Button>
       </div>
     </section>
