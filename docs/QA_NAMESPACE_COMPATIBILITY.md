@@ -1,0 +1,3 @@
+# Staging QA namespace compatibility
+The older staging sample batch uses the reserved qa-ievx-v1- namespace and personal-qa-ievx-v1- meeting IDs. The existing qa27- financial and external-delivery policy now recognizes both reserved namespaces while preserving in-app activity. Real payment, refund, payout and external notification gates must remain closed for synthetic records.
+Do not run a second seed to fix this mismatch. Reconcile and verify existing fixtures first. Use the established ops/qa batch rehearsal for any new load. Keep all credentials, detailed staging inventories and operational evidence private. Legacy loader PR #217 is not a substitute for the reviewed qa27 SQL baseline.
