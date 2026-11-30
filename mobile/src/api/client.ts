@@ -1059,7 +1059,7 @@ export const api = {
   },
   directMessages: {
     list: (page=1)=>request<{items:DirectConversation[];hasMore:boolean}>('GET','/direct-messages?page='+page),
-    contacts: (q:string)=>request<{items:DirectContact[]}>('GET','/direct-messages?contacts=1&q='+encodeURIComponent(q)),
+    contacts: (q:string,signal?:AbortSignal)=>request<{items:DirectContact[]}>('GET','/direct-messages?contacts=1&q='+encodeURIComponent(q),undefined,signal),
     detail: (id:string,before?:string)=>request<DirectDetail>('GET','/direct-messages?id='+encodeURIComponent(id)+(before?'&before='+encodeURIComponent(before):'')),
     mutate: (data:Record<string,unknown>)=>request<{conversation?:DirectConversation;message?:DirectMessage;marked?:number;replayed?:boolean}>('POST','/direct-messages',data),
     sendStatus: (id:string,expectedUserId:string,clientKey:string)=>request<{committed:boolean}>('POST','/direct-messages',{action:'send-status',id,expectedUserId,clientKey}),

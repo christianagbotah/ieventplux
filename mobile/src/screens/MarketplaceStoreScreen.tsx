@@ -1,3 +1,4 @@
+import {textSlot} from '../lib/card-slots'
 import {CatalogueGrid,CatalogueCell} from '../ui/CatalogueGrid'
 import {DiscoveryArtwork} from '../components/DiscoveryArtwork'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
@@ -10,7 +11,7 @@ import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {StudioField,StudioFeedback} from '../ui/StudioForm'
 import {pickNativeImage} from '../lib/native-image-picker'
 import {sellerStockDelta} from '../lib/seller-creation-policy'
-import {ActivityIndicator,Image,Modal,TextInput,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native'
+import {ActivityIndicator,Image,Modal,TextInput,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native'
 import {absoluteUrl,api,ApiClientError,formatMinor,type NativeStoreDetail,type NativeMarketplaceProduct,type NativeMarketplaceQuote} from '../api/client'
 import {marketplaceBasketSelection,canAddBasketUnit} from '../lib/marketplace-basket'
 import {useNativeBasket} from '../lib/shop-cart'
@@ -284,8 +285,9 @@ function ProductCard({item,basket,onChangeQty,onAddToCart,canSelect,selectionLoc
 }
 function ProductTeaser({item,basket,locked,onOpen,onAdd}:{item:NativeMarketplaceProduct;basket:Record<string,number>;locked:boolean;onOpen:()=>void;onAdd:(variant:NativeMarketplaceProduct['variants'][number])=>void}){
  const styles=useAdaptiveStyles(baseStyles),variants=item.variants.filter(v=>v.active),v=variants.length===1?variants[0]:undefined
+ const {fontScale}=useWindowDimensions()
  const min=variants.length?variants.reduce((a,b)=>a.priceMinor<=b.priceMinor?a:b):undefined
- return <View style={styles.card}><Pressable accessibilityRole="button" accessibilityLabel={'View product '+item.name} onPress={onOpen}><DiscoveryArtwork uri={item.images[0]} title={item.name} kind="store" style={{height:100,width:'100%'}}/><View style={styles.cardBody}><Text style={styles.teaserName} numberOfLines={2}>{item.name}</Text>{min&&<Text style={styles.teaserPrice}>{variants.length>1?'From ':''}{formatMinor(min.priceMinor,min.currency)}</Text>}</View></Pressable><View style={styles.teaserActions}>{v&&item.productKind==='GOODS'?<Pressable accessibilityRole="button" accessibilityLabel={'Add to cart: '+item.name+', '+v.title} disabled={locked||!canAddBasketUnit(basket,v.id,v.available)} onPress={()=>onAdd(v)} style={[styles.cartAction,(locked||!canAddBasketUnit(basket,v.id,v.available))&&styles.quoteDisabled]}><Text style={styles.quoteButtonText}>{v.available<=0?'Out of stock':(basket[v.id]??0)>0?'Add another':'Add to cart'}</Text></Pressable>:<Pressable accessibilityRole="button" onPress={onOpen} style={styles.reload}><Text style={styles.reloadText}>View details ›</Text></Pressable>}</View></View>
+ return <View style={styles.card}><Pressable accessibilityRole="button" accessibilityLabel={'View product '+item.name} onPress={onOpen}><DiscoveryArtwork uri={item.images[0]} title={item.name} kind="store" style={{height:100,width:'100%'}}/><View style={styles.cardBody}><Text style={[styles.teaserName,{height:textSlot(2,18,fontScale)}]} numberOfLines={2} ellipsizeMode="tail">{item.name}</Text><Text style={[styles.teaserPrice,{height:textSlot(1,20,fontScale),lineHeight:20}]} numberOfLines={1}>{min?(variants.length>1?'From ':'')+formatMinor(min.priceMinor,min.currency):'View details'}</Text></View></Pressable><View style={styles.teaserActions}>{v&&item.productKind==='GOODS'?<Pressable accessibilityRole="button" accessibilityLabel={'Add to cart: '+item.name+', '+v.title} disabled={locked||!canAddBasketUnit(basket,v.id,v.available)} onPress={()=>onAdd(v)} style={[styles.cartAction,(locked||!canAddBasketUnit(basket,v.id,v.available))&&styles.quoteDisabled]}><Text style={styles.quoteButtonText}>{v.available<=0?'Out of stock':(basket[v.id]??0)>0?'Add another':'Add to cart'}</Text></Pressable>:<Pressable accessibilityRole="button" onPress={onOpen} style={styles.reload}><Text style={styles.reloadText}>View details ›</Text></Pressable>}</View></View>
 }
 const baseStyles=StyleSheet.create({
   teaserName:{fontSize:14,lineHeight:18,fontWeight:'700',color:mobileDesign.ink},teaserPrice:{fontSize:14,fontWeight:'800',color:mobileDesign.emerald},teaserActions:{paddingHorizontal:8,paddingBottom:8},
