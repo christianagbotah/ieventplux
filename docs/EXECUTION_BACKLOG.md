@@ -2,6 +2,11 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## 2026-11-30 — owner phone acceptance follow-up
+- [ ] Owner screenshots show legacy single-column storefront and mixed appearance. Published APK was still 8115338 at receipt; do not call source-only changes installed. Consolidated APK build 46369602340 is running.
+- [ ] Account shortcut grid: add working Group meetings as eighth tile. Preserve two-column standard and accessible reflow.
+- [ ] Verify native emulator two-store geometry, header light/dark switching between Shop/Create and persisted theme across app restart. Global overlays inherit central preference; Android status bar follows route chrome. Keep camera surfaces dark for visibility. Actual owner-device acceptance remains open.
+
 ## 2026-11-30 — integrated native catalogue and appearance checkpoint
 - [x] #229 web meeting/form and mobile artwork parity merged at 981eb1d and deployed. #230 adaptive categories merged at 8115338, main CI 46363164609 and artifact 46363164698 passed, web runtime checksum and health verified, Android QA android-qa-8115338 published by 46363680904.
 - [x] #231 integrated services/store/product grids, header sun/moon, chat/ticket appearance merged 1e2e7b0 after branch CI 46363457943, artifact 46363457948 and Android visual 46363457938 passed. Main combined build/deployment/APK still required.

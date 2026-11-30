@@ -190,6 +190,7 @@ function AppRoutes() {
         headerShadowVisible: false,
         headerRight:()=> <ThemeToggle inverted={dark&&supportsDarkSurface(route.name)}/>,
         statusBarStyle: dark&&supportsDarkSurface(route.name)?'light':'dark',
+        statusBarColor: dark&&supportsDarkSurface(route.name)?darkSurface.card:theme.colors.card,
         headerTitleStyle: { fontWeight: '800', color: dark&&supportsDarkSurface(route.name)?darkSurface.text:theme.colors.text, fontSize: 18 },
         contentStyle: { backgroundColor: dark&&supportsDarkSurface(route.name)?darkSurface.canvas:theme.colors.bg },
       })}
@@ -232,7 +233,7 @@ function AppRoutes() {
       <Stack.Screen name="Services" component={AdaptiveServices} options={{ title: 'Local services' }} />
       <Stack.Screen name="Marketplace" component={AdaptiveMarketplace} options={{ title: 'Shop & discover' }} />
       <Stack.Screen name="MarketplaceStore" component={AdaptiveMarketplaceStore} options={{ title: 'Storefront' }} />
-      <Stack.Screen name="NativeMeeting" component={NativeMeetingLoader} options={{ headerShown: false, gestureEnabled: false, statusBarStyle: 'light' }} />
+      <Stack.Screen name="NativeMeeting" component={NativeMeetingLoader} options={{ headerShown: false, gestureEnabled: false, statusBarStyle: 'light',statusBarColor:'#091b24' }} />
     </Stack.Navigator>
   )
 }

@@ -62,6 +62,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
       <QuickTile kind="store" title="Local services" detail="Find help & register" onPress={()=>navigation.navigate('Services')}/>
       <QuickTile kind="scanner" title="Check-in" detail="Scan event passes" onPress={()=>navigation.navigate('Checkin')}/>
       <QuickTile kind="settings" title="Settings" detail="Notifications & devices" onPress={()=>navigation.navigate('AccountSettings')}/>
+      <QuickTile kind="meeting" title="Group meetings" detail="Host & join meetings" onPress={()=>navigation.navigate('PersonalMeetings')}/>
     </View>
 
     <View style={styles.toolsSection}>
