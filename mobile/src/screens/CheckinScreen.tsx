@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Check-in scanner — expo-camera barcode scanning + POST /api/v1/checkin/scan.
  *
@@ -107,6 +108,8 @@ const VERDICT_COLORS: Record<OfflineVerdict['verdict'], string> = {
 }
 
 export default function CheckinScreen({ route }: CheckinScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles)
+
   const routeEventId = route.params?.eventId
   const [eventId, setEventId] = useState<string | null>(routeEventId ?? null)
   const [manualCode, setManualCode] = useState('')
@@ -302,7 +305,7 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
             value={manualCode}
             onChangeText={setManualCode}
             placeholder="Event ID (cuid)"
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={styles.setupBody.color}
             autoCapitalize="none"
             autoCorrect={false}
           />
@@ -363,7 +366,7 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
             value={manualCode}
             onChangeText={setManualCode}
             placeholder="Manual code fallback (TKT-…)"
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={styles.setupBody.color}
             autoCapitalize="characters"
             autoCorrect={false}
           />
@@ -493,6 +496,8 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
 }
 
 function BannerView({ banner, eventId }: { banner: Banner | null; eventId: string }) {
+ const styles=useAdaptiveStyles(baseStyles)
+
   if (!banner) {
     return (
       <View style={styles.bannerNeutral}>
@@ -576,7 +581,7 @@ function BannerView({ banner, eventId }: { banner: Banner | null; eventId: strin
   )
 }
 
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   safe:{flex:1,backgroundColor:mobileDesign.canvas},
   scrollContent:{paddingTop:8,paddingHorizontal:10,paddingBottom:16,gap:8},
   setupCard:{flex:1,padding:12,justifyContent:'center',gap:10},
