@@ -20,6 +20,8 @@ import type {MarketplaceStoreScreenProps} from '../navigation'
 
 export default function MarketplaceStoreScreen({route,navigation}:MarketplaceStoreScreenProps){
   const {slug}=route.params
+  const [focusedProduct,setFocusedProduct]=useState(route.params.productId)
+  useEffect(()=>setFocusedProduct(route.params.productId),[slug,route.params.productId])
   const {user}=useSession()
   const [detail,setDetail]=useState<NativeStoreDetail|null>(null)
   const [loading,setLoading]=useState(true)
@@ -142,6 +144,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
     finally{manageLock.current=false;setManageBusy(false)}
   }
   const store=detail?.store
+  const shownProducts=detail?.products.filter(p=>!focusedProduct||(p.id===focusedProduct&&p.status==='ACTIVE'))??[]
   const cover=store?.coverUrl?absoluteUrl(store.coverUrl):null
   const logo=store?.logoUrl?absoluteUrl(store.logoUrl):null
   return <><ScrollView ref={scrollRef} style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -169,10 +172,10 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
       <View style={styles.notice}><Text style={styles.noticeIcon}>ⓘ</Text><View style={styles.noticeBody}>
         <Text style={styles.noticeTitle}>Product discovery & purchase requests</Text><Text style={styles.noticeText}>Prices, stock and options come from the seller's published catalogue. Online checkout and delivery are not yet available.</Text>
       </View></View>
-      <SectionHeading eyebrow="DISCOVER WHAT'S AVAILABLE" title="Products & inventory" subtitle={`${detail.products.length} ${detail.canManage?'catalogue':'published'} products at this storefront`}/>
-      {detail.products.length===0?<View style={styles.empty}><TileGlyph kind="store" size={70}/><Text style={styles.emptyTitle}>More products are on the way.</Text>
+      <SectionHeading title={focusedProduct?"Product details":"Products & inventory"} action={focusedProduct?"All products":undefined} onAction={focusedProduct?()=>{setFocusedProduct(undefined);navigation.setParams({productId:undefined})}:undefined}/>
+      {shownProducts.length===0?<View style={styles.empty}><TileGlyph kind="store" size={48}/><Text style={styles.emptyTitle}>{focusedProduct?"This product is unavailable.":"More products are on the way."}</Text>
         <Text style={styles.emptyBody}>This store has no published products yet. Check back as the seller adds new items.</Text></View>:
-        detail.products.map(item=><ProductCard key={item.id} item={item} basket={basket} onChangeQty={changeQuantity} onAddToCart={addToCart} canSelect={!detail.canManage} selectionLocked={checkoutLocked} onStock={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?openStock:undefined} onPublish={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?()=>askManage(item.status==='ACTIVE'?'Unpublish product?':'Publish product?',item.status==='ACTIVE'?'The item will be hidden from buyers.':'The item will become available for discovery when the store is published.',()=>api.marketplace.publishProduct(item.id,item.status==='ACTIVE'?'DRAFT':'ACTIVE'),'Product status saved.'):undefined} manageBusy={manageBusy} onEditPrice={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?(v)=>{setPriceVariant(v);setPriceText((v.priceMinor/100).toFixed(2));setPriceError('')}:undefined}/>)}
+        shownProducts.map(item=><ProductCard key={item.id} item={item} basket={basket} onChangeQty={changeQuantity} onAddToCart={addToCart} canSelect={!detail.canManage} selectionLocked={checkoutLocked} onStock={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?openStock:undefined} onPublish={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?()=>askManage(item.status==='ACTIVE'?'Unpublish product?':'Publish product?',item.status==='ACTIVE'?'The item will be hidden from buyers.':'The item will become available for discovery when the store is published.',()=>api.marketplace.publishProduct(item.id,item.status==='ACTIVE'?'DRAFT':'ACTIVE'),'Product status saved.'):undefined} manageBusy={manageBusy} onEditPrice={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?(v)=>{setPriceVariant(v);setPriceText((v.priceMinor/100).toFixed(2));setPriceError('')}:undefined}/>)}
     </>:null}
     {detail&&!detail.canManage?<Modal visible={cartOpen} animationType="slide" onRequestClose={()=>{if(!submitting)setCartOpen(false)}} accessibilityViewIsModal><SafeAreaView style={styles.screen} edges={['top','bottom']} accessibilityViewIsModal>
       <View style={styles.cartHeader}><View style={{flex:1}}><Text style={styles.basketTitle}>My cart</Text><Text style={styles.basketInfo}>{store?.name}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close cart" disabled={submitting} onPress={()=>setCartOpen(false)} style={styles.cartClose}><Text style={styles.reloadText}>Close</Text></Pressable></View>

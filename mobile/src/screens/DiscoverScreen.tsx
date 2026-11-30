@@ -102,6 +102,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
   const isFiltered = browseAll || isDiscoveryFiltered(activeFilters)
   const activeCount = Object.values(activeFilters).filter(v=>v?.trim()).length
   const setQuickFilter = (key: keyof typeof advanced, value: string) => {
+    listRef.current?.scrollToOffset({offset:0,animated:false})
     setAdvanced(old => ({...old,[key]:old[key] === value ? '' : value}))
   }
   const resetFilters = () => {
@@ -243,12 +244,13 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
   return (
     <View style={[styles.list,{flex:1}]}>
     <View style={styles.stickyControls}>
+          <View style={styles.searchBar}>
           <View style={styles.searchField}>
             <Text style={styles.searchIcon} accessibilityElementsHidden>⌕</Text>
             <TextInput
               style={styles.searchInput}
               value={search}
-              onChangeText={setSearch}
+              onChangeText={value=>{setSearch(value);listRef.current?.scrollToOffset({offset:0,animated:false})}}
               placeholder="Search events or cities"
               placeholderTextColor={styles.meta.color}
               autoCorrect={false}
@@ -262,12 +264,24 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
             ) : null}
           </View>
 
-          <View style={styles.filterControls}>
             <Pressable accessibilityRole="button" accessibilityLabel="Open advanced event filters"
               style={styles.filterButton} onPress={()=>setFilterOpen(true)}>
               <Text style={styles.filterButtonText}>☷  Filters{activeCount?' · '+activeCount:''}</Text>
             </Pressable>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickFilters}>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={styles.categoryRow}>
+            {[{ slug: 'all', name: 'For you' },{slug:'__browse_all',name:'All events'}, ...state.home.categories].map((option) => (
+              <Pressable
+                key={option.slug}
+                onPress={() => {if(option.slug==='__browse_all'){setCategory('all');setBrowseAll(true)}else{setBrowseAll(false);setCategory(option.slug)}listRef.current?.scrollToOffset({offset:0,animated:false})}}
+                style={[styles.categoryPill, (option.slug==='__browse_all'?browseAll&&category==='all':category===option.slug&&!(browseAll&&category==='all')) && styles.categoryPillSelected]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: (option.slug==='__browse_all'?browseAll&&category==='all':category===option.slug&&!(browseAll&&category==='all')) }}
+                accessibilityLabel={option.name}
+              >
+                <Text style={[styles.categoryText, (option.slug==='__browse_all'?browseAll&&category==='all':category===option.slug&&!(browseAll&&category==='all')) && styles.categoryTextSelected]}>{option.name}</Text>
+              </Pressable>
+            ))}
               {([
                 {key:'when' as const,value:'TODAY',label:'Today'},
                 {key:'when' as const,value:'THIS_WEEKEND',label:'This weekend'},
@@ -279,21 +293,6 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
                 onPress={()=>setQuickFilter(item.key,item.value)}>
                 <Text style={[styles.quickText,advanced[item.key]===item.value && styles.quickTextSelected]}>{item.label}</Text>
               </Pressable>)}
-            </ScrollView>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={styles.categoryRow}>
-            {[{ slug: 'all', name: 'All events' }, ...state.home.categories].map((option) => (
-              <Pressable
-                key={option.slug}
-                onPress={() => {setBrowseAll(false);setCategory(option.slug);listRef.current?.scrollToOffset({offset:0,animated:false})}}
-                style={[styles.categoryPill, category === option.slug && styles.categoryPillSelected]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: category === option.slug }}
-                accessibilityLabel={option.name}
-              >
-                <Text style={[styles.categoryText, category === option.slug && styles.categoryTextSelected]}>{option.name}</Text>
-              </Pressable>
-            ))}
           </ScrollView>
 
     </View>
@@ -316,6 +315,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
           {!filtered&&liveNow.length>0?<View style={styles.liveSection}><SectionHeading title="Live now" action="Watch live" onAction={()=>navigation.navigate('LiveHub')}/><ScrollView horizontal showsHorizontalScrollIndicator={false}>{liveNow.slice(0,8).map(item=><LiveNowCard key={item.id} event={item} onPress={()=>{const live=item.broadcasts.find(b=>b.status==='LIVE');if(live)navigation.navigate('Broadcast',{broadcastId:live.id})}}/>)}</ScrollView></View>:null}
           {!filtered&&state.home.upcoming.length>0?<View style={styles.sectionBlock}><SectionHeading title="Coming up" action="See all" onAction={()=>browse()}/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teaserRail}>{state.home.upcoming.slice(0,8).map(item=><FeaturedEventCard key={item.id} event={item} onPress={()=>navigation.navigate('EventDetail',{eventId:item.id})}/>)}</ScrollView></View>:null}
           {!filtered?<DiscoverActivity navigation={navigation} {...activity}/>:null}
+          {!filtered&&(state.home.sponsored??[]).some(row=>row.sponsored)?<View style={styles.sectionBlock}><SectionHeading title="Sponsored events"/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teaserRail}>{(state.home.sponsored??[]).filter(row=>row.sponsored).slice(0,6).map(row=><View key={row.campaignId} style={{gap:4}}><LabelPill label="Sponsored" tone="cream"/><FeaturedEventCard event={row.event} onPress={()=>navigation.navigate('EventDetail',{eventId:row.event.id})}/></View>)}</ScrollView></View>:null}
           {!filtered ? <View style={styles.shortcutSection}>
             <SectionHeading title="Explore iEventPlux" />
             <View style={styles.shortcutGrid}>
@@ -395,10 +395,10 @@ function FeaturedEventCard({ event, onPress }: { event: DiscoveryEventCard; onPr
     onPress={onPress} accessibilityRole="button" accessibilityLabel={'View featured event ' + event.title}>
     <DiscoveryArtwork uri={event.coverImageUrl} title={event.title} style={styles.featuredImage}/>
     <View style={styles.featuredBody}>
-      <Text style={styles.featuredMeta}>{formatDate(event.startsAt)} · {event.city ?? 'See event details'}</Text>
+      <Text style={styles.featuredMeta} numberOfLines={1}>{formatDate(event.startsAt)} · {event.city ?? 'See event details'}</Text>
       <Text style={styles.featuredTitle} numberOfLines={2}>{event.title}</Text>
       <Text style={styles.featuredOrg} numberOfLines={1}>{event.org.name}</Text>
-      <View style={styles.featuredBottom}><Text style={styles.featuredAction}>Details ›</Text><Text style={styles.featuredPrice}>{discoveryPriceLabel(event.ticketTypes??[],formatMinor)}</Text></View>
+      <View style={styles.featuredBottom}><Text style={styles.featuredAction}>Details ›</Text><Text style={styles.featuredPrice} numberOfLines={1}>{discoveryPriceLabel(event.ticketTypes??[],formatMinor)}</Text></View>
     </View>
   </Pressable>
 }
@@ -457,6 +457,7 @@ function EventRow({ event, onPress }: { event: DiscoveryEventCard; onPress: () =
 }
 
 const baseStyles=StyleSheet.create({
+  searchBar:{flexDirection:'row',alignItems:'center',gap:7,marginBottom:5},
   stickyControls:{backgroundColor:theme.colors.bg,paddingHorizontal:12,paddingTop:6,paddingBottom:4,borderBottomWidth:1,borderColor:theme.colors.border,zIndex:2},
   heroBlock:{marginBottom:10},heroMedia:{height:180,borderRadius:16,overflow:'hidden',backgroundColor:mobileDesign.forest},
   heroCaption:{position:'absolute',bottom:0,left:0,right:0,backgroundColor:'rgba(7,23,34,.78)',padding:12,gap:3},
@@ -488,8 +489,8 @@ const baseStyles=StyleSheet.create({
   organizerButtonText: { color: mobileDesign.emerald, fontSize: 12, fontWeight: '800' },
   hostAction: { alignSelf:'flex-start', minHeight:44, justifyContent:'center', marginTop:0 },
   hostText: { color:'#e5f8f2',fontSize: 12,fontWeight:'800' },
-  heroControls: { flexDirection:'row',alignItems:'center',marginTop:0,gap:2 },
-  heroControlTouch:{width:40,height:44,justifyContent:'center',alignItems:'center'},
+  heroControls: { flexDirection:'row',flexWrap:'wrap',alignItems:'center',marginTop:0,gap:2 },
+  heroControlTouch:{width:44,height:44,justifyContent:'center',alignItems:'center'},
   heroControlDot:{width:9,height:6,borderRadius:4,backgroundColor:'#63988c'},
   heroControlActive:{width:23,backgroundColor:mobileDesign.emerald},
   heroPause:{minHeight:44,marginLeft:5,justifyContent:'center',paddingHorizontal:6},
@@ -509,13 +510,13 @@ const baseStyles=StyleSheet.create({
   shortcutGlyph:{alignItems:'flex-end',marginTop:2},
   storeShortcut:{minHeight:44,alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:4},
   storeShortcutText:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},
-  searchField: { flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.card, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.border, minHeight: 44, marginBottom: 7, paddingHorizontal: 10, shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:1 },
+  searchField: { flex:1,minWidth:0,flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.card, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.border, minHeight: 44, marginBottom: 0, paddingHorizontal: 10, shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:1 },
   searchIcon: { fontSize: 26, color: theme.colors.primary, marginRight: 8 },
   searchInput: { flex: 1, fontSize: 14, color: theme.colors.text, paddingVertical: 6 },
   clearSearch: { minWidth: 36, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   clearSearchText: { color: theme.colors.textMuted, fontSize: 25 },
   filterControls:{flexDirection:'row',alignItems:'center',gap:7,marginBottom:6},
-  filterButton:{minHeight:42,borderRadius:12,backgroundColor:theme.web.tealSoft,borderColor:theme.colors.primary,borderWidth:1,paddingHorizontal:14,justifyContent:'center'},
+  filterButton:{minHeight:44,borderRadius:12,backgroundColor:theme.web.tealSoft,borderColor:theme.colors.primary,borderWidth:1,paddingHorizontal:14,justifyContent:'center'},
   filterButtonText:{fontSize: 12,fontWeight: '700',color:theme.colors.primary},
   quickFilters:{alignItems:'center',gap:7,paddingRight:12},
   quickChip:{minHeight:44,borderRadius:13,borderWidth:1,borderColor:theme.colors.border,backgroundColor:'#fff',paddingHorizontal:12,justifyContent:'center'},
