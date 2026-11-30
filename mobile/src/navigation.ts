@@ -6,11 +6,12 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 
 export type RootStackParamList = {
   /** Signed-out gate. Replaced (not pushed) after a successful login. */
-  Login: {returnTo?:'CreateHub'|'OrganizerStudio'|'CreateOrganizer'|'SellerStudio'|'Services'|'Checkin'|'Account'|'MyTickets'|'VerifyEmail'|'PersonalMeetings'|'DirectMessages'|'Notifications'|'Marketplace'|'AccountSettings';meetingId?:string}|undefined
+  Login: {returnTo?:'CreateHub'|'OrganizerStudio'|'CreateOrganizer'|'SellerStudio'|'Services'|'Checkin'|'Account'|'MyTickets'|'VerifyEmail'|'PersonalMeetings'|'DirectMessages'|'Notifications'|'Marketplace'|'AccountSettings'|'JobStudio';meetingId?:string}|undefined
   /** Event discovery feed (GET /api/v1/discovery/home). */
   PersonalMeetings: {meetingId?:string}|undefined
   Discover: undefined
   Jobs: {id?:string}|undefined
+  JobStudio: undefined
   LiveHub: undefined
   Following: undefined
   Reels: undefined

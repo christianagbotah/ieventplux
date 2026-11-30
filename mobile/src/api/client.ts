@@ -868,6 +868,11 @@ export const api = {
     ask:(eventId:string,body:string)=>request<{question:AudienceQuestion}>('POST','/events/'+encodeURIComponent(eventId)+'/questions',{body}),
     questionAction:(id:string,action:'upvote'|'answer'|'hide'|'unhide'|'pin'|'unpin',answer?:string)=>request<unknown>('POST','/questions/'+encodeURIComponent(id)+'/'+action,answer===undefined?{}:{answer}),
   },
+  vacancies: {
+    mine: (signal?:AbortSignal)=>request<{items:OwnedJob[]}>('GET','/job-listings',undefined,signal),
+    submit: (body:JobSubmission)=>request<{item:OwnedJob}>('POST','/job-listings',body),
+    withdraw: (id:string)=>request<{item:OwnedJob}>('PATCH','/job-listings/'+encodeURIComponent(id),{action:'WITHDRAW'}),
+  },
   organizer: {
     agenda:(id:string)=>request<{items:(EventAgendaItem&{sortOrder:number})[]}>('GET','/events/'+encodeURIComponent(id)+'/agenda'),
     saveAgenda:(id:string,itemId:string|null,body:unknown)=>request<unknown>(itemId?'PATCH':'POST','/events/'+encodeURIComponent(id)+'/agenda'+(itemId?'/'+encodeURIComponent(itemId):''),body),
@@ -1111,3 +1116,6 @@ export type NativeSellerPaymentPreferences={mobileMoney:boolean;card:boolean;cas
 export type NativeSellerPaymentSettings={preferences:NativeSellerPaymentPreferences;commissionBps:number|null;commissionScope:string|null;settlementStatus:string;settlementAccount:{maskedAccount:string|null;bankName:string|null}|null;checkoutEnabled:false}
 
 export interface PublicJob {id:string;title:string;city:string;country:string;employmentType:string;closesAt:string;org:{name:string;slug:string;logoUrl?:string|null};description?:string;applicationInstructions?:string}
+
+export interface JobSubmission {orgId:string;title:string;city:string;employmentType:string;description:string;applicationInstructions:string;closesAt:string}
+export interface OwnedJob extends JobSubmission {id:string;status:string}

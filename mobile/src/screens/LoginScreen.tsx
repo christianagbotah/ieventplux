@@ -65,6 +65,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
       signIn(res.user, res.memberships)
       const target=route.params?.returnTo
       switch(target){
+        case 'JobStudio': navigation.replace('JobStudio');break
         case 'CreateHub': navigation.replace('CreateHub');break
         case 'OrganizerStudio': navigation.replace('OrganizerStudio');break
         case 'CreateOrganizer': navigation.replace('CreateOrganizer');break
