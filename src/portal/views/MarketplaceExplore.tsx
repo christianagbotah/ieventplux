@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, BadgeCheck, Globe, LocateFixed, Search, ShoppingBag, Store, Sparkles } from 'lucide-react'
+import { ArrowRight, BadgeCheck, Globe, LocateFixed,  ShoppingBag, Store, Sparkles } from 'lucide-react'
 import { SubmissionFeedback } from '@/components/ui/submission-feedback'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -37,7 +37,8 @@ export default function MarketplaceExplore() {
       setError(e instanceof ApiClientError?e.message:'Could not load storefronts.')
     }finally{if(epoch===requestEpoch.current)setLoading(false)}
   },[])
-  useEffect(()=>{void load('');return()=>{requestEpoch.current++}},[load])
+  function changeQuery(value:string){requestEpoch.current++;setQuery(value);setLoading(true);setError('');setNearby(false);setLocating(false)}
+  useEffect(()=>{const timer=setTimeout(()=>void load(query.trim()),250);return()=>{clearTimeout(timer);requestEpoch.current++}},[load,query])
   function findNearby(){
     const epoch=++requestEpoch.current
     setError('');setLocating(true);setLoading(true);setNearby(false)
@@ -72,31 +73,31 @@ export default function MarketplaceExplore() {
           <h2 className="mt-1 text-2xl font-extrabold">Independent businesses</h2>
           <p className="mt-1 text-sm text-muted-foreground">Only published stores are listed. Verification badges are shown only when confirmed.</p>
         </div>
-        <form className="flex w-full gap-2 sm:max-w-sm" onSubmit={e=>{e.preventDefault();void load(query.trim())}}>
-          <Input value={query} onChange={e=>setQuery(e.target.value)} maxLength={90} placeholder="Find stores or categories…" aria-label="Search stores" className="h-11"/>
-          <Button type="submit" disabled={loading} className="h-11"><Search className="size-4"/></Button>
+        <form className="flex w-full gap-2 sm:max-w-sm" onSubmit={e=>e.preventDefault()}>
+          <Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={90} placeholder="Find stores or categories…" aria-label="Search stores" className="h-11"/>
+          {query&&<Button type="button" variant="outline" className="h-11" onClick={()=>changeQuery('')}>Clear</Button>}
         </form>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={locating||loading} onClick={findNearby}><LocateFixed className="size-4"/>{locating?'Locating…':'Near me'}</Button>{nearby&&<><Button variant="ghost" size="sm" onClick={()=>void load(query.trim())}>All stores</Button><p role="status" className="text-xs text-muted-foreground">Within 50 km · approximate straight-line distance</p></>}</div>
       <SubmissionFeedback message={error} attempt={attempt} bringIntoView={attempt>0}/>
       {loading?<div className="mt-5 grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy>{Array.from({length:6},(_,i)=><div key={i} className="h-60 animate-pulse rounded-2xl bg-muted" />)}</div>:
         stores.length?<div className="mt-5 grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {stores.map(store=><Card key={store.id} className="group cursor-pointer overflow-hidden rounded-2xl border-border/70 transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl" onClick={()=>navigate('/shop/'+store.slug)} role="link" tabIndex={0} aria-label={'Open '+store.name+' storefront'} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();navigate('/shop/'+store.slug)}}}>
+          {stores.map(store=><Card key={store.id} className="group flex flex-col cursor-pointer overflow-hidden rounded-2xl border-border/70 transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl" onClick={()=>navigate('/shop/'+store.slug)} role="link" tabIndex={0} aria-label={'Open '+store.name+' storefront'} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();navigate('/shop/'+store.slug)}}}>
             <div className="relative flex h-24 sm:h-32 items-center justify-center overflow-hidden bg-gradient-to-br from-emerald-900 to-slate-900">
               {store.coverUrl&&<img src={store.coverUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-65"/>}
               {store.logoUrl?<img src={store.logoUrl} alt="" loading="lazy" className="relative z-10 size-16 rounded-xl border-2 border-white bg-white object-contain shadow"/>:<Store className="relative z-10 size-11 text-emerald-200"/>}
             </div>
-            <CardContent className="space-y-1.5 p-3">
+            <CardContent className="flex flex-1 flex-col gap-1.5 p-3">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="line-clamp-2 text-sm sm:text-base font-bold">{store.name}</h3>
+                <h3 className="ievx-grid-two-line line-clamp-2 text-sm sm:text-base font-bold">{store.name}</h3>
                 <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1"/>
               </div>
-              {store.tagline&&<p className="line-clamp-2 text-sm text-muted-foreground">{store.tagline}</p>}
-              <div className="flex flex-wrap gap-2">
+              <p className="ievx-grid-two-line line-clamp-2 text-sm text-muted-foreground">{store.tagline||" "}</p>
+              <div className="flex min-h-12 flex-wrap content-start gap-2">
                 <Badge variant="outline">{store.category}</Badge>
                 {store.verificationState==='VERIFIED'&&<Badge variant="secondary" className="gap-1"><BadgeCheck className="size-3"/>Verified seller</Badge>}
               </div>
-              <p className="flex items-center gap-1 text-xs text-muted-foreground"><Globe className="size-3.5"/>{[store.city,store.country].filter(Boolean).join(', ')}{typeof store.distanceKm==='number'&&<span className="ml-auto font-semibold text-primary">{store.distanceKm.toFixed(1)} km away</span>}</p>
+              <p className="mt-auto flex items-center gap-1 text-xs text-muted-foreground"><Globe className="size-3.5"/>{[store.city,store.country].filter(Boolean).join(', ')}{typeof store.distanceKm==='number'&&<span className="ml-auto font-semibold text-primary">{store.distanceKm.toFixed(1)} km away</span>}</p>
             </CardContent>
           </Card>)}
         </div>:<div className="mt-10 rounded-2xl border border-dashed bg-card px-6 py-14 text-center">

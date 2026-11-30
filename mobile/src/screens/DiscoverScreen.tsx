@@ -342,7 +342,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
                 <TileGlyph kind={item.kind} size={32}/><Text style={styles.shortcutTitle}>{item.title}</Text>
               </Pressable>)}
             </View>
-            <Pressable accessibilityRole="button" onPress={()=>navigation.navigate(status === 'authenticated' ? 'OrganizerStudio' : 'Login')} style={styles.storeShortcut}><Text style={styles.storeShortcutText}>Host an event ›</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>status==='authenticated'?navigation.navigate('SellerStudio'):navigation.navigate('Login',{returnTo:'SellerStudio'})} style={styles.storeShortcut}><Text style={styles.storeShortcutText}>My stores ›</Text></Pressable>
+            <View style={styles.storeShortcutRow}><Pressable accessibilityRole="button" onPress={()=>navigation.navigate(status === 'authenticated' ? 'OrganizerStudio' : 'Login')} style={styles.storeShortcut}><Text style={styles.storeShortcutText}>Host an event ›</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>status==='authenticated'?navigation.navigate('SellerStudio'):navigation.navigate('Login',{returnTo:'SellerStudio'})} style={styles.storeShortcut}><Text style={styles.storeShortcutText}>My stores ›</Text></Pressable></View>
           </View> : null}
           {filtered ? <View style={styles.activeFilterBanner}>
             <Text style={styles.activeFilterLabel}>{activeCount} active</Text>
@@ -526,7 +526,8 @@ const baseStyles=StyleSheet.create({
   shortcutTitle:{fontSize:15,lineHeight:20,fontWeight:'700',color:mobileDesign.ink},
   shortcutDetail:{fontSize:12,lineHeight:17,color:mobileDesign.inkMuted},
   shortcutGlyph:{alignItems:'flex-end',marginTop:2},
-  storeShortcut:{minHeight:44,alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:4},
+  storeShortcutRow:{flexDirection:'row',gap:8,alignItems:'center',marginTop:6},
+  storeShortcut:{flex:1,minHeight:44,justifyContent:'center',alignItems:'center',paddingHorizontal:6,borderRadius:10,backgroundColor:mobileDesign.mintSoft},
   storeShortcutText:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},
   searchField: { flex:1,minWidth:0,flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.card, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.border, minHeight: 44, marginBottom: 0, paddingHorizontal: 10, shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:1 },
   searchIcon: { fontSize: 26, color: theme.colors.primary, marginRight: 8 },

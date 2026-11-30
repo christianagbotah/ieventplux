@@ -1,8 +1,14 @@
-## 2026-11-30 — release and featured-services checkpoint
-- [x] PR #237 merged 8aab512; exact branch CI 46382533434 and visual 46382533448 passed; main CI 46385178357, artifact 46385178354 and runtime preservation 46386511794 passed. Staging web deployed and health checked; android-qa-8aab512 published by 46385720153. Physical QR scanning remains open.
-- [x] PR #235 merged ba7387b after isolated migration, real authorization and moderation checks (46385275594). Main CI 46386573761, artifact 46386573595 and APK 46387312452 passed; android-qa-ba7387b published and updater verified. Server migration/deployment remains gated on backup and restore evidence; do not expose private backup contents or invent completion.
-- [ ] Free editorial featured-service pilot: elevated independent admin, approved published non-regulated providers only, bounded expiry, audit trail, immediate removal on unpublish/review suspension, explicit featured label on native/web. No paid campaign or financial billing activation. CI and migration verification required.
-- [ ] Next: database rollout safeguards, authenticated device and QR acceptance, provider certification, load testing and release verification.
+## 2026-11-30 — integrated catalogue and vacancy lookup
+- [x] #239 exact CI 46399094653 and Android visual 46399094511 passed, including ANDROID_CATALOGUE_CARD_GEOMETRY_PASS, ANDROID_EQUAL_EVENT_CARD_GEOMETRY_PASS and ANDROID_HEADER_THEME_GRID_PASS. Merged 2566fa1; main CI 46402644724 and artifact 46402644570 passed. Runtime preservation 46404940728 dispatched. APK 46403263347 pending at checkpoint.
+- [x] #240 live vacancy title/employer/city search integrated with #239, CI 46402696834 and artifact 46402696835 passed. Merged 0024cf4; combined main verification pending.
+- [ ] #238 reconciled against 0024cf4: retain verified text slots, pinned price/quote footer, category icons and search clients, add explicitly labeled editorial featured service rails. No billing. Re-run CI; HTTP lifecycle and SQL migration acceptance outstanding. Do not apply featured-service schema until release gates pass.
+- [ ] Remaining authenticated device acceptance, physical QR scanning and production backup/restore, external provider and load gates.
+
+## 2026-11-30 — owner catalogue and live-search follow-up
+- [ ] Native/web discovery product/service/jobs teaser title slots, pinned price/action baseline, compact native Host an event/My stores row, product and store directory cards; verify CI and physical font scaling.
+- [ ] Native/web message search: immediate local filtering, eligible connections after two characters, 250ms debounce, cancellation, clear/retry and privacy/rate limits.
+- [ ] Jobs Android ba7387b uses a route missing from deployed 8aab512 web; STAGING fixed: fresh protected backup restored into an isolated local cluster, exact additive SQL rehearsed twice and applied; verified runtime ba7387b healthy, public jobs HTTP 200 empty list and owner list anonymous 401. Offsite recovery evidence remains a production launch gate.
+- [ ] Marketplace and service directories now auto-search on typed input, maintain explicit location action, and reserve grid title/metadata slots. Mixed-title synthetic browser and emulator geometry checks plus partial contact matching smoke added. Featured-services integration and physical device acceptance remain open.
 
 # 2026-11-30 — owner phone follow-up: equal cards and ticket QR
 - [ ] Native/web event teasers: fixed height, two-line ellipsis, anchored footer, retain landscape small categories and comparison controls. Verify mixed title lengths and font scales. Mixed-title Android fixture and web footer geometry assertions added; old nav-parity expectation corrected.
