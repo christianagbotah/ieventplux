@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Broadcast viewer — live + replay, entitlement-honest.
  *
@@ -72,6 +73,8 @@ const ACCESS_COPY: Record<string, string> = {
 }
 
 export default function BroadcastScreen({ route, navigation }: BroadcastScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles)
+
   const broadcastId = route.params.broadcastId
   const { status: sessionStatus } = useSession()
   const [detailState, setDetailState] = useState<DetailState>({ status: 'loading' })
@@ -360,7 +363,7 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
                 value={chatInput}
                 onChangeText={setChatInput}
                 placeholder="Say something…"
-                placeholderTextColor={theme.colors.textMuted}
+                placeholderTextColor={styles.chatBody.color}
                 autoCorrect={false}
               />
               <Pressable
@@ -385,6 +388,8 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
 
 /** Animated synthetic-stream surface — the honest stand-in for real HLS. */
 function SimPlayer({ mode, delivery, deliveryNote, onLeave }: { mode: 'LIVE' | 'REPLAY'; delivery: string; deliveryNote: string; onLeave: () => void }) {
+ const styles=useAdaptiveStyles(baseStyles)
+
   // State-initialized (stable) Animated.Value — reading an Animated value in
   // JSX style is the RN idiom; useState keeps it OUT of the refs-during-render
   // hazard zone that useRef().current would create.
@@ -424,10 +429,10 @@ function SimPlayer({ mode, delivery, deliveryNote, onLeave }: { mode: 'LIVE' | '
   )
 }
 
-const styles=StyleSheet.create({
-  safe:{flex:1,backgroundColor:mobileDesign.canvas},scrollContent:{padding:18,paddingBottom:43,gap:15},
+const baseStyles=StyleSheet.create({
+  safe:{flex:1,backgroundColor:mobileDesign.canvas},scrollContent:{padding:12,paddingBottom:28,gap:10},
   center:{flex:1,alignItems:'center',justifyContent:'center',padding:25},
-  headerCard:{backgroundColor:mobileDesign.forestDeep,borderRadius:28,padding:23,overflow:'hidden',minHeight:218,
+  headerCard:{backgroundColor:mobileDesign.forestDeep,borderRadius:18,padding:15,overflow:'hidden',minHeight:150,
     shadowColor:mobileDesign.forestDeep,shadowOpacity:.2,shadowRadius:18,shadowOffset:{width:0,height:10},elevation:5},
   headerKicker:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:18},
   headerKickerText:{fontSize:10,color:'#c5f6e3',fontWeight:'900',letterSpacing:1.15},headerKickerMark:{fontSize:23,color:mobileDesign.gold},

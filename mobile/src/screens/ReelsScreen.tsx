@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Approved MP4 video plays natively; artwork-only event previews stay static. */
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,AppState,FlatList,Pressable,RefreshControl,Share,StyleSheet,Text,View,useWindowDimensions,type ViewToken} from 'react-native'
@@ -13,6 +14,8 @@ import type {ReelsScreenProps} from '../navigation'
 
 const eventWebUrl=(slug:string)=>'https://ieventplux.lightworldtech.com/#/event/'+encodeURIComponent(slug)
 export default function ReelsScreen({navigation}:ReelsScreenProps){
+ const styles=useAdaptiveStyles(baseStyles)
+
   const {status,user}=useSession()
   const focused=useIsFocused()
   const [appActive,setAppActive]=useState(AppState.currentState==='active')
@@ -78,7 +81,7 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
       </View>
       <View style={styles.bottom}>
         <View style={styles.identityRow}>
-          <View style={styles.avatar}><Text style={styles.avatarText}>{item.org.name.trim().slice(0,2).toUpperCase()}</Text></View>
+          <View style={styles.avatar}><Text style={[styles.avatarText,{color:'#06594f'}]}>{item.org.name.trim().slice(0,2).toUpperCase()}</Text></View>
           <View style={styles.identityCopy}><Text style={styles.orgName} numberOfLines={1}>{item.org.name}</Text><Text style={styles.meta}>{trustedReelVideoUrl(item.url)?'Video moment':'Event preview'} · {formatDate(item.event.startsAt)}</Text></View>
         </View>
         {item.caption?<Text style={styles.caption} numberOfLines={3}>{item.caption}</Text>:null}
@@ -105,7 +108,7 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
     ListFooterComponent={clips.length?<Text style={styles.footer}>Approved real videos play in Reels. Image-only event previews remain static, and simulated broadcasts are never presented as video.</Text>:null}
   /></View>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:13,paddingTop:16,paddingBottom:32},
   headerTop:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:5,marginBottom:14},
   eyebrow:{fontSize:10,fontWeight:'900',letterSpacing:1.05,color:mobileDesign.emerald},title:{color:mobileDesign.ink,fontWeight:'900',fontSize:29,letterSpacing:-.9,marginTop:6},
@@ -113,7 +116,7 @@ const styles=StyleSheet.create({
   explainer:{backgroundColor:mobileDesign.mintSoft,paddingHorizontal:14,paddingVertical:12,marginBottom:18,borderRadius:16,flexDirection:'row',gap:10,alignItems:'flex-start'},
   explainerIcon:{fontSize:18,fontWeight:'900',color:mobileDesign.emerald},explainerText:{fontSize:11,lineHeight:18,flex:1,color:'#375e58'},
   errorBox:{padding:14,borderRadius:15,backgroundColor:'#fff0ef',marginBottom:10,gap:8},error:{fontSize:12,color:theme.colors.danger},
-  errorRetry:{alignSelf:'flex-start',minHeight:35,justifyContent:'center'},errorRetryText:{fontWeight:'900',color:mobileDesign.emerald},loader:{marginVertical:18},
+  errorRetry:{alignSelf:'flex-start',minHeight:44,justifyContent:'center'},errorRetryText:{fontWeight:'900',color:mobileDesign.emerald},loader:{marginVertical:18},
   empty:{backgroundColor:'#fff',borderRadius:24,overflow:'hidden',alignItems:'center',borderWidth:1,borderColor:mobileDesign.border,paddingBottom:26},
   emptyArt:{height:170,width:'100%',backgroundColor:mobileDesign.forestDeep,alignItems:'center',justifyContent:'center',overflow:'hidden'},
   emptyTitle:{fontSize:21,fontWeight:'900',color:mobileDesign.ink,textAlign:'center',marginTop:23,paddingHorizontal:22,lineHeight:27},
@@ -130,7 +133,7 @@ const styles=StyleSheet.create({
   editorialMarkText:{color:'#fff',fontSize:10,fontWeight:'900',letterSpacing:1.1,textAlign:'center'},
   bottom:{paddingHorizontal:18,paddingTop:18,paddingBottom:18,backgroundColor:'rgba(8,22,34,.78)'},
   identityRow:{flexDirection:'row',alignItems:'center',gap:10},avatar:{height:44,width:44,borderRadius:16,backgroundColor:'#dcf8ea',alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:'#ffffff80'},
-  avatarText:{fontSize:14,color:mobileDesign.emerald,fontWeight:'900'},identityCopy:{flex:1},orgName:{fontSize:14,color:'#fff',fontWeight:'900'},meta:{fontSize:11,color:'#d0e7e1',marginTop:4},
+  avatarText:{fontSize:14,color:'#06594f',fontWeight:'900'},identityCopy:{flex:1},orgName:{fontSize:14,color:'#fff',fontWeight:'900'},meta:{fontSize:11,color:'#d0e7e1',marginTop:4},
   caption:{fontSize:13,lineHeight:19,fontWeight:'700',color:'#fff',marginTop:14},
   eventName:{fontSize:21,fontWeight:'900',lineHeight:27,letterSpacing:-.4,color:'#fff',marginTop:12},
   actions:{flexDirection:'row',alignItems:'center',gap:9,marginTop:17,marginBottom:17},
