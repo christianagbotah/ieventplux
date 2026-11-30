@@ -1,3 +1,19 @@
+# Active execution checkpoint — 2026-11-30
+This dated checkpoint supersedes stale delivery-status descriptions below without erasing historical evidence. The private operational backlog tracks the complete 18-module task matrix. Engineering, staging release, device acceptance and provider certification are separate gates.
+
+- [x] #251 official app branding released in Android QA b47ed79; later APKs include it. #252 vacancy and #253 live/replay card alignment merged, main CI green; QA 68c4565 published and updater verified.
+- [x] #254 following-feed account isolation and pagination deployed to staging, main CI green; matching native delivery follows combined release.
+- [x] #255 event content visibility/calendar hardening deployed to staging; exact main CI/artifact verified.
+- [x] #256 native/web offline check-in account scope and exact server acknowledgement, bounded batches and no silent queue eviction: merged 3dfb308, main CI/artifact green; web staged before matching Android build. Old unowned pending records are quarantined, not silently lost. Physical and encrypted-storage/signed-roster acceptance remains open.
+- [x] #257 checkout financial invariants and finite promotion hold serialization merged 0e2947f after all branch checks passed; main CI and artifact staging delivery pending.
+- [ ] #258 free RSVP concurrency, expired holds and current invitation validation: source implemented and synchronized; exact CI, delivery and device acceptance pending.
+- [ ] P0 next financial slice: paid fulfilment/provider retry, partial and late confirmation, finite promotion redemption, ledger atomicity, refunds and reconciliation tests. No real payments activated.
+- [ ] Complete remaining identity/privacy and full native/web route and visual parity, then event publishing, venue check-in, meetings/calls, live/creator, social, competitions, marketplace/merchandise, transport, notifications, admin/trust, AI, monetization, globalization and reliability in the private module order. Skip only documented external blockers and resume unblocked tasks.
+- [ ] Audit historical PRs by unique requirements rather than blindly merging stale source; #117–121 transport stack merged; unique checkout safeguards recovered from #21. Do not treat overlapping PR titles as proof of equivalence.
+- [ ] Final launch acceptance requires physical QR/device/call/push tests, signed iOS/Play release approval, provider sandbox settlement/delivery, offsite restore and security/load evidence. No production certification inferred from QA.
+- [ ] Preserve runtime provenance, backup/recovery and rollback; no destructive storage cleanup without the applicable approval.
+
+## Historical checkpoints (retained)
 # Active execution order — 2026-11-30
 - [ ] P1 exact private purchase notification destinations for creation, status, stock hold and checkout-review alerts on web/native; CI, release and device acceptance pending. Historical storefront alerts remain navigable.
 This checkpoint supersedes older delivery-status notes below; retain historical notes as evidence. Source completion, staging release and physical/production certification are distinct.
