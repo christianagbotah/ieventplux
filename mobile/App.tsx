@@ -18,10 +18,10 @@ import {supportsDarkSurface,darkSurface} from './src/lib/appearance-policy'
  * See mobile/README.md and mobile/docs/NATIVE_MODULES.md.
  */
 
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native'
 import Constants, { ExecutionEnvironment } from 'expo-constants'
 import { lazy, Suspense, useCallback, useState } from 'react'
-import { NavigationContainer, createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native'
+import { NavigationContainer, DarkTheme, DefaultTheme, createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { SessionProvider, useSession } from './src/store/session'
@@ -152,6 +152,10 @@ const AdaptiveEventCommunity=withDarkSurface(EventCommunityScreen)
 const AdaptiveEventEditor=withDarkSurface(EventEditorScreen)
 const AdaptiveCreateOrganizer=withDarkSurface(CreateOrganizerScreen)
 
+const AdaptiveCheckin=withDarkSurface(CheckinScreen)
+const AdaptiveBroadcast=withDarkSurface(BroadcastScreen)
+const AdaptiveReels=withDarkSurface(ReelsScreen)
+
 function AppRoutes() {
   const {dark}=useAppearance()
   const { status, error, refresh } = useSession()
@@ -199,7 +203,7 @@ function AppRoutes() {
       <Stack.Screen name="Discover" component={AdaptiveDiscover} options={{ headerTitle: () => <AppBrand inverted={dark}/> }} />
       <Stack.Screen name="LiveHub" component={AdaptiveLiveHub} options={{ title: 'Live now' }} />
       <Stack.Screen name="Following" component={AdaptiveFollowing} options={{ title: 'Following' }} />
-      <Stack.Screen name="Reels" component={ReelsScreen} options={{ title: 'Reels' }} />
+      <Stack.Screen name="Reels" component={AdaptiveReels} options={{ title: 'Reels' }} />
       <Stack.Screen name="VerifyEmail" component={AdaptiveVerifyEmail} options={{title:'Verify email'}}/>
       <Stack.Screen name="Account" component={AdaptiveAccount} options={{ title: 'Your space' }} />
       <Stack.Screen name="AccountSettings" component={AdaptiveAccountSettings} options={{title:'Settings'}}/>
@@ -214,8 +218,8 @@ function AppRoutes() {
       <Stack.Screen name="EventEditor" component={AdaptiveEventEditor} options={{ title: 'Event editor' }} />
       <Stack.Screen name="EventDetail" component={AdaptiveEventDetail} options={{ title: 'Event' }} />
       <Stack.Screen name="MyTickets" component={AdaptiveMyTickets} options={{ title: 'My tickets' }} />
-      <Stack.Screen name="Checkin" component={CheckinScreen} options={{ title: 'Check-in scanner' }} />
-      <Stack.Screen name="Broadcast" component={BroadcastScreen} options={{ title: 'Live broadcast' }} />
+      <Stack.Screen name="Checkin" component={AdaptiveCheckin} options={{ title: 'Check-in scanner' }} />
+      <Stack.Screen name="Broadcast" component={AdaptiveBroadcast} options={{ title: 'Live broadcast' }} />
       <Stack.Screen name="PersonalMeetings" component={AdaptivePersonalMeetings} options={{title:'Group meetings'}} />
       <Stack.Screen name="MeetingAccess" component={AdaptiveMeetingAccess} options={{ title: 'Meeting & device access' }} />
       <Stack.Screen name="EventCommunity" component={AdaptiveEventCommunity} options={{ title: 'Event conversations' }} />
@@ -255,8 +259,10 @@ function AppNavigation() {
     }
     navigationRef.navigate(route)
   }
-  return <NavigationContainer ref={navigationRef} linking={linking} onReady={syncRoute} onStateChange={syncRoute}>
-    <View style={[styles.appContainer,dark&&supportsDarkSurface(currentRoute)&&{backgroundColor:darkSurface.canvas}]}>
+  const navTheme=dark?{...DarkTheme,colors:{...DarkTheme.colors,background:darkSurface.canvas,card:darkSurface.card,text:darkSurface.text,border:darkSurface.border,primary:darkSurface.accent}}:DefaultTheme
+  return <NavigationContainer theme={navTheme} ref={navigationRef} linking={linking} onReady={syncRoute} onStateChange={syncRoute}>
+    <View style={[styles.appContainer,dark&&{backgroundColor:darkSurface.canvas}]}>
+      <StatusBar barStyle={dark||currentRoute==='NativeMeeting'?'light-content':'dark-content'} backgroundColor={currentRoute==='NativeMeeting'?'#091b24':dark?darkSurface.card:theme.colors.card}/>
       <AppRoutes />
       {status==='authenticated'&&user&&<IncomingCallInvitation key={user.id} userId={user.id} visible={!!currentRoute&&!['NativeMeeting','Broadcast','Login'].includes(currentRoute)} currentThread={currentThread} onAccepted={id=>{if(navigationRef.isReady())navigationRef.navigate('DirectMessages',{id})}}/>}
       <PushActivityBridge ready={!!currentRoute&&(status==='authenticated'||status==='anonymous')} userId={status==='authenticated'?user?.id:undefined} onOpen={openPushActivity}/>

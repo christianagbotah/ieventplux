@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Private foreground activity reconciliation. OS push is a separate transport. */
 import {useEffect,useRef,useState} from 'react'
 import {AppState,Pressable,StyleSheet,Text,View} from 'react-native'
@@ -8,6 +9,7 @@ import {reconcileActivity,type ActivityCursor} from '../lib/foreground-activity'
 import {mobileDesign} from '../ui/PremiumUI'
 
 export default function ForegroundActivity({userId,visible,onOpen}:{userId:string;visible:boolean;onOpen:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
  const [unread,setUnread]=useState<number|null>(null)
  const [notice,setNotice]=useState('')
  const cursor=useRef<ActivityCursor|null>(null)
@@ -90,7 +92,7 @@ export default function ForegroundActivity({userId,visible,onOpen}:{userId:strin
   </Pressable>
  </View>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
  outer:{marginHorizontal:12,marginTop:4,marginBottom:3,borderRadius:12,backgroundColor:'#eff9f5',borderColor:mobileDesign.border,borderWidth:1},
  action:{minHeight:44,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:9},
  label:{color:mobileDesign.emerald,fontWeight:'700',fontSize:13,flexShrink:1},

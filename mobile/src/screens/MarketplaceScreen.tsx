@@ -77,7 +77,7 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
         <Text style={styles.clearText}>Clear search</Text>
       </Pressable>:null}
     </View>:null}
-    renderItem={({item})=><View style={{width:columns===1?'100%':columns===2?'48.5%':columns===3?'32%':'24%'}}><StoreCard item={item} onPress={()=>navigation.navigate('MarketplaceStore',{slug:item.slug})}/></View>}
+    renderItem={({item})=><View style={{width:columns===1?'100%':columns===2?'48.5%':columns===3?'32%':'24%',alignSelf:'stretch'}}><StoreCard item={item} onPress={()=>navigation.navigate('MarketplaceStore',{slug:item.slug})}/></View>}
   />
 }
 function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}){

@@ -2,10 +2,22 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## 2026-11-30 — owner phone acceptance follow-up
+- [ ] Owner screenshots show legacy single-column storefront and mixed appearance. Published APK was still 8115338 at receipt; do not call source-only changes installed. Consolidated APK build 46369602340 succeeded; android-qa-b63138e published and update endpoint verified. Web catalogue runtime 1e2e7b0 deployed and active. Account follow-up CI initially failed on unsupported native-stack statusBarColor and strict test typing; corrected using React Native StatusBar and safe indexing. Android edge-to-edge physical acceptance remains open.
+- [ ] Account shortcut grid: add working Group meetings as eighth tile. Preserve two-column standard and accessible reflow.
+- [ ] Verify native emulator two-store geometry, header light/dark switching between Shop/Create and persisted theme across app restart. Global update notices, incoming call invitations and foreground activity overlays inherit central preference; Android status bar follows route chrome. Restart test changes the device system theme to light to prove persistence independently of system mode. Keep camera surfaces dark for visibility. Actual owner-device acceptance remains open.
+
+## 2026-11-30 — integrated native catalogue and appearance checkpoint
+- [x] #229 web meeting/form and mobile artwork parity merged at 981eb1d and deployed. #230 adaptive categories merged at 8115338, main CI 46363164609 and artifact 46363164698 passed, web runtime checksum and health verified, Android QA android-qa-8115338 published by 46363680904.
+- [x] #231 integrated services/store/product grids, header sun/moon, chat/ticket appearance merged 1e2e7b0 after branch CI 46363457943, artifact 46363457948 and Android visual 46363457938 passed. Main combined build/deployment/APK still required.
+- [x] #232 core appearance merged 0e98774; branch CI 46363055980 passed. #233 specialized forms merged b63138e after branch CI 46364033770 passed. Combined main acceptance still required.
+- [ ] Media chrome and scanner screen appearance, source coverage for every non-immersive route; live meeting camera stays intentionally dark. Physical-device and authenticated contrast/interaction acceptance remain open. Do not treat source route coverage as certified visual parity.
+- [ ] Next: complete integrated main CI and deploy/publish verified artifacts; authenticated physical UAT, jobs and promoted-service publication/moderation, live push/media/payment certification, load and retention review. No new live financial or provider execution gates enabled.
+
 ## 2026-11-30 — combined release verification
 - [x] Android QA android-qa-61cee89 published after main CI and build 46345374287; update-discovery API confirms revision. Physical-device acceptance remains open.
 - [x] PR #228 merged adf3c7e after all branch CI/artifact checks passed; main CI 46357127839 and runtime artifact 46357127955 require final deployment evidence.
-- [ ] Web meeting form parity: native HTML select fields, optional schedule and waiting-room switches; private default and server-side access checks retained.
+- [x] Web meeting form parity: native HTML select fields, optional schedule and waiting-room switches; private default and server-side access checks retained.
 - [ ] Correct mobile-browser artwork CSS and sticky filters; extend loopback visual fixtures for relative posters and public product/service teasers. Authenticated emulator meeting form remains an open gate.
 - [ ] Jobs and promoted-service publication, moderation and physical-device acceptance remain outstanding.
 
@@ -29,7 +41,7 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 - [x] Meeting density PR #224 merged at 76066ff after CI, isolated SFU media QA and unsigned iOS ReplayKit build passed. Physical Android/iOS media acceptance remains open.
 - [x] Account/settings PR #225 merged at 37a8666; combined CI passed and Android QA release android-qa-37a8666 published.
 - [x] QA namespace protection PR #226 merged at b115958 after CI/artifact checks; combined main CI 46332874901 passed and verified runtime candidate b115958 preserved.
-- [ ] Consolidated Android APK for b115958: workflow 46333383338 dispatched; verify published APK before acceptance.
+- [x] Consolidated Android APK for b115958: workflow 46333383338 passed and published; superseded by later verified QA releases.
 - [ ] Appearance phase 1: seven explicitly scoped routes, persisted system/light/dark preference; remaining screens retain light layout. Android acceptance must include dark surfaces and light fallback. No app-wide dark certification.
 - [ ] Complete remaining device, provider, live delivery, payment and load certification gates. Do not use an unsigned iOS build or synthetic SFU test as evidence of physical-device readiness.
 
