@@ -259,18 +259,25 @@ async function handlePayoutStatusPoll(): Promise<string> {
   let blocked = 0
   for (const payout of candidates) {
     const ref = payout.providerRef as string
+    if(process.env.NODE_ENV==='production'||ref!=='SIM-'+payout.id){
+      await db.payout.updateMany({where:{id:payout.id,status:'SUBMITTED'},data:{failureReason:'Real payout requires independently verified settlement evidence.'}})
+      blocked+=1
+      continue
+    }
     const result = await checkSendMoneyStatus(ref)
     await db.payout.update({
       where: { id: payout.id },
       data: { statusCheckCount: { increment: 1 }, lastStatusCheckAt: new Date() },
     })
     if (result.ok && result.outcome === 'SUCCESS') {
-      await markPayoutPaid(payout.id)
+      const completed=await markPayoutPaid(payout.id)
+      if(!completed.changed)continue
       const { notifyOrgOwnerPayout } = await import('../services/refunds')
       await notifyOrgOwnerPayout(payout.id, 'paid').catch(() => {})
       paid += 1
     } else if (result.ok && result.outcome === 'FAILED') {
-      await failPayout(payout.id, result.detail?.slice(0, 300) ?? 'Provider reported transfer failure')
+      const completed=await failPayout(payout.id, result.detail?.slice(0, 300) ?? 'Provider reported transfer failure')
+      if(!completed.changed)continue
       const { notifyOrgOwnerPayout } = await import('../services/refunds')
       await notifyOrgOwnerPayout(payout.id, 'failed').catch(() => {})
       failed += 1
