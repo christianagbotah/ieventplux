@@ -180,6 +180,11 @@ jobs:
           bunx prisma db push --accept-data-loss
           bun run db:seed
 
+      - name: Rehearse additive subscription invoice binding SQL twice
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bash scripts/verify-subscription-binding-migration.sh
+
       - name: Rehearse additive meeting SQL twice in isolated test schema
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
@@ -300,6 +305,11 @@ jobs:
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/marketplace-foundation-smoke.ts
+
+      - name: Bound subscription receipt, renewal and legacy review (isolated database)
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/subscription-receipt-smoke.ts
 
       - name: Ledger posting and reversal concurrency (isolated database)
         env:
