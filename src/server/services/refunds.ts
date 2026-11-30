@@ -1,6 +1,6 @@
 import { db } from '../../lib/db'
 import { errors } from '../api'
-import { postJournal, ensureOrgAccounts, ensurePlatformAccounts } from '../ledger'
+import { postJournal, ensureOrgAccounts, ensurePlatformAccounts, postResolvedJournal } from '../ledger'
 import { notifyUser } from './notify'
 import {isQaFinancialRecord,isQaFixtureId,QA_MONEY_BLOCKED} from '../qa-fixture-policy'
 
@@ -17,184 +17,105 @@ export async function requestRefund(params: {
   orderId: string; requestedBy: string; reason: string; ticketIds?: string[]
   scope: { kind: 'organization'; orgId: string } | { kind: 'buyer'; userId: string }
 }) {
-  // No unscoped call can compile. Organization finance staff can only request
-  // refunds for their own org; buyers are independently verified to own the
-  // order, both here and in the customer API.
-  const scopeWhere = params.scope.kind === 'organization'
-    ? { orgId: params.scope.orgId }
-    : { userId: params.scope.userId }
-  const order = await db.order.findFirst({
-    where: { id: params.orderId, ...scopeWhere },
-    include: { tickets: true },
+  return db.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id"=${params.orderId} FOR UPDATE`
+    const scopeWhere=params.scope.kind==='organization'?{orgId:params.scope.orgId}:{userId:params.scope.userId}
+    const order=await tx.order.findFirst({where:{id:params.orderId,...scopeWhere},include:{tickets:true}})
+    if(!order)throw errors.notFound('Order not found.')
+    if(isQaFinancialRecord(order)||isQaFixtureId(params.requestedBy))throw errors.forbidden(QA_MONEY_BLOCKED)
+    if(order.status!=='PAID'||order.kind!=='PAID'||order.totalMinor<=0)throw errors.conflict('Only settled paid orders qualify for a full refund.')
+    if(await tx.refundCase.findFirst({where:{orderId:order.id,status:{in:['REQUESTED','APPROVED','PROCESSED','MANUAL_TRACKED']}}}))throw errors.conflict('A refund case already exists for this order.')
+    if(await tx.ledgerJournal.findFirst({where:{refId:order.id,idempotencyKey:{startsWith:'order-receipt-review:'}}}))throw errors.conflict('Receipt requires finance reconciliation.')
+    const ids=order.tickets.map(t=>t.id).sort()
+    if(!ids.length||order.tickets.some(t=>t.status!=='VALID')||(params.ticketIds&&JSON.stringify([...new Set(params.ticketIds)].sort())!==JSON.stringify(ids)))throw errors.conflict('Used, transferred or partial tickets require separate manual review.')
+    const refundCase=await tx.refundCase.create({data:{orderId:order.id,requestedBy:params.requestedBy,type:'FULL',amountMinor:order.totalMinor,status:'REQUESTED',reason:params.reason.slice(0,500),ticketIds:JSON.stringify(ids)}})
+    await tx.order.update({where:{id:order.id},data:{status:'REFUND_PENDING'}})
+    return refundCase
   })
-  if (!order) throw errors.notFound('Order not found.')
-  if(isQaFinancialRecord(order)||isQaFixtureId(params.requestedBy))throw errors.forbidden(QA_MONEY_BLOCKED)
-  if (!['PAID', 'EXCEPTION_REVIEW', 'PARTIALLY_REFUNDED'].includes(order.status)) throw errors.conflict('Only paid orders can be refunded.')
-  const existing = await db.refundCase.findFirst({ where: { orderId: order.id, status: { in: ['REQUESTED', 'APPROVED', 'PROCESSED'] } } })
-  if (existing) throw errors.conflict('A refund case is already open for this order.')
-  const alreadyRefunded = await db.refundCase.aggregate({
-    where: { orderId: order.id, status: 'PROCESSED' },
-    _sum: { amountMinor: true },
-  })
-  const refundedSoFar = alreadyRefunded._sum.amountMinor ?? 0
-  const remaining = order.totalMinor - refundedSoFar
-  if (remaining <= 0) throw errors.conflict('This order is already fully refunded.')
-  const refundCase = await db.refundCase.create({
-    data: {
-      orderId: order.id,
-      requestedBy: params.requestedBy,
-      type: 'FULL',
-      amountMinor: remaining,
-      status: 'REQUESTED',
-      reason: params.reason.slice(0, 500),
-      ticketIds: JSON.stringify(params.ticketIds ?? order.tickets.filter((t) => t.status === 'VALID').map((t) => t.id)),
-    },
-  })
-  await db.order.update({ where: { id: order.id }, data: { status: 'REFUND_PENDING' } })
-  return refundCase
 }
 
-export async function processRefund(refundCaseId: string, actorId: string) {
-  const rc = await db.refundCase.findUnique({ where: { id: refundCaseId }, include: { order: { include: { event: { select: { title: true } } } } } })
-  if (!rc) throw errors.notFound('Refund case not found.')
+/** Only the isolated simulator may reverse money automatically. Real refunds
+ * remain explicitly manual, with no entitlement or ledger change until evidence. */
+export async function processRefund(refundCaseId:string,actorId:string){
+ const {resolveSimulatorModes}=await import('../hubtel/credentials')
+ const simulator=process.env.NODE_ENV!=='production'&&(await resolveSimulatorModes()).paymentsSimulator
+ const result=await db.$transaction(async tx=>{
+  const seed=await tx.refundCase.findUnique({where:{id:refundCaseId},select:{orderId:true}})
+  if(!seed)throw errors.notFound('Refund case not found.')
+  await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id"=${seed.orderId} FOR UPDATE`
+  await tx.$queryRaw`SELECT "id" FROM "RefundCase" WHERE "id"=${refundCaseId} FOR UPDATE`
+  const rc=await tx.refundCase.findUniqueOrThrow({where:{id:refundCaseId},include:{order:{include:{event:{select:{title:true}}}}}})
   if(isQaFinancialRecord(rc.order)||isQaFixtureId(actorId))throw errors.forbidden(QA_MONEY_BLOCKED)
-  const unallocated=await db.ledgerJournal.findFirst({where:{refType:'ADJUSTMENT',refId:rc.orderId,idempotencyKey:{startsWith:'order-receipt-review:'}}})
-  if(unallocated)throw errors.conflict('Unallocated receipt requires independent finance reconciliation; generic order refund is disabled.')
-
-  // Only live cases can execute. REJECTED is a closed decision, PROCESSED/FAILED
-  // are terminal, and MANUAL_TRACKED means the provider path is unavailable —
-  // executing any of those would be fake or double money movement.
-  if (!['REQUESTED', 'APPROVED'].includes(rc.status)) {
-    throw errors.conflict(`This refund case is ${rc.status} — it can no longer be processed.`)
+  if(rc.status==='PROCESSED')return {status:'PROCESSED' as const,journalId:rc.journalId,notify:false,order:rc.order}
+  if(rc.status==='MANUAL_TRACKED')return {status:'MANUAL_TRACKED' as const,journalId:null,notify:false,order:rc.order}
+  if(rc.status!=='APPROVED'||rc.order.status!=='REFUND_PENDING')throw errors.conflict('Only an approved pending refund can be processed.')
+  if(await tx.ledgerJournal.findFirst({where:{refId:rc.orderId,idempotencyKey:{startsWith:'order-receipt-review:'}}}))throw errors.conflict('Unallocated receipt requires independent finance reconciliation.')
+  const sales=await tx.ledgerJournal.findMany({where:{refType:'ORDER_PAYMENT',refId:rc.orderId},include:{entries:true},take:2})
+  const original=sales[0]
+  if(sales.length!==1||!original||original.status!=='POSTED'||rc.type!=='FULL'||rc.amountMinor!==rc.order.totalMinor||original.entries.filter(e=>e.direction==='DEBIT').reduce((n,e)=>n+e.amountMinor,0)!==rc.amountMinor)throw errors.conflict('Receipt or refund amount requires independent reconciliation.')
+  const attempts=await tx.paymentAttempt.findMany({where:{orderId:rc.orderId,status:'SUCCESS'},take:2})
+  if(attempts.length!==1||original.idempotencyKey!=='order-payment:'+rc.orderId+':'+attempts[0].id)throw errors.conflict('Payment evidence is ambiguous.')
+  // Real money cannot be refunded by a development simulator, even if
+  // provider configuration changed since the original payment.
+  if(!simulator||attempts[0].provider!=='SIMULATOR'){
+   await tx.refundCase.update({where:{id:rc.id},data:{status:'MANUAL_TRACKED',resolutionNote:'Provider refund requires independent verified evidence. No refund or ticket change has been executed.'}})
+   return {status:'MANUAL_TRACKED' as const,journalId:null,notify:false,order:rc.order}
   }
-
-  // Provider submission for full-order refunds (Hubtel mobile-money refunds).
-  // The dev simulator executes the reversal journal; the real adapter path is
-  // documented and requires sandbox verification before live use.
-  const { resolveSimulatorModes } = await import('../hubtel/credentials')
-  let providerRefundId: string | null = null
-  if ((await resolveSimulatorModes()).paymentsSimulator) {
-    providerRefundId = `SIMRF-${Date.now()}`
-  } else {
-    // Hubtel refunds are initiated from the merchant dashboard/API per the refunds guide.
-    // Until sandbox-verified, mark the case MANUAL_TRACKED rather than inventing an endpoint.
-    await db.refundCase.update({
-      where: { id: rc.id },
-      data: { status: 'MANUAL_TRACKED', resolutionNote: 'Provider refund endpoint pending sandbox verification — tracked for manual completion with evidence.' },
-    })
-    return { status: 'MANUAL_TRACKED' as const }
+  await tx.$queryRaw`SELECT "id" FROM "Ticket" WHERE "orderId"=${rc.orderId} ORDER BY "id" FOR UPDATE`
+  const tickets=await tx.ticket.findMany({where:{orderId:rc.orderId}})
+  const ids:unknown=JSON.parse(rc.ticketIds||'[]')
+  if(!Array.isArray(ids)||!tickets.length||tickets.some(t=>t.status!=='VALID')||JSON.stringify([...ids].sort())!==JSON.stringify(tickets.map(t=>t.id).sort()))throw errors.conflict('Ticket status changed; manual review required.')
+  const changed=await tx.ticket.updateMany({where:{orderId:rc.orderId,id:{in:tickets.map(t=>t.id)},status:'VALID'},data:{status:'REFUNDED'}})
+  if(changed.count!==tickets.length)throw errors.conflict('Ticket status changed; manual review required.')
+  const quantities=new Map<string,number>()
+  for(const ticket of tickets)quantities.set(ticket.ticketTypeId,(quantities.get(ticket.ticketTypeId)??0)+1)
+  for(const [id,qty] of [...quantities].sort(([a],[b])=>a.localeCompare(b))){
+   const stock=await tx.ticketType.updateMany({where:{id,eventId:rc.order.eventId,soldCount:{gte:qty}},data:{soldCount:{decrement:qty}}})
+   if(stock.count!==1)throw errors.conflict('Ticket stock requires reconciliation.')
   }
-
-  // Revoke unused tickets first (entitlement removal precedes money reversal confirmation).
-  const ticketIds = JSON.parse(rc.ticketIds || '[]') as string[]
-  await db.ticket.updateMany({ where: { id: { in: ticketIds }, status: 'VALID' }, data: { status: 'REFUNDED' } })
-
-  // Refunded seats return to inventory: decrement soldCount so capacity is re-sellable,
-  // and wake the waitlist so freed seats reach waiting fans instead of sitting idle.
-  const refundedTickets = await db.ticket.findMany({ where: { id: { in: ticketIds }, status: 'REFUNDED' }, select: { ticketTypeId: true } })
-  const freedByType = new Map<string, number>()
-  for (const t of refundedTickets) freedByType.set(t.ticketTypeId, (freedByType.get(t.ticketTypeId) ?? 0) + 1)
-  for (const [ttId, qty] of freedByType) {
-    await db.ticketType.update({ where: { id: ttId }, data: { soldCount: { decrement: qty } } }).catch(() => {})
-  }
-  if (rc.order.eventId) {
-    const { enqueueWaitlistPromote } = await import('./waitlist')
-    enqueueWaitlistPromote(rc.order.eventId)
-  }
-
-  // Reverse the ledger effects of the original payment journal.
-  const originalJournal = await db.ledgerJournal.findFirst({ where: { refType: 'ORDER_PAYMENT', refId: rc.orderId }, include: { entries: true } })
-  let journalId: string | null = null
-  if (originalJournal) {
-    const { postJournalByAccountIds } = await import('../ledger')
-    const reversal = await postJournalByAccountIds({
-      idempotencyKey: `refund:${rc.id}`,
-      orgId: originalJournal.orgId,
-      refType: 'REFUND',
-      refId: rc.id,
-      memo: `Refund for order ${rc.order.reference}`,
-      createdBy: actorId,
-      lines: originalJournal.entries.map((e) => ({
-        accountId: e.accountId,
-        direction: e.direction === 'DEBIT' ? ('CREDIT' as const) : ('DEBIT' as const),
-        amountMinor: e.amountMinor,
-      })),
-    })
-    journalId = reversal?.journalId ?? null
-  }
-
-  await db.refundCase.update({
-    where: { id: rc.id },
-    data: { status: 'PROCESSED', processedAt: new Date(), providerRefundId, journalId },
-  })
-  await db.order.update({ where: { id: rc.orderId }, data: { status: 'REFUNDED' } })
-
-  if (rc.order.userId) {
-    await notifyUser({
-      userId: rc.order.userId,
-      type: 'REFUND_PROCESSED',
-      title: 'Refund processed',
-      body: `Your refund for ${rc.order.event?.title ?? rc.order.reference} has been processed.`,
-      link: `#/order/${rc.order.reference}`,
-    }).catch(() => {})
-  }
-  return { status: 'PROCESSED' as const, journalId }
+  const journal=await postResolvedJournal(tx,{idempotencyKey:'refund:'+rc.id,orgId:original.orgId,refType:'REFUND',refId:rc.id,memo:'Refund for order '+rc.order.reference,createdBy:actorId,lines:original.entries.map(e=>{
+   if(e.direction!=='DEBIT'&&e.direction!=='CREDIT')throw new Error('Invalid original ledger direction.')
+   return {accountId:e.accountId,direction:e.direction==='DEBIT'?'CREDIT' as const:'DEBIT' as const,amountMinor:e.amountMinor}
+  })})
+  if(journal.replay)throw errors.conflict('Existing reversal requires reconciliation.')
+  await tx.ledgerJournal.update({where:{id:original.id},data:{status:'REVERSED',reversedBy:journal.journalId}})
+  await tx.refundCase.update({where:{id:rc.id},data:{status:'PROCESSED',processedAt:new Date(),providerRefundId:'SIMRF-'+rc.id,journalId:journal.journalId}})
+  await tx.order.update({where:{id:rc.orderId},data:{status:'REFUNDED'}})
+  await tx.outboxJob.create({data:{type:'WAITLIST_PROMOTE',payload:JSON.stringify({eventId:rc.order.eventId})}})
+  return {status:'PROCESSED' as const,journalId:journal.journalId,notify:true,order:rc.order}
+ },{maxWait:10000,timeout:30000})
+ if(result.notify&&result.order.userId)await notifyUser({userId:result.order.userId,type:'REFUND_PROCESSED',title:'Simulator refund processed',body:'Your development simulator refund was recorded. No real money moved.',link:'#/order/'+result.order.reference}).catch(()=>{})
+ return {status:result.status,journalId:result.journalId}
 }
 
-/**
- * Organizer decision: agree to refund a buyer-requested (or org-opened) case.
- * The platform still executes the money reversal (two-party money governance):
- * APPROVED means the org has signed off, not that the money has moved.
- */
-export async function approveRefund(refundCaseId: string, actorId: string) {
-  const rc = await db.refundCase.findUnique({ where: { id: refundCaseId }, include: { order: { include: { event: { select: { title: true } } } } } })
-  if (!rc) throw errors.notFound('Refund case not found.')
-  if (rc.status !== 'REQUESTED') throw errors.conflict(`Only requested cases can be approved — this one is ${rc.status}.`)
-  await db.refundCase.update({ where: { id: rc.id }, data: { status: 'APPROVED' } })
-  if (rc.order.userId) {
-    await notifyUser({
-      userId: rc.order.userId,
-      type: 'REFUND_APPROVED',
-      title: 'Refund approved',
-      body: `Your refund for ${rc.order.event?.title ?? rc.order.reference} was approved by the organizer. The platform is processing the money reversal.`,
-      link: `#/order/${rc.order.reference}`,
-    }).catch(() => {})
-  }
-  return { approved: true, refundCaseId: rc.id }
+export async function approveRefund(refundCaseId:string,actorId:string){
+ void actorId
+ const rc=await db.refundCase.findUnique({where:{id:refundCaseId},include:{order:true}})
+ if(!rc)throw errors.notFound('Refund case not found.')
+ const changed=await db.refundCase.updateMany({where:{id:rc.id,status:'REQUESTED',order:{status:'REFUND_PENDING'}},data:{status:'APPROVED'}})
+ if(changed.count!==1)throw errors.conflict('Only a requested pending case can be approved.')
+ if(rc.order.userId)await notifyUser({userId:rc.order.userId,type:'REFUND_APPROVED',title:'Refund approved',body:'Your request is approved for finance review. Money has not yet been refunded.',link:'#/order/'+rc.order.reference}).catch(()=>{})
+ return {approved:true,refundCaseId:rc.id}
 }
-
-/**
- * Organizer decision: decline a refund. The case closes with the truthful note
- * (shown to the buyer), and the order returns to its pre-request state —
- * PAID, or PARTIALLY_REFUNDED when earlier partial refunds exist.
- */
-export async function rejectRefund(refundCaseId: string, actorId: string, note: string) {
-  const cleanNote = note.trim().slice(0, 300)
-  if (cleanNote.length < 10) throw errors.badRequest('Give the buyer a truthful reason (at least 10 characters).')
-  const rc = await db.refundCase.findUnique({ where: { id: refundCaseId }, include: { order: { include: { event: { select: { title: true } } } } } })
-  if (!rc) throw errors.notFound('Refund case not found.')
-  if (!['REQUESTED', 'APPROVED'].includes(rc.status)) throw errors.conflict(`This refund case is already closed (${rc.status}).`)
-  await db.refundCase.update({ where: { id: rc.id }, data: { status: 'REJECTED', resolutionNote: cleanNote } })
-
-  const refundedSoFar = await db.refundCase.aggregate({
-    where: { orderId: rc.orderId, status: 'PROCESSED' },
-    _sum: { amountMinor: true },
-  })
-  // Preserve payment-capacity exception holds: declining an exception-order
-  // refund cannot magically turn an unfulfilled order into a paid entitlement.
-  const restoreStatus = rc.order.exceptionReason ? 'EXCEPTION_REVIEW' : (refundedSoFar._sum.amountMinor ?? 0) > 0 ? 'PARTIALLY_REFUNDED' : 'PAID'
-  await db.order.update({ where: { id: rc.orderId }, data: { status: restoreStatus } })
-
-  if (rc.order.userId) {
-    await notifyUser({
-      userId: rc.order.userId,
-      type: 'REFUND_REJECTED',
-      title: 'Refund declined',
-      body: `Your refund request for ${rc.order.event?.title ?? rc.order.reference} was declined: ${cleanNote}`,
-      link: `#/order/${rc.order.reference}`,
-    }).catch(() => {})
-  }
-  return { rejected: true, orderStatus: restoreStatus, refundCaseId: rc.id }
+export async function rejectRefund(refundCaseId:string,actorId:string,note:string){
+ void actorId
+ const cleanNote=note.trim().slice(0,300)
+ if(cleanNote.length<10)throw errors.badRequest('Give the buyer a truthful reason (at least 10 characters).')
+ const result=await db.$transaction(async tx=>{
+  const seed=await tx.refundCase.findUnique({where:{id:refundCaseId}})
+  if(!seed)throw errors.notFound('Refund case not found.')
+  await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id"=${seed.orderId} FOR UPDATE`
+  const rc=await tx.refundCase.findUniqueOrThrow({where:{id:refundCaseId},include:{order:true}})
+  if(rc.order.status!=='REFUND_PENDING')throw errors.conflict('Order is not awaiting refund.')
+  const changed=await tx.refundCase.updateMany({where:{id:rc.id,status:{in:['REQUESTED','APPROVED']}},data:{status:'REJECTED',resolutionNote:cleanNote}})
+  if(changed.count!==1)throw errors.conflict('Refund case is already closed.')
+  const prior=await tx.refundCase.aggregate({where:{orderId:rc.orderId,status:'PROCESSED'},_sum:{amountMinor:true}})
+  const restoreStatus=rc.order.exceptionReason?'EXCEPTION_REVIEW':(prior._sum.amountMinor??0)>0?'PARTIALLY_REFUNDED':'PAID'
+  await tx.order.update({where:{id:rc.orderId},data:{status:restoreStatus}})
+  return {rc,restoreStatus}
+ })
+ if(result.rc.order.userId)await notifyUser({userId:result.rc.order.userId,type:'REFUND_REJECTED',title:'Refund declined',body:cleanNote,link:'#/order/'+result.rc.order.reference}).catch(()=>{})
+ return {rejected:true,orderStatus:result.restoreStatus,refundCaseId}
 }
 
 // ── Payouts ────────────────────────────────────────────────────────────────
