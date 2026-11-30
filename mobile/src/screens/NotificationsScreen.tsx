@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useRef,useState} from 'react'
 import {ActivityIndicator,AppState,FlatList,Pressable,RefreshControl,StyleSheet,Text,View} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
@@ -11,6 +12,7 @@ import type {NotificationsScreenProps} from '../navigation'
 
 const errorMessage=(err:unknown)=>err instanceof ApiClientError?err.message:'Unable to connect. Try again.'
 export default function NotificationsScreen(props:NotificationsScreenProps){
+ const styles=useAdaptiveStyles(baseStyles)
  const {status,user}=useSession()
  if(status!=='authenticated'||!user)return <View style={styles.center}>
    <Text style={styles.heading}>Sign in to see your notifications</Text>
@@ -20,6 +22,7 @@ export default function NotificationsScreen(props:NotificationsScreenProps){
  return <Inbox key={user.id} {...props}/>
 }
 function Inbox({navigation}:NotificationsScreenProps){
+ const styles=useAdaptiveStyles(baseStyles)
  const {user}=useSession()
  const [rows,setRows]=useState<NotificationItem[]>([])
  const [unread,setUnread]=useState(0)
@@ -108,7 +111,7 @@ function Inbox({navigation}:NotificationsScreenProps){
   ListFooterComponent={more?<Pressable accessibilityRole="button" disabled={busy||loading} onPress={()=>void load(page+1)} style={styles.secondary}><Text style={styles.secondaryText}>{loading?'Loading…':'Load more'}</Text></Pressable>:null}
  /></View>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24},
  center:{flex:1,padding:20,justifyContent:'center',gap:14,backgroundColor:mobileDesign.canvas},
  header:{marginBottom:10,gap:6},summary:{flex:1,minWidth:120,gap:3},headerRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8},

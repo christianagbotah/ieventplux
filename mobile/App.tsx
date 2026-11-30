@@ -1,3 +1,5 @@
+import {AppearanceProvider,useAppearance,withDarkSurface} from './src/ui/AppearanceProvider'
+import {supportsDarkSurface,darkSurface} from './src/lib/appearance-policy'
 /**
  * iEventPlux mobile root — navigation container + native stack.
  *
@@ -106,7 +108,16 @@ const linking: LinkingOptions<RootStackParamList> = {
   },
 }
 
+const AdaptiveDiscover=withDarkSurface(DiscoverScreen)
+const AdaptiveCreateHub=withDarkSurface(CreateHubScreen)
+const AdaptiveFollowing=withDarkSurface(FollowingScreen)
+const AdaptiveLiveHub=withDarkSurface(LiveHubScreen)
+const AdaptiveNotifications=withDarkSurface(NotificationsScreen)
+const AdaptiveAccount=withDarkSurface(AccountScreen)
+const AdaptiveAccountSettings=withDarkSurface(AccountSettingsScreen)
+
 function AppRoutes() {
+  const {dark}=useAppearance()
   const { status, error, refresh } = useSession()
 
   // Session restore (cookie jar → GET /auth/me) happens before navigation mounts,
@@ -133,14 +144,14 @@ function AppRoutes() {
   return (
     <Stack.Navigator
       initialRouteName='Discover'
-      screenOptions={{
-        headerStyle: { backgroundColor: theme.colors.card },
-        headerTintColor: theme.colors.primaryDark,
+      screenOptions={({route})=>({
+        headerStyle: { backgroundColor: dark&&supportsDarkSurface(route.name)?darkSurface.card:theme.colors.card },
+        headerTintColor: dark&&supportsDarkSurface(route.name)?darkSurface.accent:theme.colors.primaryDark,
         headerShadowVisible: false,
-        statusBarStyle: 'dark',
-        headerTitleStyle: { fontWeight: '800', color: theme.colors.text, fontSize: 18 },
-        contentStyle: { backgroundColor: theme.colors.bg },
-      }}
+        statusBarStyle: dark&&supportsDarkSurface(route.name)?'light':'dark',
+        headerTitleStyle: { fontWeight: '800', color: dark&&supportsDarkSurface(route.name)?darkSurface.text:theme.colors.text, fontSize: 18 },
+        contentStyle: { backgroundColor: dark&&supportsDarkSurface(route.name)?darkSurface.canvas:theme.colors.bg },
+      })}
     >
       <Stack.Screen name="OrganizerProfileEditor" component={OrganizerProfileEditorScreen} options={{title:'Organizer profile'}}/>
       <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{title:'Edit profile'}}/>
@@ -148,16 +159,16 @@ function AppRoutes() {
       <Stack.Screen name="EventProgramme" component={EventProgrammeScreen} options={{title:'Programme & lineup'}}/>
       <Stack.Screen name="EventManagement" component={EventManagementScreen} options={{title:'Manage event'}}/>
       <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Sign in', headerShown: false }} />
-      <Stack.Screen name="Discover" component={DiscoverScreen} options={{ headerTitle: () => <AppBrand /> }} />
-      <Stack.Screen name="LiveHub" component={LiveHubScreen} options={{ title: 'Live now' }} />
-      <Stack.Screen name="Following" component={FollowingScreen} options={{ title: 'Following' }} />
+      <Stack.Screen name="Discover" component={AdaptiveDiscover} options={{ headerTitle: () => <AppBrand inverted={dark}/> }} />
+      <Stack.Screen name="LiveHub" component={AdaptiveLiveHub} options={{ title: 'Live now' }} />
+      <Stack.Screen name="Following" component={AdaptiveFollowing} options={{ title: 'Following' }} />
       <Stack.Screen name="Reels" component={ReelsScreen} options={{ title: 'Reels' }} />
       <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} options={{title:'Verify email'}}/>
-      <Stack.Screen name="Account" component={AccountScreen} options={{ title: 'Your space' }} />
-      <Stack.Screen name="AccountSettings" component={AccountSettingsScreen} options={{title:'Settings'}}/>
-      <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications' }} />
+      <Stack.Screen name="Account" component={AdaptiveAccount} options={{ title: 'Your space' }} />
+      <Stack.Screen name="AccountSettings" component={AdaptiveAccountSettings} options={{title:'Settings'}}/>
+      <Stack.Screen name="Notifications" component={AdaptiveNotifications} options={{ title: 'Notifications' }} />
       <Stack.Screen name="DirectMessages" component={DirectMessagesScreen} options={{title:'Messages'}}/>
-      <Stack.Screen name="CreateHub" component={CreateHubScreen} options={{title:'Create & manage'}}/>
+      <Stack.Screen name="CreateHub" component={AdaptiveCreateHub} options={{title:'Create & manage'}}/>
       <Stack.Screen name="SellerStudio" component={SellerStudioScreen} options={{title:'Seller Studio'}}/>
       <Stack.Screen name="SellerPaymentSettings" component={SellerPaymentSettingsScreen} options={{title:'Payments & settlement'}}/>
       <Stack.Screen name="SellerProduct" component={SellerProductScreen} options={{title:'Add product'}}/>
@@ -186,6 +197,7 @@ function AppRoutes() {
 }
 
 function AppNavigation() {
+  const {dark}=useAppearance()
   const { status, user } = useSession()
   const [currentRoute, setCurrentRoute] = useState<string | undefined>()
   const [currentThread,setCurrentThread]=useState<string|undefined>()
@@ -215,14 +227,14 @@ function AppNavigation() {
         visible={currentRoute !== 'Notifications' && currentRoute !== 'NativeMeeting' && currentRoute !== 'Broadcast' && currentRoute !== 'Login'}
         onOpen={() => { if (navigationRef.isReady()) navigationRef.navigate('Notifications') }} /> : null}
       {(status === 'authenticated' || status === 'anonymous') && section ?
-        <AppTabBar active={section} onSelect={navigateTab} /> : null}
+        <AppTabBar active={section} onSelect={navigateTab} dark={dark&&supportsDarkSurface(currentRoute)}/> : null}
       <AndroidUpdateNotice />
     </View>
   </NavigationContainer>
 }
 
 export default function App() {
-  return <SessionProvider><SafeAreaProvider><AppNavigation /></SafeAreaProvider></SessionProvider>
+  return <AppearanceProvider><SessionProvider><SafeAreaProvider><AppNavigation /></SafeAreaProvider></SessionProvider></AppearanceProvider>
 }
 
 const styles = StyleSheet.create({

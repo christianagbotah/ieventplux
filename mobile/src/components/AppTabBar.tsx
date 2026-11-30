@@ -1,3 +1,4 @@
+import {darkSurface} from '../lib/appearance-policy'
 /** Always-visible, safe-area-aware mobile primary navigation. */
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import Svg, { Circle, Path, Rect } from 'react-native-svg'
@@ -7,8 +8,8 @@ import { theme } from '../theme'
 
 type IconName = (typeof MAIN_TABS)[number]['icon']
 
-function TabIcon({ name, selected }: { name: IconName; selected: boolean }) {
-  const color = selected ? theme.colors.primary : theme.colors.textMuted
+function TabIcon({ name, selected, dark=false }: { name: IconName; selected: boolean; dark?:boolean }) {
+  const color = dark?(selected?darkSurface.accent:darkSurface.muted):selected ? theme.colors.primary : theme.colors.textMuted
   const common = { stroke: color, strokeWidth: 1.85, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' }
   return <Svg width={23} height={23} viewBox="0 0 24 24" accessibilityElementsHidden>
     {name === 'compass' ? <>
@@ -29,20 +30,20 @@ function TabIcon({ name, selected }: { name: IconName; selected: boolean }) {
   </Svg>
 }
 
-export function AppTabBar({ active, onSelect }: { active: MainTabRoute; onSelect: (route: MainTabRoute) => void }) {
+export function AppTabBar({ active, onSelect, dark=false }: { active: MainTabRoute; onSelect: (route: MainTabRoute) => void; dark?:boolean }) {
   const insets = useSafeAreaInsets()
   const {fontScale,width}=useWindowDimensions()
   const expanded=fontScale>=1.4||width<310
-  return <View style={[styles.outer, expanded&&styles.outerExpanded, { paddingBottom: Math.max(insets.bottom, 4) }]} accessibilityRole="tablist">
+  return <View style={[styles.outer, dark&&{backgroundColor:darkSurface.card,borderColor:darkSurface.border}, expanded&&styles.outerExpanded, { paddingBottom: Math.max(insets.bottom, 4) }]} accessibilityRole="tablist">
     {MAIN_TABS.map(tab => {
       const selected = tab.route === active
       return <Pressable key={tab.route} accessibilityRole="tab" accessibilityLabel={tab.label}
         accessibilityState={{ selected }} onPress={() => onSelect(tab.route)}
         style={({ pressed }) => [styles.tab, expanded&&styles.tabExpanded, pressed && styles.pressed]}>
         <View style={[styles.iconBox, selected && styles.selectedIcon,tab.route==='CreateHub'&&styles.createIcon]}>
-          <TabIcon name={tab.icon} selected={selected} />
+          <TabIcon name={tab.icon} selected={selected} dark={dark}/>
         </View>
-        <Text allowFontScaling style={[styles.label, selected && styles.selectedLabel]}>{tab.label}</Text>
+        <Text allowFontScaling style={[styles.label, selected && styles.selectedLabel,dark&&{color:selected?darkSurface.accent:darkSurface.muted}]}>{tab.label}</Text>
         <View style={[styles.indicator,selected&&styles.indicatorActive]}/>
       </Pressable>
     })}

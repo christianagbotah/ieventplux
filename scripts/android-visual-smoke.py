@@ -107,6 +107,7 @@ def scenario(tag,width,height,font_scale):
     wait("Search events")
     # Scroll to the actual feature card (not a rotating hero shortcut).
     featured=scroll_until("View featured event City Culture Weekend",width,height)
+    within(wait("Search events"),width,height)
     tap(featured)
     wait("City Culture Weekend",contains=True)
     capture(tag+"-event",width,height)
@@ -179,11 +180,50 @@ def scenario(tag,width,height,font_scale):
     wait("Welcome back")
     print("ANDROID_VISUAL_SMOKE_PASS",tag,flush=True)
 
+def assert_surface_color(rgb,width,height):
+    # Actual framebuffer, not a string assertion. Android screencap uses
+    # RGBA_8888/RGBX_8888 with 12- or 16-byte header on the API 35 fixture.
+    for _ in range(8):
+        raw=adb("exec-out","screencap")
+        w,h,fmt=struct.unpack("<III",raw[:12])
+        header=len(raw)-w*h*4
+        if (w,h)!=(width,height) or fmt not in (1,2) or header not in (12,16):
+            raise AssertionError("Unsupported emulator framebuffer layout")
+        points=range(header,len(raw)-3,128)
+        matches=sum(raw[i:i+3]==rgb for i in points)
+        if matches>=len(points)*.02:
+            return
+        time.sleep(1)
+    raise AssertionError("Expected surface color not visible: "+rgb.hex())
+
+def dark_appearance_scenario():
+    width,height=780,1688
+    shell("wm","size",f"{width}x{height}")
+    shell("wm","density","320")
+    shell("settings","put","system","font_scale","1.0")
+    shell("cmd","uimode","night","yes")
+    launch()
+    wait("Search events")
+    assert_surface_color(bytes.fromhex("101a23"),width,height)
+    capture("390dp-dark-discover",width,height)
+    tap(wait("Create"))
+    wait("Make something happen.",contains=True)
+    assert_surface_color(bytes.fromhex("101a23"),width,height)
+    capture("390dp-dark-create",width,height)
+    # Unconverted checkout and seller screens retain verified light surfaces.
+    tap(wait("Shop"))
+    scroll_until("Explore Visual QA Boutique storefront",width,height)
+    assert_surface_color(bytes.fromhex("f5f7fa"),width,height)
+    capture("390dp-dark-light-fallback-shop",width,height)
+    print("ANDROID_DARK_APPEARANCE_PASS",flush=True)
+
 if __name__=="__main__":
     try:
+        shell("cmd","uimode","night","no")
         scenario("320dp-normal",640,1440,1.0)
         scenario("390dp-normal",780,1688,1.0)
         scenario("390dp-large-text",780,1688,1.5)
+        dark_appearance_scenario()
     except Exception:
         try:
             (OUT/"failure.png").write_bytes(adb("exec-out","screencap","-p"))
@@ -193,6 +233,7 @@ if __name__=="__main__":
         raise
     finally:
         shell("am","force-stop",PACKAGE)
+        shell("cmd","uimode","night","no")
         shell("wm","size","reset")
         shell("wm","density","reset")
         shell("settings","put","system","font_scale","1.0")

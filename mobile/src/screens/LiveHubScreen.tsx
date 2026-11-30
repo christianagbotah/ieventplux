@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native premium live hub. Only actual server-verified LIVE broadcasts appear. */
 import {useCallback,useEffect,useState} from 'react'
 import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,View} from 'react-native'
@@ -8,6 +9,7 @@ import type {LiveHubScreenProps} from '../navigation'
 
 type LiveEvent=DiscoveryHome['liveNow'][number]
 export default function LiveHubScreen({navigation}:LiveHubScreenProps){
+ const styles=useAdaptiveStyles(baseStyles)
   const [events,setEvents]=useState<LiveEvent[]>([])
   const [busy,setBusy]=useState(true)
   const [refreshing,setRefreshing]=useState(false)
@@ -63,7 +65,7 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
     </Pressable>}
   />
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:mobileDesign.layout.edge,paddingTop:10,paddingBottom:24},
   hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:20,overflow:'hidden',padding:14,marginBottom:10},
   heroKicker:{flexDirection:'row',alignItems:'center',gap:8},signalDot:{width:9,height:9,borderRadius:5,backgroundColor:'#fa6464'},

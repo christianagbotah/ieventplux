@@ -1,0 +1,2 @@
+# Native appearance phase 1
+Device-local system/light/dark preference and scoped dark surfaces for Discover, Following, LiveHub, CreateHub, Account, AccountSettings and Notifications. Existing brand fill/white text and light-only routes remain explicit. This is not app-wide dark-mode certification. Marketplace, chat, ticketing, organizer/seller tools and immersive call chrome require separate semantic audits, input/modal checks and screenshots before expanding the route allowlist. System preference requires device verification. No account, payment or media behavior changes.

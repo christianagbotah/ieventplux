@@ -1,3 +1,4 @@
+import {useAdaptiveStyles,useAppearance} from '../ui/AppearanceProvider'
 import {ScrollView,Text,View,StyleSheet,Pressable} from 'react-native'
 import type {NativeStackScreenProps} from '@react-navigation/native-stack'
 import type {RootStackParamList} from '../navigation'
@@ -8,10 +9,14 @@ import PushDeviceManager from '../components/PushDeviceManager'
 
 type Props=NativeStackScreenProps<RootStackParamList,'AccountSettings'>
 export default function AccountSettingsScreen({navigation}:Props){
+ const styles=useAdaptiveStyles(baseStyles)
  const {status,user}=useSession()
+ const {preference,ready,setPreference}=useAppearance()
  if(status!=='authenticated'||!user)return <View style={styles.center}><Text style={styles.title}>Sign in to manage settings.</Text><PremiumButton label="Sign in" onPress={()=>navigation.navigate('Login',{returnTo:'AccountSettings'})}/></View>
  return <ScrollView key={user.id} style={styles.screen} contentContainerStyle={styles.content}>
   <View style={styles.intro}><TileGlyph kind="settings" size={42}/><View style={{flex:1}}><Text style={styles.title}>Your settings</Text><Text style={styles.copy}>Manage your profile and phone preferences.</Text></View></View>
+  <SectionHeading title="Appearance"/>
+  <View style={styles.card}>{(['system','light','dark'] as const).map(value=><Pressable key={value} accessibilityRole="radio" accessibilityState={{checked:preference===value,disabled:!ready}} disabled={!ready} style={styles.row} onPress={()=>setPreference(value)}><View style={styles.grow}><Text style={styles.rowTitle}>{value==='system'?'Follow device':value==='light'?'Light':'Dark'}</Text></View><Text style={styles.link}>{preference===value?'✓':'○'}</Text></Pressable>)}<Text style={[styles.copy,{paddingBottom:12}]}>Dark appearance covers Discover, Feed, Live, Create, Account, Settings and Notifications. Other screens retain their light layout.</Text></View>
   <SectionHeading title="Account"/>
   <View style={styles.card}>
    <Pressable accessibilityRole="button" style={styles.row} onPress={()=>navigation.navigate('EditProfile')}><TileGlyph kind="organizer" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Personal information</Text><Text style={styles.copy}>Name, city, photo and banner</Text></View><Text style={styles.link}>›</Text></Pressable>
@@ -24,7 +29,7 @@ export default function AccountSettingsScreen({navigation}:Props){
   <PremiumButton label="Open notification inbox" secondary onPress={()=>navigation.navigate('Notifications')}/>
  </ScrollView>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:14,paddingBottom:24,gap:10},center:{flex:1,backgroundColor:mobileDesign.canvas,padding:18,justifyContent:'center',gap:12},
  intro:{flexDirection:'row',alignItems:'center',gap:12,backgroundColor:mobileDesign.mintSoft,borderRadius:20,padding:14},title:{fontSize:20,fontWeight:'700',color:mobileDesign.ink},copy:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},card:{backgroundColor:'#fff',borderRadius:18,paddingHorizontal:12},row:{flexDirection:'row',alignItems:'center',gap:10,minHeight:60,paddingVertical:8},grow:{flex:1,minWidth:0},rowTitle:{fontSize:14,fontWeight:'700',color:mobileDesign.ink},link:{fontSize:22,color:mobileDesign.emerald},divider:{height:StyleSheet.hairlineWidth,backgroundColor:mobileDesign.border}
 })
