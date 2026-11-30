@@ -835,6 +835,7 @@ export const api = {
   },
   discovery: {
     home: () => request<DiscoveryHome>('GET', '/discovery/home'),
+    products: () => request<{items:{storeSlug:string;storeName:string;product:{id:string;name:string;images:string[];variants:{priceMinor:number;currency:string;active:boolean}[]}}[]}>('GET','/discovery/products'),
     /** The same public, real-catalogue event previews as the web Reels feed. */
     reels: () => request<{ clips: NativeEventClip[] }>('GET', '/discovery/reels'),
     locations: () => request<{ countries: { code: string; count: number }[] }>('GET', '/discovery/locations'),

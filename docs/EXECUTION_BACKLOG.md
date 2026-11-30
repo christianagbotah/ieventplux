@@ -2,6 +2,12 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## P0 — Bounded public homepage content
+- [x] PR #227 merged 61cee89 after combined CI and Android native visual acceptance passed on fb9a11e. Main CI 46344949619; APK publication still requires verification.
+- [ ] Server public product teasers: one bounded projection of published products from active, non-deleted stores, only active variants and public prices; native supports older deployment fallback. Verify endpoint after deployment.
+- [ ] Web Discover: actual featured artwork slides, compact upcoming rail, creator/product/service teasers and exact product selection. Desktop/mobile browser acceptance required.
+- [ ] Job posting/discovery and sponsored service eligibility still require dedicated publication, moderation and user-facing workflow. No invented listings.
+
 ## P0 — Physical phone feedback: content-first discovery and meeting form
 - [ ] Native meeting form: replace meeting type/visibility action buttons with accessible selection fields; waiting room and optional scheduling use switches. Keep private default and existing authorization/media admission. Verify signed-in device at compact and large fonts.
 - [ ] Discover: fixed search/filter/category controls; actual artwork carousel and approved video only while focused/visible; bounded event/category, creator, public product and approved provider teaser rails, compact search results. Resolve relative artwork against API origin, fallback on image errors.

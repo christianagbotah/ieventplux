@@ -37,7 +37,7 @@ function toMinor(raw:string){
  return amount
 }
 
-export default function MarketplaceStorefront({slug,initialCartOpen=false}:{slug:string;initialCartOpen?:boolean}) {
+export default function MarketplaceStorefront({slug,initialCartOpen=false,productId}:{slug:string;initialCartOpen?:boolean;productId?:string}) {
  const {user,booted}=usePortal()
  const {toast}=useToast()
  const confirm=useConfirm()
@@ -293,6 +293,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false}:{slug
   <p className="mt-2 text-sm text-muted-foreground">{error||'This store may be private or unavailable.'}</p>
   <Button className="mt-5" onClick={()=>navigate('/shop')}>Return to marketplace</Button>
  </div>
+ const shownProducts=data.products.filter(p=>!productId||(p.id===productId&&p.status==='ACTIVE'))
  return <div className="space-y-0 px-4 pb-16 pt-4 sm:px-6 sm:pt-6">
   <div className="relative h-36 overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-950 via-emerald-800 to-slate-900 sm:h-52">
     {data.store.coverUrl&&<img src={data.store.coverUrl} alt="" className="h-full w-full object-cover"/>}
@@ -325,13 +326,13 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false}:{slug
     {data.store.description&&<p className="max-w-3xl whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{data.store.description}</p>}
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="text-xl font-extrabold sm:text-2xl">Product catalogue</h2>
+        <div><h2 className="text-xl font-extrabold sm:text-2xl">{productId?"Product details":"Product catalogue"}</h2>{productId&&<Button variant="link" onClick={()=>navigate('/shop/'+encodeURIComponent(slug))}>All products</Button>}
           <p className="mt-1 text-sm text-muted-foreground">Detailed goods, seller-defined variants and current available stock.</p>
         </div>
         {data.canManage?<Button onClick={()=>{setCategory(data.store.category);setFormError('');setProductOpen(true)}}><Plus className="mr-2 size-4"/>Add product</Button>:<Button type="button" variant="outline" onClick={openCart}><ShoppingCart className="size-4"/> View cart <span aria-live="polite">({cartCount})</span></Button>}
       </div>
-      {data.products.length?<div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {data.products.map(product=><Card key={product.id} className="overflow-hidden rounded-2xl border-border/70">
+      {shownProducts.length?<div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {shownProducts.map(product=><Card key={product.id} className="overflow-hidden rounded-2xl border-border/70">
           <div className="grid h-44 place-items-center bg-gradient-to-br from-muted via-background to-muted">
             {product.images[0]?<img src={product.images[0]} alt={product.name} loading="lazy" className="h-full w-full object-cover"/>:<Package className="size-11 text-primary/40"/>}
           </div>

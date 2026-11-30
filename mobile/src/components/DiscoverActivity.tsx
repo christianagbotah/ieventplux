@@ -1,16 +1,19 @@
 import {useEffect,useState} from 'react'
 import {Pressable,ScrollView,StyleSheet,Text,View} from 'react-native'
-import {api,formatMinor,type NativeMarketplaceProduct,type NativeEventClip,type PublicServiceProvider} from '../api/client'
+import {api,ApiClientError,formatMinor,type NativeMarketplaceProduct,type NativeEventClip,type PublicServiceProvider} from '../api/client'
 import {SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {DiscoveryArtwork} from './DiscoveryArtwork'
 import {trustedReelVideoUrl} from '../lib/reel-playback'
 import type {DiscoverScreenProps} from '../navigation'
-type Product={storeSlug:string;storeName:string;product:NativeMarketplaceProduct}
+type Product={storeSlug:string;storeName:string;product:Pick<NativeMarketplaceProduct,'id'|'name'|'images'>&{variants:Pick<NativeMarketplaceProduct['variants'][number],'priceMinor'|'currency'|'active'>[]}}
 export function useDiscoverActivity(refreshKey:number){
  const [products,setProducts]=useState<Product[]>([]),[services,setServices]=useState<PublicServiceProvider[]>([]),[clips,setClips]=useState<NativeEventClip[]>([])
  useEffect(()=>{let active=true
-  void api.marketplace.stores().then(async r=>{
+  void api.discovery.products().then(r=>{if(active)setProducts(r.items.slice(0,8))}).catch(async error=>{
+   if(!(error instanceof ApiClientError)||error.status!==404){if(active)setProducts([]);return}
+   // Compatibility with the previous server release only.
+   const r=await api.marketplace.stores()
    // Bounded public requests, never render draft or archived owner catalogue items.
    const results=await Promise.allSettled(r.stores.filter(s=>s.productCount>0&&(!s.status||s.status==='ACTIVE')).slice(0,3).map(async s=>({store:s,detail:await api.marketplace.store(s.slug)})))
    const rows=results.flatMap(result=>result.status==='fulfilled'?result.value.detail.products.filter(p=>p.status==='ACTIVE').slice(0,3).map(product=>({storeSlug:result.value.store.slug,storeName:result.value.store.name,product})):[])

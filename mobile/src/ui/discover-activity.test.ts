@@ -5,7 +5,7 @@ test('home has sticky controls outside virtualized list and bounded public tease
  const s=read('screens/DiscoverScreen.tsx'),activity=read('components/DiscoverActivity.tsx')
  expect(s.indexOf('<View style={styles.stickyControls}')).toBeLessThan(s.indexOf('<FlatList<DiscoveryEventCard>\n'))
  for(const v of ['Coming up','DiscoverActivity','VerifiedReelMedia','heroVisible','api.discovery.filterEvents','state.home.upcoming.slice(0,8)'])expect(s).toContain(v)
- for(const v of ['api.marketplace.stores()','api.marketplace.store(s.slug)', "p.status==='ACTIVE'",'api.serviceProviders.discover','api.discovery.reels()','slice(0,3)'])expect(activity).toContain(v)
+ for(const v of ['api.discovery.products()','api.marketplace.stores()','api.marketplace.store(s.slug)', "p.status==='ACTIVE'",'api.serviceProviders.discover','api.discovery.reels()','slice(0,3)'])expect(activity).toContain(v)
 })
 test('relative or failed image paths never leave a blank poster',()=>{
  const s=read('components/DiscoveryArtwork.tsx')
