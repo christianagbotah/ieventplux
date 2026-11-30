@@ -182,6 +182,25 @@ async function main(){
       if(width===1440||width===390)await page.screenshot({path:path.join(output,'shell-'+route.replace(/[^a-z]/g,'-')+'-'+width+'.png'),animations:'disabled'})
     }
   }
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:width===1440?900:740})
+    await page.goto(base+'/#/shop',{waitUntil:'domcontentloaded'})
+    const intro=page.getByRole('region',{name:'Marketplace introduction'})
+    await intro.waitFor()
+    const search=page.getByRole('textbox',{name:'Search stores'})
+    await search.waitFor()
+    const bounds=await intro.boundingBox(),field=await search.boundingBox()
+    assert(bounds&&bounds.height<=230,'Marketplace introduction must remain compact at '+width+': '+JSON.stringify(bounds))
+    assert(field&&field.y<500,'Marketplace search must stay near top at '+width)
+    await verifyShell(page,width,'compact marketplace')
+    await intro.getByRole('button',{name:'My purchase requests'}).click()
+    await page.getByRole('heading',{name:'Purchase requests',exact:true}).waitFor()
+    await verifyShell(page,width,'purchase history')
+    await page.getByRole('button',{name:'My requests',exact:true}).waitFor()
+    await page.getByRole('button',{name:'Incoming requests',exact:true}).waitFor()
+    await page.screenshot({path:path.join(output,'purchase-history-'+width+'.png'),animations:'disabled'})
+  }
+  console.log('WEB_COMMERCE_RESPONSIVE_PASS')
   console.log('SHARED_PAGE_SHELL_BROWSER_PASS')
   // Synthetic profile in the disposable CI database, never a live user.
   const createdOrg=await page.request.post(base+'/api/v1/orgs',{data:{name:'Visual QA organizer',orgType:'INDIVIDUAL',tagline:'Initial profile'}})
