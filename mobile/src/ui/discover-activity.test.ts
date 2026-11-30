@@ -16,3 +16,8 @@ test('meeting choices are selects and switches, not competing action buttons',()
  for(const v of ['<SelectField label="Meeting type"','<SelectField label="Who can join?"','<Switch accessibilityLabel="Waiting room"','<Switch accessibilityLabel="Schedule for later"','scheduled?Number(repeat):1','scheduled?Number(duration):60'])expect(s).toContain(v)
  expect(s).not.toContain('Enable waiting room')
 })
+
+test('category and upcoming previews reuse approved landscape row for one or two events',()=>{
+ const s=read('screens/DiscoverScreen.tsx')
+ for(const v of ['eventSectionLayout(events.length)',"layout==='landscape'",'<EventRow key={event.id}', '<EventPreviewSection events={state.home.upcoming.filter'])expect(s).toContain(v)
+})

@@ -61,10 +61,11 @@ export function priceLabel(event: EventCardData): string {
   return `From ${money(min, currency)}`
 }
 
-export function EventCard({ event, index = 0, footer, compare }: {
+export function EventCard({ event, index = 0, footer, compare, responsiveLandscape=false }: {
   event: EventCardData
   index?: number
   footer?: React.ReactNode
+  responsiveLandscape?:boolean
   compare?: { selected: boolean; onToggle: () => void }
 }) {
   const [imgFailed, setImgFailed] = useState(false)
@@ -75,7 +76,7 @@ export function EventCard({ event, index = 0, footer, compare }: {
       role="link"
       tabIndex={0}
       aria-label={`View event: ${event.title}`}
-      className="ievx-card-hover ievx-event-card group flex-col gap-0 overflow-hidden rounded-2xl border-border/70 bg-card py-0 cursor-pointer"
+      className={"ievx-card-hover ievx-event-card group flex-col gap-0 overflow-hidden rounded-2xl border-border/70 bg-card py-0 cursor-pointer"+(responsiveLandscape?" ievx-event-landscape":"")}
       style={{ animationDelay: `${Math.min(index * 40, 320)}ms` }}
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
@@ -92,7 +93,7 @@ export function EventCard({ event, index = 0, footer, compare }: {
       {/* R19: landscape 16/10 banner (was portrait 3/4 — tall banners swallowed
           rails and the promoted rail; landscape is the standard event-ticketing
           banner and keeps cards compact at every width). */}
-      <div className="relative aspect-[16/10] overflow-hidden bg-muted">
+      <div className="ievx-event-art relative aspect-[16/10] overflow-hidden bg-muted">
         {event.coverImageUrl && !imgFailed ? (
           <img
             src={event.coverImageUrl}
@@ -130,7 +131,7 @@ export function EventCard({ event, index = 0, footer, compare }: {
           )}
         </div>
         {compare && <button type="button"
-          className={'absolute right-3 top-3 z-10 inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold shadow-md backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ' + (compare.selected ? 'border-emerald-500 bg-emerald-600 text-white' : 'border-white/40 bg-black/70 text-white hover:bg-black/90')}
+          className={(responsiveLandscape?'max-sm:hidden ':'')+'absolute right-3 top-3 z-10 inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold shadow-md backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ' + (compare.selected ? 'border-emerald-500 bg-emerald-600 text-white' : 'border-white/40 bg-black/70 text-white hover:bg-black/90')}
           aria-label={(compare.selected ? 'Remove ' : 'Add ') + event.title + (compare.selected ? ' from comparison' : ' to comparison')}
           aria-pressed={compare.selected}
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); compare.onToggle() }}>
@@ -138,7 +139,7 @@ export function EventCard({ event, index = 0, footer, compare }: {
           {compare.selected ? 'Selected' : 'Compare'}
         </button>}
       </div>
-      <div className="flex flex-1 flex-col gap-3 p-5">
+      <div className="ievx-event-copy flex min-w-0 flex-1 flex-col gap-3 p-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-primary">
           <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4 shrink-0" aria-hidden />{dateShort(event.startsAt)}</span>
           {event.mode === 'VIRTUAL' ? (
@@ -156,13 +157,14 @@ export function EventCard({ event, index = 0, footer, compare }: {
             <span className="text-muted-foreground">({event.ratingCount} review{event.ratingCount === 1 ? '' : 's'})</span>
           </p>
         )}
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+        <div className="ievx-event-footer mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
           <Badge variant="outline" className="gap-1 text-sm capitalize">
             {event.mode === 'VIRTUAL' ? <Monitor className="h-3 w-3" /> : event.mode === 'HYBRID' ? <Radio className="h-3 w-3" /> : <MapPin className="h-3 w-3" />}
             {humanize(event.mode ?? 'Physical')}
           </Badge>
           <span className="text-base font-bold text-primary">{priceLabel(event)}</span>
         </div>
+        {responsiveLandscape&&compare&&<button type="button" className="flex min-h-9 w-fit items-center gap-1.5 rounded-md px-1 text-xs font-semibold text-primary sm:hidden" aria-label={(compare.selected?'Remove ':'Add ')+event.title+(compare.selected?' from comparison':' to comparison')} aria-pressed={compare.selected} onClick={e=>{e.preventDefault();e.stopPropagation();compare.onToggle()}}>{compare.selected?<Check className="size-4" aria-hidden/>:<ListChecks className="size-4" aria-hidden/>}{compare.selected?'Selected':'Compare'}</button>}
         {footer}
       </div>
     </Card>

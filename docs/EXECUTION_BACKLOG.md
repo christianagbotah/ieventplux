@@ -2,6 +2,17 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## 2026-11-30 — combined release verification
+- [x] Android QA android-qa-61cee89 published after main CI and build 46345374287; update-discovery API confirms revision. Physical-device acceptance remains open.
+- [x] PR #228 merged adf3c7e after all branch CI/artifact checks passed; main CI 46357127839 and runtime artifact 46357127955 require final deployment evidence.
+- [ ] Web meeting form parity: native HTML select fields, optional schedule and waiting-room switches; private default and server-side access checks retained.
+- [ ] Correct mobile-browser artwork CSS and sticky filters; extend loopback visual fixtures for relative posters and public product/service teasers. Authenticated emulator meeting form remains an open gate.
+- [ ] Jobs and promoted-service publication, moderation and physical-device acceptance remain outstanding.
+
+## P0 — Phone feedback: adaptive category previews
+- [ ] Native and responsive web share a one/two item landscape, three-or-more portrait rail policy based on available homepage preview count; zero items omit the section. Native reuses the approved search-result row without changing its visual design. Web search uses mobile landscape, desktop keeps existing cards, and web home gains matching category groups. Verify one/two/three fixtures, light/dark and physical phone layout.
+- [ ] Preserve category See all and event navigation, comparison and real artwork.
+
 ## P0 — Bounded public homepage content
 - [x] PR #227 merged 61cee89 after combined CI and Android native visual acceptance passed on fb9a11e. Main CI 46344949619; APK publication still requires verification.
 - [ ] Server public product teasers: one bounded projection of published products from active, non-deleted stores, only active variants and public prices; native supports older deployment fallback. Verify endpoint after deployment.

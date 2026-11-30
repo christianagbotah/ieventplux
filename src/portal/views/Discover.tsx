@@ -23,6 +23,7 @@ import { usePortal } from '../store'
 import { countryLabel } from '../lib/global-locations'
 import { HeroSpotlight } from '../components/HeroSpotlight'
 import { DiscoverActivity } from '../components/DiscoverActivity'
+import {eventSectionLayout} from '../../../mobile/src/lib/event-section-layout'
 import { useToast } from '@/hooks/use-toast'
 import { comparePath, parseCompareIds } from '@/server/public-event-compare'
 
@@ -387,7 +388,7 @@ export default function Discover({ route }: { route: Route }) {
   return (
     <div>
       {/* Search + filters */}
-      <section id="browse" className="ievx-discovery-search z-20 lg:sticky lg:top-14">
+      <section id="browse" className="ievx-discovery-search z-20 sticky top-14">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
           <form
             className="flex min-w-[140px] flex-1 items-center"
@@ -674,7 +675,7 @@ export default function Discover({ route }: { route: Route }) {
                 </div>
 
                 {primaryEvent ? (
-                  <div key={primaryEvent.id} className="ievx-hero-visual ievx-hero-visual-enter min-w-0 block">
+                  <div key={primaryEvent.id} className="ievx-hero-visual ievx-hero-artwork ievx-hero-visual-enter min-w-0 block">
                     <HeroSpotlight event={primaryEvent} />
                   </div>
                 ) : (
@@ -750,7 +751,7 @@ export default function Discover({ route }: { route: Route }) {
             ) : items && items.length > 0 ? (
               <>
                 <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {items.map((event, i) => <EventCard key={event.id} event={event} index={i} compare={comparison(event)} />)}
+                  {items.map((event, i) => <EventCard key={event.id} event={event} index={i} responsiveLandscape compare={comparison(event)} />)}
                 </div>
                 {items.length < total && (
                   <div className="mt-7 text-center">
@@ -835,13 +836,16 @@ export default function Discover({ route }: { route: Route }) {
                   {Array.from({ length: 8 }).map((_, i) => <EventCardSkeleton key={i} />)}
                 </div>
               ) : home.upcoming.length > 0 ? (
-                <div className="flex snap-x gap-3 overflow-x-auto pb-2">
-                  {home.upcoming.map((event, i) => <div key={event.id} className="w-52 shrink-0 snap-start sm:w-60"><EventCard event={event} index={i} compare={comparison(event)} /></div>)}
-                </div>
+                <EventPreviewSection events={home.upcoming.slice(0,8)} comparison={comparison}/>
               ) : (
                 <EmptyState title="No upcoming events yet" description="Check back soon — organizers are preparing their next gatherings." />
               )}
             </section>
+
+            {home?.categories.filter(c=>home.upcoming.some(e=>e.categorySlug===c.slug)).slice(0,5).map(c=><section key={c.slug} className="mb-7" aria-label={c.name}>
+              <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-lg font-bold sm:text-xl">{c.name}</h2><button type="button" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary" onClick={()=>applyFilter('category',c.slug)}>See all <ArrowRight className="size-4" aria-hidden/></button></div>
+              <EventPreviewSection events={home.upcoming.filter(e=>e.categorySlug===c.slug).slice(0,6)} comparison={comparison}/>
+            </section>)}
 
             <section id="ai-search" className="mb-8 scroll-mt-32" aria-label="Find events with AI">
               <AiSearchPanel />
@@ -942,4 +946,11 @@ export default function Discover({ route }: { route: Route }) {
       />
     </div>
   )
+}
+
+function EventPreviewSection({events,comparison}:{events:EventCardData[];comparison:(event:EventCardData)=>{selected:boolean;onToggle:()=>void}}){
+ const layout=eventSectionLayout(events.length)
+ if(layout==='empty')return null
+ if(layout==='landscape')return <div className="grid gap-3 sm:grid-cols-2">{events.map((event,i)=><EventCard key={event.id} event={event} index={i} responsiveLandscape compare={comparison(event)}/>)}</div>
+ return <div className="flex snap-x gap-3 overflow-x-auto pb-2">{events.map((event,i)=><div key={event.id} className="w-52 shrink-0 snap-start sm:w-60"><EventCard event={event} index={i} compare={comparison(event)}/></div>)}</div>
 }

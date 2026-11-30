@@ -2,6 +2,7 @@ import Svg,{Path,Circle} from 'react-native-svg'
 import {AppBrand} from '../components/AppBrand'
 import {ThemeToggle} from '../components/ThemeToggle'
 import {useAppearance} from '../ui/AppearanceProvider'
+import {eventSectionLayout} from '../lib/event-section-layout'
 import {useAdaptiveStyles,LightSurface} from '../ui/AppearanceProvider'
 /**
  * Discover — GET /api/v1/discovery/home.
@@ -321,7 +322,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
             <View style={styles.heroControls}>{Array.from({length:slideCount},(_,i)=><Pressable key={i} accessibilityRole="button" accessibilityLabel={'Show highlight '+(i+1)} accessibilityState={{selected:i===heroIndex}} onPress={()=>setHeroIndex(i)} style={styles.heroControlTouch}><View style={[styles.heroControlDot,i===heroIndex&&styles.heroControlActive]}/></Pressable>)}{slideCount>1&&<Pressable accessibilityRole="button" accessibilityLabel={heroPlaying?'Pause rotating highlights':'Resume rotating highlights'} onPress={()=>setHeroPlaying(v=>!v)} style={styles.heroPause}><Text style={styles.heroPauseText}>{heroPlaying?'Ⅱ Pause':'▶ Play'}</Text></Pressable>}</View>
           </View>:null}
           {!filtered&&liveNow.length>0?<View style={styles.liveSection}><SectionHeading title="Live now" action="Watch live" onAction={()=>navigation.navigate('LiveHub')}/><ScrollView horizontal showsHorizontalScrollIndicator={false}>{liveNow.slice(0,8).map(item=><LiveNowCard key={item.id} event={item} onPress={()=>{const live=item.broadcasts.find(b=>b.status==='LIVE');if(live)navigation.navigate('Broadcast',{broadcastId:live.id})}}/>)}</ScrollView></View>:null}
-          {!filtered&&state.home.upcoming.length>0?<View style={styles.sectionBlock}><SectionHeading title="Coming up" action="See all" onAction={()=>browse()}/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teaserRail}>{state.home.upcoming.slice(0,8).map(item=><FeaturedEventCard key={item.id} event={item} onPress={()=>navigation.navigate('EventDetail',{eventId:item.id})}/>)}</ScrollView></View>:null}
+          {!filtered&&state.home.upcoming.length>0?<View style={styles.sectionBlock}><SectionHeading title="Coming up" action="See all" onAction={()=>browse()}/><EventPreviewSection events={state.home.upcoming.slice(0,8)} onOpen={item=>navigation.navigate('EventDetail',{eventId:item.id})}/></View>:null}
           {!filtered?<DiscoverActivity navigation={navigation} {...activity}/>:null}
           {!filtered&&(state.home.sponsored??[]).some(row=>row.sponsored)?<View style={styles.sectionBlock}><SectionHeading title="Sponsored events"/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teaserRail}>{(state.home.sponsored??[]).filter(row=>row.sponsored).slice(0,6).map(row=><View key={row.campaignId} style={{gap:4}}><LabelPill label="Sponsored" tone="cream"/><FeaturedEventCard event={row.event} onPress={()=>navigation.navigate('EventDetail',{eventId:row.event.id})}/></View>)}</ScrollView></View>:null}
           {!filtered ? <View style={styles.shortcutSection}>
@@ -347,7 +348,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
             <Pressable accessibilityRole="button" accessibilityLabel="Clear all event filters" onPress={resetFilters}><Text style={styles.clearFilterLabel}>Clear all</Text></Pressable>
           </View> : null}
 
-          {!filtered?state.home.categories.filter(c=>state.home.upcoming.some(e=>e.categorySlug===c.slug)).slice(0,5).map(c=><View key={c.slug} style={styles.sectionBlock}><SectionHeading title={c.name} action="See all" onAction={()=>browse(c.slug)}/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teaserRail}>{state.home.upcoming.filter(e=>e.categorySlug===c.slug).slice(0,6).map(e=><FeaturedEventCard key={e.id} event={e} onPress={()=>navigation.navigate('EventDetail',{eventId:e.id})}/>)}</ScrollView></View>):null}
+          {!filtered?state.home.categories.filter(c=>state.home.upcoming.some(e=>e.categorySlug===c.slug)).slice(0,5).map(c=><View key={c.slug} style={styles.sectionBlock}><SectionHeading title={c.name} action="See all" onAction={()=>browse(c.slug)}/><EventPreviewSection events={state.home.upcoming.filter(e=>e.categorySlug===c.slug).slice(0,6)} onOpen={e=>navigation.navigate('EventDetail',{eventId:e.id})}/></View>):null}
           {filtered?<SectionHeading title="Matching events" subtitle={searchTotal!==null?searchTotal+' events':undefined}/>:null}
           {filtered && searchBusy ? (
             <View style={styles.searchStatus}>
@@ -397,6 +398,13 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
   )
 }
 
+function EventPreviewSection({events,onOpen}:{events:DiscoveryEventCard[];onOpen:(event:DiscoveryEventCard)=>void}){
+ const styles=useAdaptiveStyles(baseStyles),layout=eventSectionLayout(events.length)
+ if(layout==='empty')return null
+ if(layout==='landscape')return <View>{events.map(event=><EventRow key={event.id} event={event} featured onPress={()=>onOpen(event)}/>)}</View>
+ return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teaserRail}>{events.map(event=><FeaturedEventCard key={event.id} event={event} onPress={()=>onOpen(event)}/>)}</ScrollView>
+}
+
 function FeaturedEventCard({ event, onPress }: { event: DiscoveryEventCard; onPress: () => void }) {
  const styles=useAdaptiveStyles(baseStyles)
   return <Pressable style={({pressed}) => [styles.featuredCard, pressed && styles.cardPressed]}
@@ -437,11 +445,11 @@ function LiveNowCard({ event, onPress }: { event: DiscoveryHome['liveNow'][numbe
   )
 }
 
-function EventRow({ event, onPress }: { event: DiscoveryEventCard; onPress: () => void }) {
+function EventRow({ event, onPress,featured=false }: { event: DiscoveryEventCard; onPress: () => void;featured?:boolean }) {
  const styles=useAdaptiveStyles(baseStyles)
   const priceLabel = discoveryPriceLabel(event.ticketTypes??[],formatMinor)
   return <Pressable style={({pressed}) => [styles.card,pressed && styles.cardPressed]}
-    onPress={onPress} accessibilityRole="button" accessibilityLabel={'Open event ' + event.title}>
+    onPress={onPress} accessibilityRole="button" accessibilityLabel={(featured?'View featured event ':'Open event ') + event.title}>
     <View style={styles.eventPosterWrap}>
       <DiscoveryArtwork uri={event.coverImageUrl} title={event.title} style={styles.poster}/>
 

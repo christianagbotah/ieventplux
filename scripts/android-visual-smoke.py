@@ -99,7 +99,12 @@ def scenario(tag,width,height,font_scale):
     within(account,width,height)
     root=capture(tag+"-discover",width,height)
     assert find(root,"Search events") is not None
-    tap(account)
+    if tag=="390dp-normal":
+        scroll_until("Visual QA Event Bag",width,height)
+        within(wait("Search events"),width,height)
+        scroll_until("Visual QA Photography",width,height)
+        within(wait("Search events"),width,height)
+    tap(wait("Account"))
     wait("Welcome back")
     wait("Password",contains=True)
     capture(tag+"-login",width,height)
