@@ -429,6 +429,8 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (root === 'payouts' && id) {
       if (!platformCan(user.role, 'admin:finance')) throw errors.forbidden('Finance administrator role required.')
+      const {requireElevated}=await import('@/server/api')
+      await requireElevated()
       const { approvePayout, submitPayout, markPayoutPaid, failPayout } = await import('@/server/services/refunds')
       if (op === 'approve') {
         await approvePayout(id, user.id)
