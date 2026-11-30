@@ -117,7 +117,7 @@ jobs:
         run: bun test src/server/public-event-compare.test.ts
 
       - name: Reviewed job publication policy
-        run: bun test src/server/job-listing-policy.test.ts src/server/job-search-policy.test.ts
+        run: bun test src/server/job-listing-policy.test.ts src/server/job-search-policy.test.ts src/server/promotion-billing-policy.test.ts
 
       - name: Canonical legacy SPA links redirect safely to the hash router
         run: bun test src/server/legacy-hash-route.test.ts
