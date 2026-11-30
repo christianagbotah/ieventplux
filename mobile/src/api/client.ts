@@ -836,6 +836,8 @@ export const api = {
   discovery: {
     home: () => request<DiscoveryHome>('GET', '/discovery/home'),
     products: () => request<{items:{storeSlug:string;storeName:string;product:{id:string;name:string;images:string[];variants:{priceMinor:number;currency:string;active:boolean}[]}}[]}>('GET','/discovery/products'),
+    jobs: (cursor?:string) => request<{items:PublicJob[];nextCursor:string|null}>('GET','/discovery/jobs'+(cursor?'?cursor='+encodeURIComponent(cursor):'')),
+    job: (id:string) => request<{item:PublicJob}>('GET','/discovery/jobs/'+encodeURIComponent(id)),
     /** The same public, real-catalogue event previews as the web Reels feed. */
     reels: () => request<{ clips: NativeEventClip[] }>('GET', '/discovery/reels'),
     locations: () => request<{ countries: { code: string; count: number }[] }>('GET', '/discovery/locations'),
@@ -1107,3 +1109,5 @@ export function formatDateTime(iso: string): string {
 
 export type NativeSellerPaymentPreferences={mobileMoney:boolean;card:boolean;cash:boolean;destination:'BANK'|'MOMO'}
 export type NativeSellerPaymentSettings={preferences:NativeSellerPaymentPreferences;commissionBps:number|null;commissionScope:string|null;settlementStatus:string;settlementAccount:{maskedAccount:string|null;bankName:string|null}|null;checkoutEnabled:false}
+
+export interface PublicJob {id:string;title:string;city:string;country:string;employmentType:string;closesAt:string;org:{name:string;slug:string;logoUrl?:string|null};description?:string;applicationInstructions?:string}

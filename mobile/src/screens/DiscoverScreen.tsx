@@ -336,6 +336,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
                 {title:'Create', detail:'Events and businesses', kind:'event', run:()=>navigation.navigate('CreateHub')},
                 {title:'Reels', detail:'Watch creator videos', kind:'spark', run:()=>navigation.navigate('Reels')},
                 {title:'Services',detail:'Find approved service providers',kind:'spark',run:()=>navigation.navigate('Services')},
+                {title:'Jobs',detail:'Browse reviewed vacancies',kind:'organizer',run:()=>navigation.navigate('Jobs')},
               ] as const).map(item => <Pressable key={item.title} accessibilityRole="button" accessibilityLabel={item.title} accessibilityHint={item.detail}
                 onPress={item.run} style={({pressed})=>[styles.shortcutCard,singleColumn&&styles.shortcutFull,pressed&&styles.cardPressed]}>
                 <TileGlyph kind={item.kind} size={32}/><Text style={styles.shortcutTitle}>{item.title}</Text>

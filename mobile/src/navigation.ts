@@ -10,6 +10,7 @@ export type RootStackParamList = {
   /** Event discovery feed (GET /api/v1/discovery/home). */
   PersonalMeetings: {meetingId?:string}|undefined
   Discover: undefined
+  Jobs: {id?:string}|undefined
   LiveHub: undefined
   Following: undefined
   Reels: undefined

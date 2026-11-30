@@ -2,6 +2,11 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## 2026-11-30 — reviewed vacancies and Android delivery
+- [x] Android QA 54eeb00 published (46370711523); public update endpoint verified. PR #236 exact CI 46372051412 and Android visual 46372051631 passed; merged 54ab1be; main CI 46377818529 passed and APK build 46378339041 dispatched.
+- [ ] PR #235 reviewed job publication: web owner/admin/public interfaces and native public directory and detail; only approved eligible jobs appear in homepage previews. Final branch CI, isolated database/HTTP authorization tests, abuse reporting, native publishing, migration rehearsal and release still required.
+- [ ] Promoted services remain separate; provider and payment gates unchanged.
+
 ## 2026-11-30 — owner phone acceptance follow-up
 - [ ] Owner screenshots show legacy single-column storefront and mixed appearance. Published APK was still 8115338 at receipt; do not call source-only changes installed. Consolidated APK build 46369602340 succeeded; android-qa-b63138e published and update endpoint verified. Web catalogue runtime 1e2e7b0 deployed and active. Account follow-up CI initially failed on unsupported native-stack statusBarColor and strict test typing; corrected using React Native StatusBar and safe indexing. Android edge-to-edge physical acceptance remains open.
 - [ ] Account shortcut grid: add working Group meetings as eighth tile. Preserve two-column standard and accessible reflow.

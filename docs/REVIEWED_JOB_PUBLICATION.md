@@ -5,3 +5,5 @@
 - Existing paid event promotions are a different model; do not silently reuse event billing for service promotion.
 
 Web slice: public vacancy list/detail with cursor pagination, homepage teaser rail, employer submission/withdrawal, admin review tab. No direct applicant data collection. Native UI, end-to-end authorization/migration and report workflow remain open.
+
+Native public vacancy directory and detail, paginated public browse and real-data homepage cards added; vacancy studio entry in organizer workspace; native employer tools remain pending. Branch reconciled with main account/theme release 54ab1be. No migration applied.
