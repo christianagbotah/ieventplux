@@ -2,10 +2,12 @@
  * Never open arbitrary URLs, raw HTML, or web redirects from persisted alerts.
  */
 import {meetingLinkId} from './personal-meeting-links'
-export type AlertDestination = {screen:'PersonalMeetings';meetingId?:string}|{screen:'EventDetail';eventId:string}|{screen:'MyTickets';segment:'tickets'|'orders'}|{screen:'MarketplaceStore';slug:string}|{screen:'DirectMessages';id:string}
+export type AlertDestination = {screen:'PersonalMeetings';meetingId?:string}|{screen:'EventDetail';eventId:string}|{screen:'MyTickets';segment:'tickets'|'orders'}|{screen:'MarketplaceStore';slug:string}|{screen:'DirectMessages';id:string}|{screen:'PurchaseRequests';id:string}
 export function alertDestination(link:string|null|undefined):AlertDestination|null{
  if(!link)return null
  const path=link.startsWith('#')?link.slice(1):link
+ const purchase=/^\/purchase-requests\/([A-Za-z0-9_-]{1,100})$/.exec(path)
+ if(purchase?.[1])return {screen:'PurchaseRequests',id:purchase[1]}
  const event=/^\/event\/([A-Za-z0-9_-]{1,128})$/.exec(path)
  if(event?.[1])return {screen:'EventDetail',eventId:event[1]}
  const store=/^\/shop\/([A-Za-z0-9_-]{1,128})$/.exec(path)
