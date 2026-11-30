@@ -306,6 +306,11 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/checkout-promotion-smoke.ts
 
+      - name: Free RSVP confirmation and expiry concurrency (isolated database)
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/free-rsvp-concurrency-smoke.ts
+
       - name: Atomic check-in races across scanners and refund
         run: bun run scripts/checkin-concurrent-admission-smoke.ts
 
