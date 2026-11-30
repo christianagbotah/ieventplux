@@ -3,7 +3,7 @@ import { errors } from '../api'
 import { orderReference } from '../ids'
 import { activeFeeVersion, computePlatformFee } from '../fees'
 import { getSetting } from '../settings'
-import { checkoutLinePrice, normalizeCheckoutLines } from '../checkout-policy'
+import { checkoutLinePrice, normalizeCheckoutLines, checkedMinor, checkoutPromotionDiscount, promotionHasCapacity } from '../checkout-policy'
 import { supportedTicketCheckoutCurrency } from '../paid-currency-policy'
 import { ticketOrderShadowIntent } from '../ticket-payment-intent'
 import { publishNotification } from './notify'
@@ -50,6 +50,8 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
 
   // Pre-validate items
   let subtotal = 0
+  let gross = 0
+  let groupDiscount = 0
   const validated: { ticketTypeId: string; qty: number; unitPriceMinor: number; lineTotalMinor: number; discountMinor: number; groupMinQty: number | null; groupPctOff: number | null }[] = []
   for (const item of lines) {
     const qty = item.qty
@@ -62,9 +64,10 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
     // under a per-event/user database lock, rather than in this stale pre-read.
     if (qty > tt.perBuyerLimit) throw errors.conflict(`Maximum ${tt.perBuyerLimit} tickets per buyer for ${tt.name}.`)
     const unit = tt.priceMinor
-    const { lineTotalMinor, discountMinor } = checkoutLinePrice(unit, qty, tt.groupMinQty, tt.groupPctOff)
-    subtotal += lineTotalMinor
-    if (subtotal > 2_000_000_000) throw errors.badRequest('Order total is too large. Reduce ticket quantities.')
+    const { grossMinor, lineTotalMinor, discountMinor } = checkoutLinePrice(unit, qty, tt.groupMinQty, tt.groupPctOff)
+    gross = checkedMinor(gross + grossMinor)
+    subtotal = checkedMinor(subtotal + lineTotalMinor)
+    groupDiscount = checkedMinor(groupDiscount + discountMinor)
     validated.push({ ticketTypeId: tt.id, qty, unitPriceMinor: unit, lineTotalMinor, discountMinor, groupMinQty: tt.groupMinQty, groupPctOff: tt.groupPctOff })
   }
 
@@ -74,17 +77,18 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
   if (input.discountCode) {
     const dc = await db.discountCode.findUnique({ where: { eventId_code: { eventId: event.id, code: input.discountCode.toUpperCase() } } })
     if (dc && dc.active && (!dc.expiresAt || dc.expiresAt > now) && dc.usedCount < dc.maxUses && subtotal > 0) {
-      if (dc.pctOff) orderDiscount = Math.round((subtotal * dc.pctOff) / 100)
-      else if (dc.amountOffMinor) orderDiscount = Math.min(dc.amountOffMinor, subtotal)
+      orderDiscount = checkoutPromotionDiscount(subtotal, dc.pctOff, dc.amountOffMinor)
       appliedCode = dc.code
     } else {
       throw errors.badRequest('This discount code is not valid.')
     }
   }
 
-  const total = Math.max(0, subtotal - orderDiscount)
+  const total = checkedMinor(subtotal - orderDiscount)
+  const totalDiscount = checkedMinor(groupDiscount + orderDiscount)
   if(total>0&&isQaFinancialRecord({eventId:event.id,orgId:event.orgId,userId:input.userId,buyerEmail:input.buyerEmail}))throw errors.forbidden(QA_MONEY_BLOCKED)
-  const platformFee = total > 0 ? computePlatformFee(total, fee) : 0
+  if (total > 0 && (!Number.isSafeInteger(fee.ticketCommissionBp) || fee.ticketCommissionBp < 0 || fee.ticketCommissionBp > 10_000 || fee.currency !== 'GHS')) throw errors.unavailable('INVALID_FEE_CONFIGURATION', 'Payment fee configuration is unavailable.')
+  const platformFee = checkedMinor(total > 0 ? computePlatformFee(total, fee) : 0)
   const kind: 'PAID' | 'FREE' = total > 0 ? 'PAID' : 'FREE'
   const reference = orderReference()
   const expiresAt = new Date(now.getTime() + reservationMinutes * 60 * 1000)
@@ -145,6 +149,33 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
       `
       if (claimed !== 1) throw errors.conflict(`Ticket availability or pricing changed for ${tt.name}. Refresh the page and try again.`)
     }
+    // Lock promotion after ticket rows, matching the fulfilment write order.
+    // The row lock serializes checkouts across different buyers AND tiers.
+    if (appliedCode) {
+      const codes = await tx.$queryRaw<Array<{ active: boolean; maxUses: number; usedCount: number; expiresAt: Date | null; pctOff: number | null; amountOffMinor: number | null }>>`
+        SELECT "active", "maxUses", "usedCount", "expiresAt", "pctOff", "amountOffMinor"
+        FROM "DiscountCode" WHERE "eventId" = ${event.id} AND "code" = ${appliedCode} FOR UPDATE
+      `
+      const code = codes[0]
+      const promotionClaimAt = new Date()
+      if (!code || !code.active || (code.expiresAt && code.expiresAt <= promotionClaimAt) ||
+          checkoutPromotionDiscount(subtotal, code.pctOff, code.amountOffMinor) !== orderDiscount) {
+        throw errors.conflict('The discount changed or expired. Refresh checkout.')
+      }
+      const where = { eventId: event.id, discountCode: appliedCode }
+      // Count historical free redemptions too (older free fulfilment did not
+      // increment usedCount). Paid/refunded orders do not release a redemption.
+      const consumed = await tx.order.count({ where: { ...where, OR: [
+        { paidAt: { not: null } }, { status: { in: ['PAID', 'REFUND_PENDING', 'REFUNDED', 'PARTIALLY_REFUNDED'] } },
+      ] } })
+      const pending = await tx.order.count({ where: { ...where, paidAt: null, OR: [
+        { status: { in: ['PENDING_PAYMENT', 'DRAFT'] }, expiresAt: { gt: promotionClaimAt } },
+        { status: 'EXCEPTION_REVIEW' },
+      ] } })
+      if (!promotionHasCapacity(Math.max(consumed, code.usedCount), pending, code.maxUses)) {
+        throw errors.conflict('This discount code has reached its redemption limit.')
+      }
+    }
     const created = await tx.order.create({
       data: {
         reference,
@@ -158,7 +189,7 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
         status: kind === 'FREE' ? 'DRAFT' : 'PENDING_PAYMENT',
         currency: 'GHS',
         subtotalMinor: subtotal,
-        discountMinor: orderDiscount + validated.reduce((s, v) => s + v.discountMinor, 0),
+        discountMinor: totalDiscount,
         platformFeeMinor: platformFee,
         totalMinor: total,
         feeVersionId: fee.feeVersionId,
