@@ -12,12 +12,12 @@ export default function AccountSettingsScreen({navigation}:Props){
  const styles=useAdaptiveStyles(baseStyles)
  const {status,user}=useSession()
  const {preference,ready,setPreference}=useAppearance()
- if(status!=='authenticated'||!user)return <View style={styles.center}><Text style={styles.title}>Sign in to manage settings.</Text><PremiumButton label="Sign in" onPress={()=>navigation.navigate('Login',{returnTo:'AccountSettings'})}/></View>
- return <ScrollView key={user.id} style={styles.screen} contentContainerStyle={styles.content}>
+
+ return <ScrollView key={user?.id??'guest'} style={styles.screen} contentContainerStyle={styles.content}>
   <View style={styles.intro}><TileGlyph kind="settings" size={42}/><View style={{flex:1}}><Text style={styles.title}>Your settings</Text><Text style={styles.copy}>Manage your profile and phone preferences.</Text></View></View>
   <SectionHeading title="Appearance"/>
-  <View style={styles.card}>{(['system','light','dark'] as const).map(value=><Pressable key={value} accessibilityRole="radio" accessibilityState={{checked:preference===value,disabled:!ready}} disabled={!ready} style={styles.row} onPress={()=>setPreference(value)}><View style={styles.grow}><Text style={styles.rowTitle}>{value==='system'?'Follow device':value==='light'?'Light':'Dark'}</Text></View><Text style={styles.link}>{preference===value?'✓':'○'}</Text></Pressable>)}<Text style={[styles.copy,{paddingBottom:12}]}>Dark appearance covers Discover, Feed, Live, Create, Account, Settings and Notifications. Other screens retain their light layout.</Text></View>
-  <SectionHeading title="Account"/>
+  <View style={styles.card}>{(['system','light','dark'] as const).map(value=><Pressable key={value} accessibilityRole="radio" accessibilityState={{checked:preference===value,disabled:!ready}} disabled={!ready} style={styles.row} onPress={()=>setPreference(value)}><View style={styles.grow}><Text style={styles.rowTitle}>{value==='system'?'Follow device':value==='light'?'Light':'Dark'}</Text></View><Text style={styles.link}>{preference===value?'✓':'○'}</Text></Pressable>)}<Text style={[styles.copy,{paddingBottom:12}]}>Your preference is saved on this device. Local services and the shop directory now follow it too. Some advanced screens still use their existing light layout.</Text></View>
+  {status==='authenticated'&&user?<><SectionHeading title="Account"/>
   <View style={styles.card}>
    <Pressable accessibilityRole="button" style={styles.row} onPress={()=>navigation.navigate('EditProfile')}><TileGlyph kind="organizer" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Personal information</Text><Text style={styles.copy}>Name, city, photo and banner</Text></View><Text style={styles.link}>›</Text></Pressable>
    <View style={styles.divider}/>
@@ -26,7 +26,7 @@ export default function AccountSettingsScreen({navigation}:Props){
   <SectionHeading title="Notifications & devices"/>
   <PushSettings key={user.id} userId={user.id}/>
   <PushDeviceManager key={'devices:'+user.id} userId={user.id}/>
-  <PremiumButton label="Open notification inbox" secondary onPress={()=>navigation.navigate('Notifications')}/>
+  <PremiumButton label="Open notification inbox" secondary onPress={()=>navigation.navigate('Notifications')}/></>:<PremiumButton label="Sign in to manage account and devices" onPress={()=>navigation.navigate('Login',{returnTo:'AccountSettings'})}/>}
  </ScrollView>
 }
 const baseStyles=StyleSheet.create({

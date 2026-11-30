@@ -213,8 +213,8 @@ def dark_appearance_scenario():
     # Unconverted checkout and seller screens retain verified light surfaces.
     tap(wait("Shop"))
     scroll_until("Explore Visual QA Boutique storefront",width,height)
-    assert_surface_color(bytes.fromhex("f5f7fa"),width,height)
-    capture("390dp-dark-light-fallback-shop",width,height)
+    assert_surface_color(bytes.fromhex("101a23"),width,height)
+    capture("390dp-dark-shop",width,height)
     print("ANDROID_DARK_APPEARANCE_PASS",flush=True)
 
 if __name__=="__main__":

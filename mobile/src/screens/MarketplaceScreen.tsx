@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native premium marketplace discovery; all seller data is from the live server. */
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,TextInput,View} from 'react-native'
@@ -10,6 +11,7 @@ import {MarketplaceActivity} from '../components/MarketplaceActivity'
 import type {MarketplaceScreenProps} from '../navigation'
 
 export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
+ const styles=useAdaptiveStyles(baseStyles)
   const {user}=useSession()
   const {cart,ready:cartReady}=useNativeCart(user?'user:'+user.id:'guest')
   const [stores,setStores]=useState<NativeMarketplaceStore[]>([])
@@ -77,6 +79,7 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
   />
 }
 function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
   const cover=item.coverUrl?absoluteUrl(item.coverUrl):null
   const logo=item.logoUrl?absoluteUrl(item.logoUrl):null
   return <Pressable accessibilityRole="button" accessibilityLabel={'Explore '+item.name+' storefront'} onPress={onPress}
@@ -103,7 +106,7 @@ function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}
     </View>
   </Pressable>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24},
   hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:20,overflow:'hidden',padding:14,marginBottom:10},
   cartSummary:{padding:12,borderRadius:18,backgroundColor:'#fff',marginBottom:10,gap:6},cartHeading:{flexDirection:'row',alignItems:'center',gap:10},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},

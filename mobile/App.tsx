@@ -116,6 +116,12 @@ const AdaptiveNotifications=withDarkSurface(NotificationsScreen)
 const AdaptiveAccount=withDarkSurface(AccountScreen)
 const AdaptiveAccountSettings=withDarkSurface(AccountSettingsScreen)
 
+const AdaptiveServices=withDarkSurface(ServicesScreen)
+const AdaptiveServiceEnquiries=withDarkSurface(ServiceEnquiriesScreen)
+const AdaptiveTransportCharterPlanner=withDarkSurface(TransportCharterPlannerScreen)
+const AdaptiveTransportDriverRoster=withDarkSurface(TransportDriverRosterScreen)
+const AdaptiveMarketplace=withDarkSurface(MarketplaceScreen)
+
 function AppRoutes() {
   const {dark}=useAppearance()
   const { status, error, refresh } = useSession()
@@ -185,11 +191,11 @@ function AppRoutes() {
       <Stack.Screen name="EventNetwork" component={EventNetworkScreen} options={{ title: 'Meet attendees' }} />
       <Stack.Screen name="AwardsStudio" component={AwardsStudioScreen} options={{title:'Awards studio'}}/>
       <Stack.Screen name="EventCompetitions" component={EventCompetitionsScreen} options={{ title: 'Awards & voting' }} />
-      <Stack.Screen name="ServiceEnquiries" component={ServiceEnquiriesScreen} options={{title:'Service enquiries'}}/>
-      <Stack.Screen name="TransportCharterPlanner" component={TransportCharterPlannerScreen} options={{title:'Group travel'}}/>
-      <Stack.Screen name="TransportDriverRoster" component={TransportDriverRosterScreen} options={{title:'Driver assignments'}}/>
-      <Stack.Screen name="Services" component={ServicesScreen} options={{ title: 'Local services' }} />
-      <Stack.Screen name="Marketplace" component={MarketplaceScreen} options={{ title: 'Shop & discover' }} />
+      <Stack.Screen name="ServiceEnquiries" component={AdaptiveServiceEnquiries} options={{title:'Service enquiries'}}/>
+      <Stack.Screen name="TransportCharterPlanner" component={AdaptiveTransportCharterPlanner} options={{title:'Group travel'}}/>
+      <Stack.Screen name="TransportDriverRoster" component={AdaptiveTransportDriverRoster} options={{title:'Driver assignments'}}/>
+      <Stack.Screen name="Services" component={AdaptiveServices} options={{ title: 'Local services' }} />
+      <Stack.Screen name="Marketplace" component={AdaptiveMarketplace} options={{ title: 'Shop & discover' }} />
       <Stack.Screen name="MarketplaceStore" component={MarketplaceStoreScreen} options={{ title: 'Storefront' }} />
       <Stack.Screen name="NativeMeeting" component={NativeMeetingLoader} options={{ headerShown: false, gestureEnabled: false, statusBarStyle: 'light' }} />
     </Stack.Navigator>
@@ -219,7 +225,7 @@ function AppNavigation() {
     navigationRef.navigate(route)
   }
   return <NavigationContainer ref={navigationRef} linking={linking} onReady={syncRoute} onStateChange={syncRoute}>
-    <View style={styles.appContainer}>
+    <View style={[styles.appContainer,dark&&supportsDarkSurface(currentRoute)&&{backgroundColor:darkSurface.canvas}]}>
       <AppRoutes />
       {status==='authenticated'&&user&&<IncomingCallInvitation key={user.id} userId={user.id} visible={!!currentRoute&&!['NativeMeeting','Broadcast','Login'].includes(currentRoute)} currentThread={currentThread} onAccepted={id=>{if(navigationRef.isReady())navigationRef.navigate('DirectMessages',{id})}}/>}
       <PushActivityBridge ready={!!currentRoute&&(status==='authenticated'||status==='anonymous')} userId={status==='authenticated'?user?.id:undefined} onOpen={openPushActivity}/>
