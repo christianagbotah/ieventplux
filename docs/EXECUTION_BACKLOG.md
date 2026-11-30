@@ -1,3 +1,6 @@
+## 2026-11-30 — Android updater pagination
+- [ ] Fix release discovery: newest APK 0024cf4 was at position 21 in a repository with 114 releases. Fetch bounded complete pages (100 items, at most five pages), filter verified QA assets and select newest by publication date. Fail closed on incomplete scan; preserve existing cache, timeout, approved asset and repository checks. Verify unit tests and staging updater after deployment.
+
 ## 2026-11-30 — owner catalogue and live-search follow-up
 - [ ] Native/web discovery product/service/jobs teaser title slots, pinned price/action baseline, compact native Host an event/My stores row, product and store directory cards; verify CI and physical font scaling.
 - [ ] Native/web message search: immediate local filtering, eligible connections after two characters, 250ms debounce, cancellation, clear/retry and privacy/rate limits.
