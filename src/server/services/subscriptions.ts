@@ -65,30 +65,28 @@ export async function assertCanPublishNewEvent(orgId: string) {
   }
 }
 
-export async function activateSubscription(orgId: string, planId: string, days?: number) {
-  const plan = await db.subscriptionPlan.findUnique({ where: { id: planId } })
-  if (!plan) throw errors.notFound('Plan not found.')
-  const periodDays = days ?? plan.billingPeriodDays
-  const existing = await db.subscription.findUnique({ where: { orgId } })
-  const currentPeriodEnd = new Date(Date.now() + periodDays * 86400_000)
-  if (existing) {
-    await db.subscription.update({
-      where: { orgId },
-      data: { planId, status: 'ACTIVE', currentPeriodEnd, cancelledAt: null },
-    })
-  } else {
-    await db.subscription.create({ data: { orgId, planId, status: 'ACTIVE', currentPeriodEnd } })
+export async function activateSubscription(orgId:string,planId:string,days?:number){
+ return db.$transaction(async tx=>{
+  await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id"=${orgId} FOR UPDATE`
+  const org=await tx.organization.findUnique({where:{id:orgId}})
+  if(!org||org.deletedAt||org.status!=='ACTIVE')throw errors.forbidden('An active organization is required.')
+  const plan=await tx.subscriptionPlan.findUnique({where:{id:planId}})
+  if(!plan||!plan.active)throw errors.notFound('Plan not found.')
+  if(plan.priceMinor!==0)throw errors.forbidden('Paid subscriptions require an authenticated bound invoice receipt.')
+  const periodDays=days??plan.billingPeriodDays
+  if(!Number.isSafeInteger(periodDays)||periodDays<1||periodDays>366)throw errors.badRequest('Invalid subscription period.')
+  const outstanding=await tx.invoice.findMany({where:{orgId,orderId:null,status:'DUE'},select:{id:true}})
+  if(await tx.paymentAttempt.findFirst({where:{invoiceId:{in:outstanding.map(i=>i.id)},status:{in:['INITIATED','REDIRECTED','PENDING','UNKNOWN','SUCCESS']}}}))throw errors.conflict('An existing subscription payment requires reconciliation.')
+  const existing=await tx.subscription.findUnique({where:{orgId}})
+  const now=new Date()
+  if(existing?.status==='ACTIVE'&&existing.currentPeriodEnd>now){
+   if(existing.planId===planId)return {currentPeriodEnd:existing.currentPeriodEnd}
+   const old=await tx.subscriptionPlan.findUnique({where:{id:existing.planId}})
+   if(old&&old.priceMinor>0)throw errors.conflict('Your existing paid period is still active.')
   }
-  await db.invoice.create({
-    data: {
-      orgId,
-      number: `INV-${Date.now()}-${orgId.slice(-4).toUpperCase()}`,
-      subscriptionId: existing?.id ?? (await db.subscription.findUnique({ where: { orgId } }))?.id,
-      description: `${plan.name} subscription (${periodDays} days)`,
-      amountMinor: plan.priceMinor,
-      status: 'PAID',
-      paidAt: new Date(),
-    },
-  })
-  return { currentPeriodEnd }
+  const currentPeriodEnd=new Date(now.getTime()+periodDays*86400000)
+  const sub=await tx.subscription.upsert({where:{orgId},create:{orgId,planId,status:'ACTIVE',currentPeriodEnd},update:{planId,status:'ACTIVE',currentPeriodEnd,cancelledAt:null}})
+  await tx.invoice.create({data:{orgId,number:'INV-FREE-'+sub.id+'-'+now.getTime(),subscriptionId:sub.id,description:plan.name+' subscription ('+periodDays+' days)',amountMinor:0,status:'PAID',paidAt:now,purchasePlanId:plan.id,purchasePeriodDays:periodDays}})
+  return {currentPeriodEnd}
+ })
 }

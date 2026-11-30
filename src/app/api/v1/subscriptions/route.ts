@@ -5,6 +5,7 @@ import { membershipFor, orgCan } from '@/server/permissions'
 import { paymentReference } from '@/server/ids'
 import { env } from '@/server/env'
 import { initiateCheckout } from '@/server/hubtel/payments'
+import {randomUUID} from 'node:crypto'
 import {isQaFixtureId,QA_MONEY_BLOCKED} from '@/server/qa-fixture-policy'
 
 /**
@@ -31,23 +32,32 @@ export async function POST(req: NextRequest) {
     }
 
     if(isQaFixtureId(orgId)||isQaFixtureId(user.id))throw errors.forbidden(QA_MONEY_BLOCKED)
-    const invoice = await db.invoice.create({
-      data: {
-        orgId,
-        number: `INV-${Date.now().toString(36).toUpperCase()}-${orgId.slice(-4).toUpperCase()}`,
-        description: `${plan.name} plan (${plan.billingPeriodDays} days)`,
-        amountMinor: plan.priceMinor,
-        status: 'DUE',
-      },
-    })
-    const reference = paymentReference(invoice.number.replace(/[^A-Z0-9]/g, ''), 1)
-    // Round 14: dynamic simulator gate — admin-saved credentials activate real checkout live.
+    if(plan.currency!=='GHS'||!Number.isSafeInteger(plan.priceMinor)||plan.priceMinor<=0||!Number.isSafeInteger(plan.billingPeriodDays)||plan.billingPeriodDays<1||plan.billingPeriodDays>366)throw errors.badRequest('Invalid subscription pricing configuration.')
     const { resolveHubtelCreds, paymentsSimulatorActive } = await import('@/server/hubtel/credentials')
-    const creds = await resolveHubtelCreds()
-    const provider = paymentsSimulatorActive(creds) ? 'SIMULATOR' : 'HUBTEL'
-    const attempt = await db.paymentAttempt.create({
-      data: { invoiceId: invoice.id, attemptNo: 1, provider, reference, status: 'INITIATED', amountMinor: plan.priceMinor, currency: plan.currency },
+    const creds=await resolveHubtelCreds()
+    const provider=paymentsSimulatorActive(creds)?'SIMULATOR':'HUBTEL'
+    if(provider==='HUBTEL'&&(!creds.checkout.clientId||!creds.checkout.clientSecret))throw errors.unavailable('CHECKOUT_UNAVAILABLE','Paid subscription checkout is unavailable.')
+    const prepared=await db.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT "id" FROM "Organization" WHERE "id"=${orgId} FOR UPDATE`
+      const org=await tx.organization.findUnique({where:{id:orgId}})
+      if(!org||org.deletedAt||org.status!=='ACTIVE')throw errors.forbidden('An active organization is required.')
+      const fresh=await tx.subscriptionPlan.findUnique({where:{id:planId}})
+      if(!fresh||!fresh.active||fresh.priceMinor!==plan.priceMinor||fresh.currency!==plan.currency||fresh.billingPeriodDays!==plan.billingPeriodDays)throw errors.conflict('Plan pricing changed. Refresh and retry.')
+      const outstanding=await tx.invoice.findMany({where:{orgId,orderId:null,status:'DUE'},select:{id:true,number:true,amountMinor:true,purchasePlanId:true}})
+      const attempt=await tx.paymentAttempt.findFirst({where:{invoiceId:{in:outstanding.map(i=>i.id)},orderId:null,status:{in:['INITIATED','REDIRECTED','PENDING','UNKNOWN','SUCCESS']}},orderBy:{initiatedAt:'desc'}})
+      if(attempt){
+        const invoice=outstanding.find(i=>i.id===attempt.invoiceId)!
+        if(invoice.purchasePlanId===plan.id&&attempt.checkoutUrl&&['REDIRECTED','PENDING'].includes(attempt.status)&&Date.now()-attempt.initiatedAt.getTime()<30*60000)return {invoice,attempt,existing:true as const}
+        throw errors.conflict('A subscription payment is unresolved. Contact finance or refresh after reconciliation; do not pay again.')
+      }
+      const invoice=await tx.invoice.create({data:{orgId,number:'INV-'+randomUUID().replaceAll('-','').toUpperCase(),description:plan.name+' plan ('+plan.billingPeriodDays+' days)',amountMinor:plan.priceMinor,currency:plan.currency,status:'DUE',purchasePlanId:plan.id,purchasePeriodDays:plan.billingPeriodDays}})
+      const reference=paymentReference(invoice.number.replace(/[^A-Z0-9]/g,''),1)
+      const next=await tx.paymentAttempt.create({data:{invoiceId:invoice.id,attemptNo:1,provider,reference,status:'INITIATED',amountMinor:invoice.amountMinor,currency:invoice.currency}})
+      return {invoice,attempt:next,existing:false as const}
     })
+    const {invoice,attempt}=prepared
+    if(prepared.existing)return jsonOk({invoice:{id:invoice.id,number:invoice.number,amountMinor:invoice.amountMinor},checkoutUrl:attempt.checkoutUrl,provider:attempt.provider,existing:true})
+    const reference=attempt.reference
     const result = await initiateCheckout(
       {
         reference,
@@ -62,11 +72,11 @@ export async function POST(req: NextRequest) {
       creds,
     )
     if (!result.ok) {
-      await db.paymentAttempt.update({ where: { id: attempt.id }, data: { status: 'FAILED', failureReason: result.error } })
+      await db.paymentAttempt.updateMany({where:{id:attempt.id,status:'INITIATED'},data:{status:'UNKNOWN',failureReason:'Checkout initiation outcome unresolved; reconcile before retry.'}})
       throw errors.unavailable('PAYMENT_INITIATION_FAILED', `Could not start checkout: ${result.error}`)
     }
     const checkoutUrl = provider === 'SIMULATOR' ? `/api/v1/payments/simulator/${reference}` : (result.checkoutUrl as string)
-    await db.paymentAttempt.update({ where: { id: attempt.id }, data: { checkoutUrl, status: 'REDIRECTED', redirectedAt: new Date(), providerToken: result.token ?? reference } })
+    await db.paymentAttempt.updateMany({where:{id:attempt.id,status:{in:['INITIATED','PENDING']}},data:{checkoutUrl,status:'REDIRECTED',redirectedAt:new Date(),providerToken:result.token??reference}})
     return jsonOk({ invoice: { id: invoice.id, number: invoice.number, amountMinor: invoice.amountMinor }, checkoutUrl, provider, simulated: provider === 'SIMULATOR' })
   })
 }
