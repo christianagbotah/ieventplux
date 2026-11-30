@@ -350,6 +350,19 @@ try{
 
  delete process.env.IEVENTPLUX_MARKETPLACE_CHECKOUT_DRAFT_ENABLED
  delete process.env.IEVENTPLUX_MARKETPLACE_STOCK_HOLD_ENABLED
+ // The fixture store is disposable and cleaned up in the existing finally block.
+ const exemplar=await db.marketplacePurchaseRequest.findUniqueOrThrow({where:{id:submitted.data.request.id}})
+ const fixed=new Date(Date.now()+1000),prefix='ci-page-'+unique+'-'
+ await db.marketplacePurchaseRequest.createMany({data:Array.from({length:52},(_,i)=>({id:prefix+String(i).padStart(2,'0'),storeId:exemplar.storeId,buyerId:exemplar.buyerId,requestKey:prefix+i,fingerprint:exemplar.fingerprint,currency:exemplar.currency,totalMinor:exemplar.totalMinor,unitCount:exemplar.unitCount,items:exemplar.items as import('@prisma/client').Prisma.InputJsonValue,status:'REQUESTED',createdAt:fixed}))})
+ for(const [role,cookie] of [['buyer',stranger],['seller',owner]] as const){
+  const first=await send('GET',activity+'?role='+role,cookie)
+  assert(first.status===200&&first.data.requests.length===50&&first.data.hasMore===true&&typeof first.data.nextCursor==='string','bounded first page for '+role)
+  const second=await send('GET',activity+'?role='+role+'&cursor='+encodeURIComponent(first.data.nextCursor),cookie)
+  assert(second.status===200&&second.data.requests.length>0,'older page accessible for '+role)
+  const ids=[...first.data.requests,...second.data.requests].map((r:Row)=>r.id)
+  assert(new Set(ids).size===ids.length,'no duplicates across pages for '+role)
+  assert(ids.filter((id:string)=>id.startsWith(prefix)).length===52,'same-time fixture entries preserved across pages for '+role)
+ }
  console.log('MARKETPLACE_FOUNDATION_SMOKE_PASS')
 }finally{
  if(notificationLink)await db.notification.deleteMany({where:{link:notificationLink,type:'MARKETPLACE_REQUEST'}})
