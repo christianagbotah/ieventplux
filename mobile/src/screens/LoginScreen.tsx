@@ -1,3 +1,5 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
+import {ThemeToggle} from '../components/ThemeToggle'
 import {meetingLinkId} from '../lib/personal-meeting-links'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 /**
@@ -32,6 +34,7 @@ import {useNativeCart,countNativeCart,copyGuestCartToAccount} from '../lib/shop-
 import type { LoginScreenProps } from '../navigation'
 
 export default function LoginScreen({ navigation,route }: LoginScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles)
   const { signIn } = useSession()
   const {cart:guestCart,ready:guestReady}=useNativeCart('guest')
   const guestCount=countNativeCart(guestCart)
@@ -143,7 +146,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View style={styles.brandBlock}>
             <PremiumBackdrop mode="midnight"/>
-            <View style={styles.brandTop}><AppBrand inverted /></View>
+            <View style={styles.brandTop}><AppBrand inverted /><ThemeToggle inverted/></View>
           </View>
           <Text style={styles.formTitle}>{resetMode ? 'Reset your password' : 'Welcome back'}</Text>
           <Text style={styles.formSub}>{resetMode ? 'Enter your registered email.' : 'Sign in to your account.'}</Text>
@@ -167,7 +170,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
             autoCorrect={false}
             keyboardType="email-address"
             placeholder="you@example.com"
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={styles.formSub.color}
             editable={!busy}
           />
 
@@ -181,7 +184,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
                     value={resetCode}
                     onChangeText={setResetCode}
                     placeholder="Enter the code from your email"
-                    placeholderTextColor={theme.colors.textMuted}
+                    placeholderTextColor={styles.formSub.color}
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="number-pad"
@@ -196,7 +199,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
                       onChangeText={setResetPassword}
                       secureTextEntry={!showResetPassword}
                       placeholder="At least 8 characters"
-                      placeholderTextColor={theme.colors.textMuted}
+                      placeholderTextColor={styles.formSub.color}
                       editable={!busy}
                       accessibilityLabel="New password"
                     />
@@ -232,7 +235,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
                   onChangeText={setPassword}
                   secureTextEntry={!showPassword}
                   placeholder="••••••••"
-                  placeholderTextColor={theme.colors.textMuted}
+                  placeholderTextColor={styles.formSub.color}
                   editable={!busy}
                   accessibilityLabel="Password"
                   autoCapitalize="none"
@@ -261,6 +264,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
           )}
 
           {!resetMode?<Pressable accessibilityRole="button" disabled={busy} style={styles.secondaryButton} onPress={()=>navigation.navigate('Register')}><Text style={styles.secondaryButtonText}>New to iEventPlux? Create an account</Text></Pressable>:null}
+          <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={()=>navigation.navigate('AccountSettings')}><Text style={styles.secondaryButtonText}>Appearance settings</Text></Pressable>
           <Text style={styles.footnote}>
             Powered by Lightworld Technologies.
           </Text>
@@ -270,12 +274,12 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
   )
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.bg },
   flex: { flex: 1 },
   container: { flexGrow: 1, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 20, justifyContent: 'center', maxWidth: 560, alignSelf: 'center', width: '100%' },
   brandBlock: { backgroundColor: mobileDesign.forestDeep, padding: 12, borderRadius: 14, marginBottom: 12, overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.08,shadowRadius:22,shadowOffset:{width:0,height:13},elevation:6 },
-  brandTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandTop: { flexDirection: 'row', alignItems: 'center', justifyContent:'space-between', gap: 10 },
   brandIcon: { width: 37, height: 37, borderRadius: 12, backgroundColor: '#d8f6e5', justifyContent: 'center', alignItems: 'center' },
   brandIconText: { color: '#0d6345', fontWeight: '900', fontSize: 24 },
   brandMark: { fontSize: 23, fontWeight: '900', color: '#ffffff', letterSpacing: -0.7 },

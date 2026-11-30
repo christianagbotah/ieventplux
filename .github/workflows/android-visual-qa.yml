@@ -139,7 +139,7 @@ jobs:
           grep -F 'GET /api/v1/discovery/home' android-visual-qa/fixture.log
           grep -F 'GET /api/v1/events/visual-event' android-visual-qa/fixture.log
           test "$(find android-visual-qa -name '*.png' | wc -l)" -eq 33
-          for frame in 390dp-dark-discover 390dp-dark-create 390dp-dark-light-fallback-shop; do test -s "android-visual-qa/$frame.png"; done
+          for frame in 390dp-dark-discover 390dp-dark-create 390dp-dark-shop; do test -s "android-visual-qa/$frame.png"; done
 
       - name: Upload synthetic native screenshots and accessibility trees
         if: always()

@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useRef,useState} from 'react'
 import {AppState,Pressable,StyleSheet,Text,View} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
@@ -10,6 +11,7 @@ const deleteRecording=async(uri:string|null)=>{
  if(uri&&FileSystem.cacheDirectory&&uri.startsWith(FileSystem.cacheDirectory))await FileSystem.deleteAsync(uri,{idempotent:true}).catch(()=>{})
 }
 export default function ChatVoiceRecorder({disabled,onFile,onError}:{disabled:boolean;onFile:(file:Captured)=>void;onError:(message:string)=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
  const [phase,setPhase]=useState<'idle'|'permission'|'recording'>('idle')
  const [elapsed,setElapsed]=useState(0)
  const recording=useRef<Audio.Recording|null>(null)
@@ -80,4 +82,4 @@ export default function ChatVoiceRecorder({disabled,onFile,onError}:{disabled:bo
  if(phase==='permission')return button('Cancel microphone request',cancel)
  return button('Record voice',()=>void start(),disabled)
 }
-const styles=StyleSheet.create({row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},button:{minHeight:44,borderWidth:1,borderColor:mobileDesign.border,borderRadius:10,paddingHorizontal:12,justifyContent:'center',alignItems:'center',backgroundColor:'#fff'},label:{fontWeight:'700',fontSize:13,color:mobileDesign.emerald},recording:{fontSize:13,fontWeight:'700',color:'#a73530'}})
+const baseStyles=StyleSheet.create({row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},button:{minHeight:44,borderWidth:1,borderColor:mobileDesign.border,borderRadius:10,paddingHorizontal:12,justifyContent:'center',alignItems:'center',backgroundColor:'#fff'},label:{fontWeight:'700',fontSize:13,color:mobileDesign.emerald},recording:{fontSize:13,fontWeight:'700',color:'#a73530'}})

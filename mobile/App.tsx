@@ -1,3 +1,4 @@
+import {ThemeToggle} from './src/components/ThemeToggle'
 import {AppearanceProvider,useAppearance,withDarkSurface} from './src/ui/AppearanceProvider'
 import {supportsDarkSurface,darkSurface} from './src/lib/appearance-policy'
 /**
@@ -116,6 +117,21 @@ const AdaptiveNotifications=withDarkSurface(NotificationsScreen)
 const AdaptiveAccount=withDarkSurface(AccountScreen)
 const AdaptiveAccountSettings=withDarkSurface(AccountSettingsScreen)
 
+const AdaptiveServices=withDarkSurface(ServicesScreen)
+const AdaptiveServiceEnquiries=withDarkSurface(ServiceEnquiriesScreen)
+const AdaptiveTransportCharterPlanner=withDarkSurface(TransportCharterPlannerScreen)
+const AdaptiveTransportDriverRoster=withDarkSurface(TransportDriverRosterScreen)
+const AdaptiveMarketplace=withDarkSurface(MarketplaceScreen)
+
+const AdaptiveLogin=withDarkSurface(LoginScreen)
+
+const AdaptiveMarketplaceStore=withDarkSurface(MarketplaceStoreScreen)
+
+const AdaptiveSellerStudio=withDarkSurface(SellerStudioScreen)
+
+const AdaptiveDirectMessages=withDarkSurface(DirectMessagesScreen)
+const AdaptiveMyTickets=withDarkSurface(MyTicketsScreen)
+
 function AppRoutes() {
   const {dark}=useAppearance()
   const { status, error, refresh } = useSession()
@@ -148,6 +164,7 @@ function AppRoutes() {
         headerStyle: { backgroundColor: dark&&supportsDarkSurface(route.name)?darkSurface.card:theme.colors.card },
         headerTintColor: dark&&supportsDarkSurface(route.name)?darkSurface.accent:theme.colors.primaryDark,
         headerShadowVisible: false,
+        headerRight:()=> <ThemeToggle inverted={dark&&supportsDarkSurface(route.name)}/>,
         statusBarStyle: dark&&supportsDarkSurface(route.name)?'light':'dark',
         headerTitleStyle: { fontWeight: '800', color: dark&&supportsDarkSurface(route.name)?darkSurface.text:theme.colors.text, fontSize: 18 },
         contentStyle: { backgroundColor: dark&&supportsDarkSurface(route.name)?darkSurface.canvas:theme.colors.bg },
@@ -158,7 +175,7 @@ function AppRoutes() {
       <Stack.Screen name="Register" component={RegisterScreen} options={{title:'Create your account'}}/>
       <Stack.Screen name="EventProgramme" component={EventProgrammeScreen} options={{title:'Programme & lineup'}}/>
       <Stack.Screen name="EventManagement" component={EventManagementScreen} options={{title:'Manage event'}}/>
-      <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Sign in', headerShown: false }} />
+      <Stack.Screen name="Login" component={AdaptiveLogin} options={{ title: 'Sign in', headerShown: false }} />
       <Stack.Screen name="Discover" component={AdaptiveDiscover} options={{ headerTitle: () => <AppBrand inverted={dark}/> }} />
       <Stack.Screen name="LiveHub" component={AdaptiveLiveHub} options={{ title: 'Live now' }} />
       <Stack.Screen name="Following" component={AdaptiveFollowing} options={{ title: 'Following' }} />
@@ -167,16 +184,16 @@ function AppRoutes() {
       <Stack.Screen name="Account" component={AdaptiveAccount} options={{ title: 'Your space' }} />
       <Stack.Screen name="AccountSettings" component={AdaptiveAccountSettings} options={{title:'Settings'}}/>
       <Stack.Screen name="Notifications" component={AdaptiveNotifications} options={{ title: 'Notifications' }} />
-      <Stack.Screen name="DirectMessages" component={DirectMessagesScreen} options={{title:'Messages'}}/>
+      <Stack.Screen name="DirectMessages" component={AdaptiveDirectMessages} options={{title:'Messages'}}/>
       <Stack.Screen name="CreateHub" component={AdaptiveCreateHub} options={{title:'Create & manage'}}/>
-      <Stack.Screen name="SellerStudio" component={SellerStudioScreen} options={{title:'Seller Studio'}}/>
+      <Stack.Screen name="SellerStudio" component={AdaptiveSellerStudio} options={{title:'Seller Studio'}}/>
       <Stack.Screen name="SellerPaymentSettings" component={SellerPaymentSettingsScreen} options={{title:'Payments & settlement'}}/>
       <Stack.Screen name="SellerProduct" component={SellerProductScreen} options={{title:'Add product'}}/>
       <Stack.Screen name="OrganizerStudio" component={OrganizerStudioScreen} options={{ title: 'Organizer Studio' }} />
       <Stack.Screen name="CreateOrganizer" component={CreateOrganizerScreen} options={{ title: 'Create organizer profile' }} />
       <Stack.Screen name="EventEditor" component={EventEditorScreen} options={{ title: 'Event editor' }} />
       <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: 'Event' }} />
-      <Stack.Screen name="MyTickets" component={MyTicketsScreen} options={{ title: 'My tickets' }} />
+      <Stack.Screen name="MyTickets" component={AdaptiveMyTickets} options={{ title: 'My tickets' }} />
       <Stack.Screen name="Checkin" component={CheckinScreen} options={{ title: 'Check-in scanner' }} />
       <Stack.Screen name="Broadcast" component={BroadcastScreen} options={{ title: 'Live broadcast' }} />
       <Stack.Screen name="PersonalMeetings" component={PersonalMeetingsScreen} options={{title:'Group meetings'}} />
@@ -185,12 +202,12 @@ function AppRoutes() {
       <Stack.Screen name="EventNetwork" component={EventNetworkScreen} options={{ title: 'Meet attendees' }} />
       <Stack.Screen name="AwardsStudio" component={AwardsStudioScreen} options={{title:'Awards studio'}}/>
       <Stack.Screen name="EventCompetitions" component={EventCompetitionsScreen} options={{ title: 'Awards & voting' }} />
-      <Stack.Screen name="ServiceEnquiries" component={ServiceEnquiriesScreen} options={{title:'Service enquiries'}}/>
-      <Stack.Screen name="TransportCharterPlanner" component={TransportCharterPlannerScreen} options={{title:'Group travel'}}/>
-      <Stack.Screen name="TransportDriverRoster" component={TransportDriverRosterScreen} options={{title:'Driver assignments'}}/>
-      <Stack.Screen name="Services" component={ServicesScreen} options={{ title: 'Local services' }} />
-      <Stack.Screen name="Marketplace" component={MarketplaceScreen} options={{ title: 'Shop & discover' }} />
-      <Stack.Screen name="MarketplaceStore" component={MarketplaceStoreScreen} options={{ title: 'Storefront' }} />
+      <Stack.Screen name="ServiceEnquiries" component={AdaptiveServiceEnquiries} options={{title:'Service enquiries'}}/>
+      <Stack.Screen name="TransportCharterPlanner" component={AdaptiveTransportCharterPlanner} options={{title:'Group travel'}}/>
+      <Stack.Screen name="TransportDriverRoster" component={AdaptiveTransportDriverRoster} options={{title:'Driver assignments'}}/>
+      <Stack.Screen name="Services" component={AdaptiveServices} options={{ title: 'Local services' }} />
+      <Stack.Screen name="Marketplace" component={AdaptiveMarketplace} options={{ title: 'Shop & discover' }} />
+      <Stack.Screen name="MarketplaceStore" component={AdaptiveMarketplaceStore} options={{ title: 'Storefront' }} />
       <Stack.Screen name="NativeMeeting" component={NativeMeetingLoader} options={{ headerShown: false, gestureEnabled: false, statusBarStyle: 'light' }} />
     </Stack.Navigator>
   )
@@ -219,7 +236,7 @@ function AppNavigation() {
     navigationRef.navigate(route)
   }
   return <NavigationContainer ref={navigationRef} linking={linking} onReady={syncRoute} onStateChange={syncRoute}>
-    <View style={styles.appContainer}>
+    <View style={[styles.appContainer,dark&&supportsDarkSurface(currentRoute)&&{backgroundColor:darkSurface.canvas}]}>
       <AppRoutes />
       {status==='authenticated'&&user&&<IncomingCallInvitation key={user.id} userId={user.id} visible={!!currentRoute&&!['NativeMeeting','Broadcast','Login'].includes(currentRoute)} currentThread={currentThread} onAccepted={id=>{if(navigationRef.isReady())navigationRef.navigate('DirectMessages',{id})}}/>}
       <PushActivityBridge ready={!!currentRoute&&(status==='authenticated'||status==='anonymous')} userId={status==='authenticated'?user?.id:undefined} onOpen={openPushActivity}/>

@@ -1,3 +1,6 @@
+import {ThemeToggle} from '../components/ThemeToggle'
+import {useAppearance} from '../ui/AppearanceProvider'
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * My tickets & orders — offline wallet + order history.
  *
@@ -94,6 +97,8 @@ const ORDER_STATUS_COLORS: Record<string, string> = {
 }
 
 export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles)
+ const {dark}=useAppearance()
   const { signOut } = useSession()
   const orderRef = route.params?.orderRef
   const [segment, setSegment] = useState<Segment>(route.params?.segment ?? 'tickets')
@@ -181,13 +186,13 @@ export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenPr
   useEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <Pressable onPress={() => void handleSignOut()} accessibilityRole="button" accessibilityLabel="Sign out">
-          <Text style={styles.headerActionText}>Sign out</Text>
-        </Pressable>
+        <View style={{flexDirection:"row",alignItems:"center",gap:4}}><ThemeToggle inverted={dark}/><Pressable style={{minHeight:44,justifyContent:"center"}} onPress={() => void handleSignOut()} accessibilityRole="button" accessibilityLabel="Sign out">
+          <Text style={styles.returnBannerAction}>Sign out</Text>
+        </Pressable></View>
       ),
     })
     // handleSignOut captures navigation+signOut; both are stable enough here.
-  }, [navigation, signOut])
+  }, [navigation, signOut,dark,styles])
 
   const isOfflineCache = state.status === 'offline-cache'
 
@@ -311,6 +316,7 @@ export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenPr
 }
 
 function TicketRow({ ticket, onPress, offline }: { ticket: TicketSummary; onPress: () => void; offline: boolean }) {
+ const styles=useAdaptiveStyles(baseStyles)
   const statusColor = STATUS_COLORS[ticket.status] ?? theme.colors.textMuted
   return (
     <Pressable
@@ -320,7 +326,7 @@ function TicketRow({ ticket, onPress, offline }: { ticket: TicketSummary; onPres
       accessibilityLabel={`Show QR for ticket ${ticket.code}`}
     >
       <View style={styles.cardTop}>
-        <View style={styles.ticketGlyph}><TileGlyph kind="ticket" size={50}/></View>
+        <View style={styles.ticketGlyph}><TileGlyph kind="ticket" size={38}/></View>
         <View style={styles.cardTitleBlock}>
           <Text style={styles.cardTitle} numberOfLines={2}>
             {ticket.event.title}
@@ -346,6 +352,7 @@ function TicketRow({ ticket, onPress, offline }: { ticket: TicketSummary; onPres
 }
 
 function OrderRow({ order }: { order: OrderSummary }) {
+ const styles=useAdaptiveStyles(baseStyles)
   const statusColor = ORDER_STATUS_COLORS[order.status] ?? theme.colors.textMuted
   return (
     <View style={styles.card}>
@@ -371,6 +378,7 @@ function OrderRow({ order }: { order: OrderSummary }) {
 }
 
 function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose: () => void }) {
+ const styles=useAdaptiveStyles(baseStyles)
   const [detail, setDetail] = useState<TicketDetail | null>(null)
   const [fromCacheAt, setFromCacheAt] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -426,7 +434,7 @@ function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose
               <Text style={styles.modalMeta}>
                 {formatDateTime(detail.event.startsAt)} · {detail.ticketType.name}
               </Text>
-              <View style={styles.qrBox}>
+              <View style={[styles.qrBox,{backgroundColor:"#ffffff"}]}>
                 {/*
                   QR rendered natively from the server's qrPayload
                   ("IEVX1.<ticketId>.<hmac>"). The server also returns qrSvg —
@@ -472,7 +480,7 @@ function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose
   )
 }
 
-const styles = StyleSheet.create({
+const baseStyles=StyleSheet.create({
   walletHero: { backgroundColor: '#082e36', overflow:'hidden', paddingHorizontal: 10, paddingTop: 10,paddingBottom:10, marginHorizontal: 10, marginTop: 10, marginBottom: 8, borderRadius: 18,shadowColor:'#082e36',shadowOpacity:.06,shadowRadius:16,shadowOffset:{width:0,height:10},elevation:5 },
   walletHeroTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   walletHeroIcon:{fontSize:25,color:'#e9d49c'},
@@ -530,7 +538,7 @@ const styles = StyleSheet.create({
     shadowColor:mobileDesign.shadow,shadowOpacity:.06,shadowRadius:12,shadowOffset:{width:0,height:7},elevation:2,
   },
   cardPressed: { opacity: 0.85 },
-  cardTop: { flexDirection: 'row', alignItems: 'center',gap:10 },
+  cardTop: { flexDirection: 'row', alignItems: 'center',flexWrap:'wrap',gap:8 },
   ticketGlyph:{marginRight:2},
   ticketStub:{marginTop:8,paddingTop:6,borderTopWidth:1,borderTopColor:mobileDesign.border,borderStyle:'dashed',flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},
   ticketCodeBlock:{flex:1},ticketCodeLabel:{fontSize:9,fontWeight:'900',letterSpacing:1,color:mobileDesign.inkSoft},

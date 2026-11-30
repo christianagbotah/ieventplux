@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {AppState,Pressable,Text,View,StyleSheet,ScrollView} from 'react-native'
 import {useFocusEffect} from '@react-navigation/native'
@@ -7,6 +8,7 @@ import {mobileDesign} from '../ui/PremiumUI'
 import {callDeadline,callSeconds,callStatusFresh} from '../lib/direct-call-ui-policy'
 type Result={enabled:boolean;mediaAvailable:boolean;items:DirectCall[];serverNow?:string}
 export default function DirectCallControls({conversationId,userId,canSend}:{conversationId:string;userId:string;canSend:boolean}){
+ const styles=useAdaptiveStyles(baseStyles)
  const [data,setData]=useState<Result|null>(null)
  const [error,setError]=useState('')
  const [busy,setBusy]=useState(false)
@@ -69,4 +71,4 @@ export default function DirectCallControls({conversationId,userId,canSend}:{conv
   {history&&<ScrollView style={{maxHeight:144}} nestedScrollEnabled>{data.items.length?data.items.map(row=><View key={row.id} style={styles.history}><Text style={styles.title}>{row.callerId===userId?'Outgoing':'Incoming'} {row.kind.toLowerCase()} · {row.status.toLowerCase()}</Text><Text style={styles.muted}>{formatDateTime(row.createdAt)}</Text></View>):<Text style={styles.muted}>No call history.</Text>}</ScrollView>}
  </View>
 }
-const styles=StyleSheet.create({panel:{padding:6,gap:4,borderRadius:14,backgroundColor:'#fff'},row:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6},button:{minHeight:44,borderWidth:0,backgroundColor:mobileDesign.mintSoft,borderRadius:22,paddingHorizontal:12,justifyContent:'center'},buttonText:{fontWeight:'700',fontSize:12,color:mobileDesign.emerald},title:{fontWeight:'600',fontSize:13,color:mobileDesign.ink},muted:{fontSize:12,color:mobileDesign.inkMuted},error:{fontSize:12,color:'#a73530'},history:{paddingVertical:6,borderBottomWidth:1,borderColor:mobileDesign.border}})
+const baseStyles=StyleSheet.create({panel:{padding:6,gap:4,borderRadius:14,backgroundColor:'#fff'},row:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6},button:{minHeight:44,borderWidth:0,backgroundColor:mobileDesign.mintSoft,borderRadius:22,paddingHorizontal:12,justifyContent:'center'},buttonText:{fontWeight:'700',fontSize:12,color:mobileDesign.emerald},title:{fontWeight:'600',fontSize:13,color:mobileDesign.ink},muted:{fontSize:12,color:mobileDesign.inkMuted},error:{fontSize:12,color:'#a73530'},history:{paddingVertical:6,borderBottomWidth:1,borderColor:mobileDesign.border}})

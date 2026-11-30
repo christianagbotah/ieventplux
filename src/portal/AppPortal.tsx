@@ -292,7 +292,7 @@ export default function AppPortal() {
             <span className="ievx-brand-mark flex h-8 w-8 items-center justify-center rounded-lg">
               <Ticket className="h-5 w-5" aria-hidden />
             </span>
-            <span className="ievx-brand-name hidden text-[16px] font-extrabold min-[380px]:inline sm:text-[17px]">
+            <span className="ievx-brand-name hidden text-[16px] font-extrabold min-[480px]:inline sm:text-[17px]">
               iEvent<span className="text-primary">Plux</span>
             </span>
           </button>
@@ -347,7 +347,7 @@ export default function AppPortal() {
             </button>
           )}
           <div className={`ml-auto flex shrink-0 items-center gap-1 lg:gap-1.5 ${workspaceMode ? 'md:ml-2' : ''}`}>
-            <Button variant="ghost" size="icon" className="rounded-full xl:hidden" aria-label="Search events" onClick={() => navigate('/search')}>
+            <Button variant="ghost" size="icon" className="hidden rounded-full min-[480px]:inline-flex xl:hidden" aria-label="Search events" onClick={() => navigate('/search')}>
               <Search className="h-5 w-5" aria-hidden />
             </Button>
             <Button
@@ -364,7 +364,7 @@ export default function AppPortal() {
               <Radio className="size-5" aria-hidden />
             </Button>
             <Button variant="ghost" size="icon" className="hidden rounded-full sm:inline-flex lg:hidden" aria-label="Local services" onClick={() => navigate('/services')}><Compass className="size-5" aria-hidden /></Button>
-            <div className="hidden sm:block"><ThemeToggle /></div>
+            <ThemeToggle />
             {!workspaceMode&&<Button variant="ghost" size="icon" className="relative rounded-lg" aria-label={`My shopping cart (${cartCount})`} title="Shopping cart" onClick={()=>navigate('/cart')}><ShoppingCart className="size-5"/>{cartCount>0&&<span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{cartCount>99?'99+':cartCount}</span>}</Button>}
             {user ? (
               <>

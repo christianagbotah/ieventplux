@@ -1,3 +1,7 @@
+import Svg,{Path,Circle} from 'react-native-svg'
+import {AppBrand} from '../components/AppBrand'
+import {ThemeToggle} from '../components/ThemeToggle'
+import {useAppearance} from '../ui/AppearanceProvider'
 import {eventSectionLayout} from '../lib/event-section-layout'
 import {useAdaptiveStyles,LightSurface} from '../ui/AppearanceProvider'
 /**
@@ -49,9 +53,11 @@ type ListState =
   | { status: 'ready'; home: DiscoveryHome }
 
 export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
+  const {dark}=useAppearance()
  const styles=useAdaptiveStyles(baseStyles)
   const { status } = useSession()
   const { width, fontScale } = useWindowDimensions()
+  const compactHeader=width<380||fontScale>1.2
   const singleColumn = width < 340 || fontScale > 1.25
   const focused = useIsFocused()
   const listRef = useRef<FlatList<DiscoveryEventCard>>(null)
@@ -197,10 +203,12 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
 
   useEffect(() => {
     navigation.setOptions({
+      headerTitle:()=> <AppBrand inverted={dark} compact={compactHeader}/>,
       headerRight: () => (
         <View style={styles.headerActions}>
+          <ThemeToggle inverted={dark}/>
           <Pressable style={styles.headerAction} accessibilityRole="button" accessibilityLabel="Watch live events" onPress={() => navigation.navigate('LiveHub')}>
-            <Text style={styles.headerActionText}>● Live</Text>
+            <Svg width={21} height={21} viewBox="0 0 24 24" stroke={styles.headerActionText.color} fill="none" strokeWidth={1.8} strokeLinecap="round"><Circle cx={12} cy={12} r={2} fill={styles.headerActionText.color}/><Path d="M7 7a7 7 0 0 0 0 10m10-10a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16"/></Svg>
           </Pressable>
           <Pressable
             style={styles.headerAction}
@@ -208,12 +216,12 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
             accessibilityRole="button"
             accessibilityLabel={status === 'authenticated' ? 'Open check-in scanner' : 'Sign in'}
           >
-            <Text style={styles.headerActionText}>{status === 'authenticated' ? 'Scan' : 'Sign in'}</Text>
+            <Svg width={21} height={21} viewBox="0 0 24 24" stroke={styles.headerActionText.color} fill="none" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">{status==='authenticated'?<Path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M7 12h10"/>:<><Circle cx={12} cy={8} r={3}/><Path d="M5 21v-2a7 7 0 0 1 14 0v2"/></>}</Svg>
           </Pressable>
         </View>
       ),
     })
-  }, [navigation, status, styles])
+  }, [navigation, status, styles,dark,compactHeader])
 
   if (state.status === 'loading') {
     return (
@@ -567,7 +575,7 @@ const baseStyles=StyleSheet.create({
   filterEmpty: { alignItems: 'center', padding: theme.spacing.xxl, backgroundColor: theme.colors.card, borderRadius: theme.radius.lg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.xl, backgroundColor: theme.colors.bg },
   headerActions: { flexDirection: 'row', alignItems: 'center' },
-  headerAction: { paddingHorizontal: theme.spacing.sm, minHeight: 44, justifyContent: 'center' },
+  headerAction: { width:44,minHeight:44,alignItems:'center',justifyContent:'center' },
   headerActionText: { color: theme.colors.primaryDark, fontWeight: '700', fontSize: 12 },
   liveSection: { marginBottom: theme.spacing.lg },
   liveSectionTitle: { color: theme.colors.text, fontSize: 19, fontWeight: '800', marginBottom: theme.spacing.sm },
