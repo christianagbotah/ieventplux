@@ -113,6 +113,15 @@ def scenario(tag,width,height,font_scale):
     # Scroll to the actual feature card (not a rotating hero shortcut).
     featured=scroll_until("View featured event City Culture Weekend",width,height)
     within(wait("Search events"),width,height)
+    if tag=="390dp-normal":
+        root=tree()
+        first=find(root,"View featured event City Culture Weekend")
+        second=find(root,"View featured event International Creative Technology and Community Leadership Conference")
+        if first is None or second is None:raise AssertionError("Mixed-length card fixture not visible")
+        a,b=bounds(first),bounds(second)
+        if abs(a[1]-b[1])>2 or abs(a[3]-b[3])>2 or a[2]>b[0]:
+            raise AssertionError("Teaser cards differ in height or baseline: "+str((a,b)))
+        print("ANDROID_EQUAL_EVENT_CARD_GEOMETRY_PASS",flush=True)
     tap(featured)
     wait("City Culture Weekend",contains=True)
     capture(tag+"-event",width,height)

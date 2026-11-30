@@ -15,6 +15,7 @@ import { api, ApiClientError } from '../api'
 import { navigate, type Route } from '../router'
 import { usePortal } from '../store'
 import { money, dateLong, relative, humanize, statusTone, initials, countdown } from '../format'
+import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../../../mobile/src/lib/ticket-artwork'
 import { EmptyState } from '../components/EventCard'
 import PushDeviceManager from '../components/PushDeviceManager'
 import { cacheTicketList, cacheTicketDetail, readCachedTicketList, readCachedTicketDetail, type CachedTicketDetail, type CachedTicketRow } from '../lib/ticket-cache'
@@ -25,7 +26,8 @@ interface TicketRow {
   status: string
   checkedInAt?: string | null
   ticketType: { name: string; kind: string; includesVirtualAccess: boolean }
-  event: { id: string; title: string; slug: string; startsAt: string; endsAt: string; timezone: string; venue?: { name: string; city?: string | null } | null; org: { name: string } }
+  qrArtworkReady?:boolean
+  event: { id: string; title: string; slug: string; coverImageUrl?:string|null; startsAt: string; endsAt: string; timezone: string; venue?: { name: string; city?: string | null } | null; org: { name: string } }
 }
 
 interface OrderRow {
@@ -599,7 +601,7 @@ export default function Me({ route }: { route: Route }) {
 
       {/* Ticket QR dialog */}
       <Dialog open={Boolean(selectedTicket)} onOpenChange={(open) => !open && setSelectedTicket(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm max-h-[85dvh] overflow-y-auto overflow-x-hidden">
           {selectedTicket && (
             <>
               <DialogHeader>
@@ -611,9 +613,10 @@ export default function Me({ route }: { route: Route }) {
                 </p>
               )}
               <div className="flex flex-col items-center gap-3 text-center">
-                <div className="rounded-2xl border-8 border-white bg-white shadow-lg" dangerouslySetInnerHTML={{ __html: selectedTicket.qrSvg }} aria-label="Ticket QR code" role="img" />
-                <div>
-                  <p className="font-mono text-sm font-bold tracking-wider">{selectedTicket.row.code}</p>
+                <TicketArtworkQr key={selectedTicket.row.id} svg={selectedTicket.qrSvg} artwork={selectedTicket.row.qrArtworkReady?ticketArtworkPath(selectedTicket.row.event.coverImageUrl):null}/>
+                <div className="w-full min-w-0">
+                  <p className="break-all font-mono text-sm font-bold tracking-wider">{selectedTicket.row.code}</p>
+                  <p className="max-w-full select-all break-all text-xs leading-relaxed text-muted-foreground">{selectedTicket.qrPayload}</p>
                   <p className="text-xs text-muted-foreground">{selectedTicket.row.ticketType.name} · {dateLong(selectedTicket.row.event.startsAt, selectedTicket.row.event.timezone)}</p>
                   <p className="text-xs text-muted-foreground">{selectedTicket.row.event.venue?.name ?? 'Online'} · {selectedTicket.row.event.org.name}</p>
                 </div>
@@ -668,4 +671,12 @@ export default function Me({ route }: { route: Route }) {
       </Dialog>
     </div>
   )
+}
+
+function TicketArtworkQr({svg,artwork}:{svg:string;artwork:string|null}){
+ const [plain,setPlain]=useState(false),[failed,setFailed]=useState(false)
+ return <div className="flex max-w-full flex-col items-center">
+  <div className="relative aspect-square w-[240px] max-w-full overflow-hidden rounded-xl bg-white shadow-lg [&>div>svg]:block [&>div>svg]:h-auto [&>div>svg]:w-full"><div dangerouslySetInnerHTML={{__html:svg}} aria-label="Ticket QR code" role="img"/>{artwork&&!plain&&!failed&&<img src={artwork} alt="" onError={()=>setFailed(true)} className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded border-2 border-white bg-white object-cover" style={{width:QR_ARTWORK_FRACTION*100+'%',height:QR_ARTWORK_FRACTION*100+'%'}}/>}</div>
+  {artwork&&!failed&&<button type="button" className="min-h-11 text-xs font-semibold text-primary" onClick={()=>setPlain(v=>!v)}>{plain?'Show event artwork':'Use plain QR for scanning'}</button>}
+ </div>
 }

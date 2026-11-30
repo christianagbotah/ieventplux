@@ -61,11 +61,12 @@ export function priceLabel(event: EventCardData): string {
   return `From ${money(min, currency)}`
 }
 
-export function EventCard({ event, index = 0, footer, compare, responsiveLandscape=false }: {
+export function EventCard({ event, index = 0, footer, compare, responsiveLandscape=false, teaser=false }: {
   event: EventCardData
   index?: number
   footer?: React.ReactNode
   responsiveLandscape?:boolean
+  teaser?:boolean
   compare?: { selected: boolean; onToggle: () => void }
 }) {
   const [imgFailed, setImgFailed] = useState(false)
@@ -76,7 +77,7 @@ export function EventCard({ event, index = 0, footer, compare, responsiveLandsca
       role="link"
       tabIndex={0}
       aria-label={`View event: ${event.title}`}
-      className={"ievx-card-hover ievx-event-card group flex-col gap-0 overflow-hidden rounded-2xl border-border/70 bg-card py-0 cursor-pointer"+(responsiveLandscape?" ievx-event-landscape":"")}
+      className={"ievx-card-hover ievx-event-card group flex-col gap-0 overflow-hidden rounded-2xl border-border/70 bg-card py-0 cursor-pointer"+(responsiveLandscape?" ievx-event-landscape":"")+(teaser?" ievx-event-teaser":"")}
       style={{ animationDelay: `${Math.min(index * 40, 320)}ms` }}
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
@@ -150,7 +151,7 @@ export function EventCard({ event, index = 0, footer, compare, responsiveLandsca
         </div>
         <h3 className="break-words text-lg font-bold leading-snug group-hover:text-primary">{event.title}</h3>
         {event.org?.name && <p className="break-words text-sm leading-relaxed text-muted-foreground">{event.org.name}{event.org.verifiedAt ? ' · Verified' : ''}</p>}
-        {typeof event.ratingAvg === 'number' && event.ratingCount && event.ratingCount > 0 && (
+        {!teaser && typeof event.ratingAvg === 'number' && event.ratingCount && event.ratingCount > 0 && (
           <p className="flex items-center gap-1 text-sm font-medium" aria-label={`Rated ${event.ratingAvg} out of 5 by ${event.ratingCount} attendees`}>
             <Star className="h-3.5 w-3.5 fill-accent text-accent" aria-hidden />
             <span className="font-bold">{event.ratingAvg}</span>
@@ -158,10 +159,10 @@ export function EventCard({ event, index = 0, footer, compare, responsiveLandsca
           </p>
         )}
         <div className="ievx-event-footer mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
-          <Badge variant="outline" className="gap-1 text-sm capitalize">
+          {teaser?<span className="text-xs font-bold text-primary">Details ›</span>:<Badge variant="outline" className="gap-1 text-sm capitalize">
             {event.mode === 'VIRTUAL' ? <Monitor className="h-3 w-3" /> : event.mode === 'HYBRID' ? <Radio className="h-3 w-3" /> : <MapPin className="h-3 w-3" />}
             {humanize(event.mode ?? 'Physical')}
-          </Badge>
+          </Badge>}
           <span className="text-base font-bold text-primary">{priceLabel(event)}</span>
         </div>
         {responsiveLandscape&&compare&&<button type="button" className="flex min-h-9 w-fit items-center gap-1.5 rounded-md px-1 text-xs font-semibold text-primary sm:hidden" aria-label={(compare.selected?'Remove ':'Add ')+event.title+(compare.selected?' from comparison':' to comparison')} aria-pressed={compare.selected} onClick={e=>{e.preventDefault();e.stopPropagation();compare.onToggle()}}>{compare.selected?<Check className="size-4" aria-hidden/>:<ListChecks className="size-4" aria-hidden/>}{compare.selected?'Selected':'Compare'}</button>}
