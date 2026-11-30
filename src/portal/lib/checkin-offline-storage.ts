@@ -53,7 +53,8 @@ export function acknowledgedScanIds<T extends { clientScanId: string }>(
 ): string[] {
   if (!Number.isSafeInteger(synced) || synced < 0 || synced > batch.length ||
     !Array.isArray(results) || results.length !== synced ||
-    !results.every((entry) => entry && typeof entry === 'object' &&
+     !results.every((entry,i) => entry && typeof entry === 'object' &&
+      (entry as {clientScanId?:string}).clientScanId===batch[i]?.clientScanId&&
       ['ADMITTED', 'DUPLICATE', 'INVALID', 'CONFLICT'].includes((entry as { result?: string }).result ?? ''))) {
     throw new Error('The server returned an incomplete reconciliation. Scans are kept for retry.')
   }

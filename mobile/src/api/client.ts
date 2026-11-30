@@ -475,6 +475,7 @@ export interface TicketsPage {
 }
 
 export interface CheckinScanPayload {
+  expectedUserId?:string
   eventId: string
   payload: string
   clientScanId: string
@@ -497,7 +498,7 @@ export interface ScanResult {
 
 export interface CheckinSyncResponse {
   synced: number
-  results: ScanResult[]
+  results: (ScanResult&{clientScanId?:string})[]
 }
 
 /** GET /api/v1/checkin/roster — minimized offline roster (id/code/name/status only). */
@@ -1035,11 +1036,11 @@ export const api = {
     /** Online scan — `clientScanId` is an idempotency key (server dedups it). */
     scan: (payload: CheckinScanPayload) => request<ScanResult>('POST', '/checkin/scan', payload),
     /** Offline batch replay — conflicts are preserved as CONFLICT results. */
-    sync: (payload: { eventId: string; deviceSessionId?: string; scans: { payload: string; clientScanId: string; capturedOfflineAt?: string }[] }) =>
+    sync: (payload: { eventId: string; deviceSessionId?: string; expectedUserId?:string; scans: { payload: string; clientScanId: string; capturedOfflineAt?: string }[] }) =>
       request<CheckinSyncResponse>('POST', '/checkin/sync', payload),
     /** Minimized offline roster (staff-gated server-side). */
-    roster: (eventId: string) =>
-      request<CheckinRosterResponse>('GET', `/checkin/roster?eventId=${encodeURIComponent(eventId)}`),
+    roster: (eventId: string,expectedUserId?:string) =>
+      request<CheckinRosterResponse>('GET', `/checkin/roster?eventId=${encodeURIComponent(eventId)}`+(expectedUserId?'&expectedUserId='+encodeURIComponent(expectedUserId):'')),
   },
   broadcasts: {
     /** Detail + viewer access verdict + replay surface + delivery mode. */

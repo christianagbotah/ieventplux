@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { eventOrgAccess, orgCan } from '@/server/permissions'
 import { deviceToken } from '@/server/ids'
 import { sha256 } from '@/server/auth'
+import {validClientScanId,validCaptureTime} from '@/server/services/checkin-idempotency'
 import { mayManageScannerSession, scannerLabel } from '@/server/checkin-device-policy'
 
 /**
@@ -55,7 +56,8 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (action === 'scan') {
       await rateLimit(req, 'scan', 120, 60_000)
-      const body = await readJson<{ eventId?: string; payload?: string; deviceSessionId?: string; clientScanId?: string; source?: string; capturedOfflineAt?: string }>(req)
+      const body = await readJson<{ eventId?: string; payload?: string; deviceSessionId?: string; clientScanId?: string; expectedUserId?:string; source?: string; capturedOfflineAt?: string }>(req)
+      if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.forbidden('Check-in account changed.')
       const eventId = String(body.eventId ?? '')
       const access = await eventOrgAccess(user.id, eventId, 'checkin:scan')
       if (!access.event) throw errors.notFound('Event not found.')
@@ -78,18 +80,23 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (action === 'sync') {
       await rateLimit(req, 'sync', 30, 60_000)
-      const body = await readJson<{ eventId?: string; deviceSessionId?: string; scans?: { payload: string; clientScanId: string; capturedOfflineAt?: string }[] }>(req)
+      const body = await readJson<{ eventId?: string; deviceSessionId?: string; expectedUserId?:string; scans?: { payload: string; clientScanId: string; capturedOfflineAt?: string }[] }>(req)
+      if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.forbidden('Check-in account changed.')
       const eventId = String(body.eventId ?? '')
       const access = await eventOrgAccess(user.id, eventId, 'checkin:scan')
       if (!access.event) throw errors.notFound('Event not found.')
       if (!access.allowed) throw errors.forbidden('Check-in requires check-in staff permissions for this event.')
-      const scans = Array.isArray(body.scans) ? body.scans.slice(0, 200) : []
       const deviceSessionId = await checkOwnedDeviceSession(body.deviceSessionId, eventId, user.id)
+      if(!Array.isArray(body.scans)||body.scans.length<1||body.scans.length>200)throw errors.badRequest('Sync requires 1 to 200 scans.')
+      const scans=body.scans
+      if(scans.some(s=>!s||typeof s.payload!=='string'||!s.payload.trim()||s.payload.length>2048||typeof s.clientScanId!=='string'||!validClientScanId(s.clientScanId)||(s.capturedOfflineAt!==undefined&&(typeof s.capturedOfflineAt!=='string'||!validCaptureTime(s.capturedOfflineAt)))))throw errors.badRequest('Invalid pending scan.')
+      const ids=scans.map(s=>s.clientScanId)
+      if(new Set(ids).size!==ids.length)throw errors.badRequest('Scan identifiers must be unique within a batch.')
       const { processScan } = await import('@/server/services/checkin')
-      const results: Awaited<ReturnType<typeof processScan>>[] = []
+      const results: (Awaited<ReturnType<typeof processScan>>&{clientScanId:string})[] = []
       for (const scan of scans) {
-        results.push(
-          await processScan({
+        results.push({
+          ...await processScan({
             eventId,
             scannerId: user.id,
             payload: String(scan.payload ?? ''),
@@ -97,13 +104,13 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
             clientScanId: String(scan.clientScanId ?? ''),
             source: 'OFFLINE_SYNC',
             capturedOfflineAt: scan.capturedOfflineAt,
-          })
-        )
+          }),clientScanId:String(scan.clientScanId)
+        })
       }
       if (deviceSessionId) {
         await db.deviceSession.update({ where: { id: deviceSessionId }, data: { lastSyncAt: new Date() } })
       }
-      return jsonOk({ synced: results.length, results })
+      return jsonOk({ synced: results.length, results },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     throw errors.notFound('Unknown check-in action.')
@@ -215,14 +222,16 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
     }
 
     if (action === 'roster') {
-      // Encrypted/minimized offline roster: only id + code + name + status — no payment data.
+      // Minimized offline roster: no payment data; client storage is not encryption.
+      const expectedUserId=url.searchParams.get('expectedUserId')
+      if(expectedUserId!==null&&expectedUserId!==user.id)throw errors.forbidden('Check-in account changed.')
       const eventId = url.searchParams.get('eventId') ?? ''
       const access = await eventOrgAccess(user.id, eventId, 'checkin:scan')
       if (!access.event) throw errors.notFound('Event not found.')
       if (!access.allowed) throw errors.forbidden('Roster download requires check-in staff permissions.')
       const tickets = await db.ticket.findMany({
         where: { eventId },
-        select: { id: true, code: true, holderName: true, status: true, ticketTypeId: true },
+        select: { id: true, code: true, holderName: true, status: true },
       })
       const event = await db.event.findUnique({ where: { id: eventId }, select: { title: true, startsAt: true } })
       const membership = await db.membership.findFirst({ where: { userId: user.id, orgId: access.event.orgId } })
@@ -233,7 +242,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         count: tickets.length,
         tickets,
         note: 'Download scope is minimized for offline check-in. Offline scans queue locally and sync with conflict preservation.',
-      })
+      },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'device-sessions') {

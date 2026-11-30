@@ -9,9 +9,8 @@
  *    verdicts are advisory only ("roster match", "not on roster") — the queued
  *    scan is still replayed through POST /checkin/sync with source
  *    OFFLINE_SYNC so real duplicate/conflict detection happens server-side.
- *  - The queue is capped (MAX_QUEUE). When the cap is hit the OLDEST scan is
- *    dropped and counted in `droppedAtCap` — never silently: the banner and
- *    the next sync report both surface it.
+ *  - The queue is capped (MAX_QUEUE). New scans are refused at the cap;
+ *    existing pending scans are never silently discarded.
  *  - Sync results are retained (bounded) so CONFLICT/DUPLICATE/INVALID
  *    outcomes can be reviewed in the scanner UI after a flush — the old stub
  *    only counted them.
@@ -61,9 +60,30 @@ export interface SyncReport {
   review: SyncReportEntry[]
 }
 
-const QUEUE_KEY = 'ieventplux.checkin.offlineQueue'
-const ROSTER_PREFIX = 'ieventplux.checkin.roster.'
-const REPORT_KEY = 'ieventplux.checkin.lastSyncReport'
+const LEGACY_QUEUE_KEY='ieventplux.checkin.offlineQueue'
+const prefix=(owner:string)=>'ieventplux.checkin.v2.'+encodeURIComponent(owner)+'.'
+const queueKey=(owner:string)=>prefix(owner)+'queue'
+const rosterKey=(owner:string,event:string)=>prefix(owner)+'roster.'+encodeURIComponent(event)
+const reportKey=(owner:string)=>prefix(owner)+'report'
+let currentOwner:string|null=null
+export function setOfflineCheckinOwner(owner:string|null){currentOwner=owner}
+function assertOwner(owner:string){if(!owner||owner!==currentOwner)throw new Error('Check-in account changed. Sign in again.')}
+export async function legacyCheckinPendingExists():Promise<boolean>{
+ try{const value=await (await getStore()).getItem(LEGACY_QUEUE_KEY);return Boolean(value&&value!=='[]')}catch{return false}
+}
+// All queue mutations are serialized, including sync acknowledgements. New
+// scans cannot overwrite the queue snapshot during a network reconciliation.
+let queueTail:Promise<unknown>=Promise.resolve()
+function serializeQueue<T>(task:()=>Promise<T>):Promise<T>{
+ const result=queueTail.then(task,task)
+ queueTail=result.then(()=>undefined,()=>undefined)
+ return result
+}
+export async function clearCheckinCache(owner:string){
+ const store=await getStore(),keys=await store.getAllKeys()
+ await store.multiRemove(keys.filter(k=>k===reportKey(owner)||k.startsWith(prefix(owner)+'roster.')))
+}
+const MAX_ROSTER_AGE=24*60*60*1000
 const MAX_QUEUE = 500
 const MAX_REPORT = 40
 
@@ -93,12 +113,13 @@ async function getStore(): Promise<KVStore> {
 export interface CheckinSyncRequest {
   eventId: string
   deviceSessionId?: string
+  expectedUserId?:string
   scans: { payload: string; clientScanId: string; capturedOfflineAt?: string }[]
 }
 
 /** Transport surface this module needs from the api client (a subset of api.checkin). */
 export interface CheckinTransport {
-  roster(eventId: string): Promise<CheckinRosterResponse>
+  roster(eventId: string,expectedUserId?:string): Promise<CheckinRosterResponse>
   sync(payload: CheckinSyncRequest): Promise<CheckinSyncResponse>
 }
 
@@ -117,55 +138,53 @@ async function getTransport(): Promise<CheckinTransport> {
 
 // ─────────────────────────────────────────────────────────────── queue ───
 
-export async function readQueue(): Promise<QueuedScan[]> {
-  try {
-    const store = await getStore()
-    const raw = await store.getItem(QUEUE_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as QueuedScan[]) : []
-  } catch {
-    return []
-  }
+function validScan(scan:QueuedScan):boolean{
+ return Boolean(scan&&typeof scan.eventId==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(scan.eventId)&&
+ typeof scan.payload==='string'&&scan.payload.trim()&&scan.payload.length<=2048&&
+ typeof scan.clientScanId==='string'&&/^[a-zA-Z0-9_:\-{}]{1,128}$/.test(scan.clientScanId)&&
+ typeof scan.capturedOfflineAt==='string'&&Number.isFinite(Date.parse(scan.capturedOfflineAt)))
 }
-
-async function writeQueue(items: QueuedScan[]): Promise<void> {
-  const store = await getStore()
-  await store.setItem(QUEUE_KEY, JSON.stringify(items))
+export async function readQueue(owner:string):Promise<QueuedScan[]>{
+ assertOwner(owner)
+ const store=await getStore(),raw=await store.getItem(queueKey(owner))
+ if(!raw)return []
+ const parsed:unknown=JSON.parse(raw)
+ if(!Array.isArray(parsed)||!parsed.every(validScan))throw new Error('Pending scan storage is unreadable. Existing data is preserved; contact support.')
+ return parsed
 }
-
+async function writeQueue(owner:string,items:QueuedScan[]){
+ const store=await getStore()
+ await store.setItem(queueKey(owner),JSON.stringify(items))
+}
 export interface EnqueueOutcome {
-  pending: number
-  droppedAtCap: number
-  /** True when the same payload was already queued for this event. */
-  duplicate: boolean
+ pending:number
+ droppedAtCap:number
+ duplicate:boolean
 }
-
-/**
- * Append one scan. Local dedup: the same payload re-scanned while still
- * offline (camera throttles are not a guarantee — manual entry bypasses
- * them) does not enqueue twice; the server-side idempotency key stays unique
- * per submission, so this is purely queue hygiene.
- */
-export async function enqueueOfflineScan(item: QueuedScan): Promise<EnqueueOutcome> {
-  const queue = await readQueue()
-  const duplicate = queue.some((s) => s.eventId === item.eventId && s.payload === item.payload)
-  if (duplicate) return { pending: queue.length, droppedAtCap: 0, duplicate: true }
-  let droppedAtCap = 0
-  let next = [...queue, item]
-  if (next.length > MAX_QUEUE) {
-    droppedAtCap = next.length - MAX_QUEUE
-    next = next.slice(next.length - MAX_QUEUE)
-  }
-  await writeQueue(next)
-  return { pending: next.length, droppedAtCap, duplicate: false }
+export async function enqueueOfflineScan(owner:string,item:QueuedScan):Promise<EnqueueOutcome>{
+ return serializeQueue(async()=>{
+  assertOwner(owner)
+  if(!validScan(item))throw new Error('Invalid pending ticket scan.')
+  const queue=await readQueue(owner)
+  const duplicate=queue.some(s=>s.eventId===item.eventId&&s.payload===item.payload)
+  if(duplicate)return {pending:queue.length,droppedAtCap:0,duplicate:true}
+  if(queue.some(s=>s.clientScanId===item.clientScanId))throw new Error('Scan identifier already queued.')
+  if(queue.length>=MAX_QUEUE)throw new Error('Queue full. This scan was NOT saved. Sync existing scans first.')
+  assertOwner(owner)
+  await writeQueue(owner,[...queue,item])
+  return {pending:queue.length+1,droppedAtCap:0,duplicate:false}
+ })
 }
 
 // ─────────────────────────────────────────────────────────────── roster ───
 
-export async function downloadRoster(eventId: string): Promise<RosterCache> {
+export async function downloadRoster(owner:string,eventId: string): Promise<RosterCache> {
+  assertOwner(owner)
   const transport = await getTransport()
-  const roster = await transport.roster(eventId)
+  assertOwner(owner)
+  const roster = await transport.roster(eventId,owner)
+  assertOwner(owner)
+  if(roster.event?.id!==eventId)throw new Error("Roster event mismatch.")
   const cache: RosterCache = {
     eventId,
     eventTitle: roster.event?.title ?? null,
@@ -175,15 +194,20 @@ export async function downloadRoster(eventId: string): Promise<RosterCache> {
     tickets: roster.tickets.map((t) => ({ id: t.id, code: t.code, holderName: t.holderName, status: t.status })),
   }
   const store = await getStore()
-  await store.setItem(`${ROSTER_PREFIX}${eventId}`, JSON.stringify(cache))
+  assertOwner(owner)
+  await store.setItem(rosterKey(owner,eventId),JSON.stringify(cache))
   return cache
 }
 
-export async function readRoster(eventId: string): Promise<RosterCache | null> {
+export async function readRoster(owner:string,eventId: string): Promise<RosterCache | null> {
   try {
     const store = await getStore()
-    const raw = await store.getItem(`${ROSTER_PREFIX}${eventId}`)
-    return raw ? (JSON.parse(raw) as RosterCache) : null
+    assertOwner(owner)
+    const raw=await store.getItem(rosterKey(owner,eventId))
+    assertOwner(owner)
+    const cache=raw?JSON.parse(raw) as RosterCache:null
+    const age=cache?Date.now()-Date.parse(cache.savedAt):Infinity
+    return cache&&cache.eventId===eventId&&age>=0&&age<=MAX_ROSTER_AGE&&Array.isArray(cache.tickets)?cache:null
   } catch {
     return null
   }
@@ -224,15 +248,18 @@ export function verifyOffline(roster: RosterCache | null, payload: string): Offl
 
 // ──────────────────────────────────────────────────────────── sync + report ──
 
-async function writeReport(report: SyncReport): Promise<void> {
+async function writeReport(owner:string,report: SyncReport): Promise<void> {
   const store = await getStore()
-  await store.setItem(REPORT_KEY, JSON.stringify(report))
+  assertOwner(owner)
+  await store.setItem(reportKey(owner), JSON.stringify(report))
 }
 
-export async function readSyncReport(): Promise<SyncReport | null> {
+export async function readSyncReport(owner:string): Promise<SyncReport | null> {
   try {
     const store = await getStore()
-    const raw = await store.getItem(REPORT_KEY)
+    assertOwner(owner)
+    const raw = await store.getItem(reportKey(owner))
+    assertOwner(owner)
     return raw ? (JSON.parse(raw) as SyncReport) : null
   } catch {
     return null
@@ -249,8 +276,8 @@ export interface PendingVerdictRow {
 }
 
 /** Advisory verdicts for everything currently queued (for the review panel). */
-export async function pendingVerdicts(roster: RosterCache | null, eventId: string): Promise<PendingVerdictRow[]> {
-  const queue = await readQueue()
+export async function pendingVerdicts(owner:string,roster: RosterCache | null, eventId: string): Promise<PendingVerdictRow[]> {
+  const queue = await readQueue(owner)
   return queue
     .filter((s) => s.eventId === eventId)
     .map((s) => {
@@ -265,49 +292,38 @@ export async function pendingVerdicts(roster: RosterCache | null, eventId: strin
  * only attempted on connectivity regain / app-active / explicit tap, so
  * there is no busy retry loop to back off from.
  */
-export async function syncOfflineQueue(): Promise<SyncReport> {
-  const transport = await getTransport()
-  const queue = await readQueue()
-  const review: SyncReportEntry[] = []
-  let synced = 0
-  const byEvent = new Map<string, QueuedScan[]>()
-  for (const item of queue) {
-    const list = byEvent.get(item.eventId) ?? []
-    list.push(item)
-    byEvent.set(item.eventId, list)
+export async function syncOfflineQueue(owner:string):Promise<SyncReport>{
+ return serializeQueue(async()=>{
+  assertOwner(owner)
+  const transport=await getTransport()
+  const queue=await readQueue(owner)
+  let remaining=[...queue],synced=0
+  const review:SyncReportEntry[]=[]
+  const byEvent=new Map<string,QueuedScan[]>()
+  for(const item of queue){const list=byEvent.get(item.eventId)??[];list.push(item);byEvent.set(item.eventId,list)}
+  for(const [eventId,scans] of byEvent){
+   for(let start=0;start<scans.length;start+=200){
+    if(owner!==currentOwner)break
+    const batch=scans.slice(start,start+200)
+    try{
+     const res=await transport.sync({eventId,expectedUserId:owner,scans:batch.map(s=>({payload:s.payload,clientScanId:s.clientScanId,capturedOfflineAt:s.capturedOfflineAt}))})
+     // Acknowledgements must identify the exact ordered prefix. An older
+     // server without IDs cannot safely confirm removal; retain for retry.
+     if(!Number.isSafeInteger(res.synced)||res.synced<1||res.synced>batch.length||!Array.isArray(res.results)||res.results.length!==res.synced||
+       !res.results.every((r,i)=>r.clientScanId===batch[i]?.clientScanId&&['ADMITTED','DUPLICATE','CONFLICT','INVALID'].includes(r.result)))break
+     const ids=new Set(batch.slice(0,res.synced).map(s=>s.clientScanId))
+     const next=remaining.filter(s=>!ids.has(s.clientScanId))
+     await writeQueue(owner,next)
+     remaining=next;synced+=res.synced
+     for(const r of res.results)if(r.result!=='ADMITTED')review.push({
+      payload:r.ticket?.code??'(no ticket)',result:r.result,detail:r.detail,holder:r.ticket?.holderName,syncedAt:new Date().toISOString(),
+     })
+     if(res.synced!==batch.length)break
+    }catch{break}
+   }
   }
-  const remaining: QueuedScan[] = []
-  for (const [eventId, scans] of byEvent) {
-    try {
-      const res = await transport.sync({
-        eventId,
-        scans: scans.map((s) => ({ payload: s.payload, clientScanId: s.clientScanId, capturedOfflineAt: s.capturedOfflineAt })),
-      })
-      synced += res.synced
-      for (const r of res.results) {
-        if (r.result !== 'ADMITTED') {
-          review.push({
-            payload: r.ticket?.code ?? '(no ticket)',
-            result: r.result,
-            detail: r.detail,
-            holder: r.ticket?.holderName,
-            syncedAt: new Date().toISOString(),
-          })
-        }
-      }
-    } catch {
-      // Offline again / permission lost — keep the batch for the next flush.
-      remaining.push(...scans)
-    }
-  }
-  await writeQueue(remaining)
-  const report: SyncReport = {
-    syncedAt: new Date().toISOString(),
-    synced,
-    retained: remaining.length,
-    droppedAtCap: 0,
-    review: review.slice(0, MAX_REPORT),
-  }
-  await writeReport(report)
+  const report={syncedAt:new Date().toISOString(),synced,retained:remaining.length,droppedAtCap:0,review:review.slice(0,MAX_REPORT)}
+  if(owner===currentOwner)await writeReport(owner,report)
   return report
+ })
 }

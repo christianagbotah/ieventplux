@@ -21,16 +21,18 @@ describe('Durable offline check-in policy', () => {
     expect(MAX_PENDING_SCANS).toBe(500)
   })
   test('only removes exactly acknowledged batch entries, retaining later entries', () => {
-    expect(acknowledgedScanIds([scan, { ...scan, clientScanId: 'web-2' }], 1, [{ result: 'ADMITTED' }])).toEqual(['web-abcd'])
+    expect(acknowledgedScanIds([scan, { ...scan, clientScanId: 'web-2' }], 1, [{ result: 'ADMITTED',clientScanId:'web-abcd' }])).toEqual(['web-abcd'])
   })
   test('keeps queue intact for malformed, partial or nonauthoritative responses', () => {
     const batch = [scan]
-    expect(() => acknowledgedScanIds(batch, 2, [{ result: 'ADMITTED' }])).toThrow()
+    expect(() => acknowledgedScanIds(batch, 2, [{ result: 'ADMITTED',clientScanId:'web-abcd' }])).toThrow()
     expect(() => acknowledgedScanIds(batch, 1, [])).toThrow()
     expect(() => acknowledgedScanIds(batch, 1, [{ result: 'ERROR' }])).toThrow()
     expect(() => acknowledgedScanIds(batch, -1, [])).toThrow()
+    expect(() => acknowledgedScanIds(batch,1,[{result:'ADMITTED',clientScanId:'other'}])).toThrow()
+    expect(() => acknowledgedScanIds(batch,1,[{result:'ADMITTED'}])).toThrow()
   })
   test('does not imply offline scans are admitted before server confirmation', () => {
-    expect(acknowledgedScanIds([scan], 1, [{ result: 'CONFLICT' }])).toEqual(['web-abcd'])
+    expect(acknowledgedScanIds([scan], 1, [{ result: 'CONFLICT',clientScanId:'web-abcd' }])).toEqual(['web-abcd'])
   })
 })
