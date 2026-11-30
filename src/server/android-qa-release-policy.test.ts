@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { latestAndroidQaRelease } from './android-qa-release-policy'
+import { latestAndroidQaRelease, readAndroidQaReleasePages } from './android-qa-release-policy'
 
 function item(tag: string, date = '2026-11-23T22:52:45.000Z') {
   return {
@@ -34,4 +34,20 @@ test('does not advertise missing or unusually small APK assets', () => {
   const r = item('android-qa-614f3b2')
   r.assets[0].size = 500
   expect(latestAndroidQaRelease([r])).toBeNull()
+})
+
+test('newest publication is not hidden by creation-order or runtime candidates',async()=>{
+ const newest=item('android-qa-0024cf4','2026-11-30T11:10:59Z')
+ const older=item('android-qa-2566fa1','2026-11-30T10:59:43Z')
+ const noise=Array.from({length:99},(_,i)=>({tag_name:'runtime-candidate-'+i,draft:false,prerelease:true}))
+ const seen:number[]=[]
+ const result=await readAndroidQaReleasePages(async page=>{seen.push(page);return page===1?{items:[older,...noise],hasNext:true}:{items:[newest],hasNext:false}})
+ expect(seen).toEqual([1,2])
+ expect(result?.revision).toBe('0024cf4')
+})
+test('incomplete pagination fails closed instead of advertising an older build',async()=>{
+ let calls=0
+ try{await readAndroidQaReleasePages(async()=>{calls++;return {items:[item('android-qa-2566fa1')],hasNext:true}});throw new Error('unexpected success')}
+ catch(e){expect((e as Error).message).toBe('Release index exceeds supported scan limit')}
+ expect(calls).toBe(5)
 })

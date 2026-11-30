@@ -1,3 +1,6 @@
+## 2026-11-30 — Android updater pagination
+- [ ] Fix release discovery: newest APK 0024cf4 was at position 21 in a repository with 114 releases. Fetch bounded complete pages (100 items, at most five pages), filter verified QA assets and select newest by publication date. Fail closed on incomplete scan; preserve existing cache, timeout, approved asset and repository checks. Verify unit tests and staging updater after deployment.
+
 ## 2026-11-30 — purchase confirmation and exact request tracking
 - [ ] Separate submitted confirmation from empty cart on mobile and web. Direct View request details and All purchase requests buttons; no disabled checkout form after success.
 - [ ] Private exact-ID request detail with buyer/store-owner authorization, no-store caching, immutable reviewed items and total, status and reference, stock/payment truth. History shortcuts in account/shop/cart. No payment activation or schema migration.
