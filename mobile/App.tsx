@@ -127,6 +127,8 @@ const AdaptiveLogin=withDarkSurface(LoginScreen)
 
 const AdaptiveMarketplaceStore=withDarkSurface(MarketplaceStoreScreen)
 
+const AdaptiveSellerStudio=withDarkSurface(SellerStudioScreen)
+
 function AppRoutes() {
   const {dark}=useAppearance()
   const { status, error, refresh } = useSession()
@@ -181,7 +183,7 @@ function AppRoutes() {
       <Stack.Screen name="Notifications" component={AdaptiveNotifications} options={{ title: 'Notifications' }} />
       <Stack.Screen name="DirectMessages" component={DirectMessagesScreen} options={{title:'Messages'}}/>
       <Stack.Screen name="CreateHub" component={AdaptiveCreateHub} options={{title:'Create & manage'}}/>
-      <Stack.Screen name="SellerStudio" component={SellerStudioScreen} options={{title:'Seller Studio'}}/>
+      <Stack.Screen name="SellerStudio" component={AdaptiveSellerStudio} options={{title:'Seller Studio'}}/>
       <Stack.Screen name="SellerPaymentSettings" component={SellerPaymentSettingsScreen} options={{title:'Payments & settlement'}}/>
       <Stack.Screen name="SellerProduct" component={SellerProductScreen} options={{title:'Add product'}}/>
       <Stack.Screen name="OrganizerStudio" component={OrganizerStudioScreen} options={{ title: 'Organizer Studio' }} />
