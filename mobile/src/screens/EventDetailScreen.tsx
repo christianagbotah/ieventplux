@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Event detail — GET /api/v1/events/{id|slug} → ticket types → checkout.
  *
@@ -56,6 +57,8 @@ type DetailState =
   | { status: 'ready'; data: EventDetailResponse }
 
 export default function EventDetailScreen({ navigation, route }: EventDetailScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles)
+
   const { eventId } = route.params
   const scrollRef=useRef<ScrollView>(null)
   const revealEngagement=useCallback((y:number)=>scrollRef.current?.scrollTo({y:Math.max(0,y-12),animated:true}),[])
@@ -284,6 +287,8 @@ type SocialShortcutKind='event'|'organizer'|'spark'
 function SocialShortcut({title,detail,kind,accessibilityLabel,onPress,stacked=false}:{
   title:string;detail:string;kind:SocialShortcutKind;stacked?:boolean;accessibilityLabel:string;onPress:()=>void
 }){
+ const styles=useAdaptiveStyles(baseStyles)
+
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
     style={({pressed})=>[styles.socialTile,stacked&&styles.socialTileStacked,pressed&&{opacity:.8}]}>
     <View style={styles.socialTileTop}><TileGlyph kind={kind} size={45}/><Text style={styles.socialTileArrow}>↗</Text></View>
@@ -293,6 +298,8 @@ function SocialShortcut({title,detail,kind,accessibilityLabel,onPress,stacked=fa
 }
 
 function TicketTypeRow({ticketType,qty,onDecrement,onIncrement}:{ticketType:TicketType;qty:number;onDecrement:()=>void;onIncrement:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
+
   const price=ticketType.priceMinor===0?'Free':formatMinor(ticketType.priceMinor,ticketType.currency)
   const remaining=ticketType.quota>0?ticketType.quota-ticketType.soldCount-ticketType.reservedCount:null
   const limit=Math.max(1,ticketType.perBuyerLimit)
@@ -326,7 +333,7 @@ function TicketTypeRow({ticketType,qty,onDecrement,onIncrement}:{ticketType:Tick
   </View>
 }
 
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{backgroundColor:mobileDesign.canvas,flex:1},content:{paddingHorizontal:10,paddingTop:8,paddingBottom:24},
   center:{flex:1,alignItems:'center',justifyContent:'center',padding:24,backgroundColor:mobileDesign.canvas},
   coverShell:{aspectRatio:16/9,maxHeight:220,borderRadius:12,backgroundColor:mobileDesign.forestDeep,overflow:'hidden',position:'relative',

@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import * as FileSystem from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import {mergeMeetingPages} from '../lib/meeting-directory'
@@ -20,11 +21,11 @@ import {MeetingInvitations} from '../components/MeetingInvitations'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {PremiumBackdrop,PremiumButton,LabelPill,SectionHeading} from '../ui/PremiumUI'
-import {StudioField,studioStyles as s} from '../ui/StudioForm'
+import {StudioField,studioStyles} from '../ui/StudioForm'
 import {SelectField} from '../ui/SelectField'
 type Props=NativeStackScreenProps<RootStackParamList,'PersonalMeetings'>
-export default function PersonalMeetingsScreen({navigation,route}:Props){const {user,status}=useSession(),meetingId=meetingLinkId(route.params?.meetingId);return status==='authenticated'&&user?<Hub key={user.id+':'+(meetingId??'')} navigation={navigation} userId={user.id} initialMeetingId={meetingId}/>:<View style={s.content}><Text style={s.title}>Sign in to host or join a meeting</Text><PremiumButton label="Sign in" onPress={()=>navigation.navigate('Login',{returnTo:'PersonalMeetings',meetingId})}/></View>}
-function Hub({navigation,userId,initialMeetingId}:{navigation:Props['navigation'];userId:string;initialMeetingId?:string}){
+export default function PersonalMeetingsScreen({navigation,route}:Props){const s=useAdaptiveStyles(studioStyles);const {user,status}=useSession(),meetingId=meetingLinkId(route.params?.meetingId);return status==='authenticated'&&user?<Hub key={user.id+':'+(meetingId??'')} navigation={navigation} userId={user.id} initialMeetingId={meetingId}/>:<View style={s.content}><Text style={s.title}>Sign in to host or join a meeting</Text><PremiumButton label="Sign in" onPress={()=>navigation.navigate('Login',{returnTo:'PersonalMeetings',meetingId})}/></View>}
+function Hub({navigation,userId,initialMeetingId}:{navigation:Props['navigation'];userId:string;initialMeetingId?:string}){const s=useAdaptiveStyles(studioStyles);const form=useAdaptiveStyles(baseForm);
  const [enabled,setEnabled]=useState(false),[loading,setLoading]=useState(true),[items,setItems]=useState<PersonalMeeting[]>([]),[selected,setSelected]=useState<PersonalMeetingDetail|null>(null)
  const [title,setTitle]=useState(''),[visibility,setVisibility]=useState<'PUBLIC'|'PRIVATE'>('PRIVATE'),[kind,setKind]=useState<'VIDEO'|'VOICE'>('VIDEO'),[code,setCode]=useState(''),[mic,setMic]=useState(true),[camera,setCamera]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[prompt,setPrompt]=useState<ActionPrompt|null>(null)
  const [search,setSearch]=useState(''),[nextCursor,setNextCursor]=useState<string|null>(null),[listBusy,setListBusy]=useState(false),query=useRef(''),listRevision=useRef(0)
@@ -51,4 +52,4 @@ function Hub({navigation,userId,initialMeetingId}:{navigation:Props['navigation'
 
 const compactActions={flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6} as const
 
-const form=StyleSheet.create({row:{flexDirection:'row',gap:8,alignItems:'flex-start'},stack:{flexDirection:'column'},column:{flex:1,minWidth:0,alignSelf:'stretch'},switchRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,minHeight:44,paddingVertical:3},copy:{flex:1,minWidth:0},label:{fontSize:14,fontWeight:'600',color:'#142231'},hint:{fontSize:12,lineHeight:18,color:'#5c6d7e'}})
+const baseForm=StyleSheet.create({row:{flexDirection:'row',gap:8,alignItems:'flex-start'},stack:{flexDirection:'column'},column:{flex:1,minWidth:0,alignSelf:'stretch'},switchRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,minHeight:44,paddingVertical:3},copy:{flex:1,minWidth:0},label:{fontSize:14,fontWeight:'600',color:'#142231'},hint:{fontSize:12,lineHeight:18,color:'#5c6d7e'}})

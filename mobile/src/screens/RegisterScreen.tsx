@@ -1,11 +1,12 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useRef,useState} from 'react'
 import {KeyboardAvoidingView,Platform,ScrollView,Text,View} from 'react-native'
 import {api} from '../api/client'
 import {useSession} from '../store/session'
 import {PremiumBackdrop,PremiumButton} from '../ui/PremiumUI'
-import {StudioField,StudioFeedback,studioStyles as s} from '../ui/StudioForm'
+import {StudioField,StudioFeedback,studioStyles} from '../ui/StudioForm'
 import type {RegisterScreenProps} from '../navigation'
-export default function RegisterScreen({navigation}:RegisterScreenProps){
+export default function RegisterScreen({navigation}:RegisterScreenProps){const s=useAdaptiveStyles(studioStyles);
  const {signIn}=useSession(),[name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[show,setShow]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[created,setCreated]=useState(false),[available,setAvailable]=useState(false)
  const scroll=useRef<ScrollView>(null),locked=useRef(false)
  const fail=(m:string)=>setError(m)
