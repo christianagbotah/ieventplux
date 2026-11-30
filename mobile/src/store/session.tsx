@@ -15,6 +15,7 @@ import {
 } from 'react'
 import { api, type Membership, type User } from '../api/client'
 import {AppState} from 'react-native'
+import {setOfflineCheckinOwner,clearCheckinCache} from '../lib/checkin-offline'
 import {setTextRetryOwner} from '../lib/direct-text-retry'
 import {allowPushAccount,refreshPush,revokePushBeforeLogout} from '../lib/push-registration'
 
@@ -46,11 +47,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const res = await api.auth.me()
       if (res.user) {
         setTextRetryOwner(res.user.id)
+        setOfflineCheckinOwner(res.user.id)
         setUser(res.user)
         setMemberships(res.memberships ?? [])
         setStatus('authenticated')
       } else {
         setTextRetryOwner(null)
+        setOfflineCheckinOwner(null)
         setUser(null)
         setMemberships([])
         setStatus('anonymous')
@@ -58,6 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setError(null)
     } catch (err) {
       // Transport/config failure — distinct from "signed out", surfaced in the UI.
+      setOfflineCheckinOwner(null)
       setStatus('error')
       setError(
         err instanceof Error ? err.message : 'Could not reach the iEventPlux API.'
@@ -71,6 +75,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback((nextUser: User, nextMemberships: Membership[]) => {
     setTextRetryOwner(nextUser.id)
+    setOfflineCheckinOwner(nextUser.id)
     setUser(nextUser)
     setMemberships(nextMemberships)
     setStatus('authenticated')
@@ -91,6 +96,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     setTextRetryOwner(null)
+    setOfflineCheckinOwner(null)
+    if(user?.id)await clearCheckinCache(user.id).catch(()=>{})
     try {
       if(user?.id)await revokePushBeforeLogout(user.id).catch(()=>{})
 
