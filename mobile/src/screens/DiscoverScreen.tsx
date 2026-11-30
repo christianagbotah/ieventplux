@@ -1,3 +1,4 @@
+import {textSlot} from '../lib/card-slots'
 import Svg,{Path,Circle} from 'react-native-svg'
 import {AppBrand} from '../components/AppBrand'
 import {ThemeToggle} from '../components/ThemeToggle'
@@ -422,7 +423,7 @@ function FeaturedEventCard({ event, onPress }: { event: DiscoveryEventCard; onPr
 }
 
 function LiveNowCard({ event, onPress }: { event: DiscoveryHome['liveNow'][number]; onPress: () => void }) {
- const styles=useAdaptiveStyles(baseStyles)
+ const styles=useAdaptiveStyles(baseStyles),{fontScale}=useWindowDimensions()
   return (
     <Pressable
       style={({ pressed }) => [styles.liveCard, pressed && styles.cardPressed]}
@@ -435,13 +436,13 @@ function LiveNowCard({ event, onPress }: { event: DiscoveryHome['liveNow'][numbe
       </View>
       <DiscoveryArtwork uri={event.coverImageUrl} title={event.title} kind="live" style={styles.livePoster}/>
       <View style={styles.liveCardBody}>
-        <Text style={styles.liveCardTitle} numberOfLines={2}>
+        <Text style={[styles.liveCardTitle,{height:textSlot(2,17,fontScale)}]} numberOfLines={2} ellipsizeMode="tail">
           {event.title}
         </Text>
-        <Text style={styles.liveCardMeta} numberOfLines={1}>
+        <Text style={[styles.liveCardMeta,{height:textSlot(1,17,fontScale)}]} numberOfLines={1}>
           {event.org.name} · {event.mode === 'HYBRID' ? 'Hybrid' : 'Online'}
         </Text>
-        <Text style={styles.liveWatch}>Watch ›</Text>
+        <Text style={[styles.liveWatch,{height:textSlot(1,18,fontScale)}]} numberOfLines={1}>Watch ›</Text>
       </View>
     </Pressable>
   )
@@ -604,9 +605,9 @@ const baseStyles=StyleSheet.create({
   liveBadgeText: { color: '#ffffff', fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
   livePoster: { width: '100%', height: 96, resizeMode: 'cover' },
   liveCardBody: { padding: theme.spacing.md },
-  liveCardTitle: { color: theme.colors.text, fontSize: 12, fontWeight: '700' },
-  liveCardMeta: { color: theme.colors.textMuted, fontSize: 12, marginTop: 2 },
-  liveWatch: { color: theme.colors.primaryDark, fontWeight: '700', fontSize: 12, marginTop: theme.spacing.xs },
+  liveCardTitle: { color: theme.colors.text, fontSize: 12,lineHeight:17, fontWeight: '700' },
+  liveCardMeta: { color: theme.colors.textMuted, fontSize: 12,lineHeight:17, marginTop: 2 },
+  liveWatch: { lineHeight:18,color: theme.colors.primaryDark, fontWeight: '700', fontSize: 12, marginTop: theme.spacing.xs },
   card: {
     flexDirection:'row',alignItems:'center',
     backgroundColor: theme.colors.card,
