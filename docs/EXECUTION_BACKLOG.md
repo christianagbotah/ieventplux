@@ -2,6 +2,12 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## P0 — Physical phone feedback: content-first discovery and meeting form
+- [ ] Native meeting form: replace meeting type/visibility action buttons with accessible selection fields; waiting room and optional scheduling use switches. Keep private default and existing authorization/media admission. Verify signed-in device at compact and large fonts.
+- [ ] Discover: fixed search/filter/category controls; actual artwork carousel and approved video only while focused/visible; bounded event/category, creator, public product and approved provider teaser rails, compact search results. Resolve relative artwork against API origin, fallback on image errors.
+- [ ] Jobs and promoted service feed require real public publication APIs and eligibility rules; do not fabricate jobs or promote unpublished providers. Continue web/mobile parity, public pagination and exact-detail navigation.
+- [ ] Physical acceptance and combined Android release required; QA workflow screenshot count now matches three added dark frames.
+
 ## 2026-11-30 release checkpoint
 - [x] Meeting density PR #224 merged at 76066ff after CI, isolated SFU media QA and unsigned iOS ReplayKit build passed. Physical Android/iOS media acceptance remains open.
 - [x] Account/settings PR #225 merged at 37a8666; combined CI passed and Android QA release android-qa-37a8666 published.

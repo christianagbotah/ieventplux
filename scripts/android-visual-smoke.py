@@ -107,6 +107,7 @@ def scenario(tag,width,height,font_scale):
     wait("Search events")
     # Scroll to the actual feature card (not a rotating hero shortcut).
     featured=scroll_until("View featured event City Culture Weekend",width,height)
+    within(wait("Search events"),width,height)
     tap(featured)
     wait("City Culture Weekend",contains=True)
     capture(tag+"-event",width,height)
