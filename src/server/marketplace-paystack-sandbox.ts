@@ -13,7 +13,22 @@ export function validateSandboxSubaccount(raw:unknown,code:string){
  if(x.status!==true||!d||d.subaccount_code!==code||d.domain!=='test'||d.currency!=='GHS'||d.active!==true||d.is_verified!==true||d.product!=='collection'||d.settlement_schedule!=='AUTO'||typeof d.account_number!=='string'||!/^\d{4,25}$/.test(d.account_number)||typeof d.settlement_bank!=='string'||!d.settlement_bank.trim()||d.settlement_bank.length>120)throw new SandboxVerificationError('Provider did not confirm an active, verified Ghana test collection subaccount with automatic settlement.')
  return {maskedAccount:'•••• '+d.account_number.slice(-4),bankName:d.settlement_bank.trim()}
 }
-export async function verifySandboxSubaccount(code:string){
+export type SettlementDestination='BANK'|'MOMO'
+/** Verify channel identity against Paystack's Ghana directory, not a client
+ * supplied label or a guessed provider code. No settlement is certified here. */
+export function matchSandboxDestination(raw:unknown,directory:unknown,destination:SettlementDestination){
+ if(destination!=='BANK'&&destination!=='MOMO')throw new SandboxVerificationError('Invalid settlement destination.')
+ const data=(raw as {data?:Record<string,unknown>})?.data
+ const banks=directory as {status?:unknown;data?:unknown}
+ if(!data||!Number.isSafeInteger(data.bank)||Number(data.bank)<=0||banks?.status!==true||!Array.isArray(banks.data))throw new SandboxVerificationError('Provider channel identity is missing.')
+ const matches=banks.data.filter((b:Record<string,unknown>)=>b&&b.id===data.bank)
+ if(matches.length!==1)throw new SandboxVerificationError('Provider channel is not uniquely identified.')
+ const bank=matches[0]
+ const expected=destination==='MOMO'?'mobile_money':'ghipss'
+ if(bank.type!==expected||bank.country!=='Ghana'||bank.currency!=='GHS'||bank.active!==true||bank.is_deleted===true||typeof bank.name!=='string'||typeof data.settlement_bank!=='string'||bank.name.trim().toLowerCase()!==data.settlement_bank.trim().toLowerCase())throw new SandboxVerificationError('Paystack channel does not match the requested settlement destination.')
+ if(destination==='MOMO'&&(typeof data.account_number!=='string'||! /^(?:0[0-9]{9}|233[0-9]{9})$/.test(data.account_number)))throw new SandboxVerificationError('Provider did not confirm a Ghana mobile wallet number.')
+}
+export async function verifySandboxSubaccount(code:string,destination:SettlementDestination='BANK'){
  if(!/^ACCT_[A-Za-z0-9]{5,80}$/.test(code))throw new SandboxVerificationError('Invalid test subaccount code.')
  const key=process.env.MARKETPLACE_PAYSTACK_TEST_SECRET_KEY?.trim()
  if(!key||!/^sk_test_[A-Za-z0-9]+$/.test(key))throw new SandboxVerificationError('Paystack test integration is not configured. Live keys are not accepted.')
@@ -22,5 +37,15 @@ export async function verifySandboxSubaccount(code:string){
  if(!response.ok)throw new SandboxVerificationError('Paystack did not confirm this test subaccount.')
  let body:unknown
  try{body=await response.json()}catch{throw new SandboxVerificationError('Invalid provider verification response.')}
- return validateSandboxSubaccount(body,code)
+ const verified=validateSandboxSubaccount(body,code)
+ // This is a read-only directory request. Missing/ambiguous provider data
+ // cannot be replaced with a user-supplied account type.
+ let directory:unknown
+ try{
+  const response=await fetch('https://api.paystack.co/bank?country=ghana',{method:'GET',headers:{Authorization:'Bearer '+key,Accept:'application/json'},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)})
+  if(!response.ok)throw new Error('Directory not confirmed.')
+  directory=await response.json()
+ }catch{throw new SandboxVerificationError('Paystack Ghana channel directory is unavailable for review.')}
+ matchSandboxDestination(body,directory,destination)
+ return verified
 }
