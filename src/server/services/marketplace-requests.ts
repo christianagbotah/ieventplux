@@ -110,11 +110,17 @@ export async function decidePurchaseRequest(id:string,userId:string,raw:unknown)
 }
 
 /** Private cross-store history; caller identity is always derived from the session. */
-export async function listMarketplaceActivity(userId:string,role:'buyer'|'seller'){
- const requests=await db.marketplacePurchaseRequest.findMany({
-  where:role==='buyer'?{buyerId:userId}:{store:{ownerId:userId}},
+export async function listMarketplaceActivity(userId:string,role:'buyer'|'seller',cursor:string|null=null){
+ const scope:Prisma.MarketplacePurchaseRequestWhereInput=role==='buyer'?{buyerId:userId}:{store:{ownerId:userId}}
+ if(cursor!==null&&!/^[a-zA-Z0-9_-]{1,100}$/.test(cursor))throw errors.badRequest('Invalid purchase history cursor.')
+ return db.$transaction(async tx=>{
+ const anchor=cursor?await tx.marketplacePurchaseRequest.findFirst({where:{AND:[scope,{id:cursor}]},select:{id:true,createdAt:true}}):null
+ if(cursor&&!anchor)throw errors.badRequest('Purchase history changed. Return to the latest requests.')
+ const requests=await tx.marketplacePurchaseRequest.findMany({
+  where:anchor?{AND:[scope,{OR:[{createdAt:{lt:anchor.createdAt}},{createdAt:anchor.createdAt,id:{lt:anchor.id}}]}]}:scope,
   select:{...requestSelect,store:{select:{slug:true,name:true}},stockHold:{select:{id:true,status:true,expiresAt:true,releasedAt:true,checkoutDraft:{select:checkoutDraftView}}}},
   orderBy:[{createdAt:'desc'},{id:'desc'}],take:51,
  })
- return {requests:requests.slice(0,50),hasMore:requests.length>50,role,checkoutEnabled:false as const}
+ return {requests:requests.slice(0,50),hasMore:requests.length>50,nextCursor:requests.length>50?requests[49].id:null,role,checkoutEnabled:false as const}
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead})
 }

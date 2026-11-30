@@ -221,6 +221,13 @@ try{
   assert(other.status===200&&!other.data.requests.some((r:Row)=>r.id===submitted.data.request.id),'unrelated '+role+' activity excludes private request')
  }
  assert(!JSON.stringify(buyerActivity.data).includes('buyerId')&&!JSON.stringify(buyerActivity.data).includes('ownerId'),'cross-store history does not expose participant account IDs')
+ const scopedCursor=encodeURIComponent(submitted.data.request.id)
+ assert((await send('GET',activity+'?role=buyer&cursor='+scopedCursor,stranger)).status===200,'buyer can page using own request cursor')
+ assert((await send('GET',activity+'?role=seller&cursor='+scopedCursor,owner)).status===200,'seller can page using incoming request cursor')
+ assert((await send('GET',activity+'?role=buyer&cursor='+scopedCursor,third)).status===400,'foreign cursor cannot cross buyer scope')
+ assert((await send('GET',activity+'?role=seller&cursor='+scopedCursor,third)).status===400,'foreign cursor cannot cross seller scope')
+ assert((await send('GET',activity+'?role=buyer&cursor=%25',stranger)).status===400,'malformed activity cursor denied')
+ assert((await send('GET',activity+'?role=buyer&cursor='+scopedCursor,stranger)).data.requests.every((r:Row)=>r.id!==submitted.data.request.id),'cursor anchor excluded from next page')
  const decisionPath='/marketplace/requests/'+submitted.data.request.id
  assert((await send('PATCH',decisionPath,third,{status:'ACKNOWLEDGED'})).status===404,'third party cannot change purchase request')
  assert((await send('PATCH',decisionPath,stranger,{status:'ACKNOWLEDGED'})).status===403,'buyer cannot acknowledge as seller')
