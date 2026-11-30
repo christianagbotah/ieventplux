@@ -32,6 +32,11 @@ type FeedResponse = {
  * advertisement insertion or private event exposure.
  */
 export default function FollowingFeed() {
+  const {user,booted}=usePortal()
+  // A new account must never see the preceding account's private timeline.
+  return <FollowingTimeline key={booted&&user?.id?'account:'+user.id:'guest:'+booted}/>
+}
+function FollowingTimeline() {
   const { user, booted } = usePortal()
   const [items, setItems] = useState<FeedRow[] | null>(null)
   const [nextCursor, setNextCursor] = useState<string | null>(null)
@@ -40,6 +45,7 @@ export default function FollowingFeed() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const controller = useRef<AbortController | null>(null)
+  const failedCursor=useRef<string|null>(null)
 
   const load = useCallback(async (cursor: string | null) => {
     controller.current?.abort()
@@ -56,11 +62,13 @@ export default function FollowingFeed() {
         const seen = new Set((before ?? []).map((row) => row.kind + ':' + row.id))
         return [...(before ?? []), ...data.items.filter((row) => !seen.has(row.kind + ':' + row.id))]
       })
-      setNextCursor(data.nextCursor)
-      setHasMore(data.hasMore)
+      const next=data.hasMore&&data.nextCursor&&data.nextCursor!==cursor?data.nextCursor:null
+      setNextCursor(next)
+      setHasMore(Boolean(next))
       setFollowingCount(data.followingCount)
     } catch (err) {
       if (active.signal.aborted) return
+      failedCursor.current=cursor
       setError(err instanceof ApiClientError ? err.message : 'Could not refresh your Following feed. Check your connection.')
       if (!cursor) setItems([])
     } finally {
@@ -108,7 +116,7 @@ export default function FollowingFeed() {
           {items === null && !error && Array.from({ length: 2 }, (_, i) => <div key={i} className="rounded-2xl border bg-card p-4"><EventCardSkeleton /></div>)}
           {error && <div className="rounded-2xl border border-destructive/30 p-4" role="alert">
             <p className="text-sm">{error}</p>
-            <Button variant="outline" className="mt-3" onClick={() => void load(nextCursor)}>Retry</Button>
+            <Button variant="outline" className="mt-3" onClick={() => void load(failedCursor.current)}>Retry</Button>
           </div>}
           {items && items.length === 0 && !error && <section className="rounded-2xl border border-dashed bg-card px-5 py-12 text-center">
             <BellRing className="mx-auto mb-3 size-9 text-primary" aria-hidden />
@@ -148,7 +156,7 @@ export default function FollowingFeed() {
               </button>
             </div>}
           </article>)}
-          {hasMore && items && items.length > 0 && <div className="py-3 text-center">
+          {hasMore && nextCursor && items && items.length > 0 && <div className="py-3 text-center">
             <Button variant="outline" className="min-h-10 rounded-full" disabled={loading} onClick={() => void load(nextCursor)}>
               {loading ? <Loader2 className="mr-2 size-4 animate-spin" /> : <ArrowRight className="mr-2 size-4" />}
               {loading ? 'Loading…' : 'Load more activity'}
