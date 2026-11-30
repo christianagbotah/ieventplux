@@ -134,6 +134,18 @@ jobs:
           test -f android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.CAMERA' android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.RECORD_AUDIO' android/app/src/main/AndroidManifest.xml
+          # Verify actual generated native assets, not just the Expo configuration.
+          python3 - <<'PYBRAND'
+          import json
+          from pathlib import Path
+          cfg=json.loads(Path('app.json').read_text())['expo']
+          if cfg.get('icon') == './assets/brand/icon.png':
+              res=Path('android/app/src/main/res')
+              for name in ('ic_launcher', 'ic_launcher_foreground', 'splashscreen_logo'):
+                  files=[p for p in res.rglob(name+'.*') if p.suffix in {'.png','.webp'} and p.stat().st_size>100]
+                  assert files, 'Missing generated native branding resource: '+name
+              print('NATIVE_BRAND_RESOURCES_VERIFIED')
+          PYBRAND
 
       # A fresh runner generates a DIFFERENT debug keystore every run. Without a
       # persistent QA identity Android rejects in-place upgrades (INSTALL_FAILED_UPDATE_INCOMPATIBLE).

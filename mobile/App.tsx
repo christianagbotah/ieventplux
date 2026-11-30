@@ -1,3 +1,6 @@
+// Metro resolves static PNG assets at bundle time.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const nativeBrandLogo = require('./assets/brand/logo.png')
 import PurchaseRequestsScreen from './src/screens/PurchaseRequestsScreen'
 import JobStudioScreen from './src/screens/JobStudioScreen'
 import JobsScreen from './src/screens/JobsScreen'
@@ -21,7 +24,7 @@ import {supportsDarkSurface,darkSurface} from './src/lib/appearance-policy'
  * See mobile/README.md and mobile/docs/NATIVE_MODULES.md.
  */
 
-import { ActivityIndicator, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Image, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native'
 import Constants, { ExecutionEnvironment } from 'expo-constants'
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { NavigationContainer, DarkTheme, DefaultTheme, createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native'
@@ -170,18 +173,20 @@ function AppRoutes() {
   // so initialRouteName is decided once, after the real session state is known.
   if (status === 'restoring') {
     return (
-      <View style={styles.splash}>
-        <Text style={styles.splashBrand}>iEventPlux</Text>
-        <ActivityIndicator color={theme.colors.primary} />
+      <View style={[styles.splash,dark&&{backgroundColor:darkSurface.canvas}]}>
+        <Image source={nativeBrandLogo} style={styles.splashLogo} resizeMode="contain" accessible={false}/>
+        <Text style={[styles.splashBrand,dark&&{color:darkSurface.accent}]}>iEventPlux</Text>
+        <ActivityIndicator color={dark?darkSurface.accent:theme.colors.primary} />
       </View>
     )
   }
 
   if (status === 'error') {
     return (
-      <View style={styles.splash}>
-        <Text style={styles.splashBrand}>iEventPlux</Text>
-        <Text style={styles.splashMessage}>We couldn't connect right now. Please check your internet and try again.</Text>
+      <View style={[styles.splash,dark&&{backgroundColor:darkSurface.canvas}]}>
+        <Image source={nativeBrandLogo} style={styles.splashLogo} resizeMode="contain" accessible={false}/>
+        <Text style={[styles.splashBrand,dark&&{color:darkSurface.accent}]}>iEventPlux</Text>
+        <Text style={[styles.splashMessage,dark&&{color:darkSurface.muted}]}>We couldn't connect right now. Please check your internet and try again.</Text>
         <Pressable style={styles.retry} accessibilityRole="button" accessibilityLabel="Retry connection" onPress={() => void refresh()}><Text style={styles.retryText}>Try again</Text></Pressable>
       </View>
     )
@@ -292,6 +297,7 @@ export default function App() {
 const styles = StyleSheet.create({
   appContainer: { flex: 1, backgroundColor: theme.colors.bg },
   splash: { flex: 1, backgroundColor: theme.colors.bg, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.xl },
+  splashLogo: { width: 104, height: 104, marginBottom: 14 },
   splashBrand: { fontSize: 28, fontWeight: '700', color: theme.colors.primary, marginBottom: theme.spacing.lg },
   splashError: { color: theme.colors.danger, fontSize: 12, textAlign: 'center' },
   splashMessage: { color: theme.colors.textMuted, fontSize: 14, textAlign: 'center', marginTop: 12, lineHeight: 21 },
