@@ -6,7 +6,7 @@ export async function GET(){
  return handle(async()=>{
   await requirePlatformRole('admin:finance')
   const items=await db.marketplaceSettlementOnboarding.findMany({orderBy:{updatedAt:'desc'},take:100,select:{state:true,maskedAccount:true,bankName:true,createdAt:true,reviewedAt:true,store:{select:{slug:true,name:true,status:true}}}})
-  return jsonOk({items,checkoutEnabled:false})
+  return jsonOk({items,checkoutEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
  })
 }
 export async function POST(req:NextRequest){
@@ -24,6 +24,7 @@ export async function POST(req:NextRequest){
   let verified
   try{verified=await verifySandboxSubaccount(input.subaccountCode)}catch(e){if(e instanceof SandboxVerificationError)throw errors.badRequest(e.message);throw e}
   try{await db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM "MarketplaceStore" WHERE id=${store.id} FOR UPDATE`
    const prefs=await tx.marketplacePaymentPreference.findUnique({where:{storeId:store.id}})
    if(!prefs||prefs.destination!=='BANK'||(!prefs.mobileMoney&&!prefs.card))throw errors.conflict('Bank settlement preferences changed.')
    const fresh=await tx.marketplaceStore.findUnique({where:{id:store.id,deletedAt:null},select:{status:true,ownerId:true}})
