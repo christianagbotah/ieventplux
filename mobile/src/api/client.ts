@@ -838,7 +838,7 @@ export const api = {
   discovery: {
     home: () => request<DiscoveryHome>('GET', '/discovery/home'),
     products: () => request<{items:{storeSlug:string;storeName:string;product:{id:string;name:string;images:string[];variants:{priceMinor:number;currency:string;active:boolean}[]}}[]}>('GET','/discovery/products'),
-    jobs: (cursor?:string) => request<{items:PublicJob[];nextCursor:string|null}>('GET','/discovery/jobs'+(cursor?'?cursor='+encodeURIComponent(cursor):'')),
+    jobs: (cursor?:string,q='',signal?:AbortSignal) => request<{items:PublicJob[];nextCursor:string|null}>('GET','/discovery/jobs?'+new URLSearchParams({...(cursor?{cursor}:{}),...(q?{q}:{})}).toString(),undefined,signal),
     job: (id:string) => request<{item:PublicJob}>('GET','/discovery/jobs/'+encodeURIComponent(id)),
     /** The same public, real-catalogue event previews as the web Reels feed. */
     reels: () => request<{ clips: NativeEventClip[] }>('GET', '/discovery/reels'),
