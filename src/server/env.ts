@@ -8,6 +8,8 @@
  *  - The development simulators can never be forced on in production.
  */
 
+import { sandboxWebhookConfig } from './paystack-sandbox-ingress'
+import { sandboxTransportKey } from './platform-paystack-transport'
 import { productionSecretConfigured } from './hubtel/security-policy'
 
 const isProd = process.env.NODE_ENV === 'production'
@@ -142,7 +144,18 @@ export async function integrationStatuses(): Promise<IntegrationStatus[]> {
   }
   const { smileProviderStatus } = await import('./identity-provider/smile')
   const biometric = smileProviderStatus()
+  let paystackTestReady=false
+  try{sandboxTransportKey(process.env);paystackTestReady=true}catch{/* Disabled until explicitly configured. */}
+  const webhook=sandboxWebhookConfig(process.env)
   return [
+    {
+      key:'paystack-checkout',
+      name:'Paystack marketplace collections (preferred, test only)',
+      stage:paystackTestReady?'implemented':'externally-blocked',
+      configured:paystackTestReady,
+      mode:'unavailable',
+      detail:paystackTestReady?'Test certification configured; customer checkout and live settlement remain disabled. '+(webhook.enabled?'Test webhook configured.':'Test webhook not configured.'):'Paystack test credentials and explicit certification enablement required. Live money is not enabled.',
+    },
     {
       key: 'identity-verification',
       name: 'Smile ID document + liveness verification',
