@@ -344,8 +344,16 @@ async function main() {
     assert(guestDraft.status === 404, 'anonymous cannot read unpublished event details')
     const organizerDraft = await fetch(base + '/events/' + draft.id, { headers: { Cookie: pastor } })
     assert(organizerDraft.status === 200, 'accepted organizer can preview an unpublished event')
-    const guestAgenda = await fetch(base + '/events/' + draft.id + '/agenda')
-    assert(guestAgenda.status === 404, 'anonymous cannot read unpublished agendas')
+    for(const status of ['DRAFT','SCHEDULED']){
+      await db.event.update({where:{id:draft.id},data:{status}})
+      for(const cookie of [undefined,attendee]){
+        for(const action of ['agenda','series','media','updates','comments','ics','reminder']){
+          const response=await fetch(base+'/events/'+draft.id+'/'+action,{headers:cookie?{Cookie:cookie}:{}})
+          assert(response.status===404,'unpublished '+status+' '+action+' denied to outsider')
+        }
+      }
+    }
+    await db.event.update({where:{id:draft.id},data:{status:'DRAFT'}})
     const draftReminder = await fetch(base + '/events/' + draft.id + '/reminder', { method: 'POST', headers: { Cookie: attendee, 'Content-Type': 'application/json' }, body: '{}' })
     assert(draftReminder.status===404,'unpublished event rejects reminder creation')
     const draftWaitlist = await fetch(base + '/events/' + draft.id + '/waitlist', { method: 'POST', headers: { Cookie: attendee, 'Content-Type': 'application/json' }, body: '{}' })
@@ -398,6 +406,8 @@ async function main() {
       assert(JSON.stringify(hostDetail).includes(secret),'accepted organizer sees private content')
       const rsvp = await db.rsvp.create({data:{eventId:fixture.id,userId:ama.id,name:'CI synthetic',status:'PENDING'}})
       assert((await read('/agenda',attendee)).status===403,'pending RSVP grants no content access')
+      assert((await read('/ics',attendee)).status===403,'pending RSVP grants no calendar access')
+      assert((await read('/comments',attendee)).status===404,'pending RSVP grants no discussion access')
       await db.rsvp.update({where:{id:rsvp.id},data:{status:'APPROVED'}})
       const approved = await read('',attendee).then(r=>r.json())
       assert(JSON.stringify(approved.event.agenda).includes(secret) &&
@@ -405,6 +415,9 @@ async function main() {
       for(const action of ['/agenda','/series','/media','/updates','/waitlist','/reminder']) {
         assert((await read(action,attendee)).status===200,'approved guest can read '+action)
       }
+      const approvedCalendar=await read('/ics',attendee)
+      assert(approvedCalendar.ok&&approvedCalendar.headers.get('cache-control')?.includes('no-store'),'approved guest calendar is non-cacheable')
+      assert((await read('/comments',attendee)).ok,'approved guest can read private discussion')
       assert((await post('/reminder',attendee)).status===200,'approved guest can subscribe to private reminder')
       const reminder = await read('/reminder',attendee)
       assert(reminder.status===200 && (await reminder.json()).active===true && reminder.headers.get('cache-control')?.includes('no-store'),'private reminder state is personalized and non-cacheable')
@@ -426,6 +439,26 @@ async function main() {
       assert((await post('/reminder',attendee)).status===403,'revoked approval prevents reminder subscription')
       assert((await post('/reminder-cancel',attendee)).status===200,'revoked guest can cancel their own reminder')
       assert((await read('/updates',attendee)).status===403,'revoked approval removes private content access')
+      assert((await read('/ics',attendee)).status===403,'revoked approval removes calendar access')
+      // Test unlisted link access and organization suspension without modifying a real customer.
+      await db.event.update({where:{id:fixture.id},data:{visibility:'UNLISTED',title:'CI calendar\rATTENDEE:injected@example.org',contactEmail:'bad\rX-INJECTED:1'}})
+      assert((await read('')).ok&&(await read('/agenda')).ok,'unlisted event remains reachable by share link')
+      const calendar=await read('/ics',attendee)
+      const calendarBody=(await calendar.text()).replace(/\r\n /g,'')
+      assert(calendar.ok&&calendarBody.includes('SUMMARY:CI calendar\\nATTENDEE:injected@example.org')&&!calendarBody.includes('\r\nATTENDEE:')&&!calendarBody.includes('ORGANIZER;'),'calendar control injection escaped and invalid address omitted')
+      await db.event.update({where:{id:fixture.id},data:{deletedAt:new Date()}})
+      for(const action of ['', '/agenda','/series','/media','/updates','/comments','/ics','/reminder','/attendees']){
+        assert((await read(action,pastor)).status===404,'soft-deleted event denied even to accepted organizer '+action)
+      }
+      await db.event.update({where:{id:fixture.id},data:{deletedAt:null}})
+      const previousStatus=chapel.status
+      try{
+        await db.organization.update({where:{id:chapel.id},data:{status:'SUSPENDED'}})
+        for(const action of ['', '/agenda','/series','/media','/updates','/comments','/ics','/reminder']){
+          assert((await read(action,attendee)).status===404,'suspended organization public content denied '+action)
+        }
+        assert((await read('',pastor)).ok&&(await read('/agenda',pastor)).ok,'accepted staff retain private suspended-organization preview')
+      }finally{await db.organization.update({where:{id:chapel.id},data:{status:previousStatus}})}
     } finally {
       await db.notification.deleteMany({where:{link:'#/event/'+fixture.id}})
       if(createdFollowId) await db.follow.deleteMany({where:{id:createdFollowId}})
