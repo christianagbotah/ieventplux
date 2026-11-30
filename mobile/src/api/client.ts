@@ -869,6 +869,7 @@ export const api = {
     questionAction:(id:string,action:'upvote'|'answer'|'hide'|'unhide'|'pin'|'unpin',answer?:string)=>request<unknown>('POST','/questions/'+encodeURIComponent(id)+'/'+action,answer===undefined?{}:{answer}),
   },
   vacancies: {
+    report: (id:string,reason:string)=>request<{reported:boolean}>('POST','/discovery/jobs/'+encodeURIComponent(id)+'/report',{reason}),
     mine: (signal?:AbortSignal)=>request<{items:OwnedJob[]}>('GET','/job-listings',undefined,signal),
     submit: (body:JobSubmission)=>request<{item:OwnedJob}>('POST','/job-listings',body),
     withdraw: (id:string)=>request<{item:OwnedJob}>('PATCH','/job-listings/'+encodeURIComponent(id),{action:'WITHDRAW'}),

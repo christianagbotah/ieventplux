@@ -15,6 +15,7 @@ export async function PATCH(req:NextRequest,ctx:Context){
    if(item.status==='WITHDRAWN')return jsonOk({item})
    const updated=await tx.publicJobListing.update({where:{id},data:{status:'WITHDRAWN',publishedAt:null}})
    await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'job-publisher',action:'job-listing.withdraw',entityType:'PublicJobListing',entityId:id,before:JSON.stringify({status:item.status}),after:JSON.stringify({status:updated.status})}})
+   await tx.moderationReport.updateMany({where:{targetType:'JOB_LISTING',targetId:id,status:{in:['OPEN','REVIEWING']}},data:{status:'ACTIONED',reviewedAt:new Date(),resolutionNote:'Vacancy withdrawn by owner'}})
    return jsonOk({item:updated},{headers:{'Cache-Control':'private, no-store'}})
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&e.code==='P2034')throw errors.conflict('Listing changed concurrently; retry.');throw e}
  })

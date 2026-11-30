@@ -9,3 +9,5 @@ Web slice: public vacancy list/detail with cursor pagination, homepage teaser ra
 Native public vacancy directory and detail, paginated public browse and real-data homepage cards added; vacancy studio entry in organizer workspace; native employer tools remain pending. Branch reconciled with main account/theme release 54ab1be. No migration applied.
 
 Native employer studio now includes authenticated entry, active owner dropdown, bounded form with Ghana closing date, submission status and confirmed withdrawal. Server remains authoritative for verified organization eligibility. Applicant reports, isolated integration/migration acceptance and release remain pending.
+
+Abuse reports: signed-in public vacancy detail can submit a bounded reason; repeat open reports are deduplicated; private administrator review shows counts; rejection or owner withdrawal resolves open reports. Existing moderation ledger reused. Isolated seeded HTTP smoke covers real authentication, role/elevation gates, pending/public projections, reports and withdrawal. Migration rehearsal and live deployment remain pending.

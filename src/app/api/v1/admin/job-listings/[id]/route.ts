@@ -22,6 +22,7 @@ export async function PATCH(req:NextRequest,ctx:Context){
    if(decision.status==='PUBLISHED'&&(item.org.status!=='ACTIVE'||!item.org.verifiedAt||item.org.deletedAt||item.org.country!=='GH'||item.org.owner.status!=='ACTIVE'||!item.org.owner.emailVerifiedAt||item.org.owner.deletedAt))throw errors.conflict('Employer is not eligible.')
    const updated=await tx.publicJobListing.update({where:{id},data:{status:decision.status,publishedAt:decision.publishedAt},select:{id:true,status:true,publishedAt:true}})
    await tx.auditLog.create({data:{actorUserId:actor.id,actorLabel:'job-reviewer',action:'job-listing.review',entityType:'PublicJobListing',entityId:id,before:JSON.stringify({status:item.status}),after:JSON.stringify({...updated,reason:decision.reason})}})
+   if(decision.status==='REJECTED')await tx.moderationReport.updateMany({where:{targetType:'JOB_LISTING',targetId:id,status:{in:['OPEN','REVIEWING']}},data:{status:'ACTIONED',reviewerId:actor.id,reviewedAt:new Date(),resolutionNote:decision.reason}})
    return jsonOk({item:updated},{headers:{'Cache-Control':'private, no-store'}})
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&e.code==='P2034')throw errors.conflict('Listing changed concurrently; retry.');throw e}
  })
