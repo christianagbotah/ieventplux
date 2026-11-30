@@ -49,6 +49,8 @@ const PersonalMeetings = lazy(() => import('./views/PersonalMeetings'))
 const MeetingView = lazy(() => import('./views/MeetingView'))
 const OrganizerWorkspace = lazy(() => import('./views/OrganizerWorkspace'))
 const AdminConsole = lazy(() => import('./views/AdminConsole'))
+const Jobs=lazy(()=>import('./views/Jobs'))
+const JobStudio=lazy(()=>import('./views/Jobs').then(m=>({default:m.JobStudio})))
 const CreateOrg = lazy(() => import('./views/CreateOrg'))
 const ClaimTicket = lazy(() => import('./views/ClaimTicket'))
 const InviteRedeem = lazy(() => import('./views/InviteRedeem'))
@@ -218,6 +220,10 @@ export default function AppPortal() {
         return <Reels />
       case 'following':
         return <FollowingFeed />
+      case 'jobs':
+        return <Jobs key={param??'list'} id={param}/>
+      case 'job-studio':
+        return <JobStudio key={user?.id??'guest'}/>
       case 'shop':
         return param ? <MarketplaceStorefront key={param+':'+(user?.id??'guest')} slug={param} initialCartOpen={route.query.get('cart')==='1'} productId={route.query.get('product')??undefined} /> : <MarketplaceExplore />
       case 'cart':

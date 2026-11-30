@@ -1,12 +1,13 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {Package,Film,Wrench,ArrowRight} from 'lucide-react'
+import {Package,Film,Wrench,ArrowRight,BriefcaseBusiness} from 'lucide-react'
 import {api} from '../api'
 import {navigate} from '../router'
 import {money} from '../format'
 
 type Product={storeSlug:string;storeName:string;product:{id:string;name:string;images:string[];variants:{priceMinor:number;currency:string;active:boolean}[]}}
 type Service={id:string;displayName:string;category:string;community:string}
+type Job={id:string;title:string;city:string;employmentType:string;org:{name:string}}
 type Clip={id:string;posterUrl:string;event:{title:string;slug:string}}
 function TeaserImage({url,kind}:{url?:string;kind:'product'|'clip'}){
  const [failed,setFailed]=useState(false)
@@ -20,16 +21,19 @@ function Rail({title,path,children}:{title:string;path:string;children:React.Rea
 }
 const card='w-40 shrink-0 snap-start overflow-hidden rounded-xl border bg-card text-left shadow-sm hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-primary sm:w-44'
 export function DiscoverActivity(){
+ const [jobs,setJobs]=useState<Job[]>([])
  const [products,setProducts]=useState<Product[]>([]),[services,setServices]=useState<Service[]>([]),[clips,setClips]=useState<Clip[]>([])
  useEffect(()=>{const controller=new AbortController(),options={signal:controller.signal}
   void api.get<{items:Product[]}>('/discovery/products',options).then(r=>{if(!controller.signal.aborted)setProducts(r.items.slice(0,8))}).catch(()=>{})
   void api.get<{items:Service[]}>('/service-providers/discover?country=GH&category=&community=',options).then(r=>{if(!controller.signal.aborted)setServices(r.items.slice(0,8))}).catch(()=>{})
+  void api.get<{items:Job[]}>('/discovery/jobs',options).then(r=>{if(!controller.signal.aborted)setJobs(r.items.slice(0,8))}).catch(()=>{})
   void api.get<{clips:Clip[]}>('/discovery/reels',options).then(r=>{if(!controller.signal.aborted)setClips(r.clips.slice(0,8))}).catch(()=>{})
   return()=>controller.abort()
  },[])
  return <>
  {clips.length>0&&<Rail title="Creator moments" path="/reels">{clips.map(c=><button key={c.id} type="button" className={card} onClick={()=>navigate('/event/'+encodeURIComponent(c.event.slug))}><TeaserImage key={c.posterUrl} url={c.posterUrl} kind="clip"/><div className="space-y-1 p-2.5"><p className="text-xs font-semibold text-primary">Event preview</p><p className="line-clamp-2 text-sm font-bold">{c.event.title}</p></div></button>)}</Rail>}
  {products.length>0&&<Rail title="Recently published products" path="/shop">{products.map(({storeSlug,storeName,product:p})=><button type="button" key={p.id} onClick={()=>navigate('/shop/'+encodeURIComponent(storeSlug)+'?product='+encodeURIComponent(p.id))} className={card}><TeaserImage key={p.images[0]??p.id} url={p.images[0]} kind="product"/><div className="space-y-1 p-2.5"><p className="line-clamp-2 text-sm font-bold">{p.name}</p><p className="truncate text-xs text-muted-foreground">{storeName}</p>{p.variants[0]&&<p className="text-sm font-semibold text-primary">{money(p.variants[0].priceMinor,p.variants[0].currency)}</p>}</div></button>)}</Rail>}
+ {jobs.length>0&&<Rail title="Jobs & opportunities" path="/jobs">{jobs.map(j=><button key={j.id} type="button" className={card+' space-y-1 p-3'} onClick={()=>navigate('/jobs/'+encodeURIComponent(j.id))}><BriefcaseBusiness className="size-7 text-primary"/><p className="line-clamp-2 text-sm font-bold">{j.title}</p><p className="truncate text-xs text-muted-foreground">{j.org.name}</p><p className="text-xs text-muted-foreground">{j.city} · {j.employmentType.toLowerCase().replace(/_/g,' ')}</p><p className="text-xs font-semibold text-primary">View vacancy ›</p></button>)}</Rail>}
  {services.length>0&&<Rail title="Find local services" path="/services">{services.map(p=><button type="button" key={p.id} className={card+' space-y-1 p-3'} onClick={()=>navigate('/services/enquiries?provider='+encodeURIComponent(p.id))}><Wrench className="size-7 text-primary" aria-hidden/><p className="line-clamp-2 text-sm font-bold">{p.displayName}</p><p className="line-clamp-2 text-xs text-muted-foreground">{p.category.replace(/_/g,' ')} · {p.community}</p><p className="text-xs font-semibold text-primary">Request quote</p></button>)}</Rail>}
  </>
 }
