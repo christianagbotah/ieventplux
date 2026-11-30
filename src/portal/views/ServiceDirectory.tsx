@@ -33,10 +33,10 @@ export default function ServiceDirectory({manage=false}:{manage?:boolean}){
   try{const data=await api.get<{items:Listing[]}>('/service-providers/discover?'+new URLSearchParams({country:'GH',category:cat,community:area}));if(token===rev.current)setItems(data.items)}catch(e){if(token===rev.current){setItems([]);setMessage(e instanceof Error?e.message:'Directory unavailable.')}}finally{if(token===rev.current)setBusy(false)}
  },[])
  const history=useCallback(async()=>{try{const r=await api.get<{items:Profile[]}>('/service-providers');setMine(r.items)}catch(e){setMine([]);setMessage(e instanceof Error?e.message:'Could not load profiles.')}},[])
- const changeCategory=(value:string)=>{rev.current++;setCategory(value);setBusy(true)}
- const changeCommunity=(value:string)=>{rev.current++;setCommunity(value);setBusy(true)}
+ const changeCategory=(value:string)=>{if(value===category)return;rev.current++;setCategory(value);setBusy(true)}
+ const changeCommunity=(value:string)=>{if(value===community)return;rev.current++;setCommunity(value);setBusy(true)}
  useEffect(()=>{if(manage)return;const timer=setTimeout(()=>void load(category,community.trim()),250);return()=>{clearTimeout(timer);rev.current++}},[manage,category,community,load])
- useEffect(()=>{if(manage&&booted&&user)void history()},[manage,booted,user?.id,history])
+ useEffect(()=>{if(manage){setBusy(false);if(booted&&user)void history()}},[manage,booted,user?.id,history])
  async function enroll(){
   setBusy(true);setMessage('')
   try{await api.post('/service-providers',{category:regCategory,country:'GH',community:regCommunity,displayName:name,serviceDescription:description});setName('');setRegCategory('');setDescription('');setRegCommunity('');await history();setMessage('Registration submitted. Your profile remains private pending review.')}catch(e){setMessage(e instanceof Error?e.message:'Registration failed.')}finally{setBusy(false)}
