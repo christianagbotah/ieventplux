@@ -211,8 +211,10 @@ export async function releaseExpiredReservations(): Promise<{ released: number; 
     await db.$transaction(async (tx) => {
       const fresh = await tx.inventoryReservation.findUnique({ where: { id: res.id } })
       if (!fresh || fresh.status !== 'ACTIVE' || fresh.expiresAt > new Date()) return
-      await tx.inventoryReservation.update({ where: { id: res.id }, data: { status: 'EXPIRED', releasedAt: now } })
-      await tx.ticketType.update({ where: { id: res.ticketTypeId }, data: { reservedCount: { decrement: fresh.qty } } })
+      const claimed = await tx.inventoryReservation.updateMany({ where: { id: res.id, status: 'ACTIVE', expiresAt: { lte: now } }, data: { status: 'EXPIRED', releasedAt: now } })
+      if (claimed.count !== 1) return
+      const stock = await tx.ticketType.updateMany({ where: { id: res.ticketTypeId, reservedCount: { gte: fresh.qty } }, data: { reservedCount: { decrement: fresh.qty } } })
+      if (stock.count !== 1) throw errors.conflict('Reservation stock is inconsistent; reconciliation required.')
       orderIds.add(res.orderId)
       released += 1
     })
@@ -224,8 +226,8 @@ export async function releaseExpiredReservations(): Promise<{ released: number; 
     if (['DRAFT', 'PENDING_PAYMENT'].includes(order.status) && order.expiresAt && order.expiresAt < now) {
       const hasSuccess = order.payments.some((p) => p.status === 'SUCCESS')
       if (!hasSuccess) {
-        await db.order.update({ where: { id: order.id }, data: { status: 'EXPIRED' } })
-        ordersExpired += 1
+        const result = await db.order.updateMany({ where: { id: order.id, status: { in: ['DRAFT', 'PENDING_PAYMENT'] }, expiresAt: { lt: now } }, data: { status: 'EXPIRED' } })
+        ordersExpired += result.count
       }
     }
   }
