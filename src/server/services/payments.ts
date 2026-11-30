@@ -20,8 +20,7 @@ export async function initiatePaymentForOrder(orderRef: string, userId?: string 
   if(isQaFinancialRecord(order)||isQaFixtureId(userId))throw errors.forbidden(QA_MONEY_BLOCKED)
   if (order.status !== 'PENDING_PAYMENT') throw errors.conflict(`Order is ${order.status.toLowerCase().replace('_', ' ')} — payment is not required or no longer possible.`)
   if (order.expiresAt && order.expiresAt < new Date()) {
-    // Re-arm the hold window if capacity still allows a retry.
-    await db.order.update({ where: { id: order.id }, data: { expiresAt: new Date(Date.now() + 5 * 60_000), status: 'PENDING_PAYMENT' } })
+    throw errors.conflict('Ticket hold expired. Start a new booking. Any existing payment will be reconciled separately.')
   }
   // Round 15: an in-flight checkout session is only reusable while it can still
   // be live at the provider. Attempts left REDIRECTED/PENDING beyond the stale
@@ -84,7 +83,7 @@ export async function initiatePaymentForOrder(orderRef: string, userId?: string 
   )
 
   if (!result.ok) {
-    await db.paymentAttempt.update({ where: { id: attempt.id }, data: { status: 'FAILED', failureReason: result.error } })
+    await db.paymentAttempt.updateMany({ where: { id: attempt.id,status:{notIn:['SUCCESS','REVERSED']} }, data: { status: 'FAILED', failureReason: result.error } })
     throw errors.unavailable('PAYMENT_INITIATION_FAILED', `Could not start checkout: ${result.error}`)
   }
 
@@ -93,8 +92,8 @@ export async function initiatePaymentForOrder(orderRef: string, userId?: string 
       ? `/api/v1/payments/simulator/${reference}`
       : (result.checkoutUrl as string)
 
-  await db.paymentAttempt.update({
-    where: { id: attempt.id },
+  await db.paymentAttempt.updateMany({
+    where: { id: attempt.id,status:{in:['INITIATED','PENDING']} },
     data: { checkoutUrl, providerToken: result.token ?? reference, status: 'REDIRECTED', redirectedAt: new Date() },
   })
 
@@ -145,7 +144,8 @@ export async function intakeCallback(payload: Record<string, unknown>) {
       payload: parsed.redactedPayload,
     },
   })
-  await db.paymentAttempt.update({ where: { id: attempt.id }, data: { callbackCount: { increment: 1 }, status: attempt.status === 'INITIATED' ? 'PENDING' : attempt.status } })
+  await db.paymentAttempt.update({ where: { id: attempt.id }, data: { callbackCount: { increment: 1 } } })
+  await db.paymentAttempt.updateMany({where:{id:attempt.id,status:'INITIATED'},data:{status:'PENDING'}})
   await enqueue('PROCESS_PROVIDER_EVENT', { providerEventId: event.id })
   return { acknowledged: true, result: 'STORED' as const }
 }
@@ -159,6 +159,7 @@ export async function processProviderEvent(providerEventId: string) {
     await db.providerEvent.update({ where: { id: pe.id }, data: { status: 'REJECTED', errorNote: 'No matching attempt' } })
     return { skipped: true }
   }
+  let authenticatedProviderPaymentId:string|null=null
   let parsed: { outcome: 'SUCCESS' | 'FAILURE' | 'PENDING' | 'UNKNOWN'; amountMinor: number | null }
   try {
     const raw = JSON.parse(pe.payload) as Record<string, unknown>
@@ -191,6 +192,7 @@ export async function processProviderEvent(providerEventId: string) {
       })
       return { outcome: 'REJECTED_PROVIDER_AMOUNT' }
     }
+    authenticatedProviderPaymentId=verified.providerPaymentId??null
     parsed = { outcome: verified.outcome, amountMinor: verified.amountMinor }
   } else if (process.env.NODE_ENV === 'production') {
     await db.providerEvent.update({
@@ -212,7 +214,7 @@ export async function processProviderEvent(providerEventId: string) {
     attemptId: attempt.id,
     outcome: parsed.outcome,
     amountMinor: parsed.amountMinor,
-    providerPaymentId: pe.providerPaymentId,
+    providerPaymentId: attempt.provider==='HUBTEL'?authenticatedProviderPaymentId:pe.providerPaymentId,
     source: attempt.provider === 'HUBTEL' ? 'AUTHENTICATED_STATUS' : 'CALLBACK',
   })
   await db.providerEvent.update({ where: { id: pe.id }, data: { status: 'PROCESSED', processedAt: new Date() } })
@@ -296,7 +298,7 @@ export async function reconcilePayments() {
     if (!status.ok || status.outcome === 'PENDING' || status.outcome === 'UNKNOWN') {
       if (attempt.reconcileCheckCount + 1 >= settings.maxReconcileChecks && status.outcome !== 'SUCCESS') {
         // Still unresolved after bounded checks → mark UNKNOWN and surface in the ops queue.
-        await db.paymentAttempt.update({ where: { id: attempt.id }, data: { status: 'UNKNOWN', failureReason: 'Unresolved after maximum reconciliation checks' } })
+        await db.paymentAttempt.updateMany({ where: { id: attempt.id,status:{notIn:['SUCCESS','REVERSED']} }, data: { status: 'UNKNOWN', failureReason: 'Unresolved after maximum reconciliation checks' } })
         results.push({ reference: attempt.reference, outcome: 'UNKNOWN' })
       } else {
         results.push({ reference: attempt.reference, outcome: 'STILL_PENDING' })
@@ -304,8 +306,8 @@ export async function reconcilePayments() {
       continue
     }
     if (status.outcome === 'SUCCESS' && !confirmedAmountMatches(status.amountMinor, attempt.amountMinor)) {
-      await db.paymentAttempt.update({
-        where: { id: attempt.id },
+      await db.paymentAttempt.updateMany({
+        where: { id: attempt.id,status:{notIn:['SUCCESS','REVERSED']} },
         data: { status: 'UNKNOWN', failureReason: 'Authenticated payment status had missing or mismatched amount.' },
       })
       results.push({ reference: attempt.reference, outcome: 'REJECTED_PROVIDER_AMOUNT' })
