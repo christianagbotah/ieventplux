@@ -388,7 +388,7 @@ export default function Discover({ route }: { route: Route }) {
   return (
     <div>
       {/* Search + filters */}
-      <section id="browse" className="ievx-discovery-search z-20 lg:sticky lg:top-14">
+      <section id="browse" className="ievx-discovery-search z-20 sticky top-14">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
           <form
             className="flex min-w-[140px] flex-1 items-center"
@@ -675,7 +675,7 @@ export default function Discover({ route }: { route: Route }) {
                 </div>
 
                 {primaryEvent ? (
-                  <div key={primaryEvent.id} className="ievx-hero-visual ievx-hero-visual-enter min-w-0 block">
+                  <div key={primaryEvent.id} className="ievx-hero-visual ievx-hero-artwork ievx-hero-visual-enter min-w-0 block">
                     <HeroSpotlight event={primaryEvent} />
                   </div>
                 ) : (

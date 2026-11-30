@@ -1603,6 +1603,13 @@ body {
   .ievx-settlement-options .ievx-payment-option > span { min-width:0; overflow-wrap:normal; }
 }
 
+/* Content-first artwork must remain visible on phone browsers. */
+@media (max-width: 1023px) {
+  .ievx-hero-visual.ievx-hero-artwork { display:block; min-height:0; max-height:none; margin-top:12px; }
+  .ievx-hero-artwork .ievx-hero-spotlight { min-height:190px; aspect-ratio:16 / 10; }
+  .ievx-public .ievx-home-hero:has(.ievx-hero-artwork) .ievx-hero-title { font-size:clamp(18px,4.5vw,25px); line-height:1.2; }
+}
+
 /* Mobile discovery: one or two category items fill the row; larger groups keep their teaser rail. */
 @media (max-width: 639px) {
   .ievx-public .ievx-event-card.ievx-event-landscape { flex-direction:row; align-items:center; gap:0; padding:8px; }

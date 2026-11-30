@@ -16,7 +16,7 @@ END = (NOW + dt.timedelta(days=14, hours=3)).isoformat()
 ORG = {"id":"visual-org","name":"Visual QA Studio","slug":"visual-qa-studio"}
 EVENT = {"id":"visual-event","slug":"visual-event","title":"City Culture Weekend",
          "summary":"An afternoon of music, art and community.","description":"Discover local creators, exhibitions and performances.",
-         "coverImageUrl":BASE+"/fixtures/cover.png","startsAt":START,"endsAt":END,
+         "coverImageUrl":"/fixtures/cover.png","startsAt":START,"endsAt":END,
          "city":"Accra","country":"GH","timezone":"Africa/Accra","mode":"PHYSICAL",
          "categorySlug":"culture","status":"PUBLISHED","visibility":"PUBLIC","org":ORG,
          "ticketTypes":[{"id":"visual-pass","eventId":"visual-event","name":"General admission",
@@ -59,6 +59,9 @@ class Fixture(BaseHTTPRequestHandler):
         routes={
             "/api/v1/auth/me":{"user":None,"memberships":[]},
             "/api/v1/discovery/home":HOME,
+            "/api/v1/discovery/products":{"items":[{"storeSlug":STORE["slug"],"storeName":STORE["name"],"product":{"id":"visual-product","name":"Visual QA Event Bag","images":["/fixtures/cover.png"],"variants":[{"priceMinor":4500,"currency":"GHS","active":True}]}}]},
+            "/api/v1/discovery/reels":{"clips":[]},
+            "/api/v1/service-providers/discover":{"items":[{"id":"visual-provider","displayName":"Visual QA Photography","category":"PHOTOGRAPHY","community":"Accra"}],"categories":[]},
             "/api/v1/discovery/locations":{"countries":[{"code":"GH","count":1}]},
             "/api/v1/events":{"items":[EVENT],"total":1,"page":1,"pageSize":12},
             "/api/v1/events/visual-event":DETAIL,
