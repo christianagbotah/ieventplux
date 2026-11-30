@@ -1,8 +1,10 @@
 // Deterministic raster exports from the existing official web logo, no redraw.
-// Run after the root dependencies are installed: node scripts/generate-native-brand-assets.cjs
-const fs=require('node:fs'),path=require('node:path')
-const sharp=require('sharp')
-const root=path.resolve(__dirname,'..')
+// Run after the root dependencies are installed: node scripts/generate-native-brand-assets.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import sharp from 'sharp'
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const svg=fs.readFileSync(path.join(root,'public/logo.svg'),'utf8')
 const out=path.join(root,'mobile/assets/brand')
 fs.mkdirSync(out,{recursive:true})

@@ -1,3 +1,6 @@
+// Metro resolves static PNG assets at bundle time.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const nativeBrandLogo = require('./assets/brand/logo.png')
 import PurchaseRequestsScreen from './src/screens/PurchaseRequestsScreen'
 import JobStudioScreen from './src/screens/JobStudioScreen'
 import JobsScreen from './src/screens/JobsScreen'
@@ -171,7 +174,7 @@ function AppRoutes() {
   if (status === 'restoring') {
     return (
       <View style={[styles.splash,dark&&{backgroundColor:darkSurface.canvas}]}>
-        <Image source={require('./assets/brand/logo.png')} style={styles.splashLogo} resizeMode="contain" accessible={false}/>
+        <Image source={nativeBrandLogo} style={styles.splashLogo} resizeMode="contain" accessible={false}/>
         <Text style={[styles.splashBrand,dark&&{color:darkSurface.accent}]}>iEventPlux</Text>
         <ActivityIndicator color={dark?darkSurface.accent:theme.colors.primary} />
       </View>
@@ -181,7 +184,7 @@ function AppRoutes() {
   if (status === 'error') {
     return (
       <View style={[styles.splash,dark&&{backgroundColor:darkSurface.canvas}]}>
-        <Image source={require('./assets/brand/logo.png')} style={styles.splashLogo} resizeMode="contain" accessible={false}/>
+        <Image source={nativeBrandLogo} style={styles.splashLogo} resizeMode="contain" accessible={false}/>
         <Text style={[styles.splashBrand,dark&&{color:darkSurface.accent}]}>iEventPlux</Text>
         <Text style={[styles.splashMessage,dark&&{color:darkSurface.muted}]}>We couldn't connect right now. Please check your internet and try again.</Text>
         <Pressable style={styles.retry} accessibilityRole="button" accessibilityLabel="Retry connection" onPress={() => void refresh()}><Text style={styles.retryText}>Try again</Text></Pressable>

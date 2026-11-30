@@ -18,7 +18,8 @@ test('native launcher and splash use square committed brand assets',()=>{
 })
 test('session recovery shows the same logo on loading and error screens',()=>{
  const app=read('App.tsx').toString()
- expect(app.split("require('./assets/brand/logo.png')").length-1).toBe(2)
+ expect(app.split("require('./assets/brand/logo.png')").length-1).toBe(1)
+ expect(app.split('source={nativeBrandLogo}').length-1).toBe(2)
  expect(app).toContain('styles.splashLogo')
  expect(app).toContain('Retry connection')
 })
