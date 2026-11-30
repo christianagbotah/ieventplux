@@ -1,10 +1,11 @@
+import {textSlot} from '../lib/card-slots'
 import {useCatalogueColumns} from '../ui/CatalogueGrid'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native premium marketplace discovery; all seller data is from the live server. */
 import {useCallback,useEffect,useRef,useState} from 'react'
-import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,TextInput,View} from 'react-native'
+import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native'
 import {absoluteUrl,api,ApiClientError,type NativeMarketplaceStore} from '../api/client'
-import {PremiumBackdrop,LabelPill,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
+import {PremiumBackdrop,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import {theme} from '../theme'
 import {useSession} from '../store/session'
 import {useNativeCart,countNativeCart} from '../lib/shop-cart'
@@ -34,7 +35,8 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
       setError(reason instanceof ApiClientError?reason.message:'Cannot load stores right now.')
     }finally{if(current===revision.current){setLoading(false);setRefreshing(false)}}
   },[])
-  useEffect(()=>{void load('')},[load])
+  const changeSearch=(value:string)=>{revision.current++;setSearch(value);setLoading(true);setError('')}
+  useEffect(()=>{const timer=setTimeout(()=>void load(search.trim()),250);return()=>{clearTimeout(timer);revision.current++}},[load,search])
   const header=<View>
     <View style={styles.cartSummary}>
       <View style={styles.cartHeading}><TileGlyph kind="store" size={36}/><View style={{flex:1}}><Text style={styles.cardTitle}>My cart</Text><Text style={styles.cartSub}>{countNativeCart(cart)} items across {Object.keys(cart).length} stores</Text></View></View>
@@ -47,13 +49,10 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
       <Text style={styles.heroDescription}>Discover products and services from independent sellers.</Text>
       <View style={styles.searchRow}>
         <Text style={styles.searchIcon}>⌕</Text>
-        <TextInput style={styles.search} value={search} onChangeText={setSearch}
+        <TextInput style={styles.search} value={search} onChangeText={changeSearch} maxLength={90}
           placeholder="Search stores or categories" placeholderTextColor={mobileDesign.inkSoft}
-          accessibilityLabel="Search store names or categories" returnKeyType="search"
-          onSubmitEditing={()=>void load(search.trim())}/>
-        <Pressable accessibilityRole="button" accessibilityLabel="Search marketplace" style={styles.find} onPress={()=>void load(search.trim())}>
-          <Text style={styles.findText}>Find  ↗</Text>
-        </Pressable>
+          accessibilityLabel="Search store names or categories" returnKeyType="search"/>
+        {search.length>0&&<Pressable accessibilityRole="button" accessibilityLabel="Clear marketplace search" style={styles.find} onPress={()=>changeSearch('')}><Text style={styles.findText}>Clear</Text></Pressable>}
       </View>
     </View>
     <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('SellerStudio')} style={[styles.advisory,{marginBottom:12}]}><TileGlyph kind="store" size={40}/><View style={{flex:1}}><Text style={{fontSize:16,fontWeight:'700',color:mobileDesign.ink}}>Sell on iEventPlux</Text><Text style={styles.advisoryText}>Create or manage your store  ›</Text></View></Pressable>
@@ -73,7 +72,7 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
       <TileGlyph kind="store" size={68}/>
       <Text style={styles.emptyTitle}>No matching storefronts yet</Text>
       <Text style={styles.emptyBody}>New independent sellers will appear here when they publish their stores.</Text>
-      {search?<Pressable accessibilityRole="button" style={styles.clearSearch} onPress={()=>{setSearch('');void load('')}}>
+      {search?<Pressable accessibilityRole="button" style={styles.clearSearch} onPress={()=>changeSearch('')}>
         <Text style={styles.clearText}>Clear search</Text>
       </Pressable>:null}
     </View>:null}
@@ -81,7 +80,7 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
   />
 }
 function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}){
- const styles=useAdaptiveStyles(baseStyles)
+ const styles=useAdaptiveStyles(baseStyles),{fontScale}=useWindowDimensions()
   const cover=item.coverUrl?absoluteUrl(item.coverUrl):null
   const logo=item.logoUrl?absoluteUrl(item.logoUrl):null
   return <Pressable accessibilityRole="button" accessibilityLabel={'Explore '+item.name+' storefront'} onPress={onPress}
@@ -95,15 +94,12 @@ function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}
       </View>
     </View>
     <View style={styles.body}>
-      <View style={styles.titleRow}><View style={{flex:1}}><Text style={styles.cardTitle} numberOfLines={2}>{item.name}</Text>
-        {item.tagline?<Text style={styles.tagline} numberOfLines={2}>{item.tagline}</Text>:null}</View>
+      <View style={styles.titleRow}><View style={{flex:1}}><Text style={[styles.cardTitle,{height:textSlot(2,19,fontScale),lineHeight:19}]} numberOfLines={2} ellipsizeMode="tail">{item.name}</Text>
+        <Text style={[styles.tagline,{height:textSlot(2,19,fontScale)}]} numberOfLines={2}>{item.tagline||" "}</Text></View>
 
       </View>
-      <View style={styles.metaRow}>
-        <Text style={styles.location} numberOfLines={1}>{item.category||'Independent store'}</Text>
-        {item.verificationState==='VERIFIED'?<LabelPill label="✓ Verified"/>:null}
-      </View>
-      {[item.city,item.country].filter(Boolean).length?<Text style={styles.location} numberOfLines={1}>⌖  {[item.city,item.country].filter(Boolean).join(', ')}</Text>:null}
+      <View style={styles.metaRow}><Text style={[styles.location,{height:textSlot(1,16,fontScale),lineHeight:16}]} numberOfLines={1}>{item.category||'Independent store'}</Text><Text style={[styles.cardFooterText,{height:textSlot(1,16,fontScale),lineHeight:16}]} numberOfLines={1}>{item.verificationState==='VERIFIED'?'✓ Verified':' '}</Text></View>
+      <Text style={[styles.location,{height:textSlot(1,16,fontScale),lineHeight:16}]} numberOfLines={1}>{[item.city,item.country].filter(Boolean).length?'⌖  '+[item.city,item.country].filter(Boolean).join(', '):' '}</Text>
       <View style={styles.cardFooter}><Text style={styles.cardFooterText}>Visit storefront</Text><Text style={styles.cardFooterArrow}>→</Text></View>
     </View>
   </Pressable>
@@ -130,18 +126,18 @@ const baseStyles=StyleSheet.create({
   emptyTitle:{fontSize:18,fontWeight:'900',color:mobileDesign.ink,textAlign:'center'},
   emptyBody:{fontSize:12,lineHeight:20,color:mobileDesign.inkMuted,textAlign:'center'},
   clearSearch:{backgroundColor:mobileDesign.emerald,padding:13,paddingHorizontal:22,borderRadius:13,marginTop:6},clearText:{color:'#fff',fontWeight:'800'},
-  card:{backgroundColor:'#fff',borderRadius:14,borderColor:mobileDesign.border,borderWidth:1,overflow:'hidden',marginBottom:10,
+  card:{flex:1,backgroundColor:'#fff',borderRadius:14,borderColor:mobileDesign.border,borderWidth:1,overflow:'hidden',marginBottom:10,
     elevation:1,shadowColor:mobileDesign.shadow,shadowOpacity:.025,shadowRadius:8,shadowOffset:{width:0,height:2}},
   banner:{height:94,backgroundColor:mobileDesign.forestDeep},cover:{position:'absolute',height:'100%',width:'100%',opacity:.88},
   bannerChip:{alignSelf:'flex-start',margin:15,backgroundColor:'#0e263ca6',paddingVertical:8,paddingHorizontal:11,borderRadius:10,borderWidth:1,borderColor:'#ffffff55'},
   bannerChipText:{fontSize:9,letterSpacing:.8,color:'#fff',fontWeight:'900'},
   brandLogo:{position:'absolute',bottom:6,left:8,height:38,width:38,borderRadius:12,backgroundColor:'#fff',borderWidth:3,borderColor:'#ffffffbb',overflow:'hidden',alignItems:'center',justifyContent:'center'},
-  logo:{height:'100%',width:'100%'},body:{padding:10},titleRow:{flexDirection:'row',gap:10,alignItems:'center'},
+  logo:{height:'100%',width:'100%'},body:{padding:10,flex:1},titleRow:{flexDirection:'row',gap:10,alignItems:'center'},
   cardTitle:{fontSize:14,color:mobileDesign.ink,fontWeight:'900',letterSpacing:-.55},
   tagline:{fontSize:12,color:mobileDesign.inkMuted,lineHeight:19,marginTop:5},
   arrowBox:{height:40,width:40,borderRadius:13,backgroundColor:mobileDesign.mintSoft,justifyContent:'center',alignItems:'center'},
   arrowText:{color:mobileDesign.emerald,fontSize:22,fontWeight:'800'},
-  metaRow:{flexDirection:'row',flexWrap:'wrap',gap:4,marginTop:5},location:{fontSize:11,color:mobileDesign.inkMuted,marginTop:3},
-  cardFooter:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:8,paddingTop:7,borderTopWidth:1,borderTopColor:mobileDesign.border},
+  metaRow:{gap:2,marginTop:5},location:{fontSize:11,color:mobileDesign.inkMuted,marginTop:3},
+  cardFooter:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:'auto',paddingTop:7,borderTopWidth:1,borderTopColor:mobileDesign.border},
   cardFooterText:{fontSize:12,fontWeight:'900',color:mobileDesign.emerald},cardFooterArrow:{fontSize:18,color:mobileDesign.emerald},
 })

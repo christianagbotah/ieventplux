@@ -1,3 +1,9 @@
+## 2026-11-30 — owner catalogue and live-search follow-up
+- [ ] Native/web discovery product/service/jobs teaser title slots, pinned price/action baseline, compact native Host an event/My stores row, product and store directory cards; verify CI and physical font scaling.
+- [ ] Native/web message search: immediate local filtering, eligible connections after two characters, 250ms debounce, cancellation, clear/retry and privacy/rate limits.
+- [ ] Jobs Android ba7387b uses a route missing from deployed 8aab512 web; STAGING fixed: fresh protected backup restored into an isolated local cluster, exact additive SQL rehearsed twice and applied; verified runtime ba7387b healthy, public jobs HTTP 200 empty list and owner list anonymous 401. Offsite recovery evidence remains a production launch gate.
+- [ ] Marketplace and service directories now auto-search on typed input, maintain explicit location action, and reserve grid title/metadata slots. Mixed-title synthetic browser and emulator geometry checks plus partial contact matching smoke added. Featured-services integration and physical device acceptance remain open.
+
 # 2026-11-30 — owner phone follow-up: equal cards and ticket QR
 - [ ] Native/web event teasers: fixed height, two-line ellipsis, anchored footer, retain landscape small categories and comparison controls. Verify mixed title lengths and font scales. Mixed-title Android fixture and web footer geometry assertions added; old nav-parity expectation corrected.
 - [ ] Ticket modal: full selectable signed payload, responsive scroll, high correction and four-module quiet zone on web, native high correction and padding, local event artwork centered at 12% with plain QR fallback. Never alter signed payload. Legacy cached web QR remains undecorated. Independent synthetic QR decoding added in GitHub CI; actual camera scan acceptance on representative devices still required before certifying decorated QR.

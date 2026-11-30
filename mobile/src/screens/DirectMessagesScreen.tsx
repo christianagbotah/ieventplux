@@ -31,7 +31,8 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
  const id=route.params?.id
  const [rows,setRows]=useState<DirectConversation[]>([])
  const [contacts,setContacts]=useState<DirectContact[]|null>(null)
- const [query,setQuery]=useState('')
+ const [query,setQuery]=useState(''),[searching,setSearching]=useState(false),[searchError,setSearchError]=useState(''),[searchRetry,setSearchRetry]=useState(0)
+ const searchRevision=useRef(0)
  const [detail,setDetail]=useState<DirectDetail|null>(null)
  const [older,setOlder]=useState<DirectMessage[]>([])
  const [cursor,setCursor]=useState<string|null>(null)
@@ -138,12 +139,15 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
   }catch(err){if(active.current)setActionError(err instanceof Error?err.message:'Could not complete action.')}
   finally{if(active.current)setBusy(false)}
  }
- const search=async()=>{
-  setBusy(true);setActionError('')
-  try{const result=await api.directMessages.contacts(query);if(active.current)setContacts(result.items)}
-  catch(err){if(active.current)setActionError(err instanceof Error?err.message:'Could not find contacts.')}
-  finally{if(active.current)setBusy(false)}
- }
+ const changeQuery=(value:string)=>{searchRevision.current++;setQuery(value);setContacts(null);setSearchError('');setSearching(value.trim().length>=2)}
+ useFocusEffect(useCallback(()=>{
+  const q=query.trim(),rev=++searchRevision.current,c=new AbortController()
+  if(id||q.length<2){setContacts(null);setSearching(false);return()=>c.abort()}
+  setSearching(true);setSearchError('');setContacts(null)
+  const timer=setTimeout(()=>{void api.directMessages.contacts(q,c.signal).then(r=>{if(!c.signal.aborted&&rev===searchRevision.current)setContacts(r.items)}).catch(e=>{if(!c.signal.aborted&&rev===searchRevision.current)setSearchError(e instanceof Error?e.message:'Could not find contacts.')}).finally(()=>{if(!c.signal.aborted&&rev===searchRevision.current)setSearching(false)})},250)
+  return()=>{c.abort();clearTimeout(timer);searchRevision.current++}
+ },[query,id,userId,searchRetry]))
+ const visibleRows=rows.filter(r=>!query.trim()||(r.peer?.displayName??'').toLowerCase().includes(query.trim().toLowerCase()))
  const submitReport=async()=>{
   if(!reportTarget||busy||!active.current)return
   setBusy(true);setActionError('')
@@ -248,9 +252,9 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
  const retryPanel=queued?<View style={styles.card}><Text style={styles.title}>Message delivery pending</Text>{queued.conversationId===id?<><Text style={styles.message}>{queued.body}</Text><View style={[styles.row,{flexWrap:'wrap'}]}><Action label="Retry" disabled={busy||!detail?.conversation.canSend} onPress={()=>void resolveText('retry',queued)}/><Action label="Check delivery" secondary disabled={busy} onPress={()=>void resolveText('check',queued)}/><Action label="Discard if unconfirmed" secondary disabled={busy} onPress={()=>void resolveText('discard',queued)}/></View></>:<Action label="Open pending conversation" secondary onPress={()=>navigation.push('DirectMessages',{id:queued.conversationId})}/>}</View>:null
  const actionFeedback=<FeedbackDialog error={actionError} notice={reportStatus} blocked={!!safetyTarget||!!reportTarget} onDismiss={()=>{setActionError('');setReportStatus('')}}/>
  const feedback=error?<View style={styles.error}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><Action secondary label="Refresh" onPress={()=>{setError('');void load(page)}}/></View>:null
- if(!id)return <>{actionFeedback}<FlatList style={styles.screen} contentContainerStyle={styles.content} data={rows} keyExtractor={r=>r.id} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>void load()}/>}
-  ListHeaderComponent={<View style={styles.stack}><Text style={styles.heading}>Messages</Text><Text style={styles.muted}>Private conversations</Text>{feedback}{retryPanel}<View style={styles.row}><TextInput style={[styles.input,{flex:1}]} value={query} onChangeText={setQuery} placeholder="Find a connection" placeholderTextColor={styles.muted.color} accessibilityLabel="Find a connection"/><Action label="Search" secondary disabled={busy} onPress={()=>void search()}/></View>{contacts!==null&&<View style={styles.card}><Text style={styles.title}>Your connections</Text>{contacts.length===0?<Text style={styles.muted}>No matching connections.</Text>:contacts.map(p=><Pressable key={p.id} style={styles.contact} disabled={busy} onPress={()=>void mutate({action:'request',userId:p.id})}><Text style={styles.title}>{p.displayName}</Text><Text style={styles.link}>Message ›</Text></Pressable>)}</View>}</View>}
-  ListEmptyComponent={!loaded&&loading?<ActivityIndicator color={mobileDesign.emerald}/>:loaded?<View style={styles.emptyCard}><Text style={styles.title}>Start a conversation</Text><Text style={styles.muted}>Find a connection to send your first message.</Text></View>:null}
+ if(!id)return <>{actionFeedback}<FlatList style={styles.screen} contentContainerStyle={styles.content} data={visibleRows} keyboardShouldPersistTaps="handled" keyExtractor={r=>r.id} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>void load()}/>}
+  ListHeaderComponent={<View style={styles.stack}><Text style={styles.heading}>Messages</Text><Text style={styles.muted}>Private conversations</Text>{feedback}{retryPanel}<View style={styles.row}><TextInput style={[styles.input,{flex:1}]} value={query} onChangeText={changeQuery} maxLength={80} autoCorrect={false} placeholder="Find a connection" placeholderTextColor={styles.muted.color} accessibilityLabel="Find a connection"/>{query.length>0&&<Action label="Clear" secondary onPress={()=>changeQuery('')}/>}</View>{query.trim().length===1&&<Text style={styles.muted}>Type one more character to find connections.</Text>}{searching&&<Text accessibilityLiveRegion="polite" style={styles.muted}>Finding connections…</Text>}{searchError&&<View style={styles.card}><Text accessibilityRole="alert" style={styles.muted}>{searchError}</Text><Action label="Retry search" secondary onPress={()=>setSearchRetry(v=>v+1)}/></View>}{contacts!==null&&<View style={styles.card}><Text style={styles.title}>Your connections</Text>{contacts.length===0?<Text style={styles.muted}>No matching connections.</Text>:contacts.map(p=><Pressable key={p.id} style={styles.contact} disabled={busy} onPress={()=>void mutate({action:'request',userId:p.id})}><Text style={styles.title}>{p.displayName}</Text><Text style={styles.link}>Message ›</Text></Pressable>)}</View>}</View>}
+  ListEmptyComponent={query.trim()?null:!loaded&&loading?<ActivityIndicator color={mobileDesign.emerald}/>:loaded?<View style={styles.emptyCard}><Text style={styles.title}>Start a conversation</Text><Text style={styles.muted}>Find a connection to send your first message.</Text></View>:null}
   renderItem={({item})=><Pressable style={styles.contact} accessibilityRole="button" onPress={()=>navigation.push('DirectMessages',{id:item.id})}><View style={styles.avatar}><Text style={styles.link}>{(item.peer?.displayName??'M').slice(0,1).toUpperCase()}</Text></View><View style={{flex:1}}><Text numberOfLines={1} style={styles.title}>{item.peer?.displayName??'Member'}</Text><Text style={styles.muted}>{item.status==='PENDING'?'Message request':item.status==='DECLINED'?'Request declined':'Private conversation'}</Text></View>{!!item.unread&&<View style={styles.badge}><Text style={styles.buttonText}>{item.unread}</Text></View>}</Pressable>}
   ListFooterComponent={hasMore||page>1?<View style={styles.row}><Action label="Previous" secondary disabled={page<=1||loading} onPress={()=>void load(page-1)}/><Action label="Next" secondary disabled={!hasMore||loading} onPress={()=>void load(page+1)}/></View>:null}/></>
  const c=detail?.conversation

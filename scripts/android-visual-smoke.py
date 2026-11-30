@@ -100,10 +100,15 @@ def scenario(tag,width,height,font_scale):
     root=capture(tag+"-discover",width,height)
     assert find(root,"Search events") is not None
     if tag=="390dp-normal":
-        scroll_until("Visual QA Event Bag",width,height)
-        within(wait("Search events"),width,height)
-        scroll_until("Visual QA Photography",width,height)
-        within(wait("Search events"),width,height)
+        for first,second in [("View product Visual QA Event Bag","View product Visual QA Professional Lightweight Conference Accessories Bag"),("Request quote from Visual QA Photography","Request quote from Visual QA Professional Event Equipment and Production Services")]:
+            scroll_until(first,width,height)
+            root=tree()
+            a,b=find(root,first),find(root,second)
+            if a is None or b is None:raise AssertionError("Mixed-length catalogue fixture not visible")
+            x,y=bounds(a),bounds(b)
+            if abs(x[1]-y[1])>2 or abs(x[3]-y[3])>2 or x[2]>y[0]:raise AssertionError("Catalogue peers misaligned: "+str((x,y)))
+            within(wait("Search events"),width,height)
+        print("ANDROID_CATALOGUE_CARD_GEOMETRY_PASS",flush=True)
     tap(wait("Account"))
     wait("Welcome back")
     wait("Password",contains=True)

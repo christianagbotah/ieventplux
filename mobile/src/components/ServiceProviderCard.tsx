@@ -1,4 +1,5 @@
-import {Pressable,StyleSheet,Text,View} from 'react-native'
+import {textSlot} from '../lib/card-slots'
+import {Pressable,StyleSheet,Text,View,useWindowDimensions} from 'react-native'
 import Svg,{Path,Circle} from 'react-native-svg'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {mobileDesign} from '../ui/PremiumUI'
@@ -10,7 +11,7 @@ export function ServiceGlyph({category}:{category:string}){
  </Svg></View>
 }
 export function ServiceProviderCard({name,category,location,available,onQuote}:{name:string;category:string;location:string;available:boolean;onQuote?:()=>void}){
- const s=useAdaptiveStyles(base)
- return <View style={s.card}><ServiceGlyph category={category}/><Text style={s.name} numberOfLines={2}>{name}</Text><Text style={s.meta} numberOfLines={2}>{category} · {location}</Text><Text style={s.review}>Reviewed profile</Text><Text style={available?s.available:s.meta}>{available?'Recently confirmed':'Availability unconfirmed'}</Text>{onQuote&&<Pressable accessibilityRole="button" accessibilityLabel={'Request quotation from '+name} style={s.action} onPress={onQuote}><Text style={s.actionText}>Get quote ›</Text></Pressable>}</View>
+ const s=useAdaptiveStyles(base),{fontScale}=useWindowDimensions()
+ return <View style={s.card}><ServiceGlyph category={category}/><Text style={[s.name,{height:textSlot(2,19,fontScale)}]} numberOfLines={2} ellipsizeMode="tail">{name}</Text><Text style={[s.meta,{height:textSlot(2,16,fontScale)}]} numberOfLines={2}>{category} · {location}</Text><Text style={s.review}>Reviewed profile</Text><Text numberOfLines={2} style={[available?s.available:s.meta,{height:textSlot(2,16,fontScale),lineHeight:16}]}>{available?'Recently confirmed':'Availability unconfirmed'}</Text>{onQuote&&<Pressable accessibilityRole="button" accessibilityLabel={'Request quotation from '+name} style={s.action} onPress={onQuote}><Text style={s.actionText}>Get quote ›</Text></Pressable>}</View>
 }
 const base=StyleSheet.create({card:{flex:1,backgroundColor:'#fff',borderColor:mobileDesign.border,borderWidth:1,borderRadius:14,padding:10,gap:5},glyph:{height:58,borderRadius:10,alignItems:'center',justifyContent:'center'},name:{fontSize:14,lineHeight:19,fontWeight:'800',color:mobileDesign.ink},meta:{fontSize:12,lineHeight:16,color:mobileDesign.inkMuted},review:{fontSize:11,fontWeight:'600',color:mobileDesign.emerald},available:{fontSize:11,color:mobileDesign.emerald},action:{alignSelf:'flex-start',minHeight:44,justifyContent:'center',paddingHorizontal:10,borderRadius:22,backgroundColor:mobileDesign.mintSoft,marginTop:'auto'},actionText:{fontSize:12,fontWeight:'700',color:mobileDesign.emerald}})
