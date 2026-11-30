@@ -50,7 +50,7 @@ export function inventoryHoldFingerprint(history:PurchaseRequestHistory){
 export type CheckoutReview={currency:'GHS';totalMinor:number;unitCount:number;holdValid:boolean;catalogueCurrent:boolean;expiresAt:string|null;methods:('MOBILE_MONEY'|'CARD'|'CASH')[];checkoutEnabled:false;seller:boolean;blockers:string[];allocation?:{platformMinor:number;sellerMinor:number;basisPoints:number}|null;sandboxRecipientVerified?:boolean}
 export function checkoutMethodLabel(method:string){return method==='MOBILE_MONEY'?'Mobile money':method==='CARD'?'Card':method==='CASH'?'Cash':'Unavailable'}
 
-export type MarketplaceActivity={requests:(PurchaseRequestRow&{store:{slug:string;name:string}})[];hasMore:boolean;role:'buyer'|'seller';checkoutEnabled:false}
+export type MarketplaceActivity={requests:(PurchaseRequestRow&{store:{slug:string;name:string}})[];hasMore:boolean;nextCursor?:string|null;role:'buyer'|'seller';checkoutEnabled:false}
 export function purchaseTracking(row:PurchaseRequestRow,now=Date.now()){
  if(row.status==='DECLINED'||row.status==='WITHDRAWN')return {step:0,label:requestStatusLabel(row.status),terminal:true}
  if(row.status==='REQUESTED')return {step:1,label:'Awaiting seller confirmation',terminal:false}

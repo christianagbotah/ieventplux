@@ -14,7 +14,7 @@ export default function PurchaseRequestsScreen({navigation,route}:Props){
  const {user,status}=useSession()
  const s=useAdaptiveStyles(base)
  if(status==='restoring')return <ActivityIndicator/>
- if(!user)return <View style={[s.screen,s.content]}><Text style={s.title}>Sign in to view your purchase requests.</Text><PremiumButton label="Sign in" onPress={()=>navigation.navigate('Login',{returnTo:'Marketplace'})}/></View>
+ if(!user)return <View style={[s.screen,s.content]}><Text style={s.title}>Sign in to view your purchase requests.</Text><PremiumButton label="Sign in" onPress={()=>navigation.navigate('Login',{returnTo:'PurchaseRequests',purchaseRequestId:route.params?.id})}/></View>
  return route.params?.id?<Detail key={user.id+':'+route.params.id} id={route.params.id} navigation={navigation}/>:<ScrollView style={s.screen} contentContainerStyle={s.content}><Text style={s.title}>Purchase requests</Text><Text style={s.muted}>Track your submitted requests or incoming seller requests.</Text><MarketplaceActivity userId={user.id} initiallyExpanded onOpen={(_slug,id)=>navigation.push('PurchaseRequests',{id})}/><PremiumButton secondary label="Continue shopping" onPress={()=>navigation.navigate('Marketplace')}/></ScrollView>
 }
 function Detail({id,navigation}:{id:string;navigation:Props['navigation']}){

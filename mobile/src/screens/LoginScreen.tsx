@@ -71,6 +71,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
         case 'CreateOrganizer': navigation.replace('CreateOrganizer');break
         case 'SellerStudio': navigation.replace('SellerStudio');break
         case 'Marketplace': navigation.replace('Marketplace');break
+        case 'PurchaseRequests': navigation.replace('PurchaseRequests',{id:route.params?.purchaseRequestId});break
         case 'Services': navigation.replace('Services');break
         case 'Checkin': navigation.replace('Checkin');break
         case 'VerifyEmail': navigation.replace('VerifyEmail');break

@@ -63,6 +63,7 @@ export default function MarketplaceExplore() {
         <div className="mt-6 flex flex-wrap gap-3">
           <Button onClick={()=>navigate('/seller')} className="h-11 bg-white text-emerald-950 hover:bg-emerald-50"><Store className="mr-2 size-4"/>Create your store</Button>
           <Button variant="outline" className="h-11 border-white/30 bg-white/5 text-white hover:bg-white/15" onClick={()=>document.getElementById('marketplace-results')?.scrollIntoView({behavior:'smooth'})}>Explore stores <ArrowRight className="ml-2 size-4"/></Button>
+          <Button variant="outline" className="min-h-11 border-white/30 bg-white/5 text-white hover:bg-white/15" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="mr-2 size-4"/>My purchase requests</Button>
         </div>
       </div>
     </section>

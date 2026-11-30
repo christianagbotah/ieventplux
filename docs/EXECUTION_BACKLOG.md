@@ -1,28 +1,36 @@
-## 2026-11-30 — integrated catalogue and vacancy lookup
-- [x] #239 exact CI 46399094653 and Android visual 46399094511 passed, including ANDROID_CATALOGUE_CARD_GEOMETRY_PASS, ANDROID_EQUAL_EVENT_CARD_GEOMETRY_PASS and ANDROID_HEADER_THEME_GRID_PASS. Merged 2566fa1; main CI 46402644724 and artifact 46402644570 passed. Runtime preservation 46404940728 dispatched. APK 46403263347 pending at checkpoint.
-- [x] #240 live vacancy title/employer/city search integrated with #239, CI 46402696834 and artifact 46402696835 passed. Merged 0024cf4; combined main verification pending.
-- [ ] #238 reconciled against 0024cf4: retain verified text slots, pinned price/quote footer, category icons and search clients, add explicitly labeled editorial featured service rails. No billing. Re-run CI; HTTP lifecycle and SQL migration acceptance outstanding. Do not apply featured-service schema until release gates pass.
-- [ ] Remaining authenticated device acceptance, physical QR scanning and production backup/restore, external provider and load gates.
+# Active execution order — 2026-11-30
+This checkpoint supersedes older delivery-status notes below; retain historical notes as evidence. Source completion, staging release and physical/production certification are distinct.
+- [x] P0 purchase request confirmation and exact private details (#241): CI/browser/authorization green, web deployed, latest Android QA 0fca2b3 published.
+- [x] P0 Android release discovery (#242): complete bounded release pagination; main CI/artifact verified and staging updater advertises 0fca2b3.
+- [x] P0 purchase request entrypoints (#243): CI rerun passed after transient KYC socket reset; merged ac0d16b, main CI 46434070094 and artifact 46434069778 passed. Deployment of combined latest release outstanding.
+- [x] P0 paid promotion safety (#244): branch CI 46434016142 passed; merged a4e0942. Certified billing gate stays false, future ledger batches isolated, no real charge. Main deployment verification outstanding.
+- [ ] P0 finish combined release and verify APK/updater, health and anonymous request denial.
+- [ ] P1 purchase history pagination (#245): bounded 50-item pages, scoped cursor, older/newer/latest controls, foreign/malformed cursor and 52 equal-time synthetic rows. CI and release pending.
+- [ ] P1 featured services (#238), reconciled with pagination and paid billing guard: source reconciliation and repeat migration rehearsal passed at 1b6f902, CI 46433449071. Still require authenticated lifecycle acceptance, visual review and staging migration/restore guard; no paid promotion.
+- [ ] P1 review remaining old PRs for unique work versus superseded implementations; do not blindly merge historical source. Preserve all evidence.
+- [ ] P1 continue native/web parity audit, notifications and media delivery, organizer and buyer/seller lifecycle. Record acceptance by vertical slice.
+- [ ] P0 external launch gates: physical QR/device/call/push acceptance, signed iOS provisioning, offsite restore, provider sandbox and settlement certification, load tests. No live payment or unverified commercial fulfillment.
+- [ ] Runtime retention: verify recoverability, active references and rollback set; separate destructive cleanup approval.
 
 ## 2026-11-30 — Android updater pagination
-- [ ] Fix release discovery: newest APK 0024cf4 was at position 21 in a repository with 114 releases. Fetch bounded complete pages (100 items, at most five pages), filter verified QA assets and select newest by publication date. Fail closed on incomplete scan; preserve existing cache, timeout, approved asset and repository checks. Verify unit tests and staging updater after deployment.
+- [x] Fix release discovery: newest APK 0024cf4 was at position 21 in a repository with 114 releases. Fetch bounded complete pages (100 items, at most five pages), filter verified QA assets and select newest by publication date. Fail closed on incomplete scan; preserve existing cache, timeout, approved asset and repository checks. Verify unit tests and staging updater after deployment. Released: #242 merged 0fca2b3, main CI 46427470147, artifact 46427470054, APK 46428232402 and live updater verified.
 
 ## 2026-11-30 — purchase confirmation and exact request tracking
-- [ ] Separate submitted confirmation from empty cart on mobile and web. Direct View request details and All purchase requests buttons; no disabled checkout form after success.
-- [ ] Private exact-ID request detail with buyer/store-owner authorization, no-store caching, immutable reviewed items and total, status and reference, stock/payment truth. History shortcuts in account/shop/cart. No payment activation or schema migration.
-- [ ] Initial CI found a missing button import and old success-copy assertion; corrected both. Existing isolated marketplace smoke now verifies exact buyer and seller reads, unrelated 404, anonymous 401, missing 404 and private-field exclusion. Verify revised CI and publish matching backend and APK. 
+- [x] Separate submitted confirmation from empty cart on mobile and web. Direct View request details and All purchase requests buttons; no disabled checkout form after success. Released in #241, web 542c6a4 and Android 0fca2b3.
+- [x] Private exact-ID request detail with buyer/store-owner authorization, no-store caching, immutable reviewed items and total, status and reference, stock/payment truth. History shortcuts in account/shop/cart. No payment activation or schema migration. Released in #241; exact buyer/seller and foreign access tests passed. Additional permanent web shortcuts #243 merged, deployment pending.
+- [x] Initial CI found a missing button import and old success-copy assertion; corrected both. Existing isolated marketplace smoke now verifies exact buyer and seller reads, unrelated 404, anonymous 401, missing 404 and private-field exclusion. Verify revised CI and publish matching backend and APK.  Corrected; branch and main CI passed, matching web and APK published.
 
 ## 2026-11-30 — owner catalogue and live-search follow-up
 - [ ] Native/web discovery product/service/jobs teaser title slots, pinned price/action baseline, compact native Host an event/My stores row, product and store directory cards; verify CI and physical font scaling.
-- [ ] Native/web message search: immediate local filtering, eligible connections after two characters, 250ms debounce, cancellation, clear/retry and privacy/rate limits.
-- [ ] Jobs Android ba7387b uses a route missing from deployed 8aab512 web; STAGING fixed: fresh protected backup restored into an isolated local cluster, exact additive SQL rehearsed twice and applied; verified runtime ba7387b healthy, public jobs HTTP 200 empty list and owner list anonymous 401. Offsite recovery evidence remains a production launch gate.
+- [x] Native/web message search: immediate local filtering, eligible connections after two characters, 250ms debounce, cancellation, clear/retry and privacy/rate limits. Released in 2566fa1; physical-device acceptance separately outstanding.
+- [x] Jobs Android ba7387b uses a route missing from deployed 8aab512 web; STAGING fixed: fresh protected backup restored into an isolated local cluster, exact additive SQL rehearsed twice and applied; verified runtime ba7387b healthy, public jobs HTTP 200 empty list and owner list anonymous 401. Offsite recovery evidence remains a production launch gate. Staging remediation complete; production offsite recovery remains open.
 - [ ] Marketplace and service directories now auto-search on typed input, maintain explicit location action, and reserve grid title/metadata slots. Mixed-title synthetic browser and emulator geometry checks plus partial contact matching smoke added. Featured-services integration and physical device acceptance remain open.
 
 # 2026-11-30 — owner phone follow-up: equal cards and ticket QR
 - [ ] Native/web event teasers: fixed height, two-line ellipsis, anchored footer, retain landscape small categories and comparison controls. Verify mixed title lengths and font scales. Mixed-title Android fixture and web footer geometry assertions added; old nav-parity expectation corrected.
 - [ ] Ticket modal: full selectable signed payload, responsive scroll, high correction and four-module quiet zone on web, native high correction and padding, local event artwork centered at 12% with plain QR fallback. Never alter signed payload. Legacy cached web QR remains undecorated. Independent synthetic QR decoding added in GitHub CI; actual camera scan acceptance on representative devices still required before certifying decorated QR.
-- [ ] Six functional Create cards on native and mobile web. Use existing event check-in while reviewed job publication is still gated; no dead vacancy link. Mobile web Create tab replaces Reels tab; Reels remains accessible via Create and Discover.
-- [ ] Verify branch CI, visual geometry, QR decode, publish exact APK and staging runtime. No migration or payment changes in this slice.
+- [x] Six functional Create cards on native and mobile web. Use existing event check-in while reviewed job publication is still gated; no dead vacancy link. Mobile web Create tab replaces Reels tab; Reels remains accessible via Create and Discover. Released in 8aab512 and subsequent APK.
+- [x] Verify branch CI, visual geometry, QR decode, publish exact APK and staging runtime. No migration or payment changes in this slice. Verified in #237; physical QR scanning remains outstanding.
 
 # iEventPlux execution backlog
 
@@ -30,7 +38,7 @@ Maintain this file as the public, sanitized engineering checkpoint. Keep credent
 
 ## 2026-11-30 — reviewed vacancies and Android delivery
 - [x] Android QA 54eeb00 published (46370711523); public update endpoint verified. PR #236 exact CI 46372051412 and Android visual 46372051631 passed; merged 54ab1be; main CI 46377818529 passed and APK build 46378339041 dispatched.
-- [ ] PR #235 reviewed job publication: web owner/admin/public interfaces and native public directory and detail; only approved eligible jobs appear in homepage previews. Final branch CI, isolated database/HTTP authorization tests, abuse reporting, native publishing, migration rehearsal and release still required.
+- [x] PR #235 reviewed job publication: web owner/admin/public interfaces and native public directory and detail; only approved eligible jobs appear in homepage previews. Final branch CI, isolated database/HTTP authorization tests, abuse reporting, native publishing, migration rehearsal and release still required. Completed engineering and staging rollout ba7387b; no published real vacancies at verification.
 - [ ] Promoted services remain separate; provider and payment gates unchanged.
 
 ## 2026-11-30 — owner phone acceptance follow-up

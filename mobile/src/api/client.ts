@@ -931,7 +931,7 @@ export const api = {
     reservePurchaseStock:(id:string)=>request<unknown>('POST','/marketplace/requests/'+encodeURIComponent(id)+'/hold',{}),
     releasePurchaseStock:(id:string)=>request<unknown>('DELETE','/marketplace/requests/'+encodeURIComponent(id)+'/hold'),
     purchaseRequestDetail:(id:string,signal?:AbortSignal)=>request<import('../lib/marketplace-requests').PurchaseRequestDetail>('GET','/marketplace/requests/'+encodeURIComponent(id),undefined,signal),
-    purchaseActivity:(role:'buyer'|'seller')=>request<import('../lib/marketplace-requests').MarketplaceActivity>('GET','/marketplace/activity?role='+role),
+    purchaseActivity:(role:'buyer'|'seller',cursor?:string)=>request<import('../lib/marketplace-requests').MarketplaceActivity>('GET','/marketplace/activity?role='+role+(cursor?'&cursor='+encodeURIComponent(cursor):'')),
     purchaseRequests: (slug:string) => request<PurchaseRequestHistory>('GET','/marketplace/stores/'+encodeURIComponent(slug)+'/requests'),
     createPurchaseRequest: (slug:string,body:ReturnType<typeof purchaseRequestBody>) => request<PurchaseRequestResponse>('POST','/marketplace/stores/'+encodeURIComponent(slug)+'/requests',body),
     changePrice: (id:string,priceMinor:number,expectedPriceMinor:number) => request<{variant:{id:string;priceMinor:number}}>(
