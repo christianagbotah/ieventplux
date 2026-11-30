@@ -39,9 +39,15 @@ export async function recordSandboxNotification(raw:Uint8Array,header:string,key
  if(!verifyPaystackWebhook(raw,header,keys))throw new Error('Invalid sandbox webhook signature.')
  const event=parseSandboxChargeNotification(raw)
  if(!event.reference.startsWith('TEST-'))throw new Error('Not a sandbox reference.')
+ return storeAuthenticatedSandboxNotification(event)
+}
+/** Internal only: callers must authenticate the exact raw webhook bytes first. */
+export async function storeAuthenticatedSandboxNotification(event:ReturnType<typeof parseSandboxChargeNotification>){
+ if(!event.reference.startsWith('TEST-'))throw new Error('Not a sandbox reference.')
  return db.$transaction(async tx=>{
-  const attempt=await tx.platformSandboxAttempt.findUnique({where:{reference:event.reference}})
-  if(!attempt||attempt.expectedAmountMinor!==event.amountMinor||attempt.currency!==event.currency)throw new Error('Notification does not match prepared attempt.')
+  const attempt=await tx.platformSandboxAttempt.findUnique({where:{reference:event.reference},include:{checkout:{select:{status:true}}}})
+  if(!attempt)return {status:'IGNORED' as const,fulfillmentEnabled:false as const}
+  if(!attempt.checkout||!['INITIALIZING','REDIRECTED','UNKNOWN'].includes(attempt.checkout.status)||attempt.expectedAmountMinor!==event.amountMinor||attempt.currency!==event.currency)throw new Error('Notification does not match initialized attempt.')
   await bindSandboxTransaction(tx,attempt.id,event.providerTransactionId,true)
   await tx.platformSandboxNotification.upsert({where:{dedupKey:event.dedupKey},create:{dedupKey:event.dedupKey,attemptId:attempt.id,providerTransactionId:event.providerTransactionId},update:{}})
   return {status:'NOTIFICATION_RECEIVED' as const,fulfillmentEnabled:false as const}
