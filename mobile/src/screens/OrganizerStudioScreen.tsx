@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Authenticated native organizer studio. All records are scoped by server-verified
  * accepted memberships; the client-side role badge is only a UI affordance. */
 import {useCallback,useMemo,useRef,useState} from 'react'
@@ -12,6 +13,8 @@ import type {OrganizerStudioScreenProps} from '../navigation'
 
 const WEB='https://ieventplux.lightworldtech.com/#'
 export default function OrganizerStudioScreen({navigation}:OrganizerStudioScreenProps){
+ const styles=useAdaptiveStyles(baseStyles)
+
   const {status}=useSession()
   const [orgs,setOrgs]=useState<Membership[]>([])
   const [orgId,setOrgId]=useState<string|null>(null)
@@ -129,7 +132,7 @@ export default function OrganizerStudioScreen({navigation}:OrganizerStudioScreen
     ListFooterComponent={hasMore?<Pressable accessibilityRole="button" disabled={loadingMore} onPress={()=>void load(page+1,false)} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore?'Loading…':'Load more events'}</Text></Pressable>:selected?<Pressable accessibilityRole="button" onPress={()=>void openWeb('/organizer')} style={styles.fullStudio}><Text style={styles.fullStudioText}>Advanced ticketing, lineup, team & payouts  ↗</Text></Pressable>:null}
   />
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:theme.colors.bg},content:{paddingHorizontal:10,paddingTop:10,paddingBottom:24},
   header:{gap:8,marginBottom:6},hero:{backgroundColor:mobileDesign.forestDeep,padding:12,borderRadius:14,marginBottom:8,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.19,shadowRadius:19,shadowOffset:{width:0,height:10},elevation:5},
   kicker:{color:'#aee7d7',fontSize:10,fontWeight:'900',letterSpacing:1.2},heroTitle:{color:'#fff',fontSize:23,lineHeight:29,fontWeight:'800',marginTop:6,letterSpacing:-.5},

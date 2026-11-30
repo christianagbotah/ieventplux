@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Premium native confirmation modal: shared for votes, moderation, consent. */
 import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native'
 import {mobileDesign} from '../ui/PremiumUI'
@@ -11,6 +12,8 @@ export type ActionPrompt={
 }
 
 export function ActionDialog({prompt,onDismiss,busy=false}:{prompt:ActionPrompt|null;onDismiss:()=>void;busy?:boolean}){
+ const styles=useAdaptiveStyles(baseStyles)
+
   const {fontScale,width}=useWindowDimensions()
   const stacked=fontScale>=1.3||width<360
   return <Modal transparent visible={Boolean(prompt)} animationType="fade"
@@ -35,7 +38,7 @@ export function ActionDialog({prompt,onDismiss,busy=false}:{prompt:ActionPrompt|
     </View>
   </Modal>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   backdrop:{flex:1,justifyContent:'center',alignItems:'center',paddingHorizontal:14,backgroundColor:'rgba(9,21,33,.70)'},
   panel:{width:'100%',maxWidth:380,borderRadius:22,maxHeight:'85%',flexGrow:0,backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,
     shadowColor:mobileDesign.shadow,shadowOpacity:.19,shadowRadius:24,shadowOffset:{width:0,height:12},elevation:12},

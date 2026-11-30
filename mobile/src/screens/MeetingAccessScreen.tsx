@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Native mobile meeting access: explicitly checks OS permissions using Expo's
  * native APIs and opens the secure web meeting in the system browser.
@@ -25,6 +26,8 @@ type MeetingData = Awaited<ReturnType<typeof api.meetings.forEvent>>
 type LoadState = { status: 'loading' } | { status: 'error'; reason: string } | { status: 'ready'; data: MeetingData }
 
 export default function MeetingAccessScreen({ route, navigation }: MeetingAccessScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles)
+
   const { eventId } = route.params
   const [camera, askCamera, readCamera] = useCameraPermissions()
   const [microphone, askMicrophone, readMicrophone] = useMicrophonePermissions()
@@ -253,7 +256,7 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
   </ScrollView>
 }
 
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:10,paddingBottom:24,gap:8},
   heading:{backgroundColor:mobileDesign.forestDeep,borderRadius:14,padding:12,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.2,shadowRadius:18,shadowOffset:{width:0,height:10},elevation:5},
   heroTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},heroSymbol:{fontSize:25,color:mobileDesign.gold},
