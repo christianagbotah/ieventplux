@@ -66,7 +66,9 @@ test('cart review is visible and checkout submits only a server-reviewed non-pay
  }
  expect(web).toContain('Proceed to checkout')
  expect(native).toContain('Review purchase request')
- expect(native).toContain('No payment collected')
+ expect(native).toContain('No payment has been collected')
+ expect(native).toContain('View request details')
+ expect(web).toContain('View request details')
  expect(web).toContain('useShopBasket(scope,slug)')
  expect(native).toContain('useNativeBasket(scope,slug)')
  expect(contents('portal/AppPortal.tsx')).toContain("case 'cart':")

@@ -36,6 +36,7 @@ const ServiceDirectory = lazy(() => import('./views/ServiceDirectory'))
 const MarketplaceExplore = lazy(() => import('./views/MarketplaceExplore'))
 const MarketplaceStorefront = lazy(() => import('./views/MarketplaceStorefront'))
 const MarketplaceCart = lazy(() => import('./views/MarketplaceCart'))
+const PurchaseRequests=lazy(()=>import('./views/PurchaseRequests'))
 const MarketplaceSellerStudio = lazy(() => import('./views/MarketplaceSellerStudio'))
 const EffectsStudio = lazy(() => import('./views/EffectsStudio'))
 const OrgProfile = lazy(() => import('./views/OrgProfile'))
@@ -227,6 +228,8 @@ export default function AppPortal() {
         return <JobStudio key={user?.id??'guest'}/>
       case 'shop':
         return param ? <MarketplaceStorefront key={param+':'+(user?.id??'guest')} slug={param} initialCartOpen={route.query.get('cart')==='1'} productId={route.query.get('product')??undefined} /> : <MarketplaceExplore />
+      case 'purchase-requests':
+        return <PurchaseRequests key={(user?.id??'guest')+':'+(param??'list')} id={param}/>
       case 'cart':
         return <MarketplaceCart />
       case 'services':

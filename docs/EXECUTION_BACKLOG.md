@@ -1,3 +1,8 @@
+## 2026-11-30 — purchase confirmation and exact request tracking
+- [ ] Separate submitted confirmation from empty cart on mobile and web. Direct View request details and All purchase requests buttons; no disabled checkout form after success.
+- [ ] Private exact-ID request detail with buyer/store-owner authorization, no-store caching, immutable reviewed items and total, status and reference, stock/payment truth. History shortcuts in account/shop/cart. No payment activation or schema migration.
+- [ ] Initial CI found a missing button import and old success-copy assertion; corrected both. Existing isolated marketplace smoke now verifies exact buyer and seller reads, unrelated 404, anonymous 401, missing 404 and private-field exclusion. Verify revised CI and publish matching backend and APK. 
+
 ## 2026-11-30 — owner catalogue and live-search follow-up
 - [ ] Native/web discovery product/service/jobs teaser title slots, pinned price/action baseline, compact native Host an event/My stores row, product and store directory cards; verify CI and physical font scaling.
 - [ ] Native/web message search: immediate local filtering, eligible connections after two characters, 250ms debounce, cancellation, clear/retry and privacy/rate limits.

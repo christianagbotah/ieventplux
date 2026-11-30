@@ -929,6 +929,7 @@ export const api = {
     preparePurchaseCheckout:(id:string,totalMinor:number)=>request<{checkoutEnabled:false;paymentCollected:false}>('POST','/marketplace/requests/'+encodeURIComponent(id)+'/checkout-draft',{expectedTotalMinor:totalMinor}),
     reservePurchaseStock:(id:string)=>request<unknown>('POST','/marketplace/requests/'+encodeURIComponent(id)+'/hold',{}),
     releasePurchaseStock:(id:string)=>request<unknown>('DELETE','/marketplace/requests/'+encodeURIComponent(id)+'/hold'),
+    purchaseRequestDetail:(id:string,signal?:AbortSignal)=>request<import('../lib/marketplace-requests').PurchaseRequestDetail>('GET','/marketplace/requests/'+encodeURIComponent(id),undefined,signal),
     purchaseActivity:(role:'buyer'|'seller')=>request<import('../lib/marketplace-requests').MarketplaceActivity>('GET','/marketplace/activity?role='+role),
     purchaseRequests: (slug:string) => request<PurchaseRequestHistory>('GET','/marketplace/stores/'+encodeURIComponent(slug)+'/requests'),
     createPurchaseRequest: (slug:string,body:ReturnType<typeof purchaseRequestBody>) => request<PurchaseRequestResponse>('POST','/marketplace/stores/'+encodeURIComponent(slug)+'/requests',body),
