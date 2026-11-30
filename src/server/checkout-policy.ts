@@ -1,5 +1,21 @@
 import { errors } from './api'
 
+// Deliberately below PostgreSQL's signed 32-bit Int limit. Bound gross,
+// discounts and net independently, not only the discounted order total.
+export const MAX_CHECKOUT_MINOR = 2_000_000_000
+export function checkedMinor(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 0 || value > MAX_CHECKOUT_MINOR) throw errors.badRequest('Order amount is invalid or too large.')
+  return value
+}
+export function promotionHasCapacity(used: number, held: number, max: number): boolean {
+  return [used, held, max].every(Number.isSafeInteger) && used >= 0 && held >= 0 && max > 0 && used < max && held < max - used
+}
+export function checkoutPromotionDiscount(subtotal: number, pctOff: number | null, amountOffMinor: number | null): number {
+  checkedMinor(subtotal)
+  if (pctOff !== null && amountOffMinor === null && Number.isSafeInteger(pctOff) && pctOff >= 1 && pctOff <= 90) return Math.round(subtotal * pctOff / 100)
+  if (pctOff === null && amountOffMinor !== null && Number.isSafeInteger(amountOffMinor) && amountOffMinor > 0) return Math.min(checkedMinor(amountOffMinor), subtotal)
+  throw errors.badRequest('Invalid discount configuration.')
+}
 export interface CheckoutLine { ticketTypeId: string; qty: number }
 
 /** Refuse duplicated and fractional line items *before* touching inventory.
@@ -26,7 +42,13 @@ export function normalizeCheckoutLines(items: unknown): CheckoutLine[] {
  * snapshotted to the order, not recomputed after organizer policy changes.
  */
 export function checkoutLinePrice(unitMinor: number, qty: number, groupMinQty: number | null, groupPctOff: number | null) {
-  const grossMinor = unitMinor * qty
+  checkedMinor(unitMinor)
+  if (!Number.isSafeInteger(qty) || qty < 1 || qty > 10) throw errors.badRequest('Invalid ticket quantity.')
+  if (!(groupMinQty === null && groupPctOff === null) &&
+      !(unitMinor > 0 && groupMinQty !== null && groupPctOff !== null && Number.isSafeInteger(groupMinQty) && groupMinQty >= 2 && groupMinQty <= 10 && Number.isSafeInteger(groupPctOff) && groupPctOff >= 1 && groupPctOff <= 90)) {
+    throw errors.badRequest('Invalid group ticket pricing.')
+  }
+  const grossMinor = checkedMinor(unitMinor * qty)
   const discountMinor = groupMinQty && groupPctOff && qty >= groupMinQty ? Math.round((grossMinor * groupPctOff) / 100) : 0
   return { grossMinor, discountMinor, lineTotalMinor: grossMinor - discountMinor }
 }

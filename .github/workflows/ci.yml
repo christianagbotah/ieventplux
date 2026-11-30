@@ -169,6 +169,9 @@ jobs:
       - name: Provider health reconciles administrator-saved credentials
         run: bun test src/server/provider-health.test.ts
 
+      - name: Ticket checkout money and promotion capacity policy
+        run: bun test src/server/checkout-policy.test.ts src/server/ticket-sales-policy.test.ts
+
       - name: Push schema + seed
         run: |
           bunx prisma db push --accept-data-loss
@@ -297,6 +300,11 @@ jobs:
 
       - name: Check-in replay isolation with synthetic admission record
         run: bun run scripts/checkin-replay-scope-smoke.ts
+
+      - name: Concurrent finite checkout promotion holds (isolated database, no payment)
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/checkout-promotion-smoke.ts
 
       - name: Free RSVP confirmation and expiry concurrency (isolated database)
         env:
