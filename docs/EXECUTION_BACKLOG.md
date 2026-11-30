@@ -1,4 +1,5 @@
 # Active execution order — 2026-11-30
+- [ ] P1 exact private purchase notification destinations for creation, status, stock hold and checkout-review alerts on web/native; CI, release and device acceptance pending. Historical storefront alerts remain navigable.
 This checkpoint supersedes older delivery-status notes below; retain historical notes as evidence. Source completion, staging release and physical/production certification are distinct.
 - [x] P0 purchase request confirmation and exact private details (#241): CI/browser/authorization green, web deployed, latest Android QA 0fca2b3 published.
 - [x] P0 Android release discovery (#242): complete bounded release pagination; main CI/artifact verified and staging updater advertises 0fca2b3.
