@@ -1,3 +1,4 @@
+import PurchaseRequestsScreen from './src/screens/PurchaseRequestsScreen'
 import JobStudioScreen from './src/screens/JobStudioScreen'
 import JobsScreen from './src/screens/JobsScreen'
 import {ThemeToggle} from './src/components/ThemeToggle'
@@ -126,6 +127,7 @@ const AdaptiveServiceEnquiries=withDarkSurface(ServiceEnquiriesScreen)
 const AdaptiveTransportCharterPlanner=withDarkSurface(TransportCharterPlannerScreen)
 const AdaptiveTransportDriverRoster=withDarkSurface(TransportDriverRosterScreen)
 const AdaptiveMarketplace=withDarkSurface(MarketplaceScreen)
+const AdaptivePurchaseRequests=withDarkSurface(PurchaseRequestsScreen)
 
 const AdaptiveLogin=withDarkSurface(LoginScreen)
 
@@ -236,6 +238,7 @@ function AppRoutes() {
       <Stack.Screen name="TransportCharterPlanner" component={AdaptiveTransportCharterPlanner} options={{title:'Group travel'}}/>
       <Stack.Screen name="TransportDriverRoster" component={AdaptiveTransportDriverRoster} options={{title:'Driver assignments'}}/>
       <Stack.Screen name="Services" component={AdaptiveServices} options={{ title: 'Local services' }} />
+      <Stack.Screen name="PurchaseRequests" component={AdaptivePurchaseRequests} options={{title:"Purchase requests"}}/>
       <Stack.Screen name="Marketplace" component={AdaptiveMarketplace} options={{ title: 'Shop & discover' }} />
       <Stack.Screen name="MarketplaceStore" component={AdaptiveMarketplaceStore} options={{ title: 'Storefront' }} />
       <Stack.Screen name="NativeMeeting" component={NativeMeetingLoader} options={{ headerShown: false, gestureEnabled: false, statusBarStyle: 'light' }} />

@@ -497,6 +497,7 @@ jobs:
           bun run db:seed
           bash scripts/verify-personal-meeting-migration.sh
           bash scripts/verify-job-publication-migration.sh
+          bash scripts/verify-featured-service-migration.sh
           for key in APP_SECRET MEETING_SFU_API_KEY MEETING_SFU_API_SECRET; do
             value="$(openssl rand -hex 48)"
             echo "::add-mask::$value"

@@ -19,7 +19,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function latestAndroidQaRelease(input: unknown): AndroidQaRelease | null {
   if (!Array.isArray(input)) return null
   const releases: AndroidQaRelease[] = []
-  for (const release of input.slice(0, 30)) {
+  for (const release of input) {
     if (!isRecord(release) || release.draft !== false || release.prerelease !== true) continue
     const tag = release.tag_name
     if (typeof tag !== 'string' || !/^android-qa-[a-f0-9]{7,40}$/.test(tag)) continue
@@ -45,4 +45,17 @@ export function latestAndroidQaRelease(input: unknown): AndroidQaRelease | null 
   }
   releases.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
   return releases[0] ?? null
+}
+
+/** Enumerate the bounded repository release index before choosing by publication time. */
+export async function readAndroidQaReleasePages(fetchPage:(page:number)=>Promise<{items:unknown;hasNext:boolean}>):Promise<AndroidQaRelease|null>{
+ const releases:unknown[]=[]
+ for(let page=1;page<=5;page++){
+  const result=await fetchPage(page)
+  if(!Array.isArray(result.items)||result.items.length>100)throw new Error('Invalid release index page')
+  releases.push(...result.items)
+  if(!result.hasNext)return latestAndroidQaRelease(releases)
+ }
+ // Never offer an older APK as the latest when the bounded scan is incomplete.
+ throw new Error('Release index exceeds supported scan limit')
 }

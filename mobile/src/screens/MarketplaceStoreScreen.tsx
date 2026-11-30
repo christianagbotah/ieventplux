@@ -184,10 +184,11 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
         shownProducts.map(item=><ProductCard key={item.id} item={item} basket={basket} onChangeQty={changeQuantity} onAddToCart={addToCart} canSelect={!detail.canManage} selectionLocked={checkoutLocked} onStock={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?openStock:undefined} onPublish={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?()=>askManage(item.status==='ACTIVE'?'Unpublish product?':'Publish product?',item.status==='ACTIVE'?'The item will be hidden from buyers.':'The item will become available for discovery when the store is published.',()=>api.marketplace.publishProduct(item.id,item.status==='ACTIVE'?'DRAFT':'ACTIVE'),'Product status saved.'):undefined} manageBusy={manageBusy} onEditPrice={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?(v)=>{setPriceVariant(v);setPriceText((v.priceMinor/100).toFixed(2));setPriceError('')}:undefined}/>)}
     </>:null}
     {detail&&!detail.canManage?<Modal visible={cartOpen} animationType="slide" onRequestClose={()=>{if(!submitting)setCartOpen(false)}} accessibilityViewIsModal><SafeAreaView style={styles.screen} edges={['top','bottom']} accessibilityViewIsModal>
-      <View style={styles.cartHeader}><View style={{flex:1}}><Text style={styles.basketTitle}>My cart</Text><Text style={styles.basketInfo}>{store?.name}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close cart" disabled={submitting} onPress={()=>setCartOpen(false)} style={styles.cartClose}><Text style={styles.reloadText}>Close</Text></Pressable></View>
+      <View style={styles.cartHeader}><View style={{flex:1}}><Text style={styles.basketTitle}>{submitted&&!selected.length?"Request submitted":"My cart"}</Text><Text style={styles.basketInfo}>{store?.name}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close cart" disabled={submitting} onPress={()=>setCartOpen(false)} style={styles.cartClose}><Text style={styles.reloadText}>Close</Text></Pressable></View>
       <ScrollView contentContainerStyle={styles.content}><View style={styles.basketPanel}>
-      {submitted?<View accessibilityLiveRegion="polite"><Text style={styles.basketTitle}>Purchase request submitted</Text><Text style={styles.basketInfo}>Reference: {submitted}. Awaiting seller confirmation. No payment collected.</Text></View>:null}
-      {!selected.length&&!submitted?<Text style={styles.basketInfo}>Your cart is empty. Add a product to get started.</Text>:null}
+      {submitted?<View accessibilityLiveRegion="polite" style={styles.successPanel}><View style={styles.successIcon}><Text style={styles.successTick}>✓</Text></View><Text style={styles.basketTitle}>Purchase request sent</Text><LabelPill label="Awaiting seller confirmation" tone="mint"/><Text style={styles.basketInfo}>Your request is saved under My purchase requests. No payment has been collected.</Text><Text style={styles.basketKicker}>REFERENCE</Text><Text selectable style={styles.basketInfo}>{submitted}</Text><PremiumButton label="View request details" onPress={()=>{setCartOpen(false);navigation.navigate('PurchaseRequests',{id:submitted})}}/><PremiumButton secondary label="All purchase requests" onPress={()=>{setCartOpen(false);navigation.navigate('PurchaseRequests')}}/></View>:null}
+      {selected.length>0?<>
+      
       <Text style={styles.basketKicker}>YOUR CART</Text>
       <Text style={styles.basketTitle}>Review your cart</Text>
       <Text style={styles.basketInfo}>{cartCount} units · {selected.length} selected options. No stock is held.</Text>
@@ -216,6 +217,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
         {user?<PremiumButton label={submitting?'Submitting…':'Submit purchase request'} disabled={checkoutLocked} onPress={()=>void submitCheckout()}/>:<PremiumButton label="Sign in to submit request" onPress={()=>{setCartOpen(false);navigation.navigate('Login',{returnTo:'Marketplace'})}}/>}
       </View>:null}
       {!quote?<Text style={styles.basketInfo}>Review current prices before requesting seller confirmation. No payment or delivery is arranged here.</Text>:null}
+      </>:!submitted?<View style={{gap:10}}><TileGlyph kind="store" size={48}/><Text style={styles.basketTitle}>Your cart is empty</Text><Text style={styles.basketInfo}>Add products to start a purchase request.</Text>{user&&<PremiumButton secondary label="My purchase requests" onPress={()=>{setCartOpen(false);navigation.navigate('PurchaseRequests')}}/>}</View>:null}
     </View></ScrollView><View style={styles.cartBar}><PremiumButton label="Continue shopping" secondary disabled={submitting} onPress={()=>setCartOpen(false)}/></View></SafeAreaView></Modal>:null}
     {detail&&user?<MarketplaceRequests userId={user.id} key={user.id+':'+slug+':'+detail.canManage} slug={slug} seller={detail.canManage} quote={null} onInventoryChanged={load} onSubmitted={()=>{}}/>:null}
     {detail&&!user?<Text style={styles.basketInfo}>Sign in to submit purchase requests.</Text>:null}
@@ -336,6 +338,7 @@ const baseStyles=StyleSheet.create({
   qtyButton:{height:44,width:44,borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,backgroundColor:'#f5faf7',alignItems:'center',justifyContent:'center'},
   qtyDisabled:{opacity:.35},qtyGlyph:{fontSize:21,fontWeight:'900',color:mobileDesign.emerald},
   qtyText:{fontSize:13,fontWeight:'900',color:mobileDesign.ink,minWidth:26,textAlign:'center'},
+  successPanel:{gap:12},successIcon:{width:48,height:48,borderRadius:24,alignItems:'center',justifyContent:'center',backgroundColor:mobileDesign.emerald},successTick:{color:'#fff',fontSize:26,fontWeight:'800'},
   basketPanel:{padding:14,backgroundColor:'#fff',borderRadius:18,gap:12},
   basketKicker:{fontSize:10,fontWeight:'900',letterSpacing:1.1,color:mobileDesign.emerald},
   basketTitle:{fontSize:19,lineHeight:25,fontWeight:'900',color:mobileDesign.ink},

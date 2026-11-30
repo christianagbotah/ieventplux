@@ -58,6 +58,7 @@ export type RootStackParamList = {
   TransportDriverRoster: undefined
   ServiceEnquiries: {providerId?:string;providerName?:string} | undefined
   Marketplace: undefined
+  PurchaseRequests: {id?:string}|undefined
   MarketplaceStore: { slug: string; cart?: boolean; productId?:string }
   /** Native LiveKit client in a custom development build only; token stays in RAM. */
   NativeMeeting: {
