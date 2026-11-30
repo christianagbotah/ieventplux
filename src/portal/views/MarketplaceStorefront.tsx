@@ -378,10 +378,10 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
     {!data.canManage&&<><div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-30 md:bottom-6 md:right-6"><Button onClick={openCart} className="gap-2 shadow-lg" aria-label={'Open shopping cart ('+cartCount+')'}><ShoppingCart className="size-5"/><span>Cart ({cartCount})</span>{cartCount>0&&<span className="border-l border-primary-foreground/30 pl-2">{price(estimate)}</span>}</Button></div>
     <Dialog open={cartOpen} onOpenChange={open=>{if(!submitting)setCartOpen(open)}}>
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-lg flex-col gap-2 overflow-y-auto">
-      <DialogHeader><DialogTitle><ShoppingCart className="mr-2 inline size-5"/>Your cart · {data.store.name}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle><ShoppingCart className="mr-2 inline size-5"/>{submitted&&!lines.length?"Request submitted":"Your cart"} · {data.store.name}</DialogTitle></DialogHeader>
       <section className="space-y-2" aria-label="Basket price and stock review">
-      {submitted&&<div role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-3"><strong>Purchase request submitted</strong><p className="break-all text-xs">Reference: {submitted}</p><p className="text-sm">Awaiting seller confirmation. No payment has been collected.</p><Button size="sm" variant="outline" onClick={()=>navigate('/cart')}>Track purchase request</Button></div>}
-      {!lines.length&&!submitted&&<p className="py-6 text-center text-sm text-muted-foreground">Your cart is empty. Add a product to get started.</p>}
+      {submitted&&<div role="status" className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4"><CheckCircle2 className="size-9 text-primary"/><h2 className="text-xl font-bold">Purchase request sent</h2><Badge variant="secondary">Awaiting seller confirmation</Badge><p className="text-sm text-muted-foreground">Your request is saved under My purchase requests. No payment has been collected.</p><p className="break-all text-xs">Reference: {submitted}</p><div className="flex flex-wrap gap-2"><Button onClick={()=>{setCartOpen(false);navigate('/purchase-requests/'+encodeURIComponent(submitted))}}>View request details</Button><Button variant="outline" onClick={()=>{setCartOpen(false);navigate('/purchase-requests')}}>All purchase requests</Button></div></div>}
+      {lines.length>0?<>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-lg font-extrabold">Your cart</h2>
           <p className="mt-1 text-xs text-muted-foreground">{cartCount} units across {lines.length} options · Stock and prices checked on the server</p></div>
@@ -412,6 +412,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
         {user?<Button className="w-full" disabled={checkoutLocked} onClick={()=>void submitCheckout()}>{submitting?'Submitting…':'Submit purchase request'}</Button>:<Button className="w-full" onClick={()=>navigate('/signin?continue=%2Fcart')}>Sign in to submit request</Button>}
       </div>}
       {!quote&&<p className="mt-3 text-xs text-muted-foreground">Add available products to your cart, then check the live catalogue. No inventory is held and no order or payment will be created.</p>}
+      </>:!submitted?<div className="space-y-3 py-5 text-center"><p className="font-bold">Your cart is empty</p><p className="text-sm text-muted-foreground">Add products to start a purchase request.</p>{user&&<Button variant="outline" onClick={()=>{setCartOpen(false);navigate('/purchase-requests')}}>My purchase requests</Button>}</div>:null}
     </section><DialogFooter><Button variant="outline" disabled={submitting} onClick={()=>setCartOpen(false)}>Continue shopping</Button></DialogFooter></DialogContent></Dialog></>}
     {data.canManage&&<MarketplacePaymentSettings key={slug} slug={slug}/>}
     {user&&<div ref={requestsRef} className="scroll-mt-20"><MarketplaceRequests key={user.id+':'+slug+':'+data.canManage} slug={slug} seller={data.canManage} quote={null} onInventoryChanged={load} onSubmitted={()=>{}}/></div>}

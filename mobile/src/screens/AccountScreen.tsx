@@ -68,6 +68,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
     <View style={styles.toolsSection}>
       <SectionHeading title="Settings & tools"/>
       <View style={styles.menu}>
+        <MenuRow kind="store" title="My purchase requests" detail="Track requests and seller updates" onPress={()=>navigation.navigate('PurchaseRequests')}/><View style={styles.menuDivider}/>
         <MenuRow kind="store" title="Advanced organizer tools" detail="Tickets, lineup, team & financial settings" web onPress={()=>void openPortal('/organizer')}/>
         <View style={styles.menuDivider}/>
         <MenuRow kind="settings" title="Edit profile" detail="Photo, banner and personal information" onPress={()=>navigation.navigate('EditProfile')}/>

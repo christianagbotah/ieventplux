@@ -186,6 +186,15 @@ try{
  const submitted=await send('POST',requestPath,stranger,orderBody)
  assert(submitted.status===201&&submitted.data.request.status==='REQUESTED'&&submitted.data.checkoutEnabled===false&&submitted.data.inventoryReserved===false,
    'buyer persists an explicitly non-binding purchase request')
+ const exactPath='/marketplace/requests/'+submitted.data.request.id
+ const buyerDetail=await send('GET',exactPath,stranger)
+ assert(buyerDetail.status===200&&buyerDetail.data.request.id===submitted.data.request.id&&buyerDetail.data.request.totalMinor===70000&&buyerDetail.data.request.items[0].quantity===2&&!buyerDetail.data.seller&&!buyerDetail.data.paymentCollected,'buyer opens exact immutable request details')
+ const sellerDetail=await send('GET',exactPath,owner)
+ assert(sellerDetail.status===200&&sellerDetail.data.seller,'store owner opens incoming request')
+ assert(!('buyerId' in buyerDetail.data.request)&&!('ownerId' in buyerDetail.data.request.store),'request detail excludes account identifiers')
+ assert((await send('GET',exactPath,third)).status===404,'unrelated buyer cannot access exact request')
+ assert((await send('GET',exactPath)).status===401,'anonymous exact request lookup denied')
+ assert((await send('GET','/marketplace/requests/missing-request',stranger)).status===404,'missing request has same unavailable response')
  const duplicate=await send('POST',requestPath,stranger,orderBody)
  assert(duplicate.status===200&&duplicate.data.replayed===true&&duplicate.data.request.id===submitted.data.request.id,'duplicate purchase request is idempotent')
  const initialNotices=await db.notification.findMany({where:{link:notificationLink,type:'MARKETPLACE_REQUEST'}})
