@@ -324,6 +324,11 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/checkout-promotion-smoke.ts
 
+      - name: Checkout initiation and callback queue concurrency (isolated database)
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/checkout-initiation-fence-smoke.ts
+
       - name: Payout reservation and settlement concurrency (isolated simulator)
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
