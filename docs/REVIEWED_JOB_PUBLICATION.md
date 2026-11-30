@@ -11,3 +11,5 @@ Native public vacancy directory and detail, paginated public browse and real-dat
 Native employer studio now includes authenticated entry, active owner dropdown, bounded form with Ghana closing date, submission status and confirmed withdrawal. Server remains authoritative for verified organization eligibility. Applicant reports, isolated integration/migration acceptance and release remain pending.
 
 Abuse reports: signed-in public vacancy detail can submit a bounded reason; repeat open reports are deduplicated; private administrator review shows counts; rejection or owner withdrawal resolves open reports. Existing moderation ledger reused. Isolated seeded HTTP smoke covers real authentication, role/elevation gates, pending/public projections, reports and withdrawal. Migration rehearsal and live deployment remain pending.
+
+Dedicated review now prevents generic moderation bypass, permits elevated independent dismissal of reports, and supports password confirmation in the review workspace. Public cursor validation added. Isolated migration rehearsal applies the additive SQL twice and checks FK/status/employment/publication constraints.
