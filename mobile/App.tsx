@@ -125,6 +125,8 @@ const AdaptiveMarketplace=withDarkSurface(MarketplaceScreen)
 
 const AdaptiveLogin=withDarkSurface(LoginScreen)
 
+const AdaptiveMarketplaceStore=withDarkSurface(MarketplaceStoreScreen)
+
 function AppRoutes() {
   const {dark}=useAppearance()
   const { status, error, refresh } = useSession()
@@ -200,7 +202,7 @@ function AppRoutes() {
       <Stack.Screen name="TransportDriverRoster" component={AdaptiveTransportDriverRoster} options={{title:'Driver assignments'}}/>
       <Stack.Screen name="Services" component={AdaptiveServices} options={{ title: 'Local services' }} />
       <Stack.Screen name="Marketplace" component={AdaptiveMarketplace} options={{ title: 'Shop & discover' }} />
-      <Stack.Screen name="MarketplaceStore" component={MarketplaceStoreScreen} options={{ title: 'Storefront' }} />
+      <Stack.Screen name="MarketplaceStore" component={AdaptiveMarketplaceStore} options={{ title: 'Storefront' }} />
       <Stack.Screen name="NativeMeeting" component={NativeMeetingLoader} options={{ headerShown: false, gestureEnabled: false, statusBarStyle: 'light' }} />
     </Stack.Navigator>
   )

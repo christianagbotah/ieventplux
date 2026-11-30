@@ -1,3 +1,6 @@
+import {CatalogueGrid,CatalogueCell} from '../ui/CatalogueGrid'
+import {DiscoveryArtwork} from '../components/DiscoveryArtwork'
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Real seller catalogue; no checkout until certified provider settlement. */
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
@@ -19,6 +22,7 @@ import {LabelPill,PremiumBackdrop,PremiumButton,SectionHeading,TileGlyph,mobileD
 import type {MarketplaceStoreScreenProps} from '../navigation'
 
 export default function MarketplaceStoreScreen({route,navigation}:MarketplaceStoreScreenProps){
+ const styles=useAdaptiveStyles(baseStyles)
   const {slug}=route.params
   const [focusedProduct,setFocusedProduct]=useState(route.params.productId)
   useEffect(()=>setFocusedProduct(route.params.productId),[slug,route.params.productId])
@@ -175,6 +179,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
       <SectionHeading title={focusedProduct?"Product details":"Products & inventory"} action={focusedProduct?"All products":undefined} onAction={focusedProduct?()=>{setFocusedProduct(undefined);navigation.setParams({productId:undefined})}:undefined}/>
       {shownProducts.length===0?<View style={styles.empty}><TileGlyph kind="store" size={48}/><Text style={styles.emptyTitle}>{focusedProduct?"This product is unavailable.":"More products are on the way."}</Text>
         <Text style={styles.emptyBody}>This store has no published products yet. Check back as the seller adds new items.</Text></View>:
+        !focusedProduct&&!detail.canManage?<CatalogueGrid>{shownProducts.map(item=><CatalogueCell key={item.id}><ProductTeaser item={item} basket={basket} locked={checkoutLocked} onOpen={()=>{setFocusedProduct(item.id);navigation.setParams({productId:item.id})}} onAdd={addToCart}/></CatalogueCell>)}</CatalogueGrid>:
         shownProducts.map(item=><ProductCard key={item.id} item={item} basket={basket} onChangeQty={changeQuantity} onAddToCart={addToCart} canSelect={!detail.canManage} selectionLocked={checkoutLocked} onStock={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?openStock:undefined} onPublish={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?()=>askManage(item.status==='ACTIVE'?'Unpublish product?':'Publish product?',item.status==='ACTIVE'?'The item will be hidden from buyers.':'The item will become available for discovery when the store is published.',()=>api.marketplace.publishProduct(item.id,item.status==='ACTIVE'?'DRAFT':'ACTIVE'),'Product status saved.'):undefined} manageBusy={manageBusy} onEditPrice={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?(v)=>{setPriceVariant(v);setPriceText((v.priceMinor/100).toFixed(2));setPriceError('')}:undefined}/>)}
     </>:null}
     {detail&&!detail.canManage?<Modal visible={cartOpen} animationType="slide" onRequestClose={()=>{if(!submitting)setCartOpen(false)}} accessibilityViewIsModal><SafeAreaView style={styles.screen} edges={['top','bottom']} accessibilityViewIsModal>
@@ -232,6 +237,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   </>
 }
 function ProductCard({item,basket,onChangeQty,onAddToCart,canSelect,selectionLocked,onEditPrice,onStock,onPublish,manageBusy}:{item:NativeMarketplaceProduct;basket:Record<string,number>;onChangeQty:(id:string,next:number,available:number)=>void;onAddToCart:(v:NativeMarketplaceProduct['variants'][number])=>void;canSelect:boolean;selectionLocked:boolean;onEditPrice?: (variant:NativeMarketplaceProduct['variants'][number])=>void;onStock?:(variant:NativeMarketplaceProduct['variants'][number])=>void;onPublish?:()=>void;manageBusy:boolean}){
+ const styles=useAdaptiveStyles(baseStyles)
   const photo=item.images[0]?absoluteUrl(item.images[0]):null
   const priced=item.variants.filter(variant=>variant.priceMinor>=0)
   const from=priced.length?priced.reduce((min,v)=>v.priceMinor<min.priceMinor?v:min,priced[0]!):null
@@ -276,7 +282,13 @@ function ProductCard({item,basket,onChangeQty,onAddToCart,canSelect,selectionLoc
     </View>
   </View>
 }
-const styles=StyleSheet.create({
+function ProductTeaser({item,basket,locked,onOpen,onAdd}:{item:NativeMarketplaceProduct;basket:Record<string,number>;locked:boolean;onOpen:()=>void;onAdd:(variant:NativeMarketplaceProduct['variants'][number])=>void}){
+ const styles=useAdaptiveStyles(baseStyles),variants=item.variants.filter(v=>v.active),v=variants.length===1?variants[0]:undefined
+ const min=variants.length?variants.reduce((a,b)=>a.priceMinor<=b.priceMinor?a:b):undefined
+ return <View style={styles.card}><Pressable accessibilityRole="button" accessibilityLabel={'View product '+item.name} onPress={onOpen}><DiscoveryArtwork uri={item.images[0]} title={item.name} kind="store" style={{height:100,width:'100%'}}/><View style={styles.cardBody}><Text style={styles.teaserName} numberOfLines={2}>{item.name}</Text>{min&&<Text style={styles.teaserPrice}>{variants.length>1?'From ':''}{formatMinor(min.priceMinor,min.currency)}</Text>}</View></Pressable><View style={styles.teaserActions}>{v&&item.productKind==='GOODS'?<Pressable accessibilityRole="button" accessibilityLabel={'Add to cart: '+item.name+', '+v.title} disabled={locked||!canAddBasketUnit(basket,v.id,v.available)} onPress={()=>onAdd(v)} style={[styles.cartAction,(locked||!canAddBasketUnit(basket,v.id,v.available))&&styles.quoteDisabled]}><Text style={styles.quoteButtonText}>{v.available<=0?'Out of stock':(basket[v.id]??0)>0?'Add another':'Add to cart'}</Text></Pressable>:<Pressable accessibilityRole="button" onPress={onOpen} style={styles.reload}><Text style={styles.reloadText}>View details ›</Text></Pressable>}</View></View>
+}
+const baseStyles=StyleSheet.create({
+  teaserName:{fontSize:14,lineHeight:18,fontWeight:'700',color:mobileDesign.ink},teaserPrice:{fontSize:14,fontWeight:'800',color:mobileDesign.emerald},teaserActions:{paddingHorizontal:8,paddingBottom:8},
   cartBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:10,paddingVertical:6,backgroundColor:'#fff',borderTopWidth:1,borderColor:mobileDesign.border},
   cartHeader:{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:14,paddingVertical:8,backgroundColor:'#fff'},cartClose:{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:22,backgroundColor:mobileDesign.mintSoft},
   cartCount:{fontSize:14,fontWeight:'700',color:mobileDesign.ink,flex:1},

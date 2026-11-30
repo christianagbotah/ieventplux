@@ -9,7 +9,7 @@ test('appearance preference follows system and safely defaults for corrupt value
 test('only converted routes enable dark chrome and preserve white text and brand fills',()=>{
  expect(supportsDarkSurface('Discover')).toBe(true)
  expect(supportsDarkSurface('AccountSettings')).toBe(true)
- expect(supportsDarkSurface('MarketplaceStore')).toBe(false)
+ expect(supportsDarkSurface('MarketplaceStore')).toBe(true)
  expect(supportsDarkSurface('Services')).toBe(true)
  expect(supportsDarkSurface('ServiceEnquiries')).toBe(true)
  expect(supportsDarkSurface('Marketplace')).toBe(true)

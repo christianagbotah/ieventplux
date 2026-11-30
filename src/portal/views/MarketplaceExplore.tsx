@@ -79,16 +79,16 @@ export default function MarketplaceExplore() {
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={locating||loading} onClick={findNearby}><LocateFixed className="size-4"/>{locating?'Locating…':'Near me'}</Button>{nearby&&<><Button variant="ghost" size="sm" onClick={()=>void load(query.trim())}>All stores</Button><p role="status" className="text-xs text-muted-foreground">Within 50 km · approximate straight-line distance</p></>}</div>
       <SubmissionFeedback message={error} attempt={attempt} bringIntoView={attempt>0}/>
-      {loading?<div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy>{Array.from({length:6},(_,i)=><div key={i} className="h-60 animate-pulse rounded-2xl bg-muted" />)}</div>:
-        stores.length?<div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {loading?<div className="mt-5 grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy>{Array.from({length:6},(_,i)=><div key={i} className="h-60 animate-pulse rounded-2xl bg-muted" />)}</div>:
+        stores.length?<div className="mt-5 grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {stores.map(store=><Card key={store.id} className="group cursor-pointer overflow-hidden rounded-2xl border-border/70 transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl" onClick={()=>navigate('/shop/'+store.slug)} role="link" tabIndex={0} aria-label={'Open '+store.name+' storefront'} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();navigate('/shop/'+store.slug)}}}>
-            <div className="relative flex h-32 items-center justify-center overflow-hidden bg-gradient-to-br from-emerald-900 to-slate-900">
+            <div className="relative flex h-24 sm:h-32 items-center justify-center overflow-hidden bg-gradient-to-br from-emerald-900 to-slate-900">
               {store.coverUrl&&<img src={store.coverUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-65"/>}
               {store.logoUrl?<img src={store.logoUrl} alt="" loading="lazy" className="relative z-10 size-16 rounded-xl border-2 border-white bg-white object-contain shadow"/>:<Store className="relative z-10 size-11 text-emerald-200"/>}
             </div>
-            <CardContent className="space-y-3 p-5">
+            <CardContent className="space-y-1.5 p-3">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="line-clamp-2 text-lg font-extrabold">{store.name}</h3>
+                <h3 className="line-clamp-2 text-sm sm:text-base font-bold">{store.name}</h3>
                 <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1"/>
               </div>
               {store.tagline&&<p className="line-clamp-2 text-sm text-muted-foreground">{store.tagline}</p>}

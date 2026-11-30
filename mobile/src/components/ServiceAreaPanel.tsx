@@ -1,3 +1,5 @@
+import {CatalogueGrid,CatalogueCell} from '../ui/CatalogueGrid'
+import {ServiceProviderCard} from './ServiceProviderCard'
 import {SelectField} from '../ui/SelectField'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useEffect,useState} from 'react'
@@ -17,7 +19,7 @@ export function ServiceAreaPanel({providerId,category='',onQuote}:{providerId?:s
  {areas.length>0&&<SelectField label="Reviewed community" value={areaId} disabled={busy} options={[{value:'',label:'Select community'},...areas.map(a=>({value:a.id,label:a.name,detail:a.region}))]} onChange={id=>{setAreaId(id);setOptIn(false);setItems([])}}/>}
  {!!areaId&&<>{providerId&&<Pressable disabled={busy} accessibilityRole="checkbox" accessibilityState={{checked:optIn}} onPress={()=>setOptIn(v=>!v)} style={[styles.chip,optIn&&styles.selected]}><Text style={styles.body}>{optIn?'☑':'☐'} Allow my approved profile to appear in approximate community searches.</Text></Pressable>}{button(providerId?'Save service-area consent':'Find nearby service areas',()=>void submit(),busy||!!providerId&&(!optIn||!loaded))}</>}
  {!!notice&&<Text accessibilityRole="alert" style={styles.body}>{notice}</Text>}
- {!providerId&&items.map(p=><View key={p.id} style={styles.section}><Text style={styles.title}>{p.displayName}</Text><Text style={styles.body}>{p.community}, {p.region} · {p.proximity.toLowerCase().replace(/_/g,' ')}</Text><Text style={styles.body}>{p.availability==='AVAILABLE'?'Recently confirmed available':'Availability unconfirmed'}</Text>{onQuote&&button('Request quotation',()=>onQuote(p),false)}</View>)}
+ {!providerId&&<CatalogueGrid>{items.map(p=><CatalogueCell key={p.id}><ServiceProviderCard name={p.displayName} category={p.category.toLowerCase().replace(/_/g,' ')} location={p.community+', '+p.region+' · '+p.proximity.toLowerCase().replace(/_/g,' ')} available={p.availability==='AVAILABLE'} onQuote={onQuote?()=>onQuote(p):undefined}/></CatalogueCell>)}</CatalogueGrid>}
  </View>
 }
 const baseStyles=StyleSheet.create({card:{backgroundColor:'#fff',borderColor:'#d8e5e0',borderWidth:1,borderRadius:18,padding:12,gap:8},title:{fontSize:18,fontWeight:'800',color:'#16382f'},body:{fontSize:14,lineHeight:21,color:'#23473b'},section:{borderWidth:1,borderColor:'#d8e5e0',borderRadius:12,padding:12,gap:8},chips:{flexDirection:'row',flexWrap:'wrap',gap:6},chip:{borderWidth:1,borderColor:'#d8e5e0',borderRadius:10,padding:9},selected:{backgroundColor:'#d5f1e4',borderColor:'#146b50'},input:{borderWidth:1,borderColor:'#d8e5e0',borderRadius:12,minHeight:48,padding:12,color:'#16382f'},button:{backgroundColor:'#146b50',borderRadius:12,minHeight:46,padding:13,justifyContent:'center'},buttonText:{color:'#fff',fontSize:14,fontWeight:'700'}})
