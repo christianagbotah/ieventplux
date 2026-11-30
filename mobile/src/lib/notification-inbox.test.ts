@@ -15,6 +15,11 @@ test('reminder and waitlist links resolve into native destinations',()=>{
 test('external, encoded and unsupported links never become navigable',()=>{
  for(const path of ['https://example.com/event/a','//example.com/event/a','javascript:alert(1)','#/event/../admin','#/event/a%2Fb','#/event/a?token=x','#/admin','#/me?tab=profile',null])expect(alertDestination(path)).toBeNull()
 })
+test('purchase alerts resolve only exact private request IDs and preserve legacy storefront alerts',()=>{
+ expect(alertDestination('#/purchase-requests/qa-123')).toEqual({screen:'PurchaseRequests',id:'qa-123'})
+ expect(alertDestination('/purchase-requests/request_1')).toEqual({screen:'PurchaseRequests',id:'request_1'})
+ for(const path of ['#/purchase-requests','#/purchase-requests/../admin','#/purchase-requests/a%2Fb','#/purchase-requests/id?token=x','#/purchase-requests/id/extra','#/purchase-requests/'+ 'a'.repeat(101),'https://evil.example/purchase-requests/id'])expect(alertDestination(path)).toBeNull()
+})
 test('overlapping paginated pages retain unique server IDs',()=>{
  expect(mergeAlerts([{id:'a'},{id:'b'}],[{id:'b'},{id:'c'},{id:'c'}])).toEqual([{id:'a'},{id:'b'},{id:'c'}])
 })

@@ -1,3 +1,4 @@
+import {purchaseRequestNotificationLink} from '../marketplace-request-policy'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
 import {errors} from '@/server/api'
@@ -62,7 +63,7 @@ export async function createPurchaseRequest(slug:string,userId:string,raw:unknow
       },select:requestSelect})
       await tx.auditLog.create({data:{actorUserId:userId,actorLabel:'marketplace-buyer',action:'marketplace.request.create',
         entityType:'MarketplacePurchaseRequest',entityId:request.id,after:JSON.stringify({storeId:store.id,totalMinor:quote.totalMinor})}})
-      const notice=await tx.notification.create({data:{userId:store.ownerId,...requestNotification('REQUESTED'),link:'#/shop/'+encodeURIComponent(slug)}})
+      const notice=await tx.notification.create({data:{userId:store.ownerId,...requestNotification('REQUESTED'),link:purchaseRequestNotificationLink(request.id)}})
       return {result:{request,replayed:false},notice}
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
     if(notice)await publishNotification(notice)
@@ -96,7 +97,7 @@ export async function decidePurchaseRequest(id:string,userId:string,raw:unknown)
       action:'marketplace.request.decision',entityType:'MarketplacePurchaseRequest',entityId:id,
       before:JSON.stringify({status:row.status}),after:JSON.stringify({status:next})}})
     notice=await tx.notification.create({data:{userId:role==='seller'?row.buyerId:row.store.ownerId,
-      ...requestNotification(next),link:'#/shop/'+encodeURIComponent(row.store.slug)}})
+      ...requestNotification(next),link:purchaseRequestNotificationLink(id)}})
    }
    const request=await tx.marketplacePurchaseRequest.findUniqueOrThrow({where:{id},select:requestSelect})
    return {result:{request,checkoutEnabled:false,inventoryReserved:false},notice}

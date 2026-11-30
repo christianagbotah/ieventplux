@@ -49,7 +49,6 @@ try{
  const stranger=await signIn('ama@example.dev')
  const unique=randomUUID().slice(0,10).toLowerCase()
  const slug='ci-marketplace-'+unique
- notificationLink='#/shop/'+slug
  const draft={name:'CI Ghanaian Arts and Crafts',slug,category:'Handmade apparel',tagline:'Synthetic CI seller'}
  assert((await send('POST','/marketplace/stores',undefined,draft)).status===401,'anonymous cannot create seller storefront')
  const made=await send('POST','/marketplace/stores',owner,draft)
@@ -186,6 +185,7 @@ try{
  const submitted=await send('POST',requestPath,stranger,orderBody)
  assert(submitted.status===201&&submitted.data.request.status==='REQUESTED'&&submitted.data.checkoutEnabled===false&&submitted.data.inventoryReserved===false,
    'buyer persists an explicitly non-binding purchase request')
+ notificationLink='#/purchase-requests/'+submitted.data.request.id
  const exactPath='/marketplace/requests/'+submitted.data.request.id
  const buyerDetail=await send('GET',exactPath,stranger)
  assert(buyerDetail.status===200&&buyerDetail.data.request.id===submitted.data.request.id&&buyerDetail.data.request.totalMinor===70000&&buyerDetail.data.request.items[0].quantity===2&&!buyerDetail.data.seller&&!buyerDetail.data.paymentCollected,'buyer opens exact immutable request details')
@@ -312,6 +312,8 @@ try{
  assert(await recordMarketplacePaymentPlan(prepared.draft.id,buyerUser.id).then(()=>false,e=>e.status===409),'released hold cannot be planned')
  delete process.env.IEVENTPLUX_MARKETPLACE_PAYMENT_PLAN_ENABLED
  assert((await db.marketplaceCheckoutDraft.findUniqueOrThrow({where:{id:prepared.draft.id}})).status==='RELEASED','release closes checkout draft atomically')
+ const holdAlerts=await db.notification.findMany({where:{link:'#/purchase-requests/'+hId,type:'MARKETPLACE_REQUEST'}})
+ assert(holdAlerts.some(n=>n.title==='Temporary stock reservation'&&n.userId===buyerUser.id)&&holdAlerts.some(n=>n.title==='Buyer reviewed reserved items'&&n.userId===sellerUser.id)&&holdAlerts.some(n=>n.title==='Stock reservation released'&&n.userId===sellerUser.id),'hold, checkout review and release notify exact request and intended participant')
  await releaseMarketplaceRequest(hId,buyerUser.id)
  assert((await db.marketplaceVariant.findUniqueOrThrow({where:{id:variantId}})).stockReserved===0,'replay release restores stock exactly once')
  const h2=await send('POST',requestPath,stranger,{...orderBody,requestKey:'expiry-purchase-'+unique})
@@ -369,6 +371,8 @@ try{
  if(intentSource)await db.platformPaymentIntent.deleteMany({where:{sourceId:intentSource,purpose:'MARKETPLACE_GOODS'}})
  if(plannedSource)await db.platformPaymentIntent.deleteMany({where:{sourceId:plannedSource,purpose:'MARKETPLACE_GOODS'}})
  if(storeId){
+   const requestIds=await db.marketplacePurchaseRequest.findMany({where:{storeId},select:{id:true}})
+   await db.notification.deleteMany({where:{type:'MARKETPLACE_REQUEST',link:{in:requestIds.map(r=>'#/purchase-requests/'+r.id)}}})
    await db.sandboxSettlementClaim.deleteMany({where:{beneficiaryKind:'STORE',beneficiaryId:storeId}})
    await db.marketplaceCommissionRule.deleteMany({where:{key:'store:'+storeId}})
    await db.marketplaceCheckoutDraft.deleteMany({where:{hold:{request:{storeId}}}})

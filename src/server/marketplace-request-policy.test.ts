@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {assertReviewedPrices,parsePurchaseRequest} from './marketplace-request-policy'
+import {assertReviewedPrices,parsePurchaseRequest,purchaseRequestNotificationLink} from './marketplace-request-policy'
 const a={variantId:'variant0001',quantity:2,expectedUnitPriceMinor:1000}
 const b={variantId:'variant0002',quantity:1,expectedUnitPriceMinor:500}
 const raw={items:[a,b],expectedTotalMinor:2500,requestKey:'test-request-key-001'}
@@ -40,4 +40,9 @@ test('purchase notifications are truthful and do not imply paid orders',async()=
  }
  expect(requestNotification('ACKNOWLEDGED').body).toContain('No order has been confirmed')
  expect(requestNotification('DECLINED').body).toContain('No payment')
+})
+
+test('purchase request notification uses a strict exact internal destination',()=>{
+ expect(purchaseRequestNotificationLink('qa-request_123')).toBe('#/purchase-requests/qa-request_123')
+ for(const id of ['', '../admin','x/y','x?token=a','x%2Fy','a'.repeat(101)])expect(()=>purchaseRequestNotificationLink(id)).toThrow()
 })
