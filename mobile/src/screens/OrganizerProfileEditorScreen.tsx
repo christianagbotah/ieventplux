@@ -1,15 +1,20 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
 import {ActivityIndicator,Image,ScrollView,Text,View} from 'react-native'
 import {api,absoluteUrl} from '../api/client'
 import {useSession} from '../store/session'
 import {PremiumBackdrop,PremiumButton,mobileDesign} from '../ui/PremiumUI'
-import {StudioFeedback,StudioField,studioStyles as s} from '../ui/StudioForm'
+import {StudioFeedback,StudioField,studioStyles} from '../ui/StudioForm'
 import {pickNativeImage} from '../lib/native-image-picker'
 import type {OrganizerProfileEditorScreenProps} from '../navigation'
 type Profile=Awaited<ReturnType<typeof api.organizer.profile>>['org']
-export default function OrganizerProfileEditorScreen(props:OrganizerProfileEditorScreenProps){const {user,status}=useSession();return status==='authenticated'&&user?<Editor key={user.id+':'+props.route.params.orgId} {...props}/>:<View style={s.content}><Text style={s.title}>Sign in to manage your organizer profile.</Text><PremiumButton label="Sign in" onPress={()=>props.navigation.navigate('Login',{returnTo:'OrganizerStudio'})}/></View>}
-function Editor({route}:OrganizerProfileEditorScreenProps){const {orgId,slug}=route.params,[profile,setProfile]=useState<Profile|null>(null),[name,setName]=useState(''),[tagline,setTagline]=useState(''),[city,setCity]=useState(''),[description,setDescription]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');const scroll=useRef<ScrollView>(null),active=useRef(false),locked=useRef(false),generation=useRef(0);const fail=(m:string)=>setError(m)
+export default function OrganizerProfileEditorScreen(props:OrganizerProfileEditorScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+const {user,status}=useSession();return status==='authenticated'&&user?<Editor key={user.id+':'+props.route.params.orgId} {...props}/>:<View style={s.content}><Text style={s.title}>Sign in to manage your organizer profile.</Text><PremiumButton label="Sign in" onPress={()=>props.navigation.navigate('Login',{returnTo:'OrganizerStudio'})}/></View>}
+function Editor({route}:OrganizerProfileEditorScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+const {orgId,slug}=route.params,[profile,setProfile]=useState<Profile|null>(null),[name,setName]=useState(''),[tagline,setTagline]=useState(''),[city,setCity]=useState(''),[description,setDescription]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');const scroll=useRef<ScrollView>(null),active=useRef(false),locked=useRef(false),generation=useRef(0);const fail=(m:string)=>setError(m)
  const load=useCallback(async(reset=true)=>{const epoch=++generation.current;setLoading(true);try{const result=await api.organizer.profile(slug);if(result.org.id!==orgId||!result.canEdit)throw new Error('Only authorized organizer owners or administrators can edit this profile.');if(active.current&&epoch===generation.current){setProfile(result.org);if(reset){setName(result.org.name);setTagline(result.org.tagline??'');setCity(result.org.city??'');setDescription(result.org.description??'')}setError('')}}catch(e){if(active.current&&epoch===generation.current){setProfile(null);fail(e instanceof Error?e.message:'Could not load organizer profile.')}}finally{if(active.current&&epoch===generation.current)setLoading(false)}},[slug,orgId]);useFocusEffect(useCallback(()=>{active.current=true;void load();return()=>{active.current=false;generation.current++}},[load]));
  async function run(fn:()=>Promise<boolean>,message:string,reset:boolean){if(locked.current||!active.current)return;locked.current=true;setBusy(true);setError('');setNotice('');try{if(await fn()&&active.current){setNotice(message);await load(reset)}}catch(e){if(active.current)fail(e instanceof Error?e.message:'Could not save organizer profile.')}finally{locked.current=false;setBusy(false)}}
  function save(){if(name.trim().length<3){fail('Enter an organizer name with at least three characters.');return}void run(async()=>{await api.organizer.updateProfile(slug,{...(!profile?.verified?{name:name.trim()}:{}),tagline:tagline.trim(),city:city.trim(),description:description.trim()});return true},'Organizer details saved.',true)}
