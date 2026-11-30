@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {parseSandboxReview,validateSandboxSubaccount} from './marketplace-paystack-sandbox'
+import {parseSandboxReview,validateSandboxSubaccount,matchSandboxDestination} from './marketplace-paystack-sandbox'
 const code='ACCT_test123'
 const data={subaccount_code:code,domain:'test',currency:'GHS',active:true,is_verified:true,product:'collection',settlement_schedule:'AUTO',account_number:'1234567890',settlement_bank:'Test Bank'}
 test('only masked verified Ghana sandbox account data is returned',()=>{
@@ -13,4 +13,15 @@ test('review requires explicit mapping confirmation and rejects forged flags',()
  expect(parseSandboxReview(raw)).toEqual({storeSlug:raw.storeSlug,subaccountCode:code})
  expect(()=>parseSandboxReview({...raw,ownerReviewed:false})).toThrow()
  expect(()=>parseSandboxReview({...raw,checkoutEnabled:true})).toThrow()
+})
+
+test('Ghana MoMo destination must match independently returned active channel ID and type',()=>{
+ const sub={status:true,data:{...data,bank:28,settlement_bank:'MTN',account_number:'0551234987'}}
+ const telco={id:28,name:'MTN',type:'mobile_money',country:'Ghana',currency:'GHS',active:true,is_deleted:null}
+ const directory={status:true,data:[telco]}
+ expect(()=>matchSandboxDestination(sub,directory,'MOMO')).not.toThrow()
+ expect(()=>matchSandboxDestination(sub,directory,'BANK')).toThrow()
+ for(const patch of [{id:29},{type:'ghipss'},{currency:'NGN'},{country:'Nigeria'},{active:false},{is_deleted:true},{name:'Other network'}])expect(()=>matchSandboxDestination(sub,{status:true,data:[{...telco,...patch}]},'MOMO')).toThrow()
+ expect(()=>matchSandboxDestination({...sub,data:{...sub.data,account_number:'1234'}},directory,'MOMO')).toThrow()
+ expect(()=>matchSandboxDestination(sub,{status:true,data:[telco,telco]},'MOMO')).toThrow()
 })
