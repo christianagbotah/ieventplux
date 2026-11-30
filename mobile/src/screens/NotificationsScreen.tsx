@@ -5,7 +5,7 @@ import {useFocusEffect} from '@react-navigation/native'
 import {api,ApiClientError,formatDateTime,type NotificationItem} from '../api/client'
 import {useSession} from '../store/session'
 import {subscribeActivity} from '../lib/activity-signal'
-import {alertDestination,mergeAlerts} from '../lib/notification-inbox'
+import {alertDestination,mergeAlerts,nextAlertCursor} from '../lib/notification-inbox'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 import {TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import type {NotificationsScreenProps} from '../navigation'
@@ -26,25 +26,26 @@ function Inbox({navigation}:NotificationsScreenProps){
  const {user}=useSession()
  const [rows,setRows]=useState<NotificationItem[]>([])
  const [unread,setUnread]=useState(0)
- const [page,setPage]=useState(1)
- const [more,setMore]=useState(false)
+ const [nextCursor,setNextCursor]=useState<string|null>(null)
+ const [showingOlder,setShowingOlder]=useState(false)
  const [loaded,setLoaded]=useState(false)
  const [loading,setLoading]=useState(false)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState(''),[actionError,setActionError]=useState(''),[notice,setNotice]=useState('')
  const revision=useRef(0)
- const pageRef=useRef(1)
+ const showingOlderRef=useRef(false)
  const locked=useRef(false)
- const load=useCallback(async(next=1)=>{
+ const load=useCallback(async(before:string|null=null)=>{
   if(locked.current)return
   locked.current=true
   const current=++revision.current
   setLoading(true);setError('')
   try{
-   const result=await api.notifications.list(next)
+   const result=await api.notifications.list(before)
    if(current!==revision.current)return
-   setRows(previous=>next===1?result.items:mergeAlerts(previous,result.items))
-   setUnread(result.unread);setPage(next);pageRef.current=next;setMore(result.hasMore??result.items.length===20);setLoaded(true)
+   const next=nextAlertCursor(result,before)
+   setRows(previous=>before===null?result.items:mergeAlerts(previous,result.items))
+   setUnread(result.unread);setNextCursor(next);showingOlderRef.current=before!==null;setShowingOlder(before!==null);setLoaded(true)
   }catch(err){
    if(current===revision.current)setError(errorMessage(err))
   }finally{
@@ -53,7 +54,7 @@ function Inbox({navigation}:NotificationsScreenProps){
  },[])
  useFocusEffect(useCallback(()=>{
   locked.current=false;setBusy(false);void load()
-  const refresh=()=>{if(AppState.currentState==='active'&&pageRef.current===1&&!locked.current)void load()}
+  const refresh=()=>{if(AppState.currentState==='active'&&!showingOlderRef.current&&!locked.current)void load()}
   const unsubscribe=user?.id?subscribeActivity(user.id,refresh):()=>{}
   const timer=setInterval(refresh,8000)
   return()=>{unsubscribe();clearInterval(timer);revision.current++;locked.current=false}
@@ -94,6 +95,7 @@ function Inbox({navigation}:NotificationsScreenProps){
    <View style={styles.headerRow}><View style={styles.summary}><Text style={styles.heading}>Notifications</Text><Text style={styles.count}>{unread} unread</Text></View>
     <Pressable disabled={busy||loading||unread===0} accessibilityRole="button" accessibilityState={{disabled:busy||loading||unread===0}} onPress={()=>void mark()} style={[styles.secondary,(busy||loading||unread===0)&&styles.disabled]}><Text style={styles.secondaryText}>Mark all read</Text></Pressable>
    </View>
+   {showingOlder?<Pressable accessibilityRole="button" disabled={busy||loading} onPress={()=>void load()} style={styles.secondary}><Text style={styles.secondaryText}>Back to latest</Text></Pressable>:null}
    {error?<View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={()=>void load()} disabled={busy||loading} style={styles.secondary}><Text style={styles.secondaryText}>Try again</Text></Pressable></View>:null}
   </View>}
   ListEmptyComponent={loading&&!loaded?<ActivityIndicator style={{marginTop:28}} color={mobileDesign.emerald}/>:loaded&&!error?<View style={styles.empty}><Text style={styles.heading}>You're all caught up</Text><Text style={styles.body}>Reminders, ticket updates and event alerts appear here.</Text></View>:null}
@@ -109,7 +111,7 @@ function Inbox({navigation}:NotificationsScreenProps){
     </View>
    </Pressable>
   }}
-  ListFooterComponent={more?<Pressable accessibilityRole="button" disabled={busy||loading} onPress={()=>void load(page+1)} style={styles.secondary}><Text style={styles.secondaryText}>{loading?'Loading…':'Load more'}</Text></Pressable>:null}
+  ListFooterComponent={nextCursor?<Pressable accessibilityRole="button" disabled={busy||loading} onPress={()=>void load(nextCursor)} style={styles.secondary}><Text style={styles.secondaryText}>{loading?'Loading…':'Load more'}</Text></Pressable>:null}
  /></View>
 }
 const baseStyles=StyleSheet.create({

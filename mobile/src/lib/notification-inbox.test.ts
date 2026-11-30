@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {alertDestination,mergeAlerts} from './notification-inbox'
+import {alertDestination,mergeAlerts,nextAlertCursor} from './notification-inbox'
 test('reminder and waitlist links resolve into native destinations',()=>{
  expect(alertDestination('#/personal-meetings')).toEqual({screen:'PersonalMeetings'})
  expect(alertDestination('#/personal-meetings?invite=secret')).toBeNull()
@@ -22,4 +22,12 @@ test('purchase alerts resolve only exact private request IDs and preserve legacy
 })
 test('overlapping paginated pages retain unique server IDs',()=>{
  expect(mergeAlerts([{id:'a'},{id:'b'}],[{id:'b'},{id:'c'},{id:'c'}])).toEqual([{id:'a'},{id:'b'},{id:'c'}])
+})
+
+test('notification cursor follows the last row and cannot repeat or escape the history',()=>{
+ const page={items:[{id:'a'},{id:'b'}],hasMore:true,nextCursor:'b'}
+ expect(nextAlertCursor(page,null)).toBe('b')
+ expect(nextAlertCursor({...page,hasMore:false,nextCursor:null},'b')).toBeNull()
+ for(const nextCursor of [null,'a','../x','b?token=x'])expect(()=>nextAlertCursor({...page,nextCursor},null)).toThrow()
+ expect(()=>nextAlertCursor(page,'b')).toThrow()
 })

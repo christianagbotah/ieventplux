@@ -583,6 +583,7 @@ export interface NotificationsResponse {
   page?: number
   pageSize?: number
   hasMore?: boolean
+  nextCursor?: string | null
 }
 
 // ──────────────────────────────────────────────────────────── error type ───
@@ -1073,7 +1074,7 @@ export const api = {
   notifications: {
     devices: (userId:string)=>request<{accountEnabled:boolean;deliveryEnabled:boolean;hasMore:boolean;items:PushDevice[]}>('GET','/notifications/devices/manage?expectedUserId='+encodeURIComponent(userId)),
     removeDevice: (userId:string,id:string)=>request<{ok:boolean}>('POST','/notifications/devices/manage',{expectedUserId:userId,id}),
-    list: (page=1) => request<NotificationsResponse>('GET','/notifications?page='+page+'&pageSize=20'),
+    list: (before?:string|null) => request<NotificationsResponse>('GET','/notifications?pageSize=20'+(before?'&before='+encodeURIComponent(before):'')),
     mark: (id:string) => request<{ok:boolean}>('POST','/notifications',{id}),
     markAll: () => request<{ok:boolean}>('POST','/notifications',{all:true}),
     registerDevice: (data:{installationKey:string;providerToken:string;platform:'ANDROID'|'IOS';permissionGranted:true;expectedUserId:string;enableAccountPush?:boolean},signal?:AbortSignal) =>
