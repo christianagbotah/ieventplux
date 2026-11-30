@@ -1,7 +1,8 @@
+import {textSlot} from '../lib/card-slots'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native premium live hub. Only actual server-verified LIVE broadcasts appear. */
 import {useCallback,useEffect,useState} from 'react'
-import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,View} from 'react-native'
+import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,View,useWindowDimensions} from 'react-native'
 import {absoluteUrl,api,type DiscoveryHome} from '../api/client'
 import {theme} from '../theme'
 import {PremiumBackdrop,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
@@ -9,7 +10,7 @@ import type {LiveHubScreenProps} from '../navigation'
 
 type LiveEvent=DiscoveryHome['liveNow'][number]
 export default function LiveHubScreen({navigation}:LiveHubScreenProps){
- const styles=useAdaptiveStyles(baseStyles)
+ const styles=useAdaptiveStyles(baseStyles),{fontScale}=useWindowDimensions()
   const [events,setEvents]=useState<LiveEvent[]>([])
   const [busy,setBusy]=useState(true)
   const [refreshing,setRefreshing]=useState(false)
@@ -58,8 +59,8 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
         <View style={styles.liveBadge}><Text style={styles.liveBadgeText}>●  LIVE NOW</Text></View>
       </View>
       <View style={styles.cardBody}>
-        <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-        <Text style={styles.cardMeta} numberOfLines={1}>{item.org.name}  ·  {item.mode==='HYBRID'?'Hybrid experience':'Online broadcast'}</Text>
+        <Text style={[styles.cardTitle,{height:textSlot(2,22,fontScale)}]} numberOfLines={2} ellipsizeMode="tail">{item.title}</Text>
+        <Text style={[styles.cardMeta,{height:textSlot(1,18,fontScale)}]} numberOfLines={1}>{item.org.name}  ·  {item.mode==='HYBRID'?'Hybrid experience':'Online broadcast'}</Text>
         <View style={styles.actionRow}><Text style={styles.action}>Watch the live experience</Text><View style={styles.actionIcon}><Text style={styles.actionIconText}>↗</Text></View></View>
       </View>
     </Pressable>}
@@ -89,8 +90,8 @@ const baseStyles=StyleSheet.create({
   liveBadge:{position:'absolute',top:15,left:15,backgroundColor:'#c83137',borderRadius:12,paddingHorizontal:12,paddingVertical:8},
   liveBadgeText:{fontSize:10,fontWeight:'900',letterSpacing:.7,color:'#fff'},
   cardBody:{padding:10},cardTitle:{fontSize:17,lineHeight:22,color:mobileDesign.ink,fontWeight:'900'},
-  cardMeta:{fontSize:12,color:mobileDesign.inkMuted,marginTop:8},
-  actionRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:8,paddingTop:7,borderTopWidth:1,borderTopColor:mobileDesign.border},
-  action:{fontSize:13,fontWeight:'900',color:mobileDesign.emerald},actionIcon:{width:39,height:39,borderRadius:14,backgroundColor:mobileDesign.mintSoft,justifyContent:'center',alignItems:'center'},
+  cardMeta:{fontSize:12,lineHeight:18,color:mobileDesign.inkMuted,marginTop:8},
+  actionRow:{gap:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:8,paddingTop:7,borderTopWidth:1,borderTopColor:mobileDesign.border},
+  action:{flex:1,minWidth:0,fontSize:13,lineHeight:18,fontWeight:'900',color:mobileDesign.emerald},actionIcon:{flexShrink:0,width:39,height:39,borderRadius:14,backgroundColor:mobileDesign.mintSoft,justifyContent:'center',alignItems:'center'},
   actionIconText:{fontSize:20,fontWeight:'900',color:mobileDesign.emerald},
 })
