@@ -8,5 +8,5 @@ test('account grid has eight useful destinations including group meetings',()=>{
 })
 test('global overlays inherit the same persisted preference',()=>{
  expect(read('ui/AppearanceProvider.tsx')).toContain('override??globalDark')
- expect(read('components/AndroidUpdateNotice.tsx')).toContain('useAdaptiveStyles(baseStyles)')
+ for(const component of ['AndroidUpdateNotice','IncomingCallInvitation','ForegroundActivity'])expect(read('components/'+component+'.tsx')).toContain('useAdaptiveStyles(baseStyles)')
 })

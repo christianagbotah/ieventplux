@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {AppState,Modal,Pressable,StyleSheet,Text,View} from 'react-native'
 import {api,type DirectCall} from '../api/client'
@@ -5,6 +6,7 @@ import {subscribeActivity} from '../lib/activity-signal'
 import {mobileDesign} from '../ui/PremiumUI'
 import {callDeadline,callSeconds,callStatusFresh,showIncomingForThread} from '../lib/direct-call-ui-policy'
 export default function IncomingCallInvitation({userId,visible,currentThread,onAccepted}:{userId:string;visible:boolean;currentThread?:string;onAccepted:(id:string)=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
  const [enabled,setEnabled]=useState<boolean|null>(null),[call,setCall]=useState<DirectCall|null>(null)
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const [timing,setTiming]=useState({deadline:0,seen:0}),[now,setNow]=useState(Date.now())
@@ -51,4 +53,4 @@ export default function IncomingCallInvitation({userId,visible,currentThread,onA
   <View style={styles.row}><Pressable accessibilityRole="button" disabled={busy||!fresh} style={[styles.button,styles.decline]} onPress={()=>void respond('decline')}><Text style={styles.declineText}>Decline</Text></Pressable><Pressable accessibilityRole="button" disabled={busy||!fresh} style={[styles.button,styles.accept]} onPress={()=>void respond('accept')}><Text style={styles.acceptText}>Accept invitation</Text></Pressable></View>
  </View></View></Modal>
 }
-const styles=StyleSheet.create({backdrop:{flex:1,backgroundColor:'#f3f7f5',justifyContent:'center',padding:24},card:{backgroundColor:'#fff',borderRadius:26,padding:26,gap:20},mark:{alignSelf:'center',backgroundColor:'#e8f5ef',borderRadius:56,padding:30},markText:{color:mobileDesign.emerald,fontWeight:'800',fontSize:13},title:{fontSize:28,fontWeight:'800',color:mobileDesign.ink,textAlign:'center'},copy:{fontSize:14,color:mobileDesign.inkMuted,textAlign:'center'},row:{flexDirection:'row',flexWrap:'wrap',gap:10},button:{flexGrow:1,minHeight:48,justifyContent:'center',alignItems:'center',borderRadius:12,paddingHorizontal:12},decline:{borderWidth:1,borderColor:mobileDesign.border},accept:{backgroundColor:mobileDesign.emerald},declineText:{color:mobileDesign.ink,fontWeight:'700'},acceptText:{color:'#fff',fontWeight:'700'},error:{color:'#a73530',fontSize:13}})
+const baseStyles=StyleSheet.create({backdrop:{flex:1,backgroundColor:'#f3f7f5',justifyContent:'center',padding:24},card:{backgroundColor:'#fff',borderRadius:26,padding:26,gap:20},mark:{alignSelf:'center',backgroundColor:'#e8f5ef',borderRadius:56,padding:30},markText:{color:mobileDesign.emerald,fontWeight:'800',fontSize:13},title:{fontSize:28,fontWeight:'800',color:mobileDesign.ink,textAlign:'center'},copy:{fontSize:14,color:mobileDesign.inkMuted,textAlign:'center'},row:{flexDirection:'row',flexWrap:'wrap',gap:10},button:{flexGrow:1,minHeight:48,justifyContent:'center',alignItems:'center',borderRadius:12,paddingHorizontal:12},decline:{borderWidth:1,borderColor:mobileDesign.border},accept:{backgroundColor:mobileDesign.emerald},declineText:{color:mobileDesign.ink,fontWeight:'700'},acceptText:{color:'#fff',fontWeight:'700'},error:{color:'#a73530',fontSize:13}})

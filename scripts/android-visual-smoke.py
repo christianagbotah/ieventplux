@@ -236,11 +236,13 @@ def dark_appearance_scenario():
     tap(wait("Shop"))
     scroll_until("Explore Visual QA Boutique storefront",width,height)
     assert_surface_color(bytes.fromhex("101a23"),width,height)
+    # Switch the system to light so persistence cannot pass merely by following the device.
+    shell("cmd","uimode","night","no")
     launch()
     wait("Search events")
     wait("Switch to light theme")
     assert_surface_color(bytes.fromhex("101a23"),width,height)
-    # Restore the default device appearance before ending the isolated test.
+    # Restore the emulator system theme before ending the isolated test.
     print("ANDROID_HEADER_THEME_GRID_PASS",flush=True)
     print("ANDROID_DARK_APPEARANCE_PASS",flush=True)
 
