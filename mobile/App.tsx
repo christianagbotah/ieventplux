@@ -1,3 +1,5 @@
+import JobStudioScreen from './src/screens/JobStudioScreen'
+import JobsScreen from './src/screens/JobsScreen'
 import {ThemeToggle} from './src/components/ThemeToggle'
 import {AppearanceProvider,useAppearance,withDarkSurface} from './src/ui/AppearanceProvider'
 import {supportsDarkSurface,darkSurface} from './src/lib/appearance-policy'
@@ -110,6 +112,8 @@ const linking: LinkingOptions<RootStackParamList> = {
 }
 
 const AdaptiveDiscover=withDarkSurface(DiscoverScreen)
+const AdaptiveJobs=withDarkSurface(JobsScreen)
+const AdaptiveJobStudio=withDarkSurface(JobStudioScreen)
 const AdaptiveCreateHub=withDarkSurface(CreateHubScreen)
 const AdaptiveFollowing=withDarkSurface(FollowingScreen)
 const AdaptiveLiveHub=withDarkSurface(LiveHubScreen)
@@ -200,6 +204,8 @@ function AppRoutes() {
       <Stack.Screen name="EventProgramme" component={AdaptiveEventProgramme} options={{title:'Programme & lineup'}}/>
       <Stack.Screen name="EventManagement" component={AdaptiveEventManagement} options={{title:'Manage event'}}/>
       <Stack.Screen name="Login" component={AdaptiveLogin} options={{ title: 'Sign in', headerShown: false }} />
+      <Stack.Screen name="JobStudio" component={AdaptiveJobStudio} options={{title:"Vacancy studio"}}/>
+      <Stack.Screen name="Jobs" component={AdaptiveJobs} options={{title:"Jobs & opportunities"}}/>
       <Stack.Screen name="Discover" component={AdaptiveDiscover} options={{ headerTitle: () => <AppBrand inverted={dark}/> }} />
       <Stack.Screen name="LiveHub" component={AdaptiveLiveHub} options={{ title: 'Live now' }} />
       <Stack.Screen name="Following" component={AdaptiveFollowing} options={{ title: 'Following' }} />

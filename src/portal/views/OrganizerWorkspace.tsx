@@ -326,6 +326,7 @@ function Dashboard({ orgId, role }: { orgId: string; role: string }) {
             <div className="mt-4 flex flex-wrap gap-2">
               {canCreate && <Button size="sm" className="border-none bg-white text-emerald-950 hover:bg-emerald-50" onClick={() => navigate('/organizer?tab=events&new=1')}><Plus className="mr-1.5 size-4" /> Create event</Button>}
               {canCreate && <Button size="sm" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white" onClick={() => navigate('/organizer?tab=meetings')}><Users className="mr-1.5 size-4" /> Group Meetings</Button>}
+              {canCreate && <Button size="sm" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white" onClick={()=>navigate('/job-studio')}>Vacancy studio</Button>}
               {canGrowth && <Button size="sm" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white" onClick={() => navigate('/organizer?tab=growth')}><Sparkles className="mr-1.5 size-4" /> Growth & AI</Button>}
             </div>
           </div>

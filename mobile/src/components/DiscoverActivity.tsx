@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 import {Pressable,ScrollView,StyleSheet,Text,View} from 'react-native'
-import {api,ApiClientError,formatMinor,type NativeMarketplaceProduct,type NativeEventClip,type PublicServiceProvider} from '../api/client'
+import {api,ApiClientError,formatMinor,type NativeMarketplaceProduct,type NativeEventClip,type PublicServiceProvider,type PublicJob} from '../api/client'
 import {SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {DiscoveryArtwork} from './DiscoveryArtwork'
@@ -8,6 +8,7 @@ import {trustedReelVideoUrl} from '../lib/reel-playback'
 import type {DiscoverScreenProps} from '../navigation'
 type Product={storeSlug:string;storeName:string;product:Pick<NativeMarketplaceProduct,'id'|'name'|'images'>&{variants:Pick<NativeMarketplaceProduct['variants'][number],'priceMinor'|'currency'|'active'>[]}}
 export function useDiscoverActivity(refreshKey:number){
+ const [jobs,setJobs]=useState<PublicJob[]>([])
  const [products,setProducts]=useState<Product[]>([]),[services,setServices]=useState<PublicServiceProvider[]>([]),[clips,setClips]=useState<NativeEventClip[]>([])
  useEffect(()=>{let active=true
   void api.discovery.products().then(r=>{if(active)setProducts(r.items.slice(0,8))}).catch(async error=>{
@@ -20,16 +21,18 @@ export function useDiscoverActivity(refreshKey:number){
    if(active)setProducts(rows.slice(0,8))
   }).catch(()=>{if(active)setProducts([])})
   void api.serviceProviders.discover('','').then(r=>{if(active)setServices(r.items.slice(0,8))}).catch(()=>{if(active)setServices([])})
+  void api.discovery.jobs().then(r=>{if(active)setJobs(r.items.slice(0,8))}).catch(()=>{if(active)setJobs([])})
   void api.discovery.reels().then(r=>{if(active)setClips(r.clips.slice(0,8))}).catch(()=>{if(active)setClips([])})
   return()=>{active=false}
  },[refreshKey])
- return {products,services,clips}
+ return {products,services,clips,jobs}
 }
-export function DiscoverActivity({navigation,products,services,clips}:{navigation:DiscoverScreenProps['navigation'];products:Product[];services:PublicServiceProvider[];clips:NativeEventClip[]}){
+export function DiscoverActivity({navigation,products,services,clips,jobs}:{navigation:DiscoverScreenProps['navigation'];products:Product[];services:PublicServiceProvider[];clips:NativeEventClip[];jobs:PublicJob[]}){
  const s=useAdaptiveStyles(base)
  return <View style={s.sections}>
  {clips.length>0&&<View><SectionHeading title="Creator moments" action="Watch more" onAction={()=>navigation.navigate('Reels')}/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>{clips.map(c=><Pressable key={c.id} accessibilityRole="button" accessibilityLabel={'Explore '+c.event.title} onPress={()=>navigation.navigate('Reels')} style={s.reel}><DiscoveryArtwork uri={c.posterUrl} title={c.event.title} kind="spark" style={s.reelArt}/><View style={s.reelCopy}><Text style={s.reelType}>{trustedReelVideoUrl(c.url)?'▶ Video':'Event preview'}</Text><Text style={s.reelTitle} numberOfLines={2}>{c.event.title}</Text></View></Pressable>)}</ScrollView></View>}
  {products.length>0&&<View><SectionHeading title="Shop the marketplace" action="See all" onAction={()=>navigation.navigate('Marketplace')}/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>{products.map(({storeSlug,storeName,product:p})=>{const v=p.variants.find(v=>v.active);return <Pressable key={storeSlug+':'+p.id} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug:storeSlug,productId:p.id})} style={s.card}><DiscoveryArtwork uri={p.images[0]} title={p.name} kind="store" style={s.art}/><View style={s.copy}><Text style={s.title} numberOfLines={2}>{p.name}</Text><Text style={s.meta} numberOfLines={1}>{storeName}</Text>{v?<Text style={s.price}>{formatMinor(v.priceMinor,v.currency)}</Text>:null}</View></Pressable>})}</ScrollView></View>}
+ {jobs.length>0&&<View><SectionHeading title="Jobs & opportunities" action="See all" onAction={()=>navigation.navigate('Jobs')}/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>{jobs.map(j=><Pressable key={j.id} accessibilityRole="button" onPress={()=>navigation.navigate('Jobs',{id:j.id})} style={[s.card,s.service]}><TileGlyph kind="organizer" size={36}/><Text style={s.title} numberOfLines={2}>{j.title}</Text><Text style={s.meta} numberOfLines={2}>{j.org.name} · {j.city}</Text><Text style={s.price}>View vacancy ›</Text></Pressable>)}</ScrollView></View>}
  {services.length>0&&<View><SectionHeading title="Discover services" action="See all" onAction={()=>navigation.navigate('Services')}/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail}>{services.map(p=><Pressable key={p.id} accessibilityRole="button" onPress={()=>navigation.navigate('ServiceEnquiries',{providerId:p.id,providerName:p.displayName})} style={[s.card,s.service]}><TileGlyph kind="spark" size={36}/><Text style={s.title} numberOfLines={2}>{p.displayName}</Text><Text style={s.meta} numberOfLines={2}>{p.category.replace(/_/g,' ')} · {p.community}</Text><Text style={s.price}>Request quote ›</Text></Pressable>)}</ScrollView></View>}
  </View>
 }

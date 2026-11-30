@@ -116,6 +116,9 @@ jobs:
       - name: Global public event comparison link and safety rules
         run: bun test src/server/public-event-compare.test.ts
 
+      - name: Reviewed job publication policy
+        run: bun test src/server/job-listing-policy.test.ts
+
       - name: Canonical legacy SPA links redirect safely to the hash router
         run: bun test src/server/legacy-hash-route.test.ts
 
@@ -493,6 +496,7 @@ jobs:
           bunx prisma db push --accept-data-loss
           bun run db:seed
           bash scripts/verify-personal-meeting-migration.sh
+          bash scripts/verify-job-publication-migration.sh
           for key in APP_SECRET MEETING_SFU_API_KEY MEETING_SFU_API_SECRET; do
             value="$(openssl rand -hex 48)"
             echo "::add-mask::$value"
@@ -512,6 +516,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3029/api/v1/health >/dev/null
           bun scripts/personal-meeting-smoke.ts
+          bun scripts/job-publication-smoke.ts
       - name: Upload isolated logs on failure
         if: failure()
         uses: actions/upload-artifact@v4

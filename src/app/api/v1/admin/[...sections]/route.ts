@@ -356,6 +356,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       if (!['DISMISS', 'REVIEWING', 'REMOVE_CONTENT', 'SUSPEND_USER'].includes(action)) throw errors.badRequest('Invalid moderation action.')
       const report = await db.moderationReport.findUnique({ where: { id } })
       if (!report) throw errors.notFound('Report not found.')
+      if (report.targetType === 'JOB_LISTING') throw errors.badRequest('Use the dedicated vacancy review workspace for this report.')
       if (report.targetType === 'DIRECT_MESSAGE') {
         const { resolveReportedMessage } = await import('@/server/services/direct-moderation')
         return jsonOk(await resolveReportedMessage(id, user, action, sanitizeText(body.note, 500)), { headers: { 'Cache-Control': 'private, no-store' } })

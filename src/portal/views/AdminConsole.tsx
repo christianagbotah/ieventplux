@@ -27,6 +27,7 @@ import { WorkspaceMetric } from '../components/WorkspaceMetric'
 import { MarketplaceCommissionSettings } from '../components/MarketplaceCommissionSettings'
 import { ProviderCredentialReviews } from '../components/ProviderCredentialReviews'
 import { ServiceAreaAdmin } from '../components/ServiceAreaAdmin'
+import {JobReviews} from '../components/JobReviews'
 import { ServiceProviderReviews } from '../components/ServiceProviderReviews'
 import { PaymentCertificationConsole } from '../components/PaymentCertificationConsole'
 import { kycRequirements, type KycRequirement, type IdentityEvidence } from '@/server/kyc-requirements'
@@ -35,6 +36,7 @@ const SECTIONS = [
   { key: 'overview', group: 'Workspace', label: 'Overview', icon: ShieldCheck },
   { key: 'orgs', group: 'Management', label: 'Organizations', icon: Building2 },
   { key: 'events', group: 'Management', label: 'Events', icon: CalendarDays },
+  { key: 'jobs', group: 'Management', label: 'Vacancy reviews', icon: Flag },
   { key: 'providers', group: 'Management', label: 'Service providers', icon: Wrench },
   { key: 'moderation', group: 'Management', label: 'Moderation', icon: Flag },
   { key: 'payments', group: 'Finance', label: 'Payments', icon: Wallet },
@@ -137,6 +139,7 @@ export default function AdminConsole({ route }: { route: Route }) {
             {section === 'orgs' && <Orgs />}
             {section === 'events' && <EventsAdmin />}
             {section === 'moderation' && <Moderation />}
+            {section === 'jobs' && (user.role==='SUPER_ADMIN'?<JobReviews/>:<p>Super administrator review required.</p>)}
             {section === 'providers' && (user.role==='SUPER_ADMIN'?<><ServiceAreaAdmin/><ServiceProviderReviews/><ProviderCredentialReviews/></>:<p>Super administrator review required.</p>)}
             {section === 'payments' && <Payments />}
             {section === 'refunds' && <Refunds />}
