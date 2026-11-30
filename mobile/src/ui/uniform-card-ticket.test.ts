@@ -10,7 +10,7 @@ test('ticket preserves exact credential, uses high correction and optional local
  const s=read('screens/MyTicketsScreen.tsx')
  for(const v of ['value={detail.qrPayload}','ecl="H"','quietZone=','Use plain QR for scanning','selectable textBreakStrategy="simple"','maxHeight:height*.86'])expect(s).toContain(v)
  expect(s).not.toContain('style={styles.modalPayload} numberOfLines')
- expect(QR_ARTWORK_FRACTION).toBeLessThanOrEqual(.12)
+ expect(QR_ARTWORK_FRACTION<=.12).toBe(true)
  expect(ticketArtworkPath('/images/posters/event.png')).toBe('/images/posters/event.png')
  for(const v of ['https://example.com/a','//example.com/a','/\\example.com/a',null])expect(ticketArtworkPath(v)).toBeNull()
 })
