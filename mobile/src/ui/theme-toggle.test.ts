@@ -7,4 +7,5 @@ test('header switches resolved appearance directly with a compact accessible ico
  expect(read('../App.tsx')).toContain('headerRight:()=> <ThemeToggle')
  expect(read('screens/DiscoverScreen.tsx')).toContain('<ThemeToggle inverted={dark}/>')
  expect(read('screens/LoginScreen.tsx')).toContain('<ThemeToggle inverted/>')
+ expect(read('screens/DiscoverScreen.tsx')).toContain('compact={compactHeader}')
 })

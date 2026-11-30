@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {ThemeToggle} from '../components/ThemeToggle'
 import {meetingLinkId} from '../lib/personal-meeting-links'
 import {FeedbackDialog} from '../components/FeedbackDialog'
@@ -33,6 +34,7 @@ import {useNativeCart,countNativeCart,copyGuestCartToAccount} from '../lib/shop-
 import type { LoginScreenProps } from '../navigation'
 
 export default function LoginScreen({ navigation,route }: LoginScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles)
   const { signIn } = useSession()
   const {cart:guestCart,ready:guestReady}=useNativeCart('guest')
   const guestCount=countNativeCart(guestCart)
@@ -168,7 +170,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
             autoCorrect={false}
             keyboardType="email-address"
             placeholder="you@example.com"
-            placeholderTextColor={theme.colors.textMuted}
+            placeholderTextColor={styles.formSub.color}
             editable={!busy}
           />
 
@@ -182,7 +184,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
                     value={resetCode}
                     onChangeText={setResetCode}
                     placeholder="Enter the code from your email"
-                    placeholderTextColor={theme.colors.textMuted}
+                    placeholderTextColor={styles.formSub.color}
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="number-pad"
@@ -197,7 +199,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
                       onChangeText={setResetPassword}
                       secureTextEntry={!showResetPassword}
                       placeholder="At least 8 characters"
-                      placeholderTextColor={theme.colors.textMuted}
+                      placeholderTextColor={styles.formSub.color}
                       editable={!busy}
                       accessibilityLabel="New password"
                     />
@@ -233,7 +235,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
                   onChangeText={setPassword}
                   secureTextEntry={!showPassword}
                   placeholder="••••••••"
-                  placeholderTextColor={theme.colors.textMuted}
+                  placeholderTextColor={styles.formSub.color}
                   editable={!busy}
                   accessibilityLabel="Password"
                   autoCapitalize="none"
@@ -272,7 +274,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
   )
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.bg },
   flex: { flex: 1 },
   container: { flexGrow: 1, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 20, justifyContent: 'center', maxWidth: 560, alignSelf: 'center', width: '100%' },

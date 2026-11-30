@@ -123,6 +123,8 @@ const AdaptiveTransportCharterPlanner=withDarkSurface(TransportCharterPlannerScr
 const AdaptiveTransportDriverRoster=withDarkSurface(TransportDriverRosterScreen)
 const AdaptiveMarketplace=withDarkSurface(MarketplaceScreen)
 
+const AdaptiveLogin=withDarkSurface(LoginScreen)
+
 function AppRoutes() {
   const {dark}=useAppearance()
   const { status, error, refresh } = useSession()
@@ -166,7 +168,7 @@ function AppRoutes() {
       <Stack.Screen name="Register" component={RegisterScreen} options={{title:'Create your account'}}/>
       <Stack.Screen name="EventProgramme" component={EventProgrammeScreen} options={{title:'Programme & lineup'}}/>
       <Stack.Screen name="EventManagement" component={EventManagementScreen} options={{title:'Manage event'}}/>
-      <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Sign in', headerShown: false }} />
+      <Stack.Screen name="Login" component={AdaptiveLogin} options={{ title: 'Sign in', headerShown: false }} />
       <Stack.Screen name="Discover" component={AdaptiveDiscover} options={{ headerTitle: () => <AppBrand inverted={dark}/> }} />
       <Stack.Screen name="LiveHub" component={AdaptiveLiveHub} options={{ title: 'Live now' }} />
       <Stack.Screen name="Following" component={AdaptiveFollowing} options={{ title: 'Following' }} />

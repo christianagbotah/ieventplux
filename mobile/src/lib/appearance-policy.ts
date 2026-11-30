@@ -1,5 +1,5 @@
 export type AppearancePreference='system'|'light'|'dark'
-export const DARK_SURFACE_ROUTES=['Discover','CreateHub','Following','LiveHub','Notifications','Account','AccountSettings','Services','ServiceEnquiries','TransportCharterPlanner','TransportDriverRoster','Marketplace'] as const
+export const DARK_SURFACE_ROUTES=['Discover','CreateHub','Following','LiveHub','Notifications','Account','AccountSettings','Services','ServiceEnquiries','TransportCharterPlanner','TransportDriverRoster','Marketplace','Login'] as const
 export function appearancePreference(value:unknown):AppearancePreference{return value==='light'||value==='dark'?value:'system'}
 export function prefersDark(preference:AppearancePreference,system:string|null|undefined){return preference==='dark'||(preference==='system'&&system==='dark')}
 export function supportsDarkSurface(route:string|undefined){return DARK_SURFACE_ROUTES.some(name=>name===route)}
