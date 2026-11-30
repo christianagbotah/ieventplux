@@ -58,6 +58,9 @@ export async function processRefund(refundCaseId: string, actorId: string) {
   const rc = await db.refundCase.findUnique({ where: { id: refundCaseId }, include: { order: { include: { event: { select: { title: true } } } } } })
   if (!rc) throw errors.notFound('Refund case not found.')
   if(isQaFinancialRecord(rc.order)||isQaFixtureId(actorId))throw errors.forbidden(QA_MONEY_BLOCKED)
+  const unallocated=await db.ledgerJournal.findFirst({where:{refType:'ADJUSTMENT',refId:rc.orderId,idempotencyKey:{startsWith:'order-receipt-review:'}}})
+  if(unallocated)throw errors.conflict('Unallocated receipt requires independent finance reconciliation; generic order refund is disabled.')
+
   // Only live cases can execute. REJECTED is a closed decision, PROCESSED/FAILED
   // are terminal, and MANUAL_TRACKED means the provider path is unavailable —
   // executing any of those would be fake or double money movement.
