@@ -25,3 +25,11 @@ export function mergeAlerts<T extends {id:string}>(older:T[],incoming:T[]):T[]{
  const seen=new Set(older.map(item=>item.id))
  return [...older,...incoming.filter(item=>{if(seen.has(item.id))return false;seen.add(item.id);return true})]
 }
+
+/** A cursor must point at the final row of this account-scoped server page. */
+export function nextAlertCursor(page:{items:{id:string}[];hasMore?:boolean;nextCursor?:string|null},before:string|null):string|null{
+ if(!page.hasMore)return null
+ const next=page.nextCursor
+ if(typeof next!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(next)||next===before||page.items[page.items.length-1]?.id!==next)throw Error('Notification history changed. Refresh to continue.')
+ return next
+}
