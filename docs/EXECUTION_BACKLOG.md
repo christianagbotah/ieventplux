@@ -1,6 +1,6 @@
 # 2026-11-30 — owner phone follow-up: equal cards and ticket QR
-- [ ] Native/web event teasers: fixed height, two-line ellipsis, anchored footer, retain landscape small categories and comparison controls. Verify mixed title lengths and font scales.
-- [ ] Ticket modal: full selectable signed payload, responsive scroll, high correction and four-module quiet zone on web, native high correction and padding, local event artwork centered at 12% with plain QR fallback. Never alter signed payload. Legacy cached web QR remains undecorated. Scan acceptance on representative devices required before certifying decorated QR.
+- [ ] Native/web event teasers: fixed height, two-line ellipsis, anchored footer, retain landscape small categories and comparison controls. Verify mixed title lengths and font scales. Mixed-title Android fixture and web footer geometry assertions added; old nav-parity expectation corrected.
+- [ ] Ticket modal: full selectable signed payload, responsive scroll, high correction and four-module quiet zone on web, native high correction and padding, local event artwork centered at 12% with plain QR fallback. Never alter signed payload. Legacy cached web QR remains undecorated. Independent synthetic QR decoding added in GitHub CI; actual camera scan acceptance on representative devices still required before certifying decorated QR.
 - [ ] Six functional Create cards on native and mobile web. Use existing event check-in while reviewed job publication is still gated; no dead vacancy link. Mobile web Create tab replaces Reels tab; Reels remains accessible via Create and Discover.
 - [ ] Verify branch CI, visual geometry, QR decode, publish exact APK and staging runtime. No migration or payment changes in this slice.
 
