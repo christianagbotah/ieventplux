@@ -430,11 +430,9 @@ export interface PaymentStatusResponse {
     provider: string
     amountMinor: number
     currency: string
-    callbackCount: number
-    orderId?: string | null
-    invoiceId?: string | null
   } | null
   order: { status: string; reference: string } | null
+  invoice?: { status: string; number: string } | null
 }
 
 export interface TicketSummary {
