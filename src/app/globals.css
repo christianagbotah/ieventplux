@@ -1609,3 +1609,17 @@ body {
   .ievx-hero-artwork .ievx-hero-spotlight { min-height:190px; aspect-ratio:16 / 10; }
   .ievx-public .ievx-home-hero:has(.ievx-hero-artwork) .ievx-hero-title { font-size:clamp(18px,4.5vw,25px); line-height:1.2; }
 }
+
+/* Mobile discovery: one or two category items fill the row; larger groups keep their teaser rail. */
+@media (max-width: 639px) {
+  .ievx-public .ievx-event-card.ievx-event-landscape { flex-direction:row; align-items:center; gap:0; padding:8px; }
+  .ievx-event-landscape .ievx-event-art { width:92px; height:92px; aspect-ratio:auto; flex-shrink:0; border-radius:10px; }
+  .ievx-event-landscape .ievx-event-art > div.absolute { inset:3px auto auto 3px; max-width:86px; }
+  .ievx-event-landscape .ievx-event-art > div.absolute span { font-size:9px; padding:2px 4px; }
+  .ievx-event-landscape .ievx-event-copy { padding:6px 0 6px 9px; gap:4px; }
+  .ievx-public .ievx-event-landscape h3 { font-size:14px; line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .ievx-event-landscape .ievx-event-copy > p { font-size:12px; line-height:1.4; }
+  .ievx-event-landscape .ievx-event-copy > div:first-child { font-size:11px; gap:4px; }
+  .ievx-event-landscape .ievx-event-footer { padding-top:5px; gap:4px; border-top:0; }
+  .ievx-event-landscape .ievx-event-footer > span { font-size:12px; }
+}
