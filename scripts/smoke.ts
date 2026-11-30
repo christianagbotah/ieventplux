@@ -161,7 +161,7 @@ async function run(): Promise<number> {
     const match = /payments\/simulator\/([A-Za-z0-9-]+)/.exec(url)
     if (!match) return [false, `no simulator reference in checkoutUrl: ${url.slice(0, 80)}`]
     paymentRef = match[1]
-    const status = await call('GET', `/payments/initiate?reference=${encodeURIComponent(paymentRef)}`)
+    const status = await call('GET', `/payments/initiate?reference=${encodeURIComponent(paymentRef)}`, {jar:organizer})
     amountLabel = (status.json?.attempt?.amountMinor != null ? (status.json.attempt.amountMinor / 100).toFixed(2) : '?')
     return [true, `attempt ${paymentRef} · provider ${json.provider} · GHS ${amountLabel}`]
   })
@@ -184,7 +184,7 @@ async function run(): Promise<number> {
     let last = 'unset'
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 1_500))
-      const { json } = await call('GET', `/payments/initiate?reference=${encodeURIComponent(paymentRef)}`)
+      const { json } = await call('GET', `/payments/initiate?reference=${encodeURIComponent(paymentRef)}`, {jar:organizer})
       last = `${json?.attempt?.status ?? '?'} / order ${json?.order?.status ?? '?'}`
       if (json?.attempt?.status === 'SUCCESS' && json?.order?.status === 'PAID') return [true, `callback accepted → attempt SUCCESS · order PAID (final: ${last})`]
     }

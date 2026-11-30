@@ -64,6 +64,20 @@ async function main() {
   }
 
   const pastor = await auth('pastor@lightworld.dev')
+  if(process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
+    const marker='ci-payment-status-'+randomUUID()
+    const invoice=await db.invoice.create({data:{orgId:chapel.id,number:marker,description:'Synthetic private receipt',amountMinor:1000,status:'DUE'}})
+    const attempt=await db.paymentAttempt.create({data:{invoiceId:invoice.id,reference:marker,amountMinor:1000,provider:'SIMULATOR',providerToken:'CI-NOT-FOR-CLIENT',status:'PENDING'}})
+    const get=(cookie?:string)=>fetch(base+'/payments/initiate?reference='+encodeURIComponent(marker),{headers:cookie?{Cookie:cookie}:{}})
+    try{
+      assert((await get()).status===401,'anonymous payment status is denied')
+      assert((await get(attendee)).status===404,'unrelated account cannot inspect subscription payment')
+      const response=await get(pastor),data=await response.json()
+      assert(response.ok&&response.headers.get('cache-control')?.includes('no-store')&&data.attempt.amountMinor===1000&&data.invoice.number===marker,'authorized organization finance receives private receipt status')
+      assert(!JSON.stringify(data).includes('CI-NOT-FOR-CLIENT')&&!('invoiceId' in data.attempt)&&!('orderId' in data.attempt),'payment status contains no gateway credentials or internal identifiers')
+    }finally{await db.paymentAttempt.delete({where:{id:attempt.id}});await db.invoice.delete({where:{id:invoice.id}})}
+  }
+
   // Notification inbox: isolated synthetic records; no external delivery.
   if (process.env.IEVENTPLUX_ISOLATED_DB_TEST === 'yes') {
     const owner = await db.user.findUniqueOrThrow({ where: { email: 'pastor@lightworld.dev' } })
