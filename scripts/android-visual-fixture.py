@@ -25,8 +25,10 @@ EVENT = {"id":"visual-event","slug":"visual-event","title":"City Culture Weekend
                          "perBuyerLimit":5,"includesVirtualAccess":False,"active":True,"sortOrder":0}],
          "venue":{"id":"visual-venue","name":"Community Arts Centre","city":"Accra","address":"Synthetic fixture venue"},
          "agenda":[],"contributors":[],"programmes":[],"souvenirs":[],"updates":[],"gallery":[]}
-HOME = {"featured":[EVENT],"upcoming":[EVENT],"liveNow":[],"categories":[{"id":"culture","slug":"culture","name":"Culture"}],
-        "sponsored":[],"stats":{"upcomingEvents":1,"organizers":1,"liveNow":0}}
+LONG_EVENT={**EVENT,"id":"visual-long-event","slug":"visual-long-event","title":"International Creative Technology and Community Leadership Conference"}
+SHORT_EVENT={**EVENT,"id":"visual-short-event","slug":"visual-short-event","title":"Art Day"}
+HOME = {"featured":[EVENT],"upcoming":[EVENT,LONG_EVENT,SHORT_EVENT],"liveNow":[],"categories":[{"id":"culture","slug":"culture","name":"Culture"}],
+        "sponsored":[],"stats":{"upcomingEvents":3,"organizers":1,"liveNow":0}}
 DETAIL = {"event":EVENT,"stats":{"followers":4,"going":15,"comments":0},
           "mine":{"saved":False,"going":False,"following":False},"canManage":False}
 

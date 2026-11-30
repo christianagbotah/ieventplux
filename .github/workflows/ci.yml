@@ -58,6 +58,13 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Verify undecorated and artwork QR credentials with independent decoder
+        run: |
+          bun scripts/ticket-qr-artwork-fixture.ts
+          python3 -m venv /tmp/ieventplux-qr-check
+          /tmp/ieventplux-qr-check/bin/pip install --quiet opencv-python-headless==4.11.0.86
+          /tmp/ieventplux-qr-check/bin/python scripts/verify-ticket-qr-artwork.py
+
       - name: Check-in scan identity and replay authorization
         run: bun test src/server/services/checkin-idempotency.test.ts
 

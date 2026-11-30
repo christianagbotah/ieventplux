@@ -408,12 +408,13 @@ function EventPreviewSection({events,onOpen}:{events:DiscoveryEventCard[];onOpen
 
 function FeaturedEventCard({ event, onPress }: { event: DiscoveryEventCard; onPress: () => void }) {
  const styles=useAdaptiveStyles(baseStyles)
-  return <Pressable style={({pressed}) => [styles.featuredCard, pressed && styles.cardPressed]}
+ const {fontScale}=useWindowDimensions(),scale=Math.max(1,fontScale)
+  return <Pressable style={({pressed}) => [styles.featuredCard,{height:86+36+Math.ceil(94*scale)}, pressed && styles.cardPressed]}
     onPress={onPress} accessibilityRole="button" accessibilityLabel={'View featured event ' + event.title}>
     <DiscoveryArtwork uri={event.coverImageUrl} title={event.title} style={styles.featuredImage}/>
     <View style={styles.featuredBody}>
       <Text style={styles.featuredMeta} numberOfLines={1}>{formatDate(event.startsAt)} · {event.city ?? 'See event details'}</Text>
-      <Text style={styles.featuredTitle} numberOfLines={2}>{event.title}</Text>
+      <Text style={[styles.featuredTitle,{height:Math.ceil(36*scale)}]} numberOfLines={2} ellipsizeMode="tail">{event.title}</Text>
       <Text style={styles.featuredOrg} numberOfLines={1}>{event.org.name}</Text>
       <View style={styles.featuredBottom}><Text style={styles.featuredAction}>Details ›</Text><Text style={styles.featuredPrice} numberOfLines={1}>{discoveryPriceLabel(event.ticketTypes??[],formatMinor)}</Text></View>
     </View>
@@ -565,13 +566,13 @@ const baseStyles=StyleSheet.create({
   featuredImage: { width: '100%',height:86 },
   featuredTint: { position:'absolute',left:0,right:0,top:0,bottom:0,backgroundColor:'rgba(3,20,29,.56)' },
   featuredChip:{position:'absolute',top:14,left:14,backgroundColor:'#101b25bf',borderRadius:18,paddingHorizontal:12,paddingVertical:8,borderWidth:1,borderColor:'#ffffff55'},
-  featuredBody: {padding:8},
+  featuredBody: {padding:8,flex:1,minHeight:0},
   featuredLabel: {fontSize: 12,fontWeight: '700',color:'#fff',letterSpacing:1.1},
   featuredTitle: {color:theme.colors.text,fontWeight:'700',fontSize:13,lineHeight:18,marginTop:3},
-  featuredMeta:{color:theme.colors.primaryDark,fontSize: 12,marginTop:3},
-  featuredOrg:{color:theme.colors.textMuted,fontSize: 12,marginTop:4},
-  featuredBottom:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderTopWidth:1,borderTopColor:theme.colors.border,marginTop:10,paddingTop:9},
-  featuredPrice:{color:theme.colors.primaryDark,fontWeight: '700',fontSize: 12},
+  featuredMeta:{color:theme.colors.primaryDark,fontSize: 12,lineHeight:16,marginTop:3},
+  featuredOrg:{color:theme.colors.textMuted,fontSize: 12,lineHeight:16,marginTop:4},
+  featuredBottom:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderTopWidth:1,borderTopColor:theme.colors.border,marginTop:'auto',paddingTop:7},
+  featuredPrice:{color:theme.colors.primaryDark,fontWeight: '700',fontSize: 12,lineHeight:18,flexShrink:1,textAlign:'right'},
   featuredAction:{color:theme.colors.primaryDark,fontWeight:'800',fontSize: 12},
   filterEmpty: { alignItems: 'center', padding: theme.spacing.xxl, backgroundColor: theme.colors.card, borderRadius: theme.radius.lg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.xl, backgroundColor: theme.colors.bg },

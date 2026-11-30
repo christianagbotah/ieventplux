@@ -1,3 +1,4 @@
+import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../lib/ticket-artwork'
 import {ThemeToggle} from '../components/ThemeToggle'
 import {useAppearance} from '../ui/AppearanceProvider'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
@@ -33,6 +34,9 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Image,
+  ScrollView,
+  useWindowDimensions,
   Modal,
   Platform,
   Pressable,
@@ -44,6 +48,7 @@ import {
 import QRCode from 'react-native-qrcode-svg'
 import {
   ApiClientError,
+  absoluteUrl,
   api,
   formatDateTime,
   formatMinor,
@@ -380,10 +385,14 @@ function OrderRow({ order }: { order: OrderSummary }) {
 function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose: () => void }) {
  const styles=useAdaptiveStyles(baseStyles)
   const [detail, setDetail] = useState<TicketDetail | null>(null)
+  const [plain,setPlain]=useState(false),[artFailed,setArtFailed]=useState(false)
+  const {width,height}=useWindowDimensions()
+  const qrSize=Math.min(240,Math.max(120,width-100))
   const [fromCacheAt, setFromCacheAt] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    setPlain(false);setArtFailed(false)
     if (!ticketId) {
       setDetail(null)
       setFromCacheAt(null)
@@ -421,11 +430,13 @@ function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose
   }, [ticketId])
 
   if (!ticketId) return null
+  const path=ticketArtworkPath(detail?.event.coverImageUrl),art=path?absoluteUrl(path):null
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
-        <View style={styles.modalCard}>
+        <View style={[styles.modalCard,{maxHeight:height*.86}]}>
+          <ScrollView style={{width:'100%'}} contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator>
           {detail ? (
             <>
               <Text style={styles.modalTitle} numberOfLines={2}>
@@ -441,10 +452,14 @@ function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose
                   kept in the payload for parity, but react-native-qrcode-svg
                   renders the same credential as the web app.
                 */}
-                <QRCode value={detail.qrPayload} size={220} color={theme.colors.text} backgroundColor="#ffffff" />
+                <View style={{width:qrSize,height:qrSize,alignItems:'center',justifyContent:'center'}}>
+                  <QRCode value={detail.qrPayload} size={qrSize} ecl="H" quietZone={Math.ceil(qrSize*.1)} color="#101820" backgroundColor="#ffffff" />
+                  {art&&!plain&&!artFailed&&<View pointerEvents="none" style={[styles.qrArtwork,{width:qrSize*QR_ARTWORK_FRACTION,height:qrSize*QR_ARTWORK_FRACTION,backgroundColor:"#ffffff"}]}><Image source={{uri:art}} style={{width:'100%',height:'100%'}} resizeMode="cover" onError={()=>setArtFailed(true)}/></View>}
+                </View>
               </View>
-              <Text style={styles.modalCode}>{detail.code}</Text>
-              <Text style={styles.modalPayload} numberOfLines={1} selectable>
+              {art&&!artFailed&&<Pressable accessibilityRole="button" onPress={()=>setPlain(v=>!v)} style={styles.qrSwitch}><Text style={styles.qrSwitchText}>{plain?'Show event artwork':'Use plain QR for scanning'}</Text></Pressable>}
+              <Text style={styles.modalCode} selectable>{detail.code}</Text>
+              <Text style={styles.modalPayload} selectable textBreakStrategy="simple">
                 {detail.qrPayload}
               </Text>
               <Text style={styles.modalNote}>
@@ -474,6 +489,7 @@ function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose
               <ActivityIndicator size="large" color={theme.colors.primary} />
             </View>
           )}
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -571,8 +587,12 @@ const baseStyles=StyleSheet.create({
     padding: theme.spacing.xl,
     alignItems: 'center',
     width: '100%',
-    maxWidth: 320,
+    maxWidth: 360,
   },
+  modalContent:{alignItems:'center',paddingBottom:4},
+  qrArtwork:{position:'absolute',borderWidth:2,borderColor:'#ffffff',borderRadius:5,overflow:'hidden'},
+  qrSwitch:{minHeight:44,justifyContent:'center'},
+  qrSwitchText:{color:mobileDesign.emerald,fontSize:12,fontWeight:'700',textAlign:'center'},
   modalTitle: { color: theme.colors.text, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   modalMeta: { marginTop: theme.spacing.xs, color: theme.colors.textMuted, fontSize: 12, textAlign: 'center' },
   qrBox: {
@@ -584,7 +604,7 @@ const baseStyles=StyleSheet.create({
     borderColor: theme.colors.border,
   },
   modalCode: { marginTop: theme.spacing.lg, color: theme.colors.text, fontWeight: '700', letterSpacing: 1 },
-  modalPayload: { marginTop: theme.spacing.xs, color: theme.colors.textMuted, fontSize: 10 },
+  modalPayload: { width:'100%',marginTop: theme.spacing.xs, color: theme.colors.textMuted, fontSize: 11,lineHeight:16,textAlign:'center' },
   modalNote: { marginTop: theme.spacing.sm, color: theme.colors.textMuted, fontSize: 11, textAlign: 'center' },
   modalCacheNote: { marginTop: theme.spacing.sm, color: '#92400e', fontSize: 10, textAlign: 'center' },
   modalClose: {

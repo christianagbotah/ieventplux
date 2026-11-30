@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import { Compass, Radio, Film, UsersRound, ShoppingBag, ShoppingCart, Search, Ticket, LayoutDashboard, ShieldCheck, LogOut, Bell, MessageCircle, Sparkles, UserRound, Command as CommandIcon } from 'lucide-react'
+import { Compass, Radio, Film, Plus, UsersRound, ShoppingBag, ShoppingCart, Search, Ticket, LayoutDashboard, ShieldCheck, LogOut, Bell, MessageCircle, Sparkles, UserRound, Command as CommandIcon } from 'lucide-react'
 import { connectRealtime } from './realtime'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -52,6 +52,7 @@ const AdminConsole = lazy(() => import('./views/AdminConsole'))
 const Jobs=lazy(()=>import('./views/Jobs'))
 const JobStudio=lazy(()=>import('./views/Jobs').then(m=>({default:m.JobStudio})))
 const CreateOrg = lazy(() => import('./views/CreateOrg'))
+const CreateHub=lazy(()=>import('./views/CreateHub'))
 const ClaimTicket = lazy(() => import('./views/ClaimTicket'))
 const InviteRedeem = lazy(() => import('./views/InviteRedeem'))
 const AiStudio = lazy(() => import('./views/AiStudio'))
@@ -78,7 +79,7 @@ const NAV = [
 const MOBILE_NAV = [
   { path: '/', label: 'Discover', icon: Compass, tab: '' },
   { path: '/following', label: 'Feed', icon: UsersRound, tab: '' },
-  { path: '/reels', label: 'Reels', icon: Film, tab: '' },
+  { path: '/create', label: 'Create', icon: Plus, tab: '' },
   { path: '/shop', label: 'Shop', icon: ShoppingBag, tab: '' },
   { path: '/me?tab=tickets', label: 'Tickets', icon: Ticket, tab: 'tickets' },
   { path: '/me?tab=profile', label: 'Account', icon: UserRound, tab: 'profile' },
@@ -261,6 +262,8 @@ export default function AppPortal() {
         return <OrganizerWorkspace route={route} />
       case 'admin':
         return <AdminConsole route={route} />
+      case 'create':
+        return <CreateHub />
       case 'create-org':
         return <CreateOrg />
       case 'ai-studio':

@@ -447,6 +447,7 @@ export interface TicketSummary {
   event: {
     id: string
     title: string
+    coverImageUrl?: string | null
     slug: string
     startsAt: string
     endsAt: string
@@ -461,6 +462,7 @@ export interface TicketSummary {
 export interface TicketDetail extends TicketSummary {
   qrPayload: string
   qrSvg: string
+  qrArtworkReady?: boolean
   seatInfo?: string | null
 }
 

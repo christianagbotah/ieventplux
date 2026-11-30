@@ -33,8 +33,8 @@ export function verifyTicketSignature(ticketId: string, code: string, sig: strin
   return expected === sig
 }
 
-export async function qrSvg(payload: string, size = 220): Promise<string> {
-  return QRCode.toString(payload, { type: 'svg', margin: 1, width: size, errorCorrectionLevel: 'M' })
+export async function qrSvg(payload: string, size = 220, artworkReady = false): Promise<string> {
+  return QRCode.toString(payload, { type: 'svg', margin: artworkReady ? 4 : 1, width: size, errorCorrectionLevel: artworkReady ? 'H' : 'M' })
 }
 
 export async function qrDataUrl(payload: string, size = 220): Promise<string> {

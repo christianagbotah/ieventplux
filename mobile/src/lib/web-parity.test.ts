@@ -13,9 +13,9 @@ test('Native nav preserves shared destinations and adds a visible creation entry
   const mobileSection = portal.split('const MOBILE_NAV = [')[1]?.split('\n]')[0]
   expect(mobileSection).toBeTruthy()
   const webLabels = Array.from(mobileSection?.matchAll(/label: '([^']+)'/g) ?? []).map(match => match[1])
-  // Intentional native UX exception: the owner requested direct creation access.
-  // Reels is kept one tap away on Discover and in the creation hub.
-  expect(MAIN_TABS.map(item => item.label).filter(label=>label!=='Create')).toEqual(webLabels.filter(label=>label!=='Reels'))
+  // Native and responsive web now share the same six destinations.
+  expect(MAIN_TABS.map(item => item.label)).toEqual(webLabels)
+  expect(portal).toContain('<CreateHub />')
   expect(MAIN_TABS.some(item=>item.route==='CreateHub')).toBe(true)
   expect(readFileSync(new URL('../screens/DiscoverScreen.tsx',import.meta.url),'utf8')).toContain("navigation.navigate('Reels')")
 })
