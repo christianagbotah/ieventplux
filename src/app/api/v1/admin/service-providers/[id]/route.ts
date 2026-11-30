@@ -20,7 +20,7 @@ export async function PATCH(req:NextRequest,ctx:Context){
    let data
    try{data=reviewProvider(p,raw)}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Review unavailable.')}
    if(data.reviewStatus==='APPROVED'&&(p.owner.status!=='ACTIVE'||!p.owner.emailVerifiedAt||p.owner.deletedAt))throw errors.conflict('Provider account is not eligible.')
-   const updated=await tx.serviceProviderProfile.update({where:{id},data,select:{id:true,reviewStatus:true,published:true}})
+   const updated=await tx.serviceProviderProfile.update({where:{id},data:{...data,featuredUntil:null},select:{id:true,reviewStatus:true,published:true}})
    await tx.auditLog.create({data:{actorUserId:actor.id,actorLabel:'provider-reviewer',action:'service-provider.review',entityType:'ServiceProviderProfile',entityId:id,before:JSON.stringify({reviewStatus:p.reviewStatus}),after:JSON.stringify({...updated,reason:(raw as {reason:string}).reason.trim()})}})
    return jsonOk({item:updated,regulatedApprovalEnabled:false})
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&e.code==='P2034')throw errors.conflict('Provider changed; refresh and retry.');throw e}

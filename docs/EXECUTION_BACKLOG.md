@@ -6,7 +6,7 @@ This checkpoint supersedes older delivery-status notes below; retain historical 
 - [x] P0 paid promotion safety (#244): branch CI 46434016142 passed; merged a4e0942. Certified billing gate stays false, future ledger batches isolated, no real charge. Main deployment verification outstanding.
 - [ ] P0 finish combined release and verify APK/updater, health and anonymous request denial.
 - [ ] P1 purchase history pagination (#245): bounded 50-item pages, scoped cursor, older/newer/latest controls, foreign/malformed cursor and 52 equal-time synthetic rows. CI and release pending.
-- [ ] P1 featured services (#238): source reconciliation and repeat migration rehearsal passed at 1b6f902, CI 46433449071. Still require authenticated lifecycle acceptance, visual review and staging migration/restore guard; no paid promotion.
+- [ ] P1 featured services (#238), reconciled with pagination and paid billing guard: source reconciliation and repeat migration rehearsal passed at 1b6f902, CI 46433449071. Still require authenticated lifecycle acceptance, visual review and staging migration/restore guard; no paid promotion.
 - [ ] P1 review remaining old PRs for unique work versus superseded implementations; do not blindly merge historical source. Preserve all evidence.
 - [ ] P1 continue native/web parity audit, notifications and media delivery, organizer and buyer/seller lifecycle. Record acceptance by vertical slice.
 - [ ] P0 external launch gates: physical QR/device/call/push acceptance, signed iOS provisioning, offsite restore, provider sandbox and settlement certification, load tests. No live payment or unverified commercial fulfillment.
