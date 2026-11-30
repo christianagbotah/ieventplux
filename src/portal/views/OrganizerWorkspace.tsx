@@ -1830,7 +1830,11 @@ function OrdersView({ orgId, initialEventId }: { orgId: string; initialEventId: 
 
 // ── Attendees + check-in ────────────────────────────────────────────────────
 
-function AttendeesView({ orgId, initialEventId }: { orgId: string; initialEventId: string }) {
+function AttendeesView(props:{orgId:string;initialEventId:string}){
+ const userId=usePortal(state=>state.user?.id)
+ return <AccountAttendeesView key={JSON.stringify([userId,props.orgId])} {...props}/>
+}
+function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initialEventId: string }) {
   const { toast } = useToast()
   const userId = usePortal((state) => state.user?.id)
   const queueScope = useMemo(() => userId ? offlineScanScope(userId, orgId) : '', [userId, orgId])
@@ -1847,6 +1851,8 @@ function AttendeesView({ orgId, initialEventId }: { orgId: string; initialEventI
   const [lastResult, setLastResult] = useState<{ result: string; detail: string; ticket?: { holderName: string; ticketType: string } } | null>(null)
   const [offlineQueue, setOfflineQueue] = useState<PendingScan[]>([])
   const [queueReady, setQueueReady] = useState(false)
+  const [offlineConsent,setOfflineConsent]=useState(false)
+  const syncLock=useRef(false)
   const [queueError, setQueueError] = useState('')
   const [syncBusy, setSyncBusy] = useState(false)
   const [online, setOnline] = useState(true)
@@ -2008,7 +2014,7 @@ function AttendeesView({ orgId, initialEventId }: { orgId: string; initialEventI
   // Manual + camera scan submission (declared before the camera effect that calls it).
   const submitScan = async (payload: string) => {
     const code = payload.trim()
-    if (!eventId || !code || scanBusyRef.current || !queueReady || !queueScope) return
+    if (!eventId || !code || scanBusyRef.current || !queueReady || !queueScope || syncLock.current || usePortal.getState().user?.id!==userId) return
     if (isAlreadyPending(pendingRef.current, eventId, code)) {
       setLastResult({ result: 'QUEUED_OFFLINE', detail: 'This ticket is already pending for this event. Sync it before scanning again. It is not admitted yet.' })
       setScanValue('')
@@ -2023,6 +2029,7 @@ function AttendeesView({ orgId, initialEventId }: { orgId: string; initialEventI
     try {
       const result = await api.post<{ result: string; detail: string; ticket?: { holderName: string; ticketType: string } }>('/checkin/scan', {
         eventId: targetEventId,
+        expectedUserId:userId,
         payload: code,
         clientScanId,
         ...(browserSessionId ? { deviceSessionId: browserSessionId } : {}),
@@ -2037,7 +2044,7 @@ function AttendeesView({ orgId, initialEventId }: { orgId: string; initialEventI
       // HTTP 400/401/403/409/429 errors are authoritative server decisions,
       // NOT evidence that this device is offline. Never queue rejected codes.
       const networkFailure = scanMayQueueOffline(err, online)
-      if (networkFailure && !queueError) {
+      if (networkFailure && !queueError && offlineConsent) {
         try {
           const pending: PendingScan = { eventId: targetEventId, payload: code, clientScanId, at: new Date().toISOString() }
           await savePendingScan(queueScope, pending)
@@ -2058,7 +2065,7 @@ function AttendeesView({ orgId, initialEventId }: { orgId: string; initialEventI
           }
         }
       } else {
-        const detail = networkFailure && queueError
+        const detail = networkFailure&&!offlineConsent?'Offline capture is disabled. This scan was NOT saved or admitted.':networkFailure && queueError
           ? 'Offline storage is unavailable. This scan was NOT saved. ' + queueError
           : err instanceof ApiClientError ? err.message : 'Could not verify this ticket.'
         if (selectedEventRef.current === targetEventId) {
@@ -2119,17 +2126,18 @@ function AttendeesView({ orgId, initialEventId }: { orgId: string; initialEventI
       if (timer) clearInterval(timer)
       stream?.getTracks().forEach((t) => t.stop())
     }
-  }, [scanMode, eventId])
+  }, [scanMode,eventId,queueScope,queueReady,queueError,offlineConsent,online,browserSessionId])
 
   const activeOfflineQueue = offlineQueue.filter((scan) => scan.eventId === eventId)
   const syncOffline = async () => {
-    if (activeOfflineQueue.length === 0 || !eventId || !queueReady || !queueScope || syncBusy || !online) return
+    if (activeOfflineQueue.length === 0 || !eventId || !queueReady || !queueScope || syncLock.current || scanBusyRef.current || !online || usePortal.getState().user?.id!==userId) return
     const targetEventId = eventId
     const batch = activeOfflineQueue.slice(0, 200)
+    syncLock.current=true
     setSyncBusy(true)
     try {
-      const response = await api.post<{ synced: number; results: { result: string; detail: string }[] }>('/checkin/sync', {
-        eventId: targetEventId,
+      const response = await api.post<{ synced: number; results: { result: string; detail: string;clientScanId:string }[] }>('/checkin/sync', {
+        eventId: targetEventId,expectedUserId:userId,
         ...(browserSessionId ? { deviceSessionId: browserSessionId } : {}),
         scans: batch.map((scan) => ({
           payload: scan.payload, clientScanId: scan.clientScanId, capturedOfflineAt: scan.at,
@@ -2162,6 +2170,7 @@ function AttendeesView({ orgId, initialEventId }: { orgId: string; initialEventI
       // If the server accepted some requests but confirmation was interrupted,
       // replaying the exact same clientScanId safely retrieves its prior result.
     } finally {
+      syncLock.current=false
       setSyncBusy(false)
     }
   }
@@ -2266,6 +2275,7 @@ function AttendeesView({ orgId, initialEventId }: { orgId: string; initialEventI
             </Button>
           </div>
         </div>
+        <label className="mt-3 flex items-center gap-2 text-sm"><Switch checked={offlineConsent} onCheckedChange={setOfflineConsent}/> Enable offline capture on this trusted device</label>
         {queueError && <p role="alert" className="mt-2 rounded-lg border border-destructive/25 bg-destructive/5 p-2.5 text-xs text-destructive">
           Offline storage is unavailable: {queueError} Scans cannot be saved for later.
         </p>}

@@ -1,3 +1,4 @@
+import {useSession} from '../store/session'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Check-in scanner — expo-camera barcode scanning + POST /api/v1/checkin/scan.
@@ -21,8 +22,8 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
  *
  * Offline loop — COMPLETE since round 30 (was a labelled stub):
  *  1. ONLINE scans hit /checkin/scan directly. NETWORK failures append to the
- *     capped AsyncStorage FIFO queue (500; oldest dropped and counted — the
- *     banner says so, never silent) with local dedup (same payload + event
+ *     account-scoped capped AsyncStorage FIFO queue (500; new scans refused
+ *     at the cap, existing scans preserved) with local dedup (same payload + event
  *     is not queued twice).
  *  2. Offline verification is ADVISORY: against the pre-downloaded roster
  *     (GET /checkin/roster — id/code/name/status only, staff-gated server-side)
@@ -55,6 +56,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { ApiClientError, api, formatDateTime, type ScanResult } from '../api/client'
 import {
   downloadRoster,
+  legacyCheckinPendingExists,
   enqueueOfflineScan,
   pendingVerdicts,
   readQueue,
@@ -101,13 +103,22 @@ const RESULT_COLORS: Record<ScanResult['result'], string> = {
 }
 
 const VERDICT_COLORS: Record<OfflineVerdict['verdict'], string> = {
-  ROSTER_MATCH: theme.colors.success,
+  ROSTER_MATCH: theme.colors.warning,
   ROSTER_NOT_VALID: theme.colors.danger,
   NOT_ON_ROSTER: theme.colors.danger,
   NO_ROSTER: theme.colors.warning,
 }
 
-export default function CheckinScreen({ route }: CheckinScreenProps) {
+export default function CheckinScreen(props:CheckinScreenProps){
+ const {status,user}=useSession()
+ if(status!=='authenticated'||!user)return <CheckinSignIn navigation={props.navigation}/>
+ return <AccountCheckin key={user.id} {...props} owner={user.id}/>
+}
+function CheckinSignIn({navigation}:{navigation:CheckinScreenProps['navigation']}){
+ const styles=useAdaptiveStyles(baseStyles)
+ return <SafeAreaView style={styles.safe}><View style={styles.setupCard}><Text style={styles.setupSectionTitle}>Sign in to check in attendees</Text><Pressable style={styles.button} accessibilityRole="button" onPress={()=>navigation.navigate('Login')}><Text style={styles.buttonText}>Sign in</Text></Pressable></View></SafeAreaView>
+}
+function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
  const styles=useAdaptiveStyles(baseStyles)
 
   const routeEventId = route.params?.eventId
@@ -123,6 +134,9 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
   const [report, setReport] = useState<SyncReport | null>(null)
   const [verdicts, setVerdicts] = useState<PendingVerdictRow[]>([])
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [offlineConsent,setOfflineConsent]=useState(false)
+  const [legacyPending,setLegacyPending]=useState(false)
+  const syncLock=useRef(false)
 
   // Stable per-device id (persisted) — see header for why each scan adds a suffix.
   useEffect(() => {
@@ -144,9 +158,10 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
 
   // Last sync report (persisted) + queue length on mount.
   useEffect(() => {
-    void readSyncReport().then(setReport)
-    void readQueue().then((q) => setPendingCount(q.length))
-  }, [])
+    void readSyncReport(owner).then(setReport)
+    void legacyCheckinPendingExists().then(setLegacyPending)
+    void readQueue(owner).then(q=>setPendingCount(q.length)).catch(()=>setBanner({kind:"error",message:"Pending storage unavailable. Existing scans have not been removed."}))
+  }, [owner])
 
   // Roster cache for the selected event (advisory offline verification).
   useEffect(() => {
@@ -155,29 +170,30 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
       return
     }
     let cancelled = false
-    void readRoster(eventId).then((r) => {
+    void readRoster(owner,eventId).then((r) => {
       if (!cancelled) setRoster(r)
     })
     return () => {
       cancelled = true
     }
-  }, [eventId])
+  }, [owner,eventId])
 
   const refreshPending = useCallback(async () => {
-    const queue = await readQueue()
+    const queue = await readQueue(owner)
     setPendingCount(queue.length)
-    if (eventId) setVerdicts(await pendingVerdicts(roster, eventId))
-  }, [eventId, roster])
+    if (eventId) setVerdicts(await pendingVerdicts(owner,roster,eventId))
+  }, [owner,eventId,roster])
 
   useEffect(() => {
-    void refreshPending()
+    void refreshPending().catch(()=>setBanner({kind:"error",message:"Pending storage unavailable."}))
   }, [refreshPending])
 
   const handleSync = useCallback(async () => {
-    if (syncing) return
+    if(syncLock.current)return
+    syncLock.current=true
     setSyncing(true)
     try {
-      const rep = await syncOfflineQueue()
+      const rep = await syncOfflineQueue(owner)
       setReport(rep)
       setBanner({ kind: 'synced', report: rep })
       if (rep.review.length > 0) setReviewOpen(true)
@@ -185,24 +201,26 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
     } catch {
       setBanner({ kind: 'error', message: 'Sync failed — try again when back online.' })
     } finally {
+      syncLock.current=false
       setSyncing(false)
     }
-  }, [refreshPending, syncing])
+  }, [owner,refreshPending])
 
   // Auto-sync triggers (round 30): connectivity regain + app active. The queue
   // is only flushed when there is something to flush — a discrete trigger, so
   // failed batches simply stay queued for the next trigger (no retry storm).
   const autoSyncRef = useRef(false)
   useEffect(() => {
+    let disposed=false
     const tryAutoSync = () => {
-      if (autoSyncRef.current) return
-      void readQueue().then((q) => {
-        if (q.length === 0) return
+      if (disposed||autoSyncRef.current) return
+      void readQueue(owner).then((q) => {
+        if (disposed||q.length === 0) return
         autoSyncRef.current = true
         void handleSync().finally(() => {
           autoSyncRef.current = false
         })
-      })
+      }).catch(()=>{})
     }
     const netUnsub = NetInfo.addEventListener((state) => {
       if (state.isConnected) tryAutoSync()
@@ -215,19 +233,20 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
       }
     })
     return () => {
+      disposed=true
       netUnsub()
       appSub.remove()
     }
-  }, [handleSync])
+  }, [owner,handleSync])
 
   const handleRoster = useCallback(async () => {
-    if (!eventId || rosterBusy) return
+    if (!eventId || rosterBusy||!offlineConsent) return
     setRosterBusy(true)
     try {
-      const cache = await downloadRoster(eventId)
+      const cache = await downloadRoster(owner,eventId)
       setRoster(cache)
       setBanner({ kind: 'roster', count: cache.count, savedAt: cache.savedAt })
-      setVerdicts(await pendingVerdicts(cache, eventId))
+      setVerdicts(await pendingVerdicts(owner,cache,eventId))
     } catch (err) {
       setBanner({
         kind: 'error',
@@ -236,7 +255,7 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
     } finally {
       setRosterBusy(false)
     }
-  }, [eventId, rosterBusy])
+  }, [owner,eventId,rosterBusy,offlineConsent])
 
   // Throttle the scanner: expo-camera keeps firing while a code is in view.
   const scanLockRef = useRef(false)
@@ -244,19 +263,17 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
   const handleScan = useCallback(
     async (payload: string) => {
       const trimmed = payload.trim()
-      if (!trimmed || !eventId || !deviceScanId || scanLockRef.current) return
+      if (!trimmed || !eventId || !deviceScanId || scanLockRef.current||syncLock.current) return
       scanLockRef.current = true
-      setTimeout(() => {
-        scanLockRef.current = false
-      }, 1500)
-
       const clientScanId = `${deviceScanId}:${Date.now()}:${randomHex(4)}`
       try {
-        const scan = await api.checkin.scan({ eventId, payload: trimmed, clientScanId, source: 'ONLINE' })
+        const scan = await api.checkin.scan({ eventId,expectedUserId:owner,payload: trimmed, clientScanId, source: 'ONLINE' })
         setBanner({ kind: 'result', scan })
       } catch (err) {
-        if (err instanceof ApiClientError && err.code === 'NETWORK') {
-          const outcome = await enqueueOfflineScan({
+        if (err instanceof ApiClientError && err.code === 'NETWORK'&&err.status===0) {
+          if(!offlineConsent){setBanner({kind:'error',message:'Offline capture is disabled. This scan was NOT saved or admitted. Enable offline capture on a trusted device.'});return}
+          try{
+          const outcome = await enqueueOfflineScan(owner,{
             eventId,
             payload: trimmed,
             clientScanId,
@@ -274,16 +291,17 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
               verdict: verifyOffline(roster, trimmed),
             })
           }
-          setVerdicts(await pendingVerdicts(roster, eventId))
+          setVerdicts(await pendingVerdicts(owner,roster,eventId))
+          }catch(e){setBanner({kind:'error',message:e instanceof Error?e.message:'Offline scan was NOT saved.'})}
         } else {
           setBanner({
             kind: 'error',
             message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Scan failed.',
           })
         }
-      }
+      }finally{setTimeout(()=>{scanLockRef.current=false},1500)}
     },
-    [eventId, deviceScanId, roster]
+    [owner,eventId,deviceScanId,roster,offlineConsent]
   )
 
   // ── No event selected yet: manual entry (organizer staff fetch the event id
@@ -384,6 +402,12 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
           </Pressable>
         </View>
 
+        <View style={styles.rosterRow}><View style={styles.rosterInfo}>
+          <Text style={styles.rosterTitle}>Offline capture on a trusted device</Text>
+          <Text style={styles.rosterNote}>Pending scans are not admissions. Ticket credentials stay on this device until server reconciliation. Enable only on a trusted staff device.</Text>
+          {legacyPending&&<Text style={styles.rosterNote}>Older unassigned pending scans were preserved but cannot be safely replayed. Contact your event administrator for reconciliation.</Text>}
+          </View><Pressable style={styles.syncButton} accessibilityRole="switch" accessibilityState={{checked:offlineConsent}} onPress={()=>setOfflineConsent(v=>!v)}><Text style={styles.syncButtonText}>{offlineConsent?'Enabled':'Enable'}</Text></Pressable>
+        </View>
         {/* Offline roster (advisory verification source). */}
         <View style={styles.rosterRow}>
           <View style={styles.rosterInfo}>
@@ -400,7 +424,7 @@ export default function CheckinScreen({ route }: CheckinScreenProps) {
           </View>
           <Pressable
             style={[styles.syncButton, rosterBusy && styles.buttonDisabled]}
-            disabled={rosterBusy}
+            disabled={rosterBusy||!offlineConsent}
             onPress={() => void handleRoster()}
             accessibilityRole="button"
             accessibilityLabel={roster ? 'Refresh offline roster' : 'Download offline roster'}
@@ -530,7 +554,7 @@ function BannerView({ banner, eventId }: { banner: Banner | null; eventId: strin
         </Text>
         <Text style={styles.bannerBody}>
           {banner.verdict.holder ? `${banner.verdict.holder} · ` : ''}
-          {banner.payload} — {banner.verdict.note}
+          {banner.verdict.note}
         </Text>
         {banner.droppedAtCap > 0 && (
           <Text style={styles.bannerBody}>Queue cap reached: {banner.droppedAtCap} oldest scan(s) dropped.</Text>
@@ -543,7 +567,7 @@ function BannerView({ banner, eventId }: { banner: Banner | null; eventId: strin
       <View style={[styles.banner, { backgroundColor: theme.colors.warning }]}>
         <Text style={styles.bannerTitle}>Already queued ({banner.pending} pending)</Text>
         <Text style={styles.bannerBody}>
-          {banner.payload} — this code is already in the offline queue; it will sync once.
+          This code is already in the offline queue; it will sync once.
         </Text>
       </View>
     )

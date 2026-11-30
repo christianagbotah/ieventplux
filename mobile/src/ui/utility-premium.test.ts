@@ -14,7 +14,7 @@ test('native check-in preserves offline admission and server reconciliation',()=
   const code=screen('CheckinScreen')
   expect(code).toContain('api.checkin.scan(')
   expect(code).toContain('enqueueOfflineScan(')
-  expect(code).toContain('syncOfflineQueue()')
+  expect(code).toContain('syncOfflineQueue(owner)')
   expect(code).toContain('barcodeScannerSettings')
   expect(code).toContain('onBarcodeScanned')
   expect(code).toContain('report.review.map(')

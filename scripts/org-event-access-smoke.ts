@@ -250,6 +250,21 @@ async function main() {
       body: JSON.stringify({ eventId: firstOwnId, deviceSessionId: sessionId, scans: [] }),
     })
     assert(revokedSync.status === 403, 'revoked scanner cannot synchronize scans')
+    const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'}})
+    const replay=(scans:unknown[],expectedUserId=staff.id)=>fetch(base+'/checkin/sync',{
+      method:'POST',headers:{Cookie:pastor,'Content-Type':'application/json'},body:JSON.stringify({eventId:firstOwnId,expectedUserId,scans}),
+    })
+    const invalid={payload:'SYNTHETIC-NO-TICKET-'+randomUUID(),clientScanId:'ci-offline-'+randomUUID()}
+    assert((await replay([invalid],ama.id)).status===403,'account mismatch cannot replay pending ticket scans')
+    assert((await replay(Array.from({length:201},(_,i)=>({...invalid,clientScanId:'ci-limit-'+i})))).status===400,'oversized batch rejected without truncation')
+    assert((await replay([invalid,invalid])).status===400,'duplicate scan ids rejected before processing')
+    const ack=await replay([invalid])
+    const ackPayload=await ack.json()
+    assert(ack.ok&&ackPayload.synced===1&&ackPayload.results[0].clientScanId===invalid.clientScanId&&ackPayload.results[0].result==='INVALID'&&ack.headers.get('cache-control')?.includes('no-store'),'server acknowledges exact scan id and result without caching')
+    const roster=await fetch(base+'/checkin/roster?eventId='+encodeURIComponent(firstOwnId)+'&expectedUserId='+encodeURIComponent(staff.id),{headers:{Cookie:pastor}})
+    assert(roster.ok&&roster.headers.get('cache-control')?.includes('no-store'),'authorized offline roster is private and non-cacheable')
+    assert((await fetch(base+'/checkin/roster?eventId='+encodeURIComponent(firstOwnId)+'&expectedUserId='+encodeURIComponent(ama.id),{headers:{Cookie:pastor}})).status===403,'account mismatch cannot retrieve roster')
+
     const actions = await db.auditLog.findMany({
       where: { entityType: 'DeviceSession', entityId: sessionId }, select: { action: true },
     })
