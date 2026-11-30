@@ -42,7 +42,8 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
       <View style={styles.cartHeading}><TileGlyph kind="store" size={36}/><View style={{flex:1}}><Text style={styles.cardTitle}>My cart</Text><Text style={styles.cartSub}>{countNativeCart(cart)} items across {Object.keys(cart).length} stores</Text></View></View>
       {!cartReady?<Text>Loading cart…</Text>:Object.keys(cart).length===0?<Text style={{color:styles.cartSub.color,fontSize:12}}>Your cart is empty.</Text>:Object.entries(cart).map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true})} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:6}}><Text style={{flex:1,color:styles.cardTitle.color}}>{stores.find(store=>store.slug===slug)?.name??slug} · {Object.values(basket).reduce((n,q)=>n+q,0)} items</Text><Text style={{color:styles.cardFooterText.color,fontWeight:'700'}}>View cart ›</Text></Pressable>)}
     </View>
-    {user?<MarketplaceActivity key={user.id} userId={user.id} onOpen={slug=>navigation.navigate('MarketplaceStore',{slug})}/>:null}
+    {user?<PremiumButton secondary label="My purchase requests" onPress={()=>navigation.navigate('PurchaseRequests')}/>:null}
+    {user?<MarketplaceActivity key={user.id} userId={user.id} onOpen={(_slug,id)=>navigation.navigate('PurchaseRequests',{id})}/>:null}
     <View style={styles.hero}>
       <View style={styles.kickerRow}><Text style={styles.kicker}>THE iEVENTPLUX MARKETPLACE</Text><Text style={styles.kickerBadge}>✦</Text></View>
       <Text style={styles.heroTitle}>Find your next favourite.</Text>

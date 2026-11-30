@@ -60,3 +60,5 @@ export function purchaseTracking(row:PurchaseRequestRow,now=Date.now()){
  if(hold.checkoutDraft?.status==='PREPARED')return {step:4,label:'Checkout draft prepared · payment pending',terminal:false}
  return {step:3,label:'Stock reserved · review checkout',terminal:false}
 }
+
+export type PurchaseRequestDetail={request:PurchaseRequestRow&{store:{slug:string;name:string}};seller:boolean;checkoutEnabled:false;paymentCollected:false}
