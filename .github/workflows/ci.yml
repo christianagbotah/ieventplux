@@ -518,6 +518,7 @@ jobs:
           curl -fsS http://127.0.0.1:3029/api/v1/health >/dev/null
           bun scripts/personal-meeting-smoke.ts
           bun scripts/job-publication-smoke.ts
+          bun scripts/featured-service-smoke.ts
       - name: Upload isolated logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
