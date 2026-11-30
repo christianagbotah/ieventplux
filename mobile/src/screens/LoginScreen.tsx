@@ -1,3 +1,4 @@
+import {ThemeToggle} from '../components/ThemeToggle'
 import {meetingLinkId} from '../lib/personal-meeting-links'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 /**
@@ -143,7 +144,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View style={styles.brandBlock}>
             <PremiumBackdrop mode="midnight"/>
-            <View style={styles.brandTop}><AppBrand inverted /></View>
+            <View style={styles.brandTop}><AppBrand inverted /><ThemeToggle inverted/></View>
           </View>
           <Text style={styles.formTitle}>{resetMode ? 'Reset your password' : 'Welcome back'}</Text>
           <Text style={styles.formSub}>{resetMode ? 'Enter your registered email.' : 'Sign in to your account.'}</Text>
@@ -276,7 +277,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   container: { flexGrow: 1, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 20, justifyContent: 'center', maxWidth: 560, alignSelf: 'center', width: '100%' },
   brandBlock: { backgroundColor: mobileDesign.forestDeep, padding: 12, borderRadius: 14, marginBottom: 12, overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.08,shadowRadius:22,shadowOffset:{width:0,height:13},elevation:6 },
-  brandTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandTop: { flexDirection: 'row', alignItems: 'center', justifyContent:'space-between', gap: 10 },
   brandIcon: { width: 37, height: 37, borderRadius: 12, backgroundColor: '#d8f6e5', justifyContent: 'center', alignItems: 'center' },
   brandIconText: { color: '#0d6345', fontWeight: '900', fontSize: 24 },
   brandMark: { fontSize: 23, fontWeight: '900', color: '#ffffff', letterSpacing: -0.7 },

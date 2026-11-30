@@ -1,3 +1,5 @@
+import {ThemeToggle} from '../components/ThemeToggle'
+import {useAppearance} from '../ui/AppearanceProvider'
 import {useAdaptiveStyles,LightSurface} from '../ui/AppearanceProvider'
 /**
  * Discover — GET /api/v1/discovery/home.
@@ -48,6 +50,7 @@ type ListState =
   | { status: 'ready'; home: DiscoveryHome }
 
 export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
+  const {dark}=useAppearance()
  const styles=useAdaptiveStyles(baseStyles)
   const { status } = useSession()
   const { width, fontScale } = useWindowDimensions()
@@ -198,6 +201,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
     navigation.setOptions({
       headerRight: () => (
         <View style={styles.headerActions}>
+          <ThemeToggle inverted={dark}/>
           <Pressable style={styles.headerAction} accessibilityRole="button" accessibilityLabel="Watch live events" onPress={() => navigation.navigate('LiveHub')}>
             <Text style={styles.headerActionText}>● Live</Text>
           </Pressable>
@@ -212,7 +216,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
         </View>
       ),
     })
-  }, [navigation, status, styles])
+  }, [navigation, status, styles,dark])
 
   if (state.status === 'loading') {
     return (

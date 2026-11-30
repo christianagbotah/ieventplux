@@ -1,3 +1,4 @@
+import {ThemeToggle} from './src/components/ThemeToggle'
 import {AppearanceProvider,useAppearance,withDarkSurface} from './src/ui/AppearanceProvider'
 import {supportsDarkSurface,darkSurface} from './src/lib/appearance-policy'
 /**
@@ -154,6 +155,7 @@ function AppRoutes() {
         headerStyle: { backgroundColor: dark&&supportsDarkSurface(route.name)?darkSurface.card:theme.colors.card },
         headerTintColor: dark&&supportsDarkSurface(route.name)?darkSurface.accent:theme.colors.primaryDark,
         headerShadowVisible: false,
+        headerRight:()=> <ThemeToggle inverted={dark&&supportsDarkSurface(route.name)}/>,
         statusBarStyle: dark&&supportsDarkSurface(route.name)?'light':'dark',
         headerTitleStyle: { fontWeight: '800', color: dark&&supportsDarkSurface(route.name)?darkSurface.text:theme.colors.text, fontSize: 18 },
         contentStyle: { backgroundColor: dark&&supportsDarkSurface(route.name)?darkSurface.canvas:theme.colors.bg },
