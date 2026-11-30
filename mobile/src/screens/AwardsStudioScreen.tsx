@@ -1,16 +1,21 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
 import {ActivityIndicator,Pressable,RefreshControl,ScrollView,Text,View} from 'react-native'
 import {api,type EventCompetitionView} from '../api/client'
 import {useSession} from '../store/session'
 import {PremiumBackdrop,PremiumButton,LabelPill,mobileDesign} from '../ui/PremiumUI'
-import {StudioField,StudioFeedback,studioStyles as s} from '../ui/StudioForm'
+import {StudioField,StudioFeedback,studioStyles} from '../ui/StudioForm'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {blankAward,blankCategory,blankNominee,awardPayload,type AwardForm,type CategoryForm,type Visibility} from '../lib/awards-form'
 import {deviceTimeZone,formatLocalDraftDateTime} from '../lib/organizer-event-form'
 import type {AwardsStudioScreenProps} from '../navigation'
-export default function AwardsStudioScreen(props:AwardsStudioScreenProps){const {user,status}=useSession();return user&&status==='authenticated'?<Studio key={user.id+':'+props.route.params.eventId} {...props}/>:<View style={s.content}><Text style={s.title}>Sign in to manage awards.</Text><PremiumButton label="Sign in" onPress={()=>props.navigation.navigate('Login',{returnTo:'OrganizerStudio'})}/></View>}
-function Studio({route,navigation}:AwardsStudioScreenProps){const {eventId,eventTitle}=route.params;const [contests,setContests]=useState<EventCompetitionView[]>([]),[allowed,setAllowed]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[draft,setDraft]=useState<{id:string|null;form:AwardForm}|null>(null),[prompt,setPrompt]=useState<ActionPrompt|null>(null);const active=useRef(false),epoch=useRef(0),focusEpoch=useRef(0),lock=useRef(false),scroll=useRef<ScrollView>(null);const fail=(m:string)=>setError(m)
+export default function AwardsStudioScreen(props:AwardsStudioScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+const {user,status}=useSession();return user&&status==='authenticated'?<Studio key={user.id+':'+props.route.params.eventId} {...props}/>:<View style={s.content}><Text style={s.title}>Sign in to manage awards.</Text><PremiumButton label="Sign in" onPress={()=>props.navigation.navigate('Login',{returnTo:'OrganizerStudio'})}/></View>}
+function Studio({route,navigation}:AwardsStudioScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+const {eventId,eventTitle}=route.params;const [contests,setContests]=useState<EventCompetitionView[]>([]),[allowed,setAllowed]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[draft,setDraft]=useState<{id:string|null;form:AwardForm}|null>(null),[prompt,setPrompt]=useState<ActionPrompt|null>(null);const active=useRef(false),epoch=useRef(0),focusEpoch=useRef(0),lock=useRef(false),scroll=useRef<ScrollView>(null);const fail=(m:string)=>setError(m)
  const load=useCallback(async()=>{const rev=++epoch.current;setLoading(true);try{const result=await api.competitions.list(eventId);if(!result.canManage)throw Error('Event organizer permission required.');if(active.current&&rev===epoch.current){setAllowed(true);setContests(result.competitions);setError('')}}catch(e){if(active.current&&rev===epoch.current){setAllowed(false);setContests([]);setDraft(null);fail(e instanceof Error?e.message:'Could not load awards.')}}finally{if(active.current&&rev===epoch.current)setLoading(false)}},[eventId]);useFocusEffect(useCallback(()=>{active.current=true;focusEpoch.current++;setBusy(lock.current);void load();return()=>{active.current=false;focusEpoch.current++;epoch.current++;setPrompt(null);setAllowed(false);setContests([]);setDraft(null)}},[load]))
  const patch=(v:Partial<AwardForm>)=>setDraft(d=>d?{...d,form:{...d.form,...v}}:d),category=(i:number,v:Partial<CategoryForm>)=>setDraft(d=>d?{...d,form:{...d.form,categories:d.form.categories.map((c,j)=>j===i?{...c,...v}:c)}}:d)
  const begin=(c?:EventCompetitionView)=>{if(!c){setDraft({id:null,form:blankAward()});return}if(c.status!=='DRAFT')return;const a=formatLocalDraftDateTime(c.votingStartsAt),b=formatLocalDraftDateTime(c.votingEndsAt);setDraft({id:c.id,form:{title:c.title,description:c.description??'',startDate:a.date,startTime:a.time,endDate:b.date,endTime:b.time,resultsVisibility:c.resultsVisibility,categories:c.categories.map(cat=>({title:cat.title,nominees:cat.nominees.map(n=>({name:n.name,bio:n.bio??'',photoUrl:n.photoUrl??''}))}))}});scroll.current?.scrollTo({y:0,animated:true})}

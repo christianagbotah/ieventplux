@@ -1,16 +1,21 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useRef,useState} from 'react'
 import {Image,ScrollView,Text,View} from 'react-native'
 import {api,absoluteUrl} from '../api/client'
 import {pickNativeImage} from '../lib/native-image-picker'
 import {useSession} from '../store/session'
 import {PremiumBackdrop,PremiumButton} from '../ui/PremiumUI'
-import {StudioField,StudioFeedback,studioStyles as s} from '../ui/StudioForm'
+import {StudioField,StudioFeedback,studioStyles} from '../ui/StudioForm'
 import {sellerSlug,validSellerSlug,parseSellerVariants,type SellerVariantForm} from '../lib/seller-creation-policy'
 import type {SellerProductScreenProps} from '../navigation'
 export default function SellerProductScreen({navigation,route}:SellerProductScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+
  const {user,status}=useSession();return status==='authenticated'&&user?<Form key={user.id+':'+route.params.slug} navigation={navigation} route={route}/>:<View style={s.content}><Text style={s.title}>Sign in to create products</Text><PremiumButton label="Sign in" onPress={()=>navigation.navigate('Login')}/></View>
 }
 function Form({navigation,route}:SellerProductScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+
  const [name,setName]=useState(''),[slug,setSlug]=useState(''),[category,setCategory]=useState(''),[description,setDescription]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [variants,setVariants]=useState<SellerVariantForm[]>([{title:'Standard',sku:'',price:'',color:'',size:''}])
  const updateVariant=(index:number,key:keyof SellerVariantForm,value:string)=>setVariants(old=>old.map((v,i)=>i===index?{...v,[key]:value}:v))

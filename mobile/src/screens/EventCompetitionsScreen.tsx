@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Genuine server-backed award categories and one-free-vote ballots.
  * No fabricated tallies, offline votes or client-side winners. */
 import {useCallback,useEffect,useState} from 'react'
@@ -16,6 +17,8 @@ const timeLabel=(value:string)=>{
 }
 
 export default function EventCompetitionsScreen({route,navigation}:EventCompetitionsScreenProps){
+ const styles=useAdaptiveStyles(baseStyles);
+
   const {eventId,eventTitle}=route.params
   const {user}=useSession()
   const [competitions,setCompetitions]=useState<EventCompetitionView[]>([])
@@ -138,7 +141,7 @@ export default function EventCompetitionsScreen({route,navigation}:EventCompetit
     <ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/>
   </View>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:18,paddingBottom:42,gap:17},
   hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:29,padding:24,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.18,shadowRadius:18,shadowOffset:{width:0,height:10},elevation:4},
   heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},eyebrow:{color:'#cff8e8',fontSize:10,fontWeight:'900',letterSpacing:1},

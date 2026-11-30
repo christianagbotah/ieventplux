@@ -1,3 +1,5 @@
+import {SelectField} from '../ui/SelectField'
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native create-draft and basic metadata editor. Publishing, ticket tiers,
  * payouts, programmes and high-risk permissions remain in the full web studio.
  * The API independently enforces accepted membership + event edit privilege. */
@@ -20,24 +22,23 @@ function Field({label,value,onChange,placeholder,multiline=false,maxLength=200,h
   label:string;value:string;onChange:(value:string)=>void;placeholder:string;multiline?:boolean;maxLength?:number;helper?:string;
   keyboardType?:KeyboardTypeOptions
 }){
+ const styles=useAdaptiveStyles(baseStyles);
+
   return <View style={styles.field}><Text style={styles.label}>{label}</Text>
     <TextInput style={[styles.input,multiline&&styles.multiline]} value={value} onChangeText={onChange}
-      placeholder={placeholder} placeholderTextColor={theme.colors.textMuted} multiline={multiline}
+      placeholder={placeholder} placeholderTextColor={styles.label.color} multiline={multiline}
       textAlignVertical={multiline?'top':'center'} maxLength={maxLength} keyboardType={keyboardType}
       autoCorrect={!label.toLowerCase().includes('code')} accessibilityLabel={label}/>
     {helper?<Text style={styles.helper}>{helper}</Text>:null}
   </View>
 }
 function Options<T extends string>({label,options,value,onChange}:{label:string;options:readonly {value:T;label:string}[];value:T;onChange:(v:T)=>void}){
-  return <View style={styles.field}><Text style={styles.label}>{label}</Text><View style={styles.optionRow}>
-    {options.map(option=><Pressable key={option.value} accessibilityRole="button" accessibilityState={{selected:option.value===value}}
-      style={[styles.option,option.value===value&&styles.optionSelected]} onPress={()=>onChange(option.value)}>
-      <Text style={[styles.optionText,option.value===value&&styles.optionTextSelected]}>{option.label}</Text>
-    </Pressable>)}
-  </View></View>
+  return <SelectField label={label} value={value} options={options} onChange={onChange}/>
 }
 
 export default function EventEditorScreen({navigation,route}:EventEditorScreenProps){
+ const styles=useAdaptiveStyles(baseStyles);
+
   const {orgId,eventId}=route.params
   const editing=Boolean(eventId)
   const {status}=useSession()
@@ -151,7 +152,7 @@ export default function EventEditorScreen({navigation,route}:EventEditorScreenPr
     </ScrollView>
   </KeyboardAvoidingView><ActionDialog prompt={prompt} busy={saving} onDismiss={()=>setPrompt(null)}/></>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:theme.colors.bg},content:{padding:16,paddingBottom:40,gap:14},
   center:{flex:1,alignItems:'center',justifyContent:'center',gap:16,padding:22},
   hero:{backgroundColor:mobileDesign.forestDeep,padding:25,borderRadius:27,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.17,shadowRadius:16,shadowOffset:{width:0,height:9},elevation:4},kicker:{fontSize:10,color:'#c7f5e4',fontWeight:'900',letterSpacing:1.1},

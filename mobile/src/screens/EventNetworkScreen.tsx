@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Native opt-in event networking. No attendee directory is fetched or
  * displayed until the existing server confirms eligibility AND consent.
@@ -19,6 +20,8 @@ import {PremiumBackdrop,TileGlyph,LabelPill,mobileDesign} from '../ui/PremiumUI'
 import type { EventNetworkScreenProps } from '../navigation'
 
 export default function EventNetworkScreen({ route }: EventNetworkScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles);
+
   const { eventId, eventTitle } = route.params
   const [network, setNetwork] = useState<EventNetworkResponse | null>(null)
   const [members, setMembers] = useState<NetworkMember[]>([])
@@ -226,7 +229,7 @@ export default function EventNetworkScreen({ route }: EventNetworkScreenProps) {
   </View>
 }
 
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:18,gap:17,paddingBottom:45},
   hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:29,padding:24,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.18,shadowRadius:18,shadowOffset:{width:0,height:10},elevation:5},
   heroTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},heroSymbol:{fontSize:25,color:mobileDesign.gold},
@@ -238,7 +241,7 @@ const styles=StyleSheet.create({
   heroMetaLabel:{fontSize:9,color:'#ceebe2',fontWeight:'900',letterSpacing:.8},
   privacy:{backgroundColor:mobileDesign.mintSoft,borderRadius:18,padding:15,gap:12,flexDirection:'row',alignItems:'flex-start'},privacyBody:{flex:1},
   privacyTitle:{color:mobileDesign.forest,fontSize:13,fontWeight:'900'},privacyText:{color:'#35665b',fontSize:11,lineHeight:19,marginTop:6},
-  card:{backgroundColor:'#fff',borderRadius:23,borderWidth:1,borderColor:mobileDesign.border,padding:18,gap:14,
+  card:{backgroundColor:'#fff',borderRadius:23,borderWidth:1,borderColor:mobileDesign.border,padding:12,gap:8,
     shadowColor:mobileDesign.shadow,shadowOpacity:.05,shadowRadius:13,shadowOffset:{width:0,height:7},elevation:2},
   cardTitle:{color:mobileDesign.ink,fontWeight:'900',fontSize:16,lineHeight:22},muted:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:20},
   consentTop:{flexDirection:'row',alignItems:'flex-start',gap:9},consentHeadline:{flex:1,gap:6},
@@ -251,14 +254,14 @@ const styles=StyleSheet.create({
   sectionEyebrow:{fontSize:9,color:mobileDesign.emerald,fontWeight:'900',letterSpacing:1},sectionTitle:{fontSize:21,color:mobileDesign.ink,fontWeight:'900',marginTop:4},
   link:{color:mobileDesign.emerald,fontWeight:'900',fontSize:12},
   empty:{padding:24,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:'#fff',borderRadius:23,alignItems:'center',gap:12},
-  person:{flexDirection:'row',gap:12,alignItems:'flex-start',backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:21,padding:15,
+  person:{flexDirection:'row',gap:12,alignItems:'flex-start',backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:14,padding:10,
     shadowColor:mobileDesign.shadow,shadowOpacity:.045,shadowRadius:12,shadowOffset:{width:0,height:6},elevation:2},
   avatar:{width:54,height:54,borderRadius:17},avatarFallback:{backgroundColor:mobileDesign.mintSoft,justifyContent:'center',alignItems:'center'},
   avatarInitial:{color:mobileDesign.emerald,fontSize:20,fontWeight:'900'},
   personBody:{flex:1,gap:5,minWidth:0},personName:{color:mobileDesign.ink,fontWeight:'900',fontSize:15},
   actions:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8,marginTop:8},
-  smallButton:{minHeight:43,justifyContent:'center',paddingHorizontal:10,backgroundColor:'#f4f6f8',borderRadius:13},
-  outlineSmall:{minHeight:43,borderWidth:1,borderColor:'#c7e7d8',backgroundColor:mobileDesign.mintSoft,borderRadius:13,paddingHorizontal:15,justifyContent:'center'},
+  smallButton:{minHeight:44,justifyContent:'center',paddingHorizontal:10,backgroundColor:'#f4f6f8',borderRadius:13},
+  outlineSmall:{minHeight:44,borderWidth:1,borderColor:'#c7e7d8',backgroundColor:mobileDesign.mintSoft,borderRadius:13,paddingHorizontal:15,justifyContent:'center'},
   mutedLink:{color:mobileDesign.inkMuted,fontSize:11,fontWeight:'900'},dangerLink:{color:theme.colors.danger,fontSize:11,fontWeight:'900'},
   errorBox:{backgroundColor:'#fff0ee',borderRadius:15,padding:14,gap:10},feedback:{fontSize:12,color:theme.colors.danger,lineHeight:19},
   success:{fontSize:12,color:mobileDesign.emerald,lineHeight:19,backgroundColor:mobileDesign.mintSoft,padding:14,borderRadius:14},

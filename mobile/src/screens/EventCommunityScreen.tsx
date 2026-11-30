@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * First-class native event community, using the same moderated server API as
  * the web. No separate message store and no offline replay of private posts.
@@ -30,6 +31,8 @@ function humanTime(date: string): string {
 }
 
 export default function EventCommunityScreen({ route }: EventCommunityScreenProps) {
+ const styles=useAdaptiveStyles(baseStyles);
+
   const { eventId, eventTitle, status, canManage } = route.params
   const { user } = useSession()
   const canPost = communityCanPost(status)
@@ -252,7 +255,7 @@ export default function EventCommunityScreen({ route }: EventCommunityScreenProp
   </View>
 }
 
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:18,gap:17,paddingBottom:45},
   hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:29,padding:23,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.18,shadowRadius:19,shadowOffset:{width:0,height:11},elevation:5},
   heroTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},heroSymbol:{fontSize:25,color:mobileDesign.gold,fontWeight:'900'},

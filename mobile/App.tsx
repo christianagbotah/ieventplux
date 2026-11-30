@@ -139,6 +139,19 @@ const AdaptiveOrganizerStudio=withDarkSurface(OrganizerStudioScreen)
 const AdaptiveEditProfile=withDarkSurface(EditProfileScreen)
 const AdaptiveRegister=withDarkSurface(RegisterScreen)
 
+const AdaptiveAwardsStudio=withDarkSurface(AwardsStudioScreen)
+const AdaptiveEventProgramme=withDarkSurface(EventProgrammeScreen)
+const AdaptiveSellerPaymentSettings=withDarkSurface(SellerPaymentSettingsScreen)
+const AdaptiveSellerProduct=withDarkSurface(SellerProductScreen)
+const AdaptiveVerifyEmail=withDarkSurface(VerifyEmailScreen)
+const AdaptiveOrganizerProfileEditor=withDarkSurface(OrganizerProfileEditorScreen)
+const AdaptiveEventManagement=withDarkSurface(EventManagementScreen)
+const AdaptiveEventCompetitions=withDarkSurface(EventCompetitionsScreen)
+const AdaptiveEventNetwork=withDarkSurface(EventNetworkScreen)
+const AdaptiveEventCommunity=withDarkSurface(EventCommunityScreen)
+const AdaptiveEventEditor=withDarkSurface(EventEditorScreen)
+const AdaptiveCreateOrganizer=withDarkSurface(CreateOrganizerScreen)
+
 function AppRoutes() {
   const {dark}=useAppearance()
   const { status, error, refresh } = useSession()
@@ -177,38 +190,38 @@ function AppRoutes() {
         contentStyle: { backgroundColor: dark&&supportsDarkSurface(route.name)?darkSurface.canvas:theme.colors.bg },
       })}
     >
-      <Stack.Screen name="OrganizerProfileEditor" component={OrganizerProfileEditorScreen} options={{title:'Organizer profile'}}/>
+      <Stack.Screen name="OrganizerProfileEditor" component={AdaptiveOrganizerProfileEditor} options={{title:'Organizer profile'}}/>
       <Stack.Screen name="EditProfile" component={AdaptiveEditProfile} options={{title:'Edit profile'}}/>
       <Stack.Screen name="Register" component={AdaptiveRegister} options={{title:'Create your account'}}/>
-      <Stack.Screen name="EventProgramme" component={EventProgrammeScreen} options={{title:'Programme & lineup'}}/>
-      <Stack.Screen name="EventManagement" component={EventManagementScreen} options={{title:'Manage event'}}/>
+      <Stack.Screen name="EventProgramme" component={AdaptiveEventProgramme} options={{title:'Programme & lineup'}}/>
+      <Stack.Screen name="EventManagement" component={AdaptiveEventManagement} options={{title:'Manage event'}}/>
       <Stack.Screen name="Login" component={AdaptiveLogin} options={{ title: 'Sign in', headerShown: false }} />
       <Stack.Screen name="Discover" component={AdaptiveDiscover} options={{ headerTitle: () => <AppBrand inverted={dark}/> }} />
       <Stack.Screen name="LiveHub" component={AdaptiveLiveHub} options={{ title: 'Live now' }} />
       <Stack.Screen name="Following" component={AdaptiveFollowing} options={{ title: 'Following' }} />
       <Stack.Screen name="Reels" component={ReelsScreen} options={{ title: 'Reels' }} />
-      <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} options={{title:'Verify email'}}/>
+      <Stack.Screen name="VerifyEmail" component={AdaptiveVerifyEmail} options={{title:'Verify email'}}/>
       <Stack.Screen name="Account" component={AdaptiveAccount} options={{ title: 'Your space' }} />
       <Stack.Screen name="AccountSettings" component={AdaptiveAccountSettings} options={{title:'Settings'}}/>
       <Stack.Screen name="Notifications" component={AdaptiveNotifications} options={{ title: 'Notifications' }} />
       <Stack.Screen name="DirectMessages" component={AdaptiveDirectMessages} options={{title:'Messages'}}/>
       <Stack.Screen name="CreateHub" component={AdaptiveCreateHub} options={{title:'Create & manage'}}/>
       <Stack.Screen name="SellerStudio" component={AdaptiveSellerStudio} options={{title:'Seller Studio'}}/>
-      <Stack.Screen name="SellerPaymentSettings" component={SellerPaymentSettingsScreen} options={{title:'Payments & settlement'}}/>
-      <Stack.Screen name="SellerProduct" component={SellerProductScreen} options={{title:'Add product'}}/>
+      <Stack.Screen name="SellerPaymentSettings" component={AdaptiveSellerPaymentSettings} options={{title:'Payments & settlement'}}/>
+      <Stack.Screen name="SellerProduct" component={AdaptiveSellerProduct} options={{title:'Add product'}}/>
       <Stack.Screen name="OrganizerStudio" component={AdaptiveOrganizerStudio} options={{ title: 'Organizer Studio' }} />
-      <Stack.Screen name="CreateOrganizer" component={CreateOrganizerScreen} options={{ title: 'Create organizer profile' }} />
-      <Stack.Screen name="EventEditor" component={EventEditorScreen} options={{ title: 'Event editor' }} />
+      <Stack.Screen name="CreateOrganizer" component={AdaptiveCreateOrganizer} options={{ title: 'Create organizer profile' }} />
+      <Stack.Screen name="EventEditor" component={AdaptiveEventEditor} options={{ title: 'Event editor' }} />
       <Stack.Screen name="EventDetail" component={AdaptiveEventDetail} options={{ title: 'Event' }} />
       <Stack.Screen name="MyTickets" component={AdaptiveMyTickets} options={{ title: 'My tickets' }} />
       <Stack.Screen name="Checkin" component={CheckinScreen} options={{ title: 'Check-in scanner' }} />
       <Stack.Screen name="Broadcast" component={BroadcastScreen} options={{ title: 'Live broadcast' }} />
       <Stack.Screen name="PersonalMeetings" component={AdaptivePersonalMeetings} options={{title:'Group meetings'}} />
       <Stack.Screen name="MeetingAccess" component={AdaptiveMeetingAccess} options={{ title: 'Meeting & device access' }} />
-      <Stack.Screen name="EventCommunity" component={EventCommunityScreen} options={{ title: 'Event conversations' }} />
-      <Stack.Screen name="EventNetwork" component={EventNetworkScreen} options={{ title: 'Meet attendees' }} />
-      <Stack.Screen name="AwardsStudio" component={AwardsStudioScreen} options={{title:'Awards studio'}}/>
-      <Stack.Screen name="EventCompetitions" component={EventCompetitionsScreen} options={{ title: 'Awards & voting' }} />
+      <Stack.Screen name="EventCommunity" component={AdaptiveEventCommunity} options={{ title: 'Event conversations' }} />
+      <Stack.Screen name="EventNetwork" component={AdaptiveEventNetwork} options={{ title: 'Meet attendees' }} />
+      <Stack.Screen name="AwardsStudio" component={AdaptiveAwardsStudio} options={{title:'Awards studio'}}/>
+      <Stack.Screen name="EventCompetitions" component={AdaptiveEventCompetitions} options={{ title: 'Awards & voting' }} />
       <Stack.Screen name="ServiceEnquiries" component={AdaptiveServiceEnquiries} options={{title:'Service enquiries'}}/>
       <Stack.Screen name="TransportCharterPlanner" component={AdaptiveTransportCharterPlanner} options={{title:'Group travel'}}/>
       <Stack.Screen name="TransportDriverRoster" component={AdaptiveTransportDriverRoster} options={{title:'Driver assignments'}}/>

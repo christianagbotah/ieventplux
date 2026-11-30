@@ -1,10 +1,11 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
 import {ActivityIndicator,Image,Pressable,RefreshControl,ScrollView,Text,View} from 'react-native'
 import {api,absoluteUrl,formatDateTime,type EventProgrammeFile} from '../api/client'
 import {useSession} from '../store/session'
 import {PremiumBackdrop,PremiumButton,LabelPill,SectionHeading,mobileDesign} from '../ui/PremiumUI'
-import {StudioField,StudioFeedback,studioStyles as s} from '../ui/StudioForm'
+import {StudioField,StudioFeedback,studioStyles} from '../ui/StudioForm'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {pickNativeImage} from '../lib/native-image-picker'
 import {canManageNativeEvent,deviceTimeZone} from '../lib/organizer-event-form'
@@ -14,8 +15,12 @@ type Agenda=Awaited<ReturnType<typeof api.organizer.agenda>>['items'][number]
 type Contributor=Awaited<ReturnType<typeof api.organizer.contributors>>['items'][number]
 type Draft={id:string|null;title:string;description:string;speaker:string;role:string;topic:string;photoUrl:string|null;published:boolean;timing:ProgrammeTiming}
 const empty=():Draft=>({id:null,title:'',description:'',speaker:'',role:'GUEST_SPEAKER',topic:'',photoUrl:null,published:false,timing:programmeTiming()})
-export default function EventProgrammeScreen(props:EventProgrammeScreenProps){const {user,status}=useSession();return status==='authenticated'&&user?<Editor key={user.id+':'+props.route.params.eventId} {...props}/>:<View style={s.content}><Text style={s.title}>Sign in to manage the event programme.</Text><PremiumButton label="Sign in" onPress={()=>props.navigation.navigate('Login',{returnTo:'OrganizerStudio'})}/></View>}
-function Editor({route}:EventProgrammeScreenProps){const {orgId,eventId}=route.params;const [title,setTitle]=useState(''),[allowed,setAllowed]=useState(false),[agenda,setAgenda]=useState<Agenda[]>([]),[people,setPeople]=useState<Contributor[]>([]),[files,setFiles]=useState<EventProgrammeFile[]>([]),[tab,setTab]=useState<'agenda'|'lineup'|'files'>('agenda'),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[prompt,setPrompt]=useState<ActionPrompt|null>(null);const active=useRef(false),lock=useRef(false),revision=useRef(0),scroll=useRef<ScrollView>(null);const fail=(m:string)=>setError(m)
+export default function EventProgrammeScreen(props:EventProgrammeScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+const {user,status}=useSession();return status==='authenticated'&&user?<Editor key={user.id+':'+props.route.params.eventId} {...props}/>:<View style={s.content}><Text style={s.title}>Sign in to manage the event programme.</Text><PremiumButton label="Sign in" onPress={()=>props.navigation.navigate('Login',{returnTo:'OrganizerStudio'})}/></View>}
+function Editor({route}:EventProgrammeScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+const {orgId,eventId}=route.params;const [title,setTitle]=useState(''),[allowed,setAllowed]=useState(false),[agenda,setAgenda]=useState<Agenda[]>([]),[people,setPeople]=useState<Contributor[]>([]),[files,setFiles]=useState<EventProgrammeFile[]>([]),[tab,setTab]=useState<'agenda'|'lineup'|'files'>('agenda'),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[prompt,setPrompt]=useState<ActionPrompt|null>(null);const active=useRef(false),lock=useRef(false),revision=useRef(0),scroll=useRef<ScrollView>(null);const fail=(m:string)=>setError(m)
  const load=useCallback(async()=>{const r=++revision.current;setLoading(true);try{const groups=await api.organizer.memberships();if(!groups.items.some(o=>o.orgId===orgId&&canManageNativeEvent(o.role)))throw new Error('Event manager permission required.');const detail=await api.events.get(eventId);if(detail.event.org.id!==orgId)throw new Error('Event belongs to another organization.');const [a,c]=await Promise.all([api.organizer.agenda(eventId),api.organizer.contributors(eventId)]);if(active.current&&r===revision.current){setTitle(detail.event.title);setAgenda(a.items);setPeople(c.items);setFiles(detail.event.programmes??[]);setAllowed(true);setError('')}}catch(e){if(active.current&&r===revision.current){setAllowed(false);setAgenda([]);setPeople([]);setFiles([]);setDraft(null);fail(e instanceof Error?e.message:'Could not load event programme.')}}finally{if(active.current&&r===revision.current)setLoading(false)}},[orgId,eventId]);useFocusEffect(useCallback(()=>{active.current=true;void load();return()=>{active.current=false;revision.current++}},[load]));
  async function act(fn:()=>Promise<unknown>,message:string,close=true){if(lock.current||!active.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await fn();if(active.current){if(close)setDraft(null);setNotice(message);await load()}}catch(e){if(active.current)fail(e instanceof Error?e.message:'Could not save programme changes.')}finally{lock.current=false;setBusy(false);setPrompt(null)}}
  const update=(patch:Partial<Draft>)=>setDraft(d=>d?{...d,...patch}:d),timing=(patch:Partial<ProgrammeTiming>)=>setDraft(d=>d?{...d,timing:{...d.timing,...patch}}:d)

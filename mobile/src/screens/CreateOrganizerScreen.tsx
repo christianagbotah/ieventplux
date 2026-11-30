@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native organizer registration. Server creates owner membership and pending KYC.
  * We do not upload identification or mark a profile as verified on this screen. */
 import {useRef,useState} from 'react'
@@ -16,14 +17,18 @@ function Field({label,value,onChange,placeholder,multiline=false,maxLength=180,a
   label:string;value:string;onChange:(s:string)=>void;placeholder:string;multiline?:boolean;maxLength?:number;
   autoCapitalize?:'none'|'sentences'|'words'|'characters'
 }){
+ const styles=useAdaptiveStyles(baseStyles);
+
   return <View style={styles.field}><Text style={styles.label}>{label}</Text>
-    <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={theme.colors.textMuted}
+    <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={styles.label.color}
       autoCapitalize={autoCapitalize} maxLength={maxLength} multiline={multiline} textAlignVertical={multiline?'top':'center'}
       style={[styles.input,multiline&&styles.multiline]} accessibilityLabel={label}/>
   </View>
 }
 
 export default function CreateOrganizerScreen({navigation}:CreateOrganizerScreenProps){
+ const styles=useAdaptiveStyles(baseStyles);
+
   const {status,refresh}=useSession()
   const [form,setForm]=useState<OrganizerOnboardingForm>({...EMPTY_ORGANIZER_FORM,profileDetails:{}})
   const [saving,setSaving]=useState(false)
@@ -97,7 +102,7 @@ export default function CreateOrganizerScreen({navigation}:CreateOrganizerScreen
     </ScrollView>
   </KeyboardAvoidingView><ActionDialog prompt={prompt} busy={saving} onDismiss={()=>setPrompt(null)}/></>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:theme.colors.bg},content:{padding:16,gap:14,paddingBottom:36},
   hero:{backgroundColor:mobileDesign.forestDeep,padding:25,borderRadius:27,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.17,shadowRadius:16,shadowOffset:{width:0,height:9},elevation:4},kicker:{color:'#b8ead4',fontSize:10,fontWeight:'900',letterSpacing:1.1},
   heroTitle:{fontSize:30,lineHeight:37,color:'#fff',fontWeight:'900',marginTop:9},heroBody:{color:'#ddf4ec',fontSize:12,lineHeight:20,marginTop:8},

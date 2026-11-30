@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
 import {ActivityIndicator,Image,RefreshControl,ScrollView,Text,View,Pressable} from 'react-native'
@@ -7,14 +8,18 @@ import {canManageNativeEvent} from '../lib/organizer-event-form'
 import {pickNativeImage} from '../lib/native-image-picker'
 import {sellerPriceMinor} from '../lib/seller-creation-policy'
 import {PremiumBackdrop,PremiumButton,LabelPill,SectionHeading,mobileDesign} from '../ui/PremiumUI'
-import {StudioField,StudioFeedback,studioStyles as s} from '../ui/StudioForm'
+import {StudioField,StudioFeedback,studioStyles} from '../ui/StudioForm'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import type {EventManagementScreenProps} from '../navigation'
 type Stats=Awaited<ReturnType<typeof api.organizer.eventStats>>
 type Orders=Awaited<ReturnType<typeof api.organizer.eventOrders>>
 type Attendees=Awaited<ReturnType<typeof api.organizer.eventAttendees>>
-export default function EventManagementScreen(props:EventManagementScreenProps){const {user,status}=useSession();return status==='authenticated'&&user?<Management key={user.id+':'+props.route.params.eventId} {...props}/>:<View style={s.content}><Text style={s.title}>Sign in to manage your events.</Text><PremiumButton label="Sign in" onPress={()=>props.navigation.navigate('Login',{returnTo:'OrganizerStudio'})}/></View>}
+export default function EventManagementScreen(props:EventManagementScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+const {user,status}=useSession();return status==='authenticated'&&user?<Management key={user.id+':'+props.route.params.eventId} {...props}/>:<View style={s.content}><Text style={s.title}>Sign in to manage your events.</Text><PremiumButton label="Sign in" onPress={()=>props.navigation.navigate('Login',{returnTo:'OrganizerStudio'})}/></View>}
 function Management({navigation,route}:EventManagementScreenProps){
+ const s=useAdaptiveStyles(studioStyles);
+
  const {eventId,orgId}=route.params
  const [event,setEvent]=useState<EventDetail|null>(null),[org,setOrg]=useState<Membership|null>(null),[stats,setStats]=useState<Stats|null>(null),[orders,setOrders]=useState<Orders|null>(null),[attendees,setAttendees]=useState<Attendees|null>(null),[page,setPage]=useState(1),[tab,setTab]=useState<'tickets'|'orders'|'attendees'>('tickets'),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[form,setForm]=useState(false),[prompt,setPrompt]=useState<ActionPrompt|null>(null)
  const [name,setName]=useState(''),[price,setPrice]=useState('0'),[quota,setQuota]=useState('100'),[limit,setLimit]=useState('4'),[kind,setKind]=useState<'PHYSICAL'|'VIRTUAL'|'HYBRID'>('PHYSICAL')
@@ -39,6 +44,8 @@ function Management({navigation,route}:EventManagementScreenProps){
  {tab==='attendees'&&canAttendees&&attendees?<><SectionHeading title="Attendees" subtitle={attendees.total+' tickets'}/><PremiumButton label="Open check-in scanner" onPress={()=>navigation.navigate('Checkin',{eventId})}/>{attendees.items.map(a=><View key={a.id} style={s.card}><View style={s.row}><View style={{flex:1}}><Text style={s.title}>{a.holderName}</Text><Text style={s.muted}>{a.ticketType} · {a.code}</Text></View><LabelPill label={a.status} tone={a.status==='CHECKED_IN'?'mint':'light'}/></View></View>)}{!attendees.items.length?<Text style={s.muted}>No attendee tickets yet.</Text>:null}<Pager total={attendees.total} page={page} load={load} busy={loading}/></>:null}
  </>:null}</ScrollView><ActionDialog prompt={prompt} busy={busy} onDismiss={()=>setPrompt(null)}/></>
 }
-function Pager({total,page,load,busy}:{total:number;page:number;load:(n:number)=>Promise<void>;busy:boolean}){return <View style={s.row}><PremiumButton label="Previous" secondary wide disabled={busy||page<=1} onPress={()=>void load(page-1)}/><Text style={s.muted}>{page} / {Math.max(1,Math.ceil(total/25))}</Text><PremiumButton label="Next" secondary wide disabled={busy||page*25>=total} onPress={()=>void load(page+1)}/></View>}
+function Pager({total,page,load,busy}:{total:number;page:number;load:(n:number)=>Promise<void>;busy:boolean}){
+ const s=useAdaptiveStyles(studioStyles);
+return <View style={s.row}><PremiumButton label="Previous" secondary wide disabled={busy||page<=1} onPress={()=>void load(page-1)}/><Text style={s.muted}>{page} / {Math.max(1,Math.ceil(total/25))}</Text><PremiumButton label="Next" secondary wide disabled={busy||page*25>=total} onPress={()=>void load(page+1)}/></View>}
 
 const compactActions={flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6} as const
