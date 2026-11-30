@@ -1,3 +1,6 @@
+import {eventContentReadable} from '@/server/event-content-policy'
+import {calendarText,calendarFold,calendarParameter,calendarEmail,calendarEventUrl} from '@/server/event-calendar'
+import {env} from '@/server/env'
 import { safeCsvCell } from '@/server/csv-export-policy'
 import { NextRequest, NextResponse } from 'next/server'
 import { handle, jsonOk, requireUser, readJson, errors, sanitizeText, jsonList, pagination, rateLimit } from '@/server/api'
@@ -26,7 +29,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
     let organizerCanPreview = false
     if (['agenda', 'series', 'waitlist', 'reminder', 'ics', 'media', 'comments', 'updates', 'stats', 'review-digest'].includes(action)) {
       const event = await db.event.findUnique({
-        where: { id }, select: { orgId: true, status: true, deletedAt: true },
+        where: { id }, select: { orgId: true, status: true, deletedAt: true, org:{select:{status:true,deletedAt:true}} },
       })
       if (!event || event.deletedAt) throw errors.notFound('Event not found.')
       const session = await (await import('@/server/auth')).getSession()
@@ -34,7 +37,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         where: { userId: session.user.id, orgId: event.orgId, acceptedAt: { not: null }, org: { deletedAt: null } },
         select: { id: true },
       }))
-      if (!organizerCanPreview && !['PUBLISHED', 'LIVE', 'ENDED', 'POSTPONED', 'CANCELLED'].includes(event.status)) {
+      if (!eventContentReadable(event,organizerCanPreview)) {
         throw errors.notFound('Event not found.')
       }
     }
@@ -54,7 +57,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       const { canViewProgramme } = await import('@/server/event-operations-access')
       await canViewProgramme(id)
       const event = await db.event.findUnique({ where: { id } })
-      if (!event || event.deletedAt || !event.seriesId) return jsonOk({ series: null, occurrences: [] })
+      if (!event || event.deletedAt || !event.seriesId) return jsonOk({ series: null, occurrences: [] },{headers:{'Cache-Control':'private, no-store'}})
       const series = await db.eventSeries.findFirst({ where: { id: event.seriesId,orgId:event.orgId } })
       if(!series)return jsonOk({series:null,occurrences:[]},{headers:{'Cache-Control':'private, no-store'}})
       const occurrences = await db.event.findMany({
@@ -131,7 +134,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         }
       }
       const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-      const esc = (v: string) => v.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
+      const email=calendarEmail(event.contactEmail)
       const loc = event.venue ? `${event.venue.name}${event.venue.address ? ', ' + event.venue.address : ''}${event.city ? ', ' + event.city : ''}` : event.mode === 'PHYSICAL' ? (event.city ?? '') : 'Online'
       const lines = [
         'BEGIN:VCALENDAR',
@@ -144,16 +147,16 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         `DTSTAMP:${fmt(new Date())}`,
         `DTSTART:${fmt(event.startsAt)}`,
         `DTEND:${fmt(event.endsAt)}`,
-        `SUMMARY:${esc(event.title)}`,
-        `DESCRIPTION:${esc((event.summary ?? event.description).slice(0, 800))}`,
-        `LOCATION:${esc(loc)}`,
-        `ORGANIZER;CN=${esc(event.org.name)}:mailto:${esc(event.contactEmail ?? 'hello@ieventplux.app')}`,
-        `URL:https://ieventplux.app/#/event/${event.slug}`,
+        `SUMMARY:${calendarText(event.title)}`,
+        `DESCRIPTION:${calendarText((event.summary ?? event.description).slice(0, 800))}`,
+        `LOCATION:${calendarText(loc)}`,
+        ...(email?[`ORGANIZER;CN=${calendarParameter(event.org.name)}:mailto:${email}`]:[]),
+        `URL:${calendarEventUrl(env.appUrl,event.slug)}`,
         `STATUS:${event.status === 'CANCELLED' ? 'CANCELLED' : 'CONFIRMED'}`,
         'END:VEVENT',
         'END:VCALENDAR',
       ]
-      return new NextResponse(lines.join('\r\n'), {
+      return new NextResponse(lines.map(calendarFold).join('\r\n')+'\r\n', {
         headers: {
           'Content-Type': 'text/calendar; charset=utf-8',
           'Content-Disposition': `attachment; filename="${event.slug}.ics"`,

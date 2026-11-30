@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { handle, jsonOk, requireUser, readJson, errors, sanitizeText, parseTags } from '@/server/api'
 import { db } from '@/lib/db'
 import { getSession } from '@/server/auth'
+import {eventContentReadable} from '@/server/event-content-policy'
 import {eventInstant,eventTimezone} from '@/server/event-series-timing'
 
 type RouteContext = { params: Promise<{ id: string }> }
@@ -13,7 +14,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
     const event = await db.event.findFirst({
       where: { OR: [{ slug: id }, { id }] },
       include: {
-        org: { select: { id: true, name: true, slug: true, tagline: true, logoUrl: true, verifiedAt: true, orgType: true, ownerId: true } },
+        org: { select: { id: true, name: true, slug: true, tagline: true, logoUrl: true, verifiedAt: true, orgType: true, ownerId: true, status:true, deletedAt:true } },
         venue: true,
         series: true,
         agenda: { orderBy: [{ sortOrder: 'asc' }, { startsAt: 'asc' }] },
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
           where: { userId: session.user.id, orgId: event.orgId, acceptedAt: { not: null }, org: { deletedAt: null } },
         })
       : null
-    if (!isOrgMember && !['PUBLISHED', 'LIVE', 'ENDED', 'POSTPONED', 'CANCELLED'].includes(event.status)) {
+    if (!eventContentReadable(event,Boolean(isOrgMember))) {
       throw errors.notFound('Event not found.')
     }
 
