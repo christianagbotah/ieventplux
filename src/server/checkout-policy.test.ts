@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { checkoutLinePrice, normalizeCheckoutLines, ticketQuotaRaised } from './checkout-policy'
+import { checkoutLinePrice, normalizeCheckoutLines, ticketQuotaRaised, checkedMinor, checkoutPromotionDiscount, promotionHasCapacity } from './checkout-policy'
 
 describe('checkout input safety', () => {
   test('accepts distinct bounded integer quantities', () => {
@@ -25,4 +25,27 @@ describe('checkout input safety', () => {
     expect(ticketQuotaRaised(100, 120)).toBe(true)
     expect(ticketQuotaRaised(100, 99)).toBe(false)
   })
+})
+
+test('financial snapshots fail closed on negative, fractional and overflowing amounts', () => {
+  for (const bad of [-1, 1.5, NaN, Infinity, 2_000_000_001]) expect(() => checkedMinor(bad)).toThrow()
+  expect(() => checkoutLinePrice(1_000_000_000, 3, null, null)).toThrow()
+  expect(() => checkoutLinePrice(100, 0, null, null)).toThrow()
+  expect(() => checkoutLinePrice(100, 2, 2, null)).toThrow()
+  expect(() => checkoutLinePrice(100, 2, 2, 101)).toThrow()
+  expect(checkoutLinePrice(0, 2, null, null)).toEqual({grossMinor: 0, discountMinor: 0, lineTotalMinor: 0})
+  expect(checkoutPromotionDiscount(500, null, 999)).toBe(500)
+  expect(checkoutPromotionDiscount(505, 10, null)).toBe(51)
+  expect(() => checkoutPromotionDiscount(500, 10, 10)).toThrow()
+  expect(() => checkoutPromotionDiscount(500, -1, null)).toThrow()
+  expect(() => checkoutPromotionDiscount(500, null, -1)).toThrow()
+})
+test('finite promotion capacity includes active holds and refuses invalid counts', () => {
+  expect(promotionHasCapacity(0, 0, 1)).toBe(true)
+  expect(promotionHasCapacity(0, 1, 1)).toBe(false)
+  expect(promotionHasCapacity(1, 0, 1)).toBe(false)
+  expect(promotionHasCapacity(2, 2, 5)).toBe(true)
+  expect(promotionHasCapacity(-1, 0, 2)).toBe(false)
+  expect(promotionHasCapacity(0, 0, 0)).toBe(false)
+  expect(promotionHasCapacity(0, 1.5, 5)).toBe(false)
 })
