@@ -112,9 +112,9 @@ export default function LiveNow() {
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           {live.map((b, i) => (
-            <Card key={b.id} className="ievx-card-hover group overflow-hidden rounded-2xl" style={{ animationDelay: `${i * 60}ms` }}>
+            <Card key={b.id} className="ievx-card-hover group flex h-full flex-col gap-0 overflow-hidden rounded-2xl py-0" style={{ animationDelay: `${i * 60}ms` }}>
               <button className="block w-full text-left" onClick={() => navigate(`/broadcast/${b.id}`)} aria-label={`Watch ${b.title}`}>
-                <div className="relative aspect-video overflow-hidden bg-muted">
+                <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-muted">
                   {b.event.coverImageUrl && (
                     <img src={b.event.coverImageUrl} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" />
                   )}
@@ -127,20 +127,20 @@ export default function LiveNow() {
                     <Play className="ml-0.5 h-6 w-6 fill-primary" aria-hidden />
                   </span>
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pt-8">
-                    <p className="font-semibold text-white">{b.title}</p>
-                    <p className="text-xs text-white/80">{b.event.org.name}{b.startedAt ? ` · started ${new Date(b.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
+                    <p className="h-12 line-clamp-2 break-words text-base font-semibold leading-6 text-white">{b.title}</p>
+                    <p className="truncate text-xs text-white/80">{b.event.org.name}{b.startedAt ? ` · started ${new Date(b.startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}</p>
                   </div>
                 </div>
               </button>
-              <div className="flex items-center justify-between gap-2 p-4">
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 p-3">
                 <div className="flex flex-wrap gap-1.5">
                   <Badge variant="outline" className="text-[11px]">{accessLabel(b)}</Badge>
                   <Badge variant="secondary" className="text-[11px] gap-1"><Users className="h-3 w-3" /> cap {b.viewerCapacity.toLocaleString()}</Badge>
                 </div>
                 <button
                   type="button"
-                  className="efx-ripple-click-button ievx-press"
-                  style={{ fontSize: '0.9rem', padding: '0.65rem 1.4rem', borderRadius: '999px' }}
+                  className="efx-ripple-click-button ievx-press ml-auto shrink-0"
+                  style={{ fontSize: '0.9rem', padding: '0.55rem 1rem', borderRadius: '999px' }}
                   onClick={() => navigate(`/broadcast/${b.id}`)}
                 >
                   Watch now
@@ -156,20 +156,20 @@ export default function LiveNow() {
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold"><Monitor className="h-5 w-5 text-primary" aria-hidden /> Replays & recordings</h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {replays.map((b) => (
-              <button key={b.id} className="ievx-card-hover overflow-hidden rounded-2xl border border-border/70 bg-card text-left" onClick={() => navigate(`/broadcast/${b.id}`)}>
-                <div className="relative aspect-video overflow-hidden bg-muted">
+              <button key={b.id} className="ievx-card-hover flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card text-left" onClick={() => navigate(`/broadcast/${b.id}`)}>
+                <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-muted">
                   {b.event.coverImageUrl && (
                     <img src={b.event.coverImageUrl} alt="" className="h-full w-full object-cover opacity-80" loading="lazy" />
                   )}
                   <span className="absolute bottom-2 right-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">REPLAY</span>
                 </div>
-                <div className="p-3.5">
-                  <p className="truncate text-sm font-semibold">{b.title}</p>
+                <div className="flex w-full flex-1 flex-col p-3.5">
+                  <p className="h-10 line-clamp-2 break-words text-sm font-semibold leading-5">{b.title}</p>
                   <p className="truncate text-xs text-muted-foreground">{b.event.org.name}</p>
                   <p className="mt-1 truncate text-[11px] text-muted-foreground">
                     {b.endedAt ? dateLong(b.endedAt) : ''}{b.minutesUsed ? ` · ${Math.round(b.minutesUsed)} min` : ''}
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">
                     <Badge variant="outline" className="text-[10px]">{accessLabel(b)}</Badge>
                     {b.replayPriceMinor !== null && b.replayPriceMinor !== undefined && b.replayPriceMinor > 0 ? (
                       <Badge variant="secondary" className="text-[10px]">Replay {money(b.replayPriceMinor)}</Badge>
