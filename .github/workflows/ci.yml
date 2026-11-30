@@ -329,6 +329,11 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/checkout-initiation-fence-smoke.ts
 
+      - name: Refund request and simulator reversal concurrency (isolated database)
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/refund-transaction-smoke.ts
+
       - name: Payout reservation and settlement concurrency (isolated simulator)
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
