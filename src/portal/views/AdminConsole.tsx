@@ -683,10 +683,11 @@ function Moderation() {
 
 function Payments() {
   const { toast } = useToast()
+  const [reviewOnly,setReviewOnly]=useState(false)
   const [data, reload, loading] = useAdmin<{
     items: { id: string; reference: string; status: string; provider: string; amountMinor: number; callbackCount: number; reconcileCheckCount: number; initiatedAt: string; failureReason?: string | null; order?: { reference: string; status: string; buyerEmail: string } | null }[]
     providerEvents: { id: string; reference?: string | null; status: string; receivedAt: string; errorNote?: string | null }[]
-  }>('/admin/payments')
+  }>(reviewOnly?'/admin/payments?status=REVIEW':'/admin/payments')
 
   const reconcile = async () => {
     try {
@@ -704,7 +705,7 @@ function Payments() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">{data.items.length} recent attempts · callbacks durable + deduplicated · ≥5-min reconciliation rule</p>
-        <Button variant="outline" className="rounded-full" onClick={() => void reconcile()}><RotateCw className="mr-1.5 h-4 w-4" /> Run reconciliation now</Button>
+        <div className="flex flex-wrap gap-2"><Button variant={reviewOnly?"default":"outline"} size="sm" onClick={()=>setReviewOnly(v=>!v)}>{reviewOnly?"Show all attempts":"Receipts needing review"}</Button><Button variant="outline" className="rounded-full" onClick={() => void reconcile()}><RotateCw className="mr-1.5 h-4 w-4" /> Run reconciliation now</Button></div>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border/70">
         <table className="w-full min-w-[760px] text-sm">
@@ -718,7 +719,7 @@ function Payments() {
                 <td className="p-3 text-xs">{a.order?.reference ?? '—'}<br /><span className="text-muted-foreground">{a.order?.buyerEmail}</span></td>
                 <td className="p-3 font-semibold">{money(a.amountMinor)}</td>
                 <td className="p-3">
-                  <Badge variant={statusTone(a.status) === 'success' ? 'default' : a.status === 'UNKNOWN' || a.status === 'FAILED' ? 'destructive' : 'secondary'} className="capitalize text-[10px]">{humanize(a.status)}</Badge>
+                  <Badge variant={statusTone(a.status) === 'success' ? 'default' : a.status === 'UNKNOWN' || a.status === 'FAILED' ? 'destructive' : 'secondary'} className="capitalize text-[10px]">{a.failureReason?.startsWith('REVIEW:')?'Receipt needs review':humanize(a.status)}</Badge>
                   {a.failureReason && <p className="mt-1 max-w-52 text-[10px] text-destructive">{a.failureReason}</p>}
                 </td>
                 <td className="p-3 text-xs">{a.callbackCount}</td>

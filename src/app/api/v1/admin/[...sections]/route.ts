@@ -36,7 +36,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         db.refundCase.count({ where: { status: 'REQUESTED' } }),
         db.moderationReport.count({ where: { status: 'OPEN' } }),
         db.messageDelivery.count({ where: { status: { in: ['QUEUED', 'ACCEPTED'] } } }),
-        db.paymentAttempt.count({ where: { status: { in: ['UNKNOWN', 'EXCEPTION_REVIEW'] } } }),
+        db.paymentAttempt.count({ where: { OR:[{status:{in:['UNKNOWN','EXCEPTION_REVIEW']}},{failureReason:{startsWith:'REVIEW:'}}] } }),
         db.order.aggregate({ where: { status: 'PAID' }, _sum: { totalMinor: true } }),
         db.order.aggregate({ where: { status: 'PAID' }, _sum: { platformFeeMinor: true } }),
       ])
@@ -135,10 +135,11 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       if (!platformCan(user.role, 'admin:finance')) throw errors.forbidden('Finance administrator role required.')
       const status = url.searchParams.get('status')
       const where: Record<string, unknown> = {}
-      if (status && status !== 'ALL') where.status = status
+      if(status==='REVIEW')where.failureReason={startsWith:'REVIEW:'}
+      else if(status&&status!=='ALL')where.status=status
       const items = await db.paymentAttempt.findMany({ where, include: { order: { select: { reference: true, status: true, buyerEmail: true, eventId: true, exceptionReason: true } } }, orderBy: { initiatedAt: 'desc' }, take: 100 })
       const providerEvents = await db.providerEvent.findMany({ orderBy: { receivedAt: 'desc' }, take: 50 })
-      return jsonOk({ items, providerEvents })
+      return jsonOk({ items, providerEvents },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (root === 'refunds') {

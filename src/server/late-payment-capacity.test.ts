@@ -1,16 +1,13 @@
-import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-
-// Guard against accidental reintroduction of the old read-then-increment
-// pattern in late payment recovery. DB concurrency is verified separately.
-describe('late payment reservation concurrency regression', () => {
-  test('recovery uses conditional SQL update and rollback for exhausted tiers', () => {
-    const code = readFileSync(new URL('./services/fulfilment.ts', import.meta.url), 'utf8')
-    const recovery = code.slice(code.indexOf('const canReserve ='), code.indexOf('if (!canReserve)'))
-    expect(recovery).toContain('UPDATE "TicketType"')
-    expect(recovery).toContain('"soldCount" + "reservedCount" + ${item.qty} <= "quota"')
-    expect(recovery).toContain('throw new LatePaymentCapacityUnavailable()')
-    expect(recovery).toContain('error instanceof LatePaymentCapacityUnavailable')
-    expect(recovery).not.toContain('reservedCount: { increment: item.qty }')
-  })
+import {expect,test} from 'bun:test'
+import {readFileSync} from 'node:fs'
+test('late receipt locks stock before evaluating all claims and posting',()=>{
+ const code=readFileSync(new URL('./services/fulfilment.ts',import.meta.url),'utf8')
+ const check=code.indexOf('const claims:')
+ const write=code.indexOf('for(const {item,held,name} of claims)')
+ expect(check).toBeGreaterThan(0)
+ expect(write).toBeGreaterThan(check)
+ expect(code.slice(check,write)).toContain('FOR UPDATE')
+ expect(code.slice(check,write)).toContain('tier.soldCount+tier.reservedCount+(held?0:item.qty)>tier.quota')
+ expect(code.slice(check,write)).toContain('promotionHasCapacity')
+ expect(code.slice(write,code.indexOf('},{maxWait'))).toContain('postTicketReceipt(tx')
 })
