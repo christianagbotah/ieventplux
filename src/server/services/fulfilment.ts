@@ -221,68 +221,84 @@ export async function fulfilPaidOrder(params: { orderId: string; paymentAttemptI
 
 /** Free RSVP order finalization (no payment, still inventory-controlled). */
 export async function fulfilFreeOrder(orderId: string): Promise<{ tickets: number }> {
-  const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true, event: true, reservations: true } })
-  if (!order) throw errors.notFound('Order not found.')
-  if (order.status === 'PAID') return { tickets: 0 }
-  if (order.totalMinor !== 0) throw errors.conflict('Order requires payment.')
-  const now = new Date()
-  const usable = order.reservations.some((r) => r.status === 'ACTIVE' && r.expiresAt > now)
-  if (!usable) {
-    const canReserve = await db.$transaction(async (tx) => {
-      for (const item of order.items) {
-        const tt = await tx.ticketType.findUnique({ where: { id: item.ticketTypeId } })
-        if (!tt) return false
-        if (tt.quota > 0 && tt.soldCount + tt.reservedCount + item.qty > tt.quota) return false
-      }
-      for (const item of order.items) {
-        await tx.ticketType.update({ where: { id: item.ticketTypeId }, data: { reservedCount: { increment: item.qty } } })
-        await tx.inventoryReservation.create({
-          data: { orderId: order.id, ticketTypeId: item.ticketTypeId, qty: item.qty, status: 'ACTIVE', expiresAt: new Date(now.getTime() + 60_000) },
-        })
-      }
-      return true
-    })
-    if (!canReserve) throw errors.conflict('This free allocation is now fully booked.')
-  }
-  await db.$transaction(async (tx) => {
-    const fresh = await tx.order.findUnique({ where: { id: orderId } })
-    if (!fresh || fresh.status === 'PAID') return
-    await tx.order.update({ where: { id: orderId }, data: { status: 'PAID', paidAt: now } })
-    for (const res of await tx.inventoryReservation.findMany({ where: { orderId, status: 'ACTIVE' } })) {
-      await tx.inventoryReservation.update({ where: { id: res.id }, data: { status: 'CONSUMED' } })
-      await tx.ticketType.update({ where: { id: res.ticketTypeId }, data: { soldCount: { increment: res.qty }, reservedCount: { decrement: res.qty } } })
+  const result = await db.$transaction(async (tx) => {
+    // Claim the order before touching reservations; simultaneous confirmations
+    // of the same free RSVP must never issue duplicate tickets.
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`
+    if (!locked.length) throw errors.notFound('Order not found.')
+    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: {
+      items: true, reservations: true, event: { include: { org: true } },
+    } })
+    if (order.totalMinor !== 0 || order.kind !== 'FREE') throw errors.conflict('Order requires payment.')
+    if (order.status === 'PAID') return { tickets: 0, userId: null, title: '', reference: order.reference }
+    const now = new Date()
+    if (order.status !== 'DRAFT' || !order.expiresAt || order.expiresAt <= now) {
+      throw errors.conflict('This reservation has expired or is closed. Start a new booking.')
     }
-    const items = await tx.orderItem.findMany({ where: { orderId } })
+    if (order.event.deletedAt || order.event.org.deletedAt || order.event.org.status !== 'ACTIVE' ||
+        !['PUBLISHED', 'LIVE', 'POSTPONED'].includes(order.event.status)) throw errors.conflict('This event is not open for bookings.')
+    if (order.event.visibility === 'INVITE_ONLY' && (!order.userId ||
+        !(await tx.rsvp.findFirst({ where: { eventId: order.eventId, userId: order.userId, status: 'APPROVED' }, select: { id: true } })))) {
+      throw errors.forbidden('A valid invitation is required.')
+    }
+    const items = [...order.items].sort((a,b)=>a.ticketTypeId.localeCompare(b.ticketTypeId))
+    const active = order.reservations.filter(r=>r.status === 'ACTIVE')
+    if (!items.length || items.length !== active.length || new Set(items.map(i=>i.ticketTypeId)).size !== items.length) {
+      throw errors.conflict('Reservation is incomplete. Start a new booking.')
+    }
     for (const item of items) {
-      const tt = await tx.ticketType.findUnique({ where: { id: item.ticketTypeId } })
+      const res = active.find(r=>r.ticketTypeId === item.ticketTypeId)
+      if (!res || !Number.isSafeInteger(item.qty) || item.qty < 1 || item.qty > 10 || res.qty !== item.qty) {
+        throw errors.conflict('Reservation is incomplete. Start a new booking.')
+      }
+      const claimed = await tx.inventoryReservation.updateMany({ where: {
+        id: res.id, orderId, status: 'ACTIVE', expiresAt: { gt: new Date() },
+      }, data: { status: 'CONSUMED' } })
+      if (claimed.count !== 1) throw errors.conflict('Reservation expired. Start a new booking.')
+      const stock = await tx.ticketType.updateMany({ where: {
+        id: item.ticketTypeId, eventId: order.eventId, reservedCount: { gte: item.qty },
+      }, data: { soldCount: { increment: item.qty }, reservedCount: { decrement: item.qty } } })
+      if (stock.count !== 1) throw errors.conflict('Reservation is unavailable. Start a new booking.')
+    }
+    // Free orders can consume fixed-value discounts. Serialize the final
+    // redemption with checkout holds and count historical free redemptions.
+    if (order.discountCode) {
+      const codes = await tx.$queryRaw<Array<{ id: string; usedCount: number; maxUses: number }>>`
+        SELECT "id", "usedCount", "maxUses" FROM "DiscountCode"
+        WHERE "eventId" = ${order.eventId} AND "code" = ${order.discountCode} FOR UPDATE
+      `
+      const code = codes[0]
+      const consumed = await tx.order.count({where:{eventId:order.eventId,discountCode:order.discountCode,OR:[
+        {paidAt:{not:null}},{status:{in:['PAID','REFUND_PENDING','REFUNDED','PARTIALLY_REFUNDED']}},
+      ]}})
+      if (!code || !Number.isSafeInteger(code.maxUses) || code.maxUses <= Math.max(code.usedCount, consumed)) {
+        throw errors.conflict('This promotion is no longer available. Start a new booking.')
+      }
+      await tx.discountCode.update({where:{id:code.id},data:{usedCount:{increment:1}}})
+    }
+    for (const item of items) {
+      const tt = await tx.ticketType.findUniqueOrThrow({ where: { id: item.ticketTypeId } })
       for (let i = 0; i < item.qty; i++) {
-        await tx.ticket.create({
-          data: {
-            eventId: order.eventId,
-            ticketTypeId: item.ticketTypeId,
-            orderId: order.id,
-            userId: order.userId ?? null,
-            holderName: order.buyerName,
-            holderEmail: order.buyerEmail,
-            code: ticketCode(),
-            qrSecret: ticketCode(),
-            status: 'VALID',
-            seatInfo: tt?.name ?? null,
-          },
-        })
+        await tx.ticket.create({ data: {
+          eventId: order.eventId, ticketTypeId: item.ticketTypeId, orderId,
+          userId: order.userId, holderName: order.buyerName, holderEmail: order.buyerEmail,
+          code: ticketCode(), qrSecret: ticketCode(), status: 'VALID', seatInfo: tt.name,
+        } })
       }
     }
+    await tx.order.update({where:{id:orderId},data:{status:'PAID',paidAt:new Date()}})
+    return { tickets: items.reduce((sum,item)=>sum+item.qty,0), userId: order.userId, title: order.event.title, reference: order.reference }
   })
-  if (order.userId) {
+  if (result.tickets && result.userId) {
     await notifyUser({
-      userId: order.userId,
+      userId: result.userId,
       type: 'TICKET_ISSUED',
       title: 'RSVP confirmed',
-      body: `Your free tickets for ${order.event.title} are ready.`,
-      link: `#/order/${order.reference}`,
+      body: `Your free tickets for ${result.title} are ready.`,
+      link: `#/order/${result.reference}`,
     }).catch(() => {})
   }
-  return { tickets: order.items.reduce((s, i) => s + i.qty, 0) }
+  return { tickets: result.tickets }
 }
 
 /**
