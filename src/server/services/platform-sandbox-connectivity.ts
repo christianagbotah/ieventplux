@@ -35,9 +35,11 @@ export async function reconcilePreparedSandboxCollection(intentId:string,email:s
  const verified=await verifyTestCollection(plan,key)
  return db.$transaction(async tx=>{
   await bindSandboxTransaction(tx,attemptId,verified.providerTransactionId)
-  const data={attemptId,providerTransactionId:verified.providerTransactionId,amountMinor:verified.amountMinor,currency:verified.currency,recipientCode:plan.subaccount??null,allocation:verified.allocation}
+  const data={attemptId,providerTransactionId:verified.providerTransactionId,amountMinor:verified.amountMinor,chargedMinor:verified.chargedMinor,feeMinor:verified.feeMinor,customerFeeMinor:verified.customerFeeMinor,currency:verified.currency,recipientCode:plan.subaccount??null,allocation:verified.allocation}
   const existing=await tx.platformSandboxCollectionEvidence.upsert({where:{attemptId},create:data,update:{}})
   if(existing.providerTransactionId!==data.providerTransactionId||existing.amountMinor!==data.amountMinor||existing.currency!==data.currency||existing.recipientCode!==data.recipientCode||existing.allocation!==data.allocation)throw new Error('Conflicting collection evidence.')
-  return {attemptId,collection:verified.collection,allocation:verified.allocation,fulfillmentEnabled:false as const}
+  // Legacy records with unknown fee evidence are not guessed or silently overwritten.
+  if(existing.chargedMinor!==data.chargedMinor||existing.feeMinor!==data.feeMinor||existing.customerFeeMinor!==data.customerFeeMinor)throw new Error('Collection fee evidence requires review.')
+  return {attemptId,collection:verified.collection,allocation:verified.allocation,requestedMinor:verified.requestedMinor,chargedMinor:verified.chargedMinor,feeMinor:verified.feeMinor,customerFeeMinor:verified.customerFeeMinor,netAfterFeeMinor:verified.netAfterFeeMinor,fulfillmentEnabled:false as const}
  })
 }

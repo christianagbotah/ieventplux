@@ -105,7 +105,7 @@ jobs:
         run: bun test src/server/service-directory-policy.test.ts src/server/service-provider-enrollment.test.ts src/server/service-provider-lifecycle.test.ts src/server/service-enquiry-policy.test.ts src/server/service-appointment-policy.test.ts src/server/provider-location-credential-policy.test.ts src/server/service-area-catalogue-policy.test.ts src/server/provider-credential-intake-policy.test.ts src/server/transport-fleet-policy.test.ts src/server/transport-driver-policy.test.ts src/server/transport-charter-policy.test.ts src/server/transport-route-policy.test.ts src/server/transport-departure-policy.test.ts
 
       - name: Platform Paystack sandbox checkout and verification contracts
-        run: bun test src/server/souvenir-request-policy.test.ts src/server/ticket-payment-intent.test.ts src/server/payment-certification-policy.test.ts src/server/platform-paystack-transport.test.ts src/server/paystack-sandbox-ingress.test.ts src/server/platform-paystack-webhook.test.ts src/server/platform-paystack-adapter.test.ts
+        run: bun test src/server/souvenir-request-policy.test.ts src/server/ticket-payment-intent.test.ts src/server/payment-certification-policy.test.ts src/server/platform-paystack-transport.test.ts src/server/paystack-sandbox-ingress.test.ts src/server/paystack-amount-evidence.test.ts src/server/platform-paystack-webhook.test.ts src/server/platform-paystack-adapter.test.ts
 
       - name: Shared marketplace basket quote pricing, stock, permissions and web/native parity
         run: bun test src/server/marketplace-checkout-review.test.ts src/server/marketplace-quote-policy.test.ts src/server/marketplace-quote-surface.test.ts src/portal/lib/marketplace-basket.test.ts mobile/src/lib/marketplace-basket.test.ts
