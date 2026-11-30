@@ -9,7 +9,12 @@ import {PremiumBackdrop,SectionHeading,LabelPill,TileGlyph,mobileDesign} from '.
 import type {FollowingScreenProps} from '../navigation'
 
 type FeedRow=NativeFollowingPage['items'][number]
-export default function FollowingScreen({navigation}:FollowingScreenProps){
+export default function FollowingScreen(props:FollowingScreenProps){
+ const {status,user}=useSession()
+ // Remount the private timeline before rendering another account's data.
+ return <FollowingTimeline key={status==='authenticated'&&user?.id?'account:'+user.id:'guest:'+status} {...props}/>
+}
+function FollowingTimeline({navigation}:FollowingScreenProps){
  const styles=useAdaptiveStyles(baseStyles)
   const {status}=useSession()
   const [items,setItems]=useState<FeedRow[]>([])
@@ -34,8 +39,9 @@ export default function FollowingScreen({navigation}:FollowingScreenProps){
         const seen=new Set(existing.map(e=>e.kind+':'+e.id))
         return [...existing,...page.items.filter(e=>!seen.has(e.kind+':'+e.id))]
       })
-      setCursor(page.nextCursor)
-      setHasMore(page.hasMore)
+      const nextCursor=page.hasMore&&page.nextCursor&&page.nextCursor!==next?page.nextCursor:null
+      setCursor(nextCursor)
+      setHasMore(Boolean(nextCursor))
       setFollowingCount(page.followingCount)
       setError('')
     }catch(reason){if(request===revision.current)setError(reason instanceof Error?reason.message:'Could not refresh your Following feed.')}
@@ -83,7 +89,7 @@ export default function FollowingScreen({navigation}:FollowingScreenProps){
       <Text style={styles.emptyBody}>{followingCount?'New public events and updates will arrive when organizers you follow publish them.':'Follow event organizers and creators to build a personalized place for upcoming experiences.'}</Text>
       <Pressable accessibilityRole="button" style={styles.emptyAction} onPress={()=>navigation.navigate('Discover')}><Text style={styles.emptyActionText}>Discover organizers  →</Text></Pressable>
     </View>:null}
-    ListFooterComponent={hasMore&&items.length?<Pressable accessibilityRole="button" style={styles.more} disabled={busy} onPress={()=>void load(cursor)}><Text style={styles.moreText}>{busy?'Loading activity…':'See more from your circle  ↓'}</Text></Pressable>:items.length?<Text style={styles.end}>You're all caught up with your circle.</Text>:null}
+    ListFooterComponent={hasMore&&cursor&&items.length?<Pressable accessibilityRole="button" style={styles.more} disabled={busy} onPress={()=>void load(cursor)}><Text style={styles.moreText}>{busy?'Loading activity…':'See more from your circle  ↓'}</Text></Pressable>:items.length?<Text style={styles.end}>You're all caught up with your circle.</Text>:null}
     renderItem={({item})=><FeedCard item={item} onPress={()=>navigation.navigate('EventDetail',{eventId:item.event.id})}/>}
   />
 }
