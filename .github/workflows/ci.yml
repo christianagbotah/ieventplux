@@ -334,6 +334,11 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/refund-transaction-smoke.ts
 
+      - name: Payout reservation and settlement concurrency (isolated simulator)
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/payout-reservation-smoke.ts
+
       - name: Atomic paid ticket receipt, replay and failure recovery (isolated simulator records)
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
