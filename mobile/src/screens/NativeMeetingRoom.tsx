@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef,useState } from 'react'
 import {
-  ActivityIndicator, FlatList, Linking,Platform,Pressable,findNodeHandle,NativeModules, Share, StyleSheet, Text, TextInput, View, ScrollView,
+  ActivityIndicator, FlatList, Linking,Platform,Pressable,findNodeHandle,NativeModules, Share, StyleSheet, Text, TextInput, View, ScrollView, useWindowDimensions,
 } from 'react-native'
 import {useCameraPermissions,useMicrophonePermissions} from 'expo-camera'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -19,12 +19,13 @@ import { Track, RoomEvent, ConnectionQuality } from 'livekit-client'
 import { api, ApiClientError, absoluteUrl } from '../api/client'
 import type { NativeMeetingScreenProps } from '../navigation'
 import {inCallInvitePath} from '../lib/in-call-invitation'
-import {meetingTrackKey,orderedMeetingTracks} from '../lib/meeting-track-layout'
+import {meetingTrackKey,orderedMeetingTracks,meetingTileWidth} from '../lib/meeting-track-layout'
 import {WaitingGuests} from '../components/WaitingGuests'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {useSession} from '../store/session'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 import {ensureDevicePermission} from '../lib/meeting-device-access'
+import Svg,{Path,Rect} from 'react-native-svg'
 import { theme } from '../theme'
 import {PremiumBackdrop,mobileDesign} from '../ui/PremiumUI'
 
@@ -34,6 +35,14 @@ type DeviceKind = 'camera' | 'microphone' | 'screen'
 const VISIBLE_TILES = 8
 // Disabled in ordinary builds until signed-device ReplayKit acceptance passes.
 const IOS_REPLAYKIT_QA=process.env.EXPO_PUBLIC_IEVENTPLUX_IOS_REPLAYKIT_QA==='yes'
+
+function ControlGlyph({kind,off=false}:{kind:DeviceKind|'leave';off?:boolean}){
+ const stroke=kind==='leave'?'#fff':'#0e5b4d'
+ return <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden>
+  {kind==='microphone'?<><Rect x="9" y="3" width="6" height="12" rx="3"/><Path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6"/></>:kind==='camera'?<><Rect x="3" y="6" width="13" height="12" rx="3"/><Path d="m16 10 5-3v10l-5-3"/></>:kind==='screen'?<><Rect x="3" y="4" width="18" height="13" rx="2"/><Path d="M12 17v4m-4 0h8"/></>:<Path d="M3 14c0-7 18-7 18 0v3l-5 1-2-4h-4l-2 4-5-1z"/>}
+  {off?<Path d="m3 3 18 18" strokeWidth={2.3}/>:null}
+ </Svg>
+}
 
 function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave: () => void;voiceOnly?:boolean;screenAllowed?:boolean }) {
   const room = useRoomContext()
@@ -84,7 +93,7 @@ function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave
         disabled={working!==null} onPress={()=>void toggle('microphone')}
         style={[styles.controlButton,!isMicrophoneEnabled&&styles.controlOff]}>
         {working==='microphone'?<ActivityIndicator color={mobileDesign.emerald}/>:<>
-          <Text style={styles.controlIcon}>{isMicrophoneEnabled?'◉':'⊘'}</Text>
+          <ControlGlyph kind="microphone" off={!isMicrophoneEnabled}/>
           <Text style={styles.controlText}>{isMicrophoneEnabled?'Mute':'Unmute'}</Text>
         </>}
       </Pressable>
@@ -92,15 +101,15 @@ function RoomControls({ onLeave,voiceOnly=false,screenAllowed=false }: { onLeave
         disabled={working!==null} onPress={()=>void toggle('camera')}
         style={[styles.controlButton,!isCameraEnabled&&styles.controlOff]}>
         {working==='camera'?<ActivityIndicator color={mobileDesign.emerald}/>:<>
-          <Text style={styles.controlIcon}>{isCameraEnabled?'▣':'⊘'}</Text>
+          <ControlGlyph kind="camera" off={!isCameraEnabled}/>
           <Text style={styles.controlText}>{isCameraEnabled?'Video off':'Video on'}</Text>
         </>}
       </Pressable>}
       <Pressable accessibilityRole="button" accessibilityLabel="Leave the meeting"
         onPress={onLeave} style={[styles.controlButton,styles.leave]}>
-        <Text style={styles.leaveIcon}>⌁</Text><Text style={styles.leaveText}>Leave</Text>
+        <ControlGlyph kind="leave"/><Text style={styles.leaveText}>Leave</Text>
       </Pressable>
-    {screenAllowed&&!voiceOnly&&screenSupported?<Pressable accessibilityRole="button" disabled={working!==null} onPress={()=>{if(isScreenShareEnabled)void toggle('screen');else setSharePrompt({title:'Share your screen?',description:'Other meeting participants can see the screen you select. Close private information first. Your phone will ask you to confirm screen capture.',confirmLabel:'Continue to system prompt',onConfirm:()=>void toggle('screen')})}} style={[styles.controlButton,{backgroundColor:'#284b55'}]}><Text style={styles.pageText}>{working==='screen'?'Working…':isScreenShareEnabled?'Stop screen sharing':'Share screen'}</Text></Pressable>:null}</View>
+    {screenAllowed&&!voiceOnly&&screenSupported?<Pressable accessibilityRole="button" disabled={working!==null} onPress={()=>{if(isScreenShareEnabled)void toggle('screen');else setSharePrompt({title:'Share your screen?',description:'Other meeting participants can see the screen you select. Close private information first. Your phone will ask you to confirm screen capture.',confirmLabel:'Continue to system prompt',onConfirm:()=>void toggle('screen')})}} style={styles.controlButton}><ControlGlyph kind="screen"/><Text style={styles.controlText}>{working==='screen'?'Working…':isScreenShareEnabled?'Stop screen sharing':'Share screen'}</Text></Pressable>:null}</View>
     {screenAllowed&&!voiceOnly&&iosScreenShare?<ScreenCapturePickerView ref={screenCaptureRef}/>:null}
     <ActionDialog prompt={sharePrompt} busy={working!==null} onDismiss={()=>setSharePrompt(null)}/>
   </View>
@@ -110,6 +119,9 @@ function ConnectionStatus(){const room=useRoomContext();const [state,setState]=u
 
 function ParticipantTiles() {
   const participants = useParticipants()
+  const {width}=useWindowDimensions()
+  const [roomWidth,setRoomWidth]=useState(0)
+  const tileWidth=meetingTileWidth(roomWidth||width)
   const tracks = useTracks([
     { source: Track.Source.Camera, withPlaceholder: true },
     { source: Track.Source.ScreenShare, withPlaceholder: false },
@@ -121,9 +133,10 @@ function ParticipantTiles() {
     orderedMeetingTracks(tracks).slice(current * VISIBLE_TILES, current * VISIBLE_TILES + VISIBLE_TILES),
   [tracks, current])
   const renderTile = ({ item }: { item: TrackReferenceOrPlaceholder }) => (
-    <View style={styles.tile}>
+    <View style={[styles.tile,{width:tileWidth}]}>
       {isTrackReference(item) ? <VideoTrack style={styles.video} trackRef={item} objectFit="contain" /> :
         <View style={[styles.video, styles.placeholder]}>
+          <View style={styles.avatar}><Text style={styles.avatarText}>{(item.participant.name||'Participant').trim().slice(0,1).toUpperCase()}</Text></View>
           <Text style={styles.placeholderName}>Camera off</Text>
         </View>}
       <Text numberOfLines={1} style={styles.tileCaption}>
@@ -132,7 +145,7 @@ function ParticipantTiles() {
       </Text>
     </View>
   )
-  return <View style={styles.grow}>
+  return <View style={styles.grow} onLayout={e=>setRoomWidth(e.nativeEvent.layout.width)}>
     <View style={styles.participantsHeader}><Text style={styles.peopleCount}>{participants.length.toLocaleString('en-US')} participants</Text>
       <Text style={styles.tilesCount}>{tracks.length} available video tracks</Text></View>
     <FlatList data={selected} renderItem={renderTile}
@@ -259,7 +272,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
         <ActivityIndicator size="large" color={theme.colors.primary} />
         <Text style={styles.loadingText}>Preparing native audio and media…</Text>
       </View>}
-    <Text style={styles.footer}>SECURE LIVEKIT CALL  ·  MICROPHONE & CAMERA CONTROLS  ·  {personal&&!voiceOnly&&(Platform.OS==='android'||(Platform.OS==='ios'&&IOS_REPLAYKIT_QA))?'SCREEN SHARING':'MEDIA PRIVACY CONTROLS'}</Text>
+    {!connected?<Text style={styles.footer}>SECURE LIVEKIT CALL  ·  MICROPHONE & CAMERA CONTROLS  ·  {personal&&!voiceOnly&&(Platform.OS==='android'||(Platform.OS==='ios'&&IOS_REPLAYKIT_QA))?'SCREEN SHARING':'MEDIA PRIVACY CONTROLS'}</Text>:null}
   </SafeAreaView>
 }
 
@@ -269,13 +282,14 @@ const styles=StyleSheet.create({
   headerMark:{width:41,height:41,backgroundColor:'#ffffff25',borderRadius:14,alignItems:'center',justifyContent:'center'},
   headerMarkText:{color:'#c7f8df',fontSize:22},grow:{flex:1},
   heading:{color:'#fff',fontSize:16,fontWeight:'900',letterSpacing:-.2},subheading:{color:'#c3e4d9',fontSize:11,marginTop:5,fontWeight:'700'},
-  headerLeave:{backgroundColor:'#a63534',paddingHorizontal:15,minHeight:43,justifyContent:'center',borderRadius:14},
+  headerLeave:{backgroundColor:'#a63534',paddingHorizontal:15,minHeight:44,justifyContent:'center',borderRadius:14},
   leaveText:{color:'#fff',fontSize:12,fontWeight:'900'},
   participantsHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:9,paddingHorizontal:9,paddingTop:6,paddingBottom:5},
   peopleCount:{color:'#fff',fontSize:14,fontWeight:'900'},tilesCount:{color:'#b5d7ca',fontSize:11,fontWeight:'700'},
   tiles:{paddingHorizontal:8,paddingBottom:16},tileRow:{gap:8,marginBottom:8},
-  tile:{flex:1,minWidth:0,borderRadius:18,backgroundColor:'#142d36',overflow:'hidden',borderColor:'#ffffff20',borderWidth:1},
+  tile:{minWidth:0,borderRadius:12,backgroundColor:'#142d36',overflow:'hidden',borderColor:'#ffffff20',borderWidth:1},
   video:{width:'100%',aspectRatio:16/10,maxHeight:170},placeholder:{backgroundColor:'#14333d',justifyContent:'center',alignItems:'center'},
+  avatar:{width:36,height:36,borderRadius:18,backgroundColor:'#28504d',alignItems:'center',justifyContent:'center',marginBottom:4},avatarText:{color:'#fff',fontSize:16,fontWeight:'700'},
   placeholderName:{color:'#b7d9d1',fontSize:12,fontWeight:'700'},tileCaption:{color:'#fff',padding:5,fontWeight:'800',fontSize:11},
   empty:{color:'#c9e4dc',padding:24,textAlign:'center',fontSize:13,lineHeight:20},
   pagination:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',padding:10,gap:8},
@@ -283,8 +297,8 @@ const styles=StyleSheet.create({
   hostSearch:{color:'#fff',borderColor:'#507a6d',borderWidth:1,borderRadius:12,minHeight:44,paddingHorizontal:12},
   pageText:{color:'#e1f7ea',fontSize:12,fontWeight:'800'},
   controls:{paddingHorizontal:8,paddingVertical:6,borderTopWidth:1,borderColor:'#ffffff2a',backgroundColor:'#0d2732',gap:8},
-  buttonRow:{flexDirection:'row',gap:10},
-  controlButton:{flex:1,minHeight:48,borderRadius:12,backgroundColor:'#e4f5ea',alignItems:'center',justifyContent:'center',gap:4,padding:7},
+  buttonRow:{flexDirection:'row',flexWrap:'wrap',gap:6},
+  controlButton:{flex:1,minWidth:64,minHeight:48,borderRadius:16,backgroundColor:'#e4f5ea',alignItems:'center',justifyContent:'center',gap:2,padding:6},
   controlText:{color:'#0e5b4d',fontSize:11,fontWeight:'900'},controlIcon:{color:'#0e5b4d',fontSize:21,fontWeight:'900'},
   controlOff:{backgroundColor:'#cad5d0'},leave:{backgroundColor:'#b53d3d'},leaveIcon:{color:'#fff',fontSize:22,fontWeight:'900'},
   errorCard:{padding:14,backgroundColor:'#562926',gap:10},error:{color:'#ffe1dd',fontSize:12,lineHeight:20},

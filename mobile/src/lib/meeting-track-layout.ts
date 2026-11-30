@@ -8,3 +8,10 @@ export function meetingPage<T>(items:readonly T[],page:number,size:number){
   const pages=Math.max(1,Math.ceil(items.length/size)),current=Math.max(0,Math.min(page,pages-1))
   return {pages,current,items:items.slice(current*size,(current+1)*size)}
 }
+
+/** Fixed two-column geometry preserves mounted video surfaces as peers join.
+ * Width is the actual room container, not the device screen. A lone tile in
+ * the final row remains the same size as its neighbours. */
+export function meetingTileWidth(containerWidth:number,padding=8,gap=8){
+  return Math.max(0,Math.floor((containerWidth-2*padding-gap)/2))
+}

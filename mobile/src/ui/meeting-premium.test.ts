@@ -44,3 +44,10 @@ test('in-call host share is explicitly confirmed, server checked, and scoped to 
 test('room return is account-scoped and uses fresh server admission rather than persisting media credentials',()=>{const code=screen('PersonalMeetingsScreen');expect(code).toContain("key={user.id+':'+(meetingId??'')}");expect(code).toContain('meetingLinkId(route.params?.meetingId)');expect(code).toContain('returnRoom=useRef(initialMeetingId)');expect(code).toContain('api.personalMeetings.detail(id)');expect(code).toContain('revision===focusRevision.current');expect(code).toContain('setCamera(false)')})
 
 test('native video list retains mounted surfaces and uses stable source keys',()=>{const code=screen('NativeMeetingRoom');expect(code).toContain('keyExtractor={meetingTrackKey} removeClippedSubviews={false}');expect(code).toContain('onlySubscribed:false');expect(code).toContain('maxHeight:170');expect(code).toContain('compact/>')})
+
+test('native room keeps equal-width video tiles and compact accessible admission and device controls',()=>{
+ const room=screen('NativeMeetingRoom')
+ for(const v of ['meetingTileWidth(roomWidth||width)','onLayout={e=>setRoomWidth','width:tileWidth','<ControlGlyph kind="microphone"','<ControlGlyph kind="camera"','minHeight:48','!connected?<Text style={styles.footer}'])expect(room).toContain(v)
+ const waiting=readFileSync(new URL('../components/WaitingGuests.tsx',import.meta.url),'utf8')
+ for(const v of ["'approve-admission':'deny-admission'",'minHeight:44,minWidth:52',"flexWrap:'wrap'",'accessibilityLabel={(approve?'])expect(waiting).toContain(v)
+})
