@@ -11,5 +11,14 @@ test('basket items and estimate precede the review button; no live payment is im
  const s=read('MarketplaceStoreScreen')
  expect(s.indexOf('{selected.map(line=>')).toBeLessThan(s.indexOf("'Review purchase request'"))
  expect(s.indexOf('Estimated subtotal')).toBeLessThan(s.indexOf("'Review purchase request'"))
- for(const x of ['No payment collected','No stock is held','Submit purchase request',"returnTo:'Marketplace'",'checkoutEnabled!==false','inventoryReserved!==false','purchaseRequestFingerprint'])expect(s).toContain(x)
+ for(const x of ['No payment has been collected','No stock is held','Submit purchase request',"returnTo:'Marketplace'",'checkoutEnabled!==false','inventoryReserved!==false','purchaseRequestFingerprint'])expect(s).toContain(x)
+})
+
+test('successful request hides empty review form and links exact request details',()=>{
+ const s=read('MarketplaceStoreScreen')
+ expect(s).toContain('View request details')
+ expect(s).toContain("navigation.navigate('PurchaseRequests',{id:submitted})")
+ expect(s).toContain('{selected.length>0?<>')
+ expect(s).toContain('</>:!submitted?')
+ expect(read('PurchaseRequestsScreen')).toContain('api.marketplace.purchaseRequestDetail(id,c.signal)')
 })
