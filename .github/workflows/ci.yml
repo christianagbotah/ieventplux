@@ -152,7 +152,7 @@ jobs:
         run: bun test src/portal/lib/organizer-event-view.test.ts
 
       - name: Event ticket-selection capacity, pricing and currency safety
-        run: bun test src/portal/lib/ticket-selection.test.ts
+        run: bun test src/portal/lib/ticket-selection.test.ts src/portal/lib/finance-status.test.ts src/portal/lib/refund-feedback.test.ts
 
       - name: Public editorial spotlight accessibility and truthful ticket currency
         run: bun test src/portal/components/public-experience.test.tsx
