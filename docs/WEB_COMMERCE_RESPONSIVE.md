@@ -1,0 +1,2 @@
+# Responsive web commerce polish
+Keep web and native work synchronized. Shop compact intro and immediate request/cart links, browse-first discovery, clearer search empty state, wrapping card metadata, purchase-detail desktop two-column item/payment layout and single-column phone layout, and compact accessible cart item controls. Browser regressions at 320/390/768/1440px verify compact introduction, reachable search, shared shell and actual request-history navigation. No database or payment changes. Physical device and browser screenshots remain release acceptance evidence.

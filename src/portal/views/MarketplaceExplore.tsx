@@ -54,25 +54,27 @@ export default function MarketplaceExplore() {
     },()=>fail('Location permission was denied or unavailable. Enable it to find stores near you.'),{enableHighAccuracy:false,timeout:12000,maximumAge:0})
   }
   return <div className="min-h-[68dvh] px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
-    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-950 text-white">
-      <div className="pointer-events-none absolute -right-12 -top-24 size-80 rounded-full bg-emerald-300/10 blur-3xl" />
-      <div className="mx-auto max-w-6xl px-5 py-7 sm:p-9">
-        <Badge className="mb-4 border-emerald-400/30 bg-white/10 text-emerald-100"><Sparkles className="mr-1.5 size-3.5"/>iEventPlux Marketplace</Badge>
-        <h1 className="max-w-2xl text-2xl font-bold tracking-tight sm:text-4xl">Discover creators, makers and local businesses. <span className="text-emerald-300">Anytime.</span></h1>
-        <p className="mt-4 max-w-2xl text-sm leading-7 text-emerald-50/80 sm:text-base">Find independent Ghanaian businesses and their products. Sellers can showcase collections with detailed specifications, variants and live stock information, independent of any one event.</p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Button onClick={()=>navigate('/seller')} className="h-11 bg-white text-emerald-950 hover:bg-emerald-50"><Store className="mr-2 size-4"/>Create your store</Button>
-          <Button variant="outline" className="h-11 border-white/30 bg-white/5 text-white hover:bg-white/15" onClick={()=>document.getElementById('marketplace-results')?.scrollIntoView({behavior:'smooth'})}>Explore stores <ArrowRight className="ml-2 size-4"/></Button>
-          <Button variant="outline" className="min-h-11 border-white/30 bg-white/5 text-white hover:bg-white/15" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="mr-2 size-4"/>My purchase requests</Button>
+    <section aria-label="Marketplace introduction" className="rounded-2xl border bg-card p-3 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-primary"><Sparkles className="size-3.5"/>iEventPlux Marketplace</p>
+          <h1 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">Shop local businesses</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Discover products and independent stores across Ghana.</p>
         </div>
+        <Button variant="outline" size="sm" className="hidden sm:inline-flex" onClick={()=>navigate('/seller')}><Store className="mr-1.5 size-4"/>Create your store</Button>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <Button variant="outline" className="min-h-11 min-w-0 px-2 text-xs sm:hidden" onClick={()=>navigate('/seller')}><Store className="size-4 shrink-0"/>Create your store</Button>
+        <Button variant="outline" className="min-h-11 min-w-0 px-2 text-xs sm:min-h-9 sm:text-sm" aria-label="My purchase requests" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="size-4 shrink-0"/>My requests</Button>
+        <Button variant="outline" className="min-h-11 min-w-0 px-2 text-xs sm:min-h-9 sm:text-sm" onClick={()=>navigate('/cart')}>View cart</Button>
       </div>
     </section>
-    <section id="marketplace-results" className="mx-auto max-w-6xl scroll-mt-20 py-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <section id="marketplace-results" className="mx-auto max-w-6xl scroll-mt-20 py-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-widest text-primary">Discover stores</p>
-          <h2 className="mt-1 text-2xl font-extrabold">Independent businesses</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Only published stores are listed. Verification badges are shown only when confirmed.</p>
+          <h2 className="mt-1 text-lg font-bold sm:text-xl">Independent businesses</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Browse published stores.</p>
         </div>
         <form className="flex w-full gap-2 sm:max-w-sm" onSubmit={e=>e.preventDefault()}>
           <Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={90} placeholder="Find stores or categories…" aria-label="Search stores" className="h-11"/>
@@ -90,22 +92,22 @@ export default function MarketplaceExplore() {
             </div>
             <CardContent className="flex flex-1 flex-col gap-1.5 p-3">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="ievx-grid-two-line line-clamp-2 text-sm sm:text-base font-bold">{store.name}</h3>
+                <h3 className="ievx-grid-two-line min-w-0 break-words line-clamp-2 text-sm sm:text-base font-bold">{store.name}</h3>
                 <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1"/>
               </div>
               <p className="ievx-grid-two-line line-clamp-2 text-sm text-muted-foreground">{store.tagline||" "}</p>
               <div className="flex min-h-12 flex-wrap content-start gap-2">
-                <Badge variant="outline">{store.category}</Badge>
+                <Badge variant="outline" className="max-w-full whitespace-normal break-words text-left">{store.category}</Badge>
                 {store.verificationState==='VERIFIED'&&<Badge variant="secondary" className="gap-1"><BadgeCheck className="size-3"/>Verified seller</Badge>}
               </div>
-              <p className="mt-auto flex items-center gap-1 text-xs text-muted-foreground"><Globe className="size-3.5"/>{[store.city,store.country].filter(Boolean).join(', ')}{typeof store.distanceKm==='number'&&<span className="ml-auto font-semibold text-primary">{store.distanceKm.toFixed(1)} km away</span>}</p>
+              <p className="mt-auto flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground"><Globe className="size-3.5 shrink-0"/>{[store.city,store.country].filter(Boolean).join(', ')}{typeof store.distanceKm==='number'&&<span className="ml-auto font-semibold text-primary">{store.distanceKm.toFixed(1)} km away</span>}</p>
             </CardContent>
           </Card>)}
         </div>:<div className="mt-10 rounded-2xl border border-dashed bg-card px-6 py-14 text-center">
           <ShoppingBag className="mx-auto size-11 text-primary/40"/>
           <h3 className="mt-4 text-lg font-bold">{nearby?'No located stores within 50 km':'No matching stores yet'}</h3>
-          <p className="mt-2 text-sm text-muted-foreground">Be one of the first creators or merchants to publish a storefront.</p>
-          <Button className="mt-5" onClick={()=>navigate('/seller')}>Open a store</Button>
+          <p className="mt-2 text-sm text-muted-foreground">{query.trim()?'Try a different store name or category.':nearby?'Try browsing all stores.':'New independent stores will appear here when published.'}</p>
+          {query.trim()||nearby?<Button variant="outline" className="mt-3" onClick={()=>{if(query.trim())changeQuery('');else void load('')}}>Browse all stores</Button>:<Button className="mt-3" onClick={()=>navigate('/seller')}>Open a store</Button>}
         </div>}
       <div className="mt-9 rounded-2xl border bg-muted/40 p-4 text-xs leading-6 text-muted-foreground">
         <strong>Commerce rollout:</strong> Product catalogues and stock management are being introduced first. Buyer payments, shipping and refunds are not yet enabled on these new independent stores; no order will be charged before verified checkout is released.
