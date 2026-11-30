@@ -1,3 +1,4 @@
+import { safeCsvCell } from '@/server/csv-export-policy'
 import { NextRequest, NextResponse } from 'next/server'
 import { handle, jsonOk, requireUser, readJson, errors, sanitizeText, jsonList, pagination, rateLimit } from '@/server/api'
 import { db } from '@/lib/db'
@@ -367,10 +368,6 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         orderBy: { issuedAt: 'asc' },
         take: 5000,
       })
-      const esc = (v: unknown) => {
-        const s = v === null || v === undefined ? '' : String(v)
-        return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-      }
       const header = ['ticket_code', 'holder_name', 'ticket_type', 'ticket_status', 'checked_in_at', 'issued_at', 'order_reference', 'order_status', 'buyer_name', 'buyer_email', 'buyer_phone', 'order_total_minor', 'currency', 'order_placed_at']
       const lines = [header.join(',')]
       for (const t of tickets) {
@@ -379,7 +376,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
           t.code, t.holderName, t.ticketType.name, t.status, t.checkedInAt?.toISOString() ?? '', t.issuedAt.toISOString(),
           o?.reference ?? '', o?.status ?? '', o?.buyerName ?? '', o?.buyerEmail ?? '', o?.buyerPhone ?? '',
           o?.totalMinor ?? '', o?.currency ?? '', o?.createdAt.toISOString() ?? '',
-        ].map(esc).join(','))
+        ].map(safeCsvCell).join(','))
       }
       const { audit } = await import('@/server/audit')
       await audit({ actorUserId: user.id, actorLabel: user.email, action: 'event.export-attendees', entityType: 'Event', entityId: id, after: { rows: tickets.length } })
