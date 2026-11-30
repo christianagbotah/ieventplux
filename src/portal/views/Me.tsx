@@ -327,6 +327,7 @@ export default function Me({ route }: { route: Route }) {
           </Button>
         )}
       </header>
+      <div className="mb-4"><Button variant="outline" className="min-h-11" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="mr-2 size-4"/>My purchase requests</Button><p className="mt-1 text-xs text-muted-foreground">Track marketplace requests separately from ticket orders.</p></div>
 
       <Tabs value={tab} onValueChange={(next) => {
         setTab(next)

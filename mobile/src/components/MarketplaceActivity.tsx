@@ -14,7 +14,7 @@ export function MarketplaceActivity({userId,onOpen,initiallyExpanded=false}:{use
  useFocusEffect(useCallback(()=>{setData(null);if(!expanded)return;void load();const t=setInterval(()=>void load(),15000);return()=>{epoch.current++;clearInterval(t)}},[expanded,load]))
  return <View style={{backgroundColor:palette.card.backgroundColor,padding:10,borderRadius:10,borderWidth:1,borderColor:palette.border.borderColor,gap:6,marginBottom:10}}>
  <PremiumButton secondary label={expanded?'Hide purchase activity':'View purchase activity'} onPress={()=>setExpanded(v=>!v)}/>
- {expanded?<><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><PremiumButton secondary={role!=='buyer'} label="My purchases" onPress={()=>{if(role!=='buyer'){setData(null);setRole('buyer')}}}/><PremiumButton secondary={role!=='seller'} label="Incoming requests" onPress={()=>{if(role!=='seller'){setData(null);setRole('seller')}}}/></View>
+ {expanded?<><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><PremiumButton secondary={role!=='buyer'} label="My requests" onPress={()=>{if(role!=='buyer'){setData(null);setRole('buyer')}}}/><PremiumButton secondary={role!=='seller'} label="Incoming requests" onPress={()=>{if(role!=='seller'){setData(null);setRole('seller')}}}/></View>
  <Text style={{fontSize:12,color:palette.muted.color}}>Requests are not confirmed orders or payments.</Text>
  {error?<Text accessibilityRole="alert" style={palette.text}>{error}</Text>:null}{busy&&!data?<Text style={palette.muted}>Loading activity…</Text>:null}
  {data?.role===role&&data.requests.length===0?<Text style={palette.muted}>No purchase requests yet.</Text>:null}
