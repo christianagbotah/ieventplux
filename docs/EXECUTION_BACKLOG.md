@@ -2,6 +2,14 @@
 
 Maintain this file as the public, sanitized engineering checkpoint. Keep credentials, customer records, private infrastructure details and sensitive operational evidence outside GitHub. A merged feature is not equivalent to a deployed or accepted feature.
 
+## 2026-11-30 release checkpoint
+- [x] Meeting density PR #224 merged at 76066ff after CI, isolated SFU media QA and unsigned iOS ReplayKit build passed. Physical Android/iOS media acceptance remains open.
+- [x] Account/settings PR #225 merged at 37a8666; combined CI passed and Android QA release android-qa-37a8666 published.
+- [x] QA namespace protection PR #226 merged at b115958 after CI/artifact checks; combined main CI 46332874901 passed and verified runtime candidate b115958 preserved.
+- [ ] Consolidated Android APK for b115958: workflow 46333383338 dispatched; verify published APK before acceptance.
+- [ ] Appearance phase 1: seven explicitly scoped routes, persisted system/light/dark preference; remaining screens retain light layout. Android acceptance must include dark surfaces and light fallback. No app-wide dark certification.
+- [ ] Complete remaining device, provider, live delivery, payment and load certification gates. Do not use an unsigned iOS build or synthetic SFU test as evidence of physical-device readiness.
+
 ## P0 — Native visual reference (2026-11-29)
 - [x] PR #222 merged at 27cad68 after green CI and Android fixture visual acceptance on e32ef70. PR #223 merged at 1fe8c0b, combined CI passed and Android QA android-qa-1fe8c0b published. PR #221 merged at 08840a6 after all CI and artifact checks passed. Combined release of #221/#222 remains pending.
 - [ ] Review compact Discover and Create screens, two-column native navigation cards, lighter brand banners, semantic pastel SVG glyphs and simplified safe-area tab bar. Verify six routes, guest sign-in continuation, search/filter behavior, larger fonts and narrow phones; run mobile typecheck, unit tests and Android visual acceptance before APK promotion.
