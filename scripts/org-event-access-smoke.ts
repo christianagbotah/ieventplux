@@ -70,6 +70,8 @@ async function main() {
     const createdAt = new Date(Date.now() + 60_000)
     const own = await db.notification.create({ data: { userId: ama.id, type: 'REMINDER', title: 'Synthetic attendee alert', body: 'Test only', link: '#/me?tab=tickets', createdAt } })
     const other = await db.notification.create({ data: { userId: owner.id, type: 'SYSTEM', title: 'Synthetic organizer alert', body: 'Test only', createdAt } })
+    const extra = await db.notification.create({ data: { userId: ama.id, type: 'SYSTEM', title: 'Synthetic older alert', body: 'Test only', createdAt: new Date(createdAt.getTime() - 1000) } })
+    let newerId:string|undefined
     try {
       const anon = await fetch(base + '/notifications')
       const anonData = await anon.json()
@@ -80,13 +82,20 @@ async function main() {
         !inbox.items.some((n: {id:string}) => n.id === other.id), 'notification inbox is private to the signed-in account')
       const first = await fetch(base + '/notifications?page=1&pageSize=1', { headers: { Cookie: attendee } }).then(r => r.json())
       assert(first.items.length === 1 && first.items[0].id === own.id && typeof first.hasMore === 'boolean', 'notification pagination returns stable page and hasMore')
+      assert(first.nextCursor === own.id, 'notification cursor identifies the last row')
+      const newer=await db.notification.create({data:{userId:ama.id,type:'SYSTEM',title:'Synthetic intervening alert',body:'Test only',createdAt:new Date(createdAt.getTime()+1000)}})
+      newerId=newer.id
+      const next=await fetch(base+'/notifications?pageSize=1&before='+encodeURIComponent(first.nextCursor),{headers:{Cookie:attendee}}).then(r=>r.json())
+      assert(next.items.length===1&&next.items[0].id===extra.id,'new notification does not shift older cursor page')
+      const foreign=await fetch(base+'/notifications?before='+encodeURIComponent(other.id),{headers:{Cookie:attendee}})
+      assert(foreign.status===400,'foreign account notification cursor rejected')
       const mark = (id: string) => fetch(base + '/notifications', { method: 'POST', headers: { Cookie: attendee, 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
       assert((await mark(other.id)).ok && !(await db.notification.findUniqueOrThrow({ where: { id: other.id } })).readAt, 'guessing another account alert ID never marks it read')
       const acknowledged = await mark(own.id)
       assert(acknowledged.ok && acknowledged.headers.get('cache-control')?.includes('no-store') && !!(await db.notification.findUniqueOrThrow({ where: { id: own.id } })).readAt, 'own notification read is server acknowledged')
       console.log('NATIVE_NOTIFICATION_INBOX_SCOPE_PASS')
     } finally {
-      await db.notification.deleteMany({ where: { id: { in: [own.id, other.id] } } })
+      await db.notification.deleteMany({ where: { id: { in: [own.id, other.id, extra.id, ...(newerId?[newerId]:[])] } } })
     }
   }
   if(process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
