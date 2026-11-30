@@ -129,6 +129,9 @@ const AdaptiveMarketplaceStore=withDarkSurface(MarketplaceStoreScreen)
 
 const AdaptiveSellerStudio=withDarkSurface(SellerStudioScreen)
 
+const AdaptiveDirectMessages=withDarkSurface(DirectMessagesScreen)
+const AdaptiveMyTickets=withDarkSurface(MyTicketsScreen)
+
 function AppRoutes() {
   const {dark}=useAppearance()
   const { status, error, refresh } = useSession()
@@ -181,7 +184,7 @@ function AppRoutes() {
       <Stack.Screen name="Account" component={AdaptiveAccount} options={{ title: 'Your space' }} />
       <Stack.Screen name="AccountSettings" component={AdaptiveAccountSettings} options={{title:'Settings'}}/>
       <Stack.Screen name="Notifications" component={AdaptiveNotifications} options={{ title: 'Notifications' }} />
-      <Stack.Screen name="DirectMessages" component={DirectMessagesScreen} options={{title:'Messages'}}/>
+      <Stack.Screen name="DirectMessages" component={AdaptiveDirectMessages} options={{title:'Messages'}}/>
       <Stack.Screen name="CreateHub" component={AdaptiveCreateHub} options={{title:'Create & manage'}}/>
       <Stack.Screen name="SellerStudio" component={AdaptiveSellerStudio} options={{title:'Seller Studio'}}/>
       <Stack.Screen name="SellerPaymentSettings" component={SellerPaymentSettingsScreen} options={{title:'Payments & settlement'}}/>
@@ -190,7 +193,7 @@ function AppRoutes() {
       <Stack.Screen name="CreateOrganizer" component={CreateOrganizerScreen} options={{ title: 'Create organizer profile' }} />
       <Stack.Screen name="EventEditor" component={EventEditorScreen} options={{ title: 'Event editor' }} />
       <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: 'Event' }} />
-      <Stack.Screen name="MyTickets" component={MyTicketsScreen} options={{ title: 'My tickets' }} />
+      <Stack.Screen name="MyTickets" component={AdaptiveMyTickets} options={{ title: 'My tickets' }} />
       <Stack.Screen name="Checkin" component={CheckinScreen} options={{ title: 'Check-in scanner' }} />
       <Stack.Screen name="Broadcast" component={BroadcastScreen} options={{ title: 'Live broadcast' }} />
       <Stack.Screen name="PersonalMeetings" component={PersonalMeetingsScreen} options={{title:'Group meetings'}} />
