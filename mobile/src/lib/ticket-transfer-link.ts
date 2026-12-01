@@ -15,7 +15,7 @@ export function ticketClaimLink(origin:string,token:unknown):string|null{
 }
 export function ticketTransferTokenFromInput(value:string,origin:string):string|null{
  const raw=value.trim()
- if(validTicketTransferToken(raw))return raw
+ if(/^[a-f0-9]{32}$/.test(raw))return raw
  if(raw.length>512)return null
  try{
   const url=new URL(raw)
