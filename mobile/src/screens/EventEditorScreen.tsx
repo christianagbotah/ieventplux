@@ -4,7 +4,7 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
  * payouts, programmes and high-risk permissions remain in the full web studio.
  * The API independently enforces accepted membership + event edit privilege. */
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
-import {ActivityIndicator,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,type KeyboardTypeOptions} from 'react-native'
+import {ActivityIndicator,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions,type KeyboardTypeOptions} from 'react-native'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
 import {api,type Membership} from '../api/client'
@@ -38,6 +38,7 @@ function Options<T extends string>({label,options,value,onChange}:{label:string;
 
 export default function EventEditorScreen({navigation,route}:EventEditorScreenProps){
  const styles=useAdaptiveStyles(baseStyles);
+ const {width,fontScale}=useWindowDimensions(),stackDates=width<360||fontScale>1.25
 
   const {orgId,eventId}=route.params
   const editing=Boolean(eventId)
@@ -126,11 +127,11 @@ export default function EventEditorScreen({navigation,route}:EventEditorScreenPr
       {!editing?<View style={styles.panel}>
         <Text style={styles.sectionTitle}>When & where</Text>
         <Text style={styles.helper}>Enter the dates and times as shown on this device. iEventPlux converts them into the timezone {timeZone} for the server.</Text>
-        <View style={styles.twoColumns}>
+        <View style={[styles.twoColumns,stackDates&&styles.stackedColumns]}>
           <View style={styles.half}><Field label="Start date *" value={form.startDate} onChange={v=>update('startDate',v)} placeholder="YYYY-MM-DD" maxLength={10} keyboardType="numbers-and-punctuation"/></View>
           <View style={styles.half}><Field label="Start time *" value={form.startTime} onChange={v=>update('startTime',v)} placeholder="HH:MM" maxLength={5} keyboardType="numbers-and-punctuation"/></View>
         </View>
-        <View style={styles.twoColumns}>
+        <View style={[styles.twoColumns,stackDates&&styles.stackedColumns]}>
           <View style={styles.half}><Field label="End date *" value={form.endDate} onChange={v=>update('endDate',v)} placeholder="YYYY-MM-DD" maxLength={10} keyboardType="numbers-and-punctuation"/></View>
           <View style={styles.half}><Field label="End time *" value={form.endTime} onChange={v=>update('endTime',v)} placeholder="HH:MM" maxLength={5} keyboardType="numbers-and-punctuation"/></View>
         </View>
@@ -153,20 +154,20 @@ export default function EventEditorScreen({navigation,route}:EventEditorScreenPr
   </KeyboardAvoidingView><ActionDialog prompt={prompt} busy={saving} onDismiss={()=>setPrompt(null)}/></>
 }
 const baseStyles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:theme.colors.bg},content:{padding:16,paddingBottom:40,gap:14},
+  screen:{flex:1,backgroundColor:theme.colors.bg},content:{padding:12,paddingBottom:32,gap:8},
   center:{flex:1,alignItems:'center',justifyContent:'center',gap:16,padding:22},
-  hero:{backgroundColor:mobileDesign.forestDeep,padding:25,borderRadius:27,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.17,shadowRadius:16,shadowOffset:{width:0,height:9},elevation:4},kicker:{fontSize:10,color:'#c7f5e4',fontWeight:'900',letterSpacing:1.1},
-  title:{fontSize:29,lineHeight:36,color:'#fff',fontWeight:'900',marginTop:8},subtitle:{fontSize:12,lineHeight:20,color:'#d7efe6',marginTop:10},
-  orgName:{fontSize:12,fontWeight:'800',color:'#b1f0d5',marginTop:12},
-  panel:{borderRadius:23,backgroundColor:'#fff',borderColor:theme.colors.border,borderWidth:1,padding:17,gap:13},
+  hero:{backgroundColor:mobileDesign.forestDeep,padding:12,borderRadius:14,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.17,shadowRadius:16,shadowOffset:{width:0,height:9},elevation:4},kicker:{fontSize:10,color:'#c7f5e4',fontWeight:'900',letterSpacing:1.1},
+  title:{fontSize:22,lineHeight:28,color:'#fff',fontWeight:'900',marginTop:8},subtitle:{fontSize:12,lineHeight:20,color:'#d7efe6',marginTop:4},
+  orgName:{fontSize:12,fontWeight:'800',color:'#b1f0d5',marginTop:6},
+  panel:{borderRadius:12,backgroundColor:'#fff',borderColor:theme.colors.border,borderWidth:1,padding:10,gap:8},
   sectionTitle:{fontSize:18,fontWeight:'900',color:theme.colors.text,marginBottom:2},
   field:{gap:7},label:{fontSize:12,fontWeight:'800',color:theme.colors.text},
   input:{minHeight:48,backgroundColor:theme.colors.bg,borderWidth:1,borderColor:theme.colors.border,borderRadius:13,paddingVertical:10,paddingHorizontal:12,color:theme.colors.text,fontSize:14},
   multiline:{minHeight:92},helper:{fontSize:11,color:theme.colors.textMuted,lineHeight:19},
-  optionRow:{flexDirection:'row',flexWrap:'wrap',gap:8},option:{paddingHorizontal:12,paddingVertical:10,borderRadius:13,borderWidth:1,borderColor:theme.colors.border,minHeight:41,justifyContent:'center'},
+  optionRow:{flexDirection:'row',flexWrap:'wrap',gap:8},option:{paddingHorizontal:12,paddingVertical:10,borderRadius:13,borderWidth:1,borderColor:theme.colors.border,minHeight:44,justifyContent:'center'},
   optionSelected:{backgroundColor:theme.web.tealSoft,borderColor:theme.colors.primary},
   optionText:{fontSize:12,fontWeight:'800',color:theme.colors.textMuted},optionTextSelected:{color:theme.colors.primary},
-  twoColumns:{flexDirection:'row',gap:12},half:{flex:1},
+  twoColumns:{flexDirection:'row',gap:8},stackedColumns:{flexDirection:'column'},half:{flex:1,minWidth:0},
   errorBox:{padding:13,backgroundColor:'#fff2f1',borderRadius:13},error:{color:theme.colors.danger,fontSize:12,lineHeight:19},
   notice:{fontSize:12,color:theme.colors.primary,fontWeight:'800'},
   save:{minHeight:52,backgroundColor:theme.colors.primary,borderRadius:15,alignItems:'center',justifyContent:'center'},

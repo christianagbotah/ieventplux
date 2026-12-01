@@ -192,9 +192,9 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
   }
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-10 px-4 py-10 md:grid-cols-2 md:items-center">
+    <div className="mx-auto grid max-w-5xl gap-3 px-3 py-3 md:grid-cols-2 md:items-center md:gap-6 md:px-5 md:py-6">
       {/* Aurora welcome banner */}
-      <div className="efx-aurora-bg iefx-stage md:col-span-2" style={{ padding: 'clamp(1.5rem, 4vw, 2.5rem)' }}>
+      <div className="efx-aurora-bg iefx-stage hidden md:block md:col-span-2" style={{ padding: 'clamp(1rem, 2vw, 1.5rem)' }}>
         <div className="efx-aurora-bg__content">
           <span className="efx-aurora-bg__kicker">Welcome to iEventPlux</span>
           <p className="efx-aurora-bg__title">{mode === 'signin' ? 'Good to see you again' : 'Your next gathering starts here'}</p>
@@ -227,12 +227,12 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
         </ul>
       </div>
 
-      <div className="ievx-surface p-6 sm:p-8">
+      <div className="ievx-surface min-w-0 p-3 sm:p-5">
         <h2 className="text-xl font-bold">{mode === 'signin' ? 'Sign in' : 'Create your account'}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {mode === 'signin' ? 'Use your email and password.' : 'It takes less than a minute.'}
         </p>
-        <form onSubmit={submit} className="mt-6 space-y-4" aria-describedby={formError ? 'auth-form-error' : undefined}>
+        <form onSubmit={submit} className="mt-4 space-y-3" aria-describedby={formError ? 'auth-form-error' : undefined}>
           {formError && (
             <div id="auth-form-error" role="alert" className="mb-4 flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
