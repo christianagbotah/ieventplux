@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Trophy, Vote, CheckCircle2, Plus, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast'
 import { api, ApiClientError } from '../api'
 import { connectRealtime } from '../realtime'
 import { navigate } from '../router'
+import {ballotConfirmed} from '../../../mobile/src/lib/ballot-confirmation'
 import { usePortal } from '../store'
 
 type Nominee = { id: string; name: string; bio: string | null; photoUrl: string | null; votes: number | null }
@@ -30,8 +31,16 @@ function localDate(offsetHours: number) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 
-export function EventCompetitionsPanel({ eventId, canManage }: { eventId: string; canManage: boolean }) {
+export function EventCompetitionsPanel(props:{eventId:string;canManage:boolean}){
+ const account=usePortal(s=>s.user?.id??'guest')
+ return <AccountBallot key={account+':'+props.eventId} {...props}/>
+}
+function AccountBallot({eventId,canManage}:{eventId:string;canManage:boolean}) {
   const { user } = usePortal()
+  const account=user?.id??'guest'
+  const active=useRef(false),revision=useRef(0),voteLock=useRef(false)
+  useEffect(()=>{active.current=true;return()=>{active.current=false;revision.current++}},[])
+  const current=()=>active.current&&(usePortal.getState().user?.id??'guest')===account
   const confirm = useConfirm()
   const { toast } = useToast()
   const [competitions, setCompetitions] = useState<Competition[]>([])
@@ -101,15 +110,19 @@ export function EventCompetitionsPanel({ eventId, canManage }: { eventId: string
   }
 
   const refresh = useCallback(async () => {
+    const rev=++revision.current
+    const valid=()=>active.current&&rev===revision.current&&(usePortal.getState().user?.id??'guest')===account
     try {
-      const result = await api.get<{ competitions: Competition[] }>('/events/' + eventId + '/competitions')
+      const result = await api.get<{ competitions: Competition[] }>('/events/' + eventId + '/competitions?expectedUserId='+encodeURIComponent(account))
+      if(!valid())return
       setCompetitions(result.competitions)
       setError('')
     } catch (cause) {
+      if(!valid())return
       setCompetitions([])
       setError(cause instanceof ApiClientError ? cause.message : 'Could not load award nominations.')
-    } finally { setLoading(false) }
-  }, [eventId])
+    } finally { if(valid())setLoading(false) }
+  }, [eventId,account])
 
   useEffect(() => { void refresh() }, [refresh, user?.id])
   useEffect(() => {
@@ -145,22 +158,26 @@ export function EventCompetitionsPanel({ eventId, canManage }: { eventId: string
 
   async function vote(contest: Competition, category: Category, nominee: Nominee) {
     if (!user) { navigate('/signin'); return }
-    if (busy || !contest.canVote || category.myNomineeId) return
+    if (busy || voteLock.current || !contest.canVote || category.myNomineeId) return
     const approved = await confirm({
       title: 'Vote for ' + nominee.name + '?',
       description: 'You are using your one free vote for ' + category.title + '. Your choice cannot be changed.',
       confirmLabel: 'Confirm free vote',
     })
-    if (!approved) return
+    if (!approved||!current()||voteLock.current) return
+    voteLock.current=true
     setBusy(true)
     try {
-      await api.post('/competitions/' + contest.id + '/vote', { categoryId: category.id, nomineeId: nominee.id })
+      const result=await api.post<{accepted:boolean;competitionId:string;categoryId:string;nomineeId:string}>('/competitions/' + contest.id + '/vote', { categoryId: category.id, nomineeId: nominee.id,expectedUserId:account })
+      if(!current())return
+      if(!ballotConfirmed(result,{competitionId:contest.id,categoryId:category.id,nomineeId:nominee.id}))throw Error('Ballot confirmation was not received. Check your recorded choice.')
       await refresh()
-      toast({ title: 'Vote counted', description: 'Your vote was recorded securely.' })
+      if(current())toast({ title: 'Vote counted', description: 'Your vote was recorded securely.' })
     } catch (cause) {
+      if(!current())return
       await refresh()
-      toast({ title: 'Vote not accepted', description: cause instanceof ApiClientError ? cause.message : 'Try again.', variant: 'destructive' })
-    } finally { setBusy(false) }
+      if(current())toast({ title: 'Vote not accepted', description: cause instanceof ApiClientError ? cause.message : 'Try again.', variant: 'destructive' })
+    } finally { voteLock.current=false;if(current())setBusy(false) }
   }
 
   async function create() {
@@ -197,7 +214,7 @@ export function EventCompetitionsPanel({ eventId, canManage }: { eventId: string
   }
 
   if (loading && !competitions.length) return <Card className="rounded-2xl"><CardContent className="flex items-center gap-2 p-5 text-sm"><Loader2 className="size-4 animate-spin" /> Loading awards…</CardContent></Card>
-  if (!canManage && !competitions.length) return null
+  if (!canManage && !competitions.length&&!error) return null
 
   return <section id="awards" className="scroll-mt-24 space-y-3" aria-label="Award competitions and voting">
     <Card className="overflow-hidden rounded-2xl border-primary/20">
