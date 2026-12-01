@@ -185,7 +185,7 @@ export default function InviteRedeem({ code }: { code: string }) {
   const pending = phase === 'pending' || (phase === 'conflict' && rsvp?.status === 'PENDING')
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:py-20">
+    <div className="mx-auto max-w-md px-3 py-4 sm:py-8">
       <div className="efx-glassmorphism-card" style={{ borderRadius: '1.25rem', padding: '1.5rem' }}>
         <div className="efx-glassmorphism-card__backdrop" aria-hidden="true" />
         <div className="efx-glassmorphism-card__panel space-y-5">

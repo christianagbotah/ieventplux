@@ -167,9 +167,9 @@ export default function AiStudio() {
             </p>
           </div>
           {memberships.length > 1 && (
-            <div className="ml-auto">
+            <div className="w-full sm:ml-auto sm:w-auto">
               <Select value={org.orgId} onValueChange={(v) => usePortal.getState().setActiveOrg(v)}>
-                <SelectTrigger className="w-48 rounded-full" aria-label="Switch organization"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="min-h-11 w-full rounded-lg sm:w-48" aria-label="Switch organization"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {memberships.map((m) => (
                     <SelectItem key={m.orgId} value={m.orgId}>{m.orgName}</SelectItem>

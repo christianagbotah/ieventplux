@@ -97,16 +97,16 @@ export default function EventCompareView({ route }: { route: Route }) {
     { label: 'Status', value: (event) => humanize(event.status || 'PUBLISHED') },
   ]
 
-  return <main className="mx-auto w-full max-w-[1260px] min-w-0 px-3 py-6 pb-28 sm:px-6 sm:py-9">
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+  return <main className="mx-auto w-full max-w-[1260px] min-w-0 px-3 py-3 pb-28 sm:px-5 sm:py-5">
+    <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
-        <button type="button" className="mb-3 inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary" onClick={() => navigate('/')}>
+        <button type="button" className="mb-1 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary" onClick={() => navigate('/')}>
           <ArrowLeft className="size-4" aria-hidden /> Discover events
         </button>
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-primary"><SlidersHorizontal className="size-4" aria-hidden /> Smarter event decisions</div>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-4xl">Compare events side by side</h1>
+        <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Compare events side by side</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Find the experience that fits your schedule, budget and location. Prices are shown in each event's original currency; no misleading currency conversion.
+          Compare schedules, location and prices in each event's original currency.
         </p>
       </div>
       {items.length >= 2 && <Button type="button" className="min-h-11 rounded-xl" onClick={() => void share()}>
