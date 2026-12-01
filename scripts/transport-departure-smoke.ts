@@ -67,6 +67,23 @@ try{
   {id:ids.vehicle,providerId:ids.provider,label:'CI bus',labelKey:'ci-bus',vehicleClass:'MINIBUS',passengerSeats:20},
   {id:ids.foreignVehicle,providerId:ids.other,label:'Other bus',labelKey:'other-bus',vehicleClass:'MINIBUS',passengerSeats:20},
  ]})
+ // Reuse only disposable CI fleet fixtures; no commercial dispatch or real driver.
+ const rosterPath='/transport-driver-assignments'
+ check((await send('GET',rosterPath+'?expectedUserId='+owner.id,b)).status===409,'stale account roster read rejected')
+ const invited=await send('POST',path+'/vehicles/'+ids.vehicle+'/driver-invitation',a,{})
+ check(invited.status===201&&typeof invited.data.token==='string','synthetic private invitation created')
+ const assignment=invited.data.item.id as string,token=invited.data.token as string
+ check((await send('POST',rosterPath+'?expectedUserId='+owner.id,b,{token,consent:true})).status===409,'stale account driver consent rejected')
+ check((await send('POST',rosterPath+'?expectedUserId='+stranger.id,b,{token,consent:false})).status===400,'explicit consent required')
+ const accepted=await send('POST',rosterPath+'?expectedUserId='+stranger.id,b,{token,consent:true})
+ check(accepted.status===200&&accepted.data.item.id===assignment&&accepted.data.item.state==='ACCEPTED','driver accepts reviewed private invitation')
+ check(accepted.headers.get('cache-control')?.includes('no-store')&&accepted.data.dispatchEnabled===false&&accepted.data.certificationEnabled===false,'acceptance remains private and noncommercial')
+ const driverRoster=await send('GET',rosterPath+'?expectedUserId='+stranger.id,b)
+ const rowForDriver=driverRoster.data.items.find((r:{id:string})=>r.id===assignment)
+ check(driverRoster.status===200&&rowForDriver?.role==='DRIVER'&&!('inviteHash' in rowForDriver)&&!('token' in rowForDriver),'private roster exposes no invitation secret')
+ check((await send('PATCH',rosterPath+'/'+assignment+'?expectedUserId='+owner.id,b,{action:'END'})).status===409,'stale account cannot end assignment')
+ const ended=await send('PATCH',rosterPath+'/'+assignment+'?expectedUserId='+stranger.id,b,{action:'END'})
+ check(ended.status===200&&ended.data.id===assignment&&ended.data.state==='ENDED','driver ends own private assignment')
  await db.transportDepartureDraft.createMany({data:Array.from({length:105},(_,i)=>{
   const departureAt=new Date(tomorrow.getTime()-(i+2)*day+360*60000)
   return {routeId:ids.route,vehicleId:ids.vehicle,departureAt,arrivalAt:new Date(departureAt.getTime()+120*60000),allocatedSeats:10,state:'CANCELLED'}
@@ -109,6 +126,7 @@ try{
 }finally{
  await db.transportDepartureDraft.deleteMany({where:{routeId:{in:[ids.route,ids.overlap]}}})
  await db.transportRouteDraft.deleteMany({where:{id:{in:[ids.route,ids.overlap]}}})
+ await db.transportDriverAssignment.deleteMany({where:{vehicleId:{in:[ids.vehicle,ids.foreignVehicle]}}})
  await db.transportVehicle.deleteMany({where:{id:{in:[ids.vehicle,ids.foreignVehicle]}}})
  await db.serviceProviderProfile.deleteMany({where:{id:{in:[ids.provider,ids.other]}}})
  await db.serviceArea.deleteMany({where:{id:{in:[ids.origin,ids.destination]}}})
