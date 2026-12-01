@@ -54,24 +54,19 @@ export default function MarketplaceExplore() {
     },()=>fail('Location permission was denied or unavailable. Enable it to find stores near you.'),{enableHighAccuracy:false,timeout:12000,maximumAge:0})
   }
   return <div className="min-h-[68dvh] px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
-    <section aria-label="Marketplace introduction" className="mx-auto max-w-6xl space-y-3 rounded-xl border bg-card p-3 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Shop local businesses</h1>
-          <p className="text-sm text-muted-foreground">Discover independent stores across Ghana.</p>
+    <section aria-label="Marketplace introduction" className="ievx-marketplace-toolbar mx-auto max-w-6xl rounded-xl border bg-card">
+      <h1 className="text-lg font-bold tracking-tight sm:text-2xl">Shop local businesses</h1>
+      <form className="ievx-marketplace-search" onSubmit={e=>e.preventDefault()}>
+        <div className="relative min-w-0"><Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
+          <Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={90} placeholder="Find stores…" aria-label="Search stores" className="h-11 pl-8 pr-9"/>
+          {query&&<Button type="button" variant="ghost" size="icon" aria-label="Clear search" className="absolute inset-y-0 right-0 h-11 w-11" onClick={()=>changeQuery('')}>×</Button>}
         </div>
-        <Button variant="ghost" size="sm" className="min-h-11" onClick={()=>navigate('/seller')}><Store className="size-4"/>Sell on iEventPlux</Button>
-      </div>
-      <form className="flex flex-wrap items-center gap-2" onSubmit={e=>e.preventDefault()}>
-        <div className="relative min-w-0 flex-1 basis-48"><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
-          <Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={90} placeholder="Find stores or categories…" aria-label="Search stores" className="h-11 pl-9"/>
-        </div>
-        {query&&<Button type="button" variant="ghost" className="h-11" onClick={()=>changeQuery('')}>Clear</Button>}
-        <Button type="button" variant="outline" className="min-h-11" disabled={locating||loading} onClick={findNearby}><LocateFixed className="size-4"/>{locating?'Locating…':'Near me'}</Button>
+        <Button type="button" variant="outline" className="min-h-11 px-2 text-xs" disabled={locating||loading} onClick={findNearby}><LocateFixed className="size-4"/>{locating?'Locating…':'Near me'}</Button>
       </form>
-      <div className="ievx-compact-action-row grid grid-cols-2 gap-2 border-t pt-2">
-        <Button variant="ghost" className="min-h-11 min-w-0 whitespace-normal px-2" aria-label="My purchase requests" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="size-4 shrink-0"/>My requests</Button>
-        <Button variant="ghost" className="min-h-11 min-w-0 whitespace-normal px-2" onClick={()=>navigate('/cart')}>View cart</Button>
+      <div className="ievx-marketplace-quick-actions">
+        <Button variant="ghost" size="sm" aria-label="My purchase requests" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="size-4 shrink-0"/>Requests</Button>
+        <Button variant="ghost" size="sm" onClick={()=>navigate('/cart')}>View cart</Button>
+        <Button variant="ghost" size="sm" aria-label="Sell on iEventPlux" onClick={()=>navigate('/seller')}><Store className="size-4 shrink-0"/>Sell</Button>
       </div>
       {nearby&&<div className="flex flex-wrap items-center gap-2"><Button variant="ghost" size="sm" onClick={()=>void load(query.trim())}>All stores</Button><p role="status" className="text-xs text-muted-foreground">Within 50 km · approximate straight-line distance</p></div>}
       <p className="text-xs text-muted-foreground">Online checkout, shipping and refunds are not yet enabled.</p>

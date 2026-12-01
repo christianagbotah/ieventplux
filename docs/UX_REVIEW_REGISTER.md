@@ -108,3 +108,7 @@ Additional implementation: native Following, Notifications and Service enquiries
 3. Event details, tickets, cart, purchase requests, check-in and order status.
 4. Creator, organizer, seller, jobs, transport and admin workspaces.
 5. Remaining authentication, invite, verification, AI and specialized screens; cross-device visual acceptance and release.
+
+### Commerce and ticket pass
+
+Native purchase-request details and ticket wallet, web purchase-request details and cart updated. Marketplace 320px header failed the browser height budget (399px); scoped three-column action toolbar and single search row implemented without changing the 230px acceptance limit. Rerun required. No route marked visually accepted from source assertions alone.

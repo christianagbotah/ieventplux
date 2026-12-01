@@ -27,3 +27,16 @@ test('feed, notification and enquiry screens prioritize meaningful content and p
  expect(enquiries).toContain('title="Private enquiries" action="Refresh"')
  expect(enquiries).toContain('No payment or booking.')
 })
+
+test('commerce detail actions are grouped while purchase and admission truth remain visible',()=>{
+ const mobile=read('../screens/PurchaseRequestsScreen.tsx'),tickets=read('../screens/MyTicketsScreen.tsx')
+ const web=read('../../../src/portal/views/PurchaseRequests.tsx'),cart=read('../../../src/portal/views/MarketplaceCart.tsx')
+ expect(mobile).toContain('style={s.actions}')
+ expect(mobile).toContain('No payment collected. This is a purchase request, not a confirmed order.')
+ expect(mobile).toContain('onPress={()=>confirmAction(action)}')
+ expect(tickets).toContain('style={styles.claimLink}')
+ expect(tickets).toContain('admission is subject to verification at the door')
+ expect(web).toContain('onClick={()=>void act(action)}')
+ expect(cart).toContain('Estimated subtotal')
+ expect(cart).toContain('No payment is collected until online checkout is enabled.')
+})

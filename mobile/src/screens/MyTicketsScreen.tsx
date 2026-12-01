@@ -278,7 +278,7 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
         </Pressable>
       </View>
 
-      {segment==='tickets'?<Pressable style={{marginHorizontal:12,marginVertical:6,minHeight:44,borderRadius:12,borderWidth:1,borderColor:theme.colors.border,justifyContent:'center',alignItems:'center'}} accessibilityRole="button" onPress={()=>setClaimOpen(true)}><Text style={styles.returnBannerAction}>Receive a transferred ticket</Text></Pressable>:null}
+      {segment==='tickets'?<Pressable style={styles.claimLink} accessibilityRole="button" onPress={()=>setClaimOpen(true)}><Text style={styles.claimLinkText}>Receive a transferred ticket</Text></Pressable>:null}
       {segment === 'tickets' ? (
         state.status === 'loading' ? (
           <View style={styles.center}>
@@ -596,13 +596,15 @@ function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; o
 }
 
 const baseStyles=StyleSheet.create({
-  walletHero: { backgroundColor: '#082e36', overflow:'hidden', paddingHorizontal: 10, paddingTop: 10,paddingBottom:10, marginHorizontal: 10, marginTop: 10, marginBottom: 8, borderRadius: 18,shadowColor:'#082e36',shadowOpacity:.06,shadowRadius:16,shadowOffset:{width:0,height:10},elevation:5 },
+  walletHero: { backgroundColor: '#082e36', overflow:'hidden', paddingHorizontal: 10, paddingTop: 8,paddingBottom:8, marginHorizontal: 10, marginTop: 8, marginBottom: 4, borderRadius: 12,shadowColor:'#082e36',shadowOpacity:.06,shadowRadius:16,shadowOffset:{width:0,height:10},elevation:5 },
+  claimLink:{marginHorizontal:10,marginVertical:2,minHeight:44,justifyContent:'center',alignItems:'center'},
+  claimLinkText:{fontSize:13,fontWeight:'700',color:theme.colors.primaryDark},
   walletHeroTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   walletHeroIcon:{fontSize:25,color:'#e9d49c'},
   walletHeroMeta:{marginTop:8,flexDirection:'row',flexWrap:'wrap',gap:8},
   walletHeroMetaText:{fontSize:9,color:'#daf6e8',fontWeight:'800',letterSpacing:.7,backgroundColor:'#ffffff1b',overflow:'hidden',borderRadius:10,paddingHorizontal:8,paddingVertical:5},
   walletEyebrow: { color: '#c4f7e4', fontSize: 10, fontWeight: '900', letterSpacing: 1.4, marginBottom: 8 },
-  walletTitle: { color: '#fff', fontWeight: '700', fontSize: 22, letterSpacing: -1.1 },
+  walletTitle: { color: '#fff', fontWeight: '700', fontSize: 19, letterSpacing: -.4 },
   walletDescription: { color: '#e2f4ed', fontSize: 13, lineHeight: 19, marginTop: 4 },
   screen: { flex: 1, backgroundColor: theme.colors.bg },
   list: { flex: 1 },
@@ -613,8 +615,8 @@ const baseStyles=StyleSheet.create({
   segment: {
     flex: 1,
     minHeight:44,justifyContent:'center',
-    paddingVertical: theme.spacing.sm,
-    borderRadius: 16,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: theme.colors.border,
     backgroundColor: theme.colors.card,
