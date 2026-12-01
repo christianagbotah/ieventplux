@@ -43,4 +43,18 @@ class Tests(unittest.TestCase):
  def test_no_other_archive_names(self):
   for n in ('customer-backup.tar.gz','ieventplux-db-'+'a'*40+'.tar.gz'):
    with self.assertRaises(ValueError):c.parse_identity(self.root/n)
+ def test_mountinfo_bind_mount(self):
+  with patch.object(c.Path,'read_text',return_value='27 1 8:1 '+str(self.p)+' /other rw - ext4 /dev/sda rw'):
+   self.assertTrue(c.mount_references(self.p))
+ def test_directory_symlink_reference(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp); (root/'alias').symlink_to(self.root,target_is_directory=True)
+   with patch.object(c,'RELEASES',root),patch.object(c,'PRIVATE',root):
+    self.assertTrue(c.linked(self.p))
+ def test_review_requires_exact_hash_and_scope(self):
+  review=self.root/'review.json';review.write_text('[{"path": "'+str(self.p)+'", "sha256": "'+'b'*64+'"}]');review.chmod(0o600)
+  with patch.object(c,'PRIVATE',self.root):
+   self.assertEqual(c.reviewed_paths(review),{self.p:'b'*64})
+   review.write_text('[{"path": "'+str(self.p)+'", "sha256": "*"}]')
+   with self.assertRaises(ValueError):c.reviewed_paths(review)
 if __name__=='__main__':unittest.main(verbosity=2)
