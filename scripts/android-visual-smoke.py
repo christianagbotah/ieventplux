@@ -40,9 +40,22 @@ def find(root, label, contains=False):
 
 def wait(label, timeout=45, contains=False):
     deadline=time.monotonic()+timeout
+    recovered=False
     while time.monotonic()<deadline:
         try:
-            node=find(tree(),label,contains)
+            root=tree()
+            if find(root,"Pixel Launcher isn't responding") is not None:
+                if recovered:
+                    raise AssertionError("Emulator launcher ANR repeated during wait")
+                close=find(root,"Close app")
+                if close is None:
+                    raise AssertionError("Launcher ANR missing dismiss action")
+                capture_launcher_anr(root)
+                tap(close)
+                shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
+                recovered=True
+                continue
+            node=find(root,label,contains)
             if node is not None:
                 return node
         except (ET.ParseError,subprocess.SubprocessError):
@@ -84,7 +97,30 @@ def scroll_until(label,w,h,up=False):
 
 def launch():
     shell("am","force-stop",PACKAGE)
-    shell("monkey","-p",PACKAGE,"-c","android.intent.category.LAUNCHER","1")
+    # Explicit activity launch avoids monkey's extra launcher navigation.
+    shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
+    # A known emulator infrastructure ANR can obscure the app even after its
+    # API requests succeed. Dismiss only the system launcher dialog, once.
+    # Application ANRs, missing controls and geometry failures remain fatal.
+    for attempt in range(2):
+        root=tree()
+        dialog=find(root,"Pixel Launcher isn't responding")
+        if dialog is None:
+            return
+        if attempt:
+            raise AssertionError("Emulator launcher ANR persisted")
+        close=find(root,"Close app")
+        if close is None:
+            raise AssertionError("Launcher ANR cannot be dismissed safely")
+        capture_launcher_anr(root)
+        tap(close)
+        shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
+        time.sleep(2)
+
+def capture_launcher_anr(root):
+    (OUT/"launcher-anr.xml").write_bytes(ET.tostring(root,encoding="utf-8"))
+    (OUT/"launcher-anr.png").write_bytes(adb("exec-out","screencap","-p"))
+    print("ANDROID_INFRASTRUCTURE_LAUNCHER_ANR",flush=True)
 
 def scenario(tag,width,height,font_scale):
     shell("wm","size",f"{width}x{height}")
