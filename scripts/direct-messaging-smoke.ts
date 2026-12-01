@@ -34,6 +34,12 @@ async function main(){
   const request=await call(a,'',{action:'request',userId:b.id})
   check(request.status===200&&request.body.conversation.status==='PENDING','private contact request persisted')
   const id=request.body.conversation.id
+  check((await call(a,'?page=1&expectedUserId='+b.id)).status===409,'stale account inbox read denied')
+  check((await call(a,'?contacts=1&expectedUserId='+b.id)).status===409,'stale account contact read denied')
+  check((await call(a,'?id='+id+'&expectedUserId='+b.id)).status===409,'stale account thread read denied')
+  const scoped=await call(a,'?id='+id+'&expectedUserId='+a.id)
+  check(scoped.status===200&&scoped.headers.get('cache-control')?.includes('no-store'),'current account thread read remains private')
+
   check((await call(b,'',{action:'request',userId:a.id})).body.conversation.id===id,'reverse request does not create second conversation')
   check((await db.notification.count({where:{userId:b.id,type:'DIRECT_REQUEST'}}))===1,'request notification deduplicated')
   check((await call(c,'?id='+id)).status===404,'nonparticipant cannot read conversation')

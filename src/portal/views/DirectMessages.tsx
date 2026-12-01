@@ -10,7 +10,8 @@ import {Flag} from 'lucide-react'
 import ChatVoiceRecorder from '../components/ChatVoiceRecorder'
 import ChatVoicePlayer from '../components/ChatVoicePlayer'
 import DirectCallControls from '../components/DirectCallControls'
-import {api} from '../api'
+import {api,ApiClientError} from '../api'
+import {inboxReadPath,shouldClearDirectRead} from '../../../mobile/src/lib/direct-inbox-read'
 import {readTextRetry,saveTextRetry,clearTextRetry} from '../lib/direct-text-retry'
 import {validPendingText,type PendingText} from '../lib/direct-text-retry-policy'
 import {navigate} from '../router'
@@ -88,7 +89,7 @@ function Inbox({userId,id}:{userId:string;id?:string}){
  const [page,setPage]=useState(1)
  const [hasMore,setHasMore]=useState(false)
  const active=useRef(true)
- const version=useRef(0)
+ const version=useRef(0),readController=useRef<AbortController|null>(null)
  const [queued,setQueued]=useState<PendingText|null>(()=>readTextRetry(userId))
  const [retryNotice,setRetryNotice]=useState('')
  const retryLock=useRef(false)
@@ -97,14 +98,15 @@ function Inbox({userId,id}:{userId:string;id?:string}){
  const scrollEnd=useRef<HTMLDivElement>(null)
  const current=useCallback(()=>active.current&&usePortal.getState().user?.id===userId,[userId])
  const load=useCallback(async()=>{
-  const v=++version.current
+  if(readController.current)return
+  const c=new AbortController();readController.current=c;const v=++version.current
   try{
-   const list=await api.get<{items:Conversation[];hasMore:boolean}>('/direct-messages?page='+page)
-   if(!current()||v!==version.current)return
+   const list=await api.get<{items:Conversation[];hasMore:boolean}>(inboxReadPath(userId,{page:String(page)}),{signal:c.signal})
+   if(!current()||v!==version.current||c.signal.aborted)return
    setConversations(list.items);setHasMore(list.hasMore)
    if(id){
-    const data=await api.get<Detail>('/direct-messages?id='+encodeURIComponent(id))
-    if(!current()||v!==version.current)return
+    const data=await api.get<Detail>(inboxReadPath(userId,{id}),{signal:c.signal})
+    if(!current()||v!==version.current||c.signal.aborted)return
     setDetail(data);if(!historyStarted.current)setCursor(data.nextCursor)
     const unread=data.items.find(m=>m.senderId!==userId&&!m.readAt)
     if(unread&&lastRead.current!==unread.id&&document.visibilityState==='visible'&&document.hasFocus()){
@@ -112,7 +114,9 @@ function Inbox({userId,id}:{userId:string;id?:string}){
      void api.post('/direct-messages',{action:'read',id,throughId:unread.id,expectedUserId:userId}).catch(()=>{lastRead.current=''})
     }
    }
-  }catch(err){if(current()&&v===version.current)setError(err instanceof Error?err.message:'Could not load messages.')}
+   setError('')
+  }catch(err){if(current()&&v===version.current&&!c.signal.aborted){if(shouldClearDirectRead(err instanceof ApiClientError?err.status:undefined)){setConversations([]);setDetail(null);setOlder([]);setCursor(null);setContacts(null);setHasMore(false);historyStarted.current=false;lastRead.current=''}setError(err instanceof Error?err.message:'Could not load messages.')}}
+  finally{if(readController.current===c)readController.current=null}
  },[current,id,page,userId])
  useEffect(()=>{
   active.current=true
@@ -122,14 +126,14 @@ function Inbox({userId,id}:{userId:string;id?:string}){
   window.addEventListener('focus',refresh)
   document.addEventListener('visibilitychange',refresh)
   const timer=window.setInterval(refresh,5000)
-  return()=>{active.current=false;version.current++;window.clearInterval(timer);window.removeEventListener('ievx:direct-changed',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}
+  return()=>{active.current=false;version.current++;readController.current?.abort();readController.current=null;window.clearInterval(timer);window.removeEventListener('ievx:direct-changed',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}
  },[load])
  const changeQuery=(value:string)=>{searchRevision.current++;setQuery(value);setContacts(null);setSearchError('');setSearching(value.trim().length>=2)}
  useEffect(()=>{
   const q=query.trim(),rev=++searchRevision.current,c=new AbortController()
   if(q.length<2){setContacts(null);setSearching(false);return()=>c.abort()}
   setSearching(true);setSearchError('');setContacts(null)
-  const timer=setTimeout(()=>{void api.get<{items:Contact[]}>('/direct-messages?contacts=1&q='+encodeURIComponent(q),{signal:c.signal}).then(r=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setContacts(r.items)}).catch(e=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearchError(e instanceof Error?e.message:'Could not find contacts.')}).finally(()=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearching(false)})},250)
+  const timer=setTimeout(()=>{void api.get<{items:Contact[]}>(inboxReadPath(userId,{contacts:'1',q}),{signal:c.signal}).then(r=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setContacts(r.items)}).catch(e=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearchError(e instanceof Error?e.message:'Could not find contacts.')}).finally(()=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearching(false)})},250)
   return()=>{c.abort();clearTimeout(timer);searchRevision.current++}
  },[query,userId,searchRetry,current])
  const visibleConversations=conversations?.filter(r=>!query.trim()||(r.peer?.displayName??'').toLowerCase().includes(query.trim().toLowerCase()))
@@ -198,7 +202,7 @@ function Inbox({userId,id}:{userId:string;id?:string}){
   if(!id||!cursor||busy)return
   setBusy(true);setError('')
   try{
-   const data=await api.get<Detail>('/direct-messages?id='+encodeURIComponent(id)+'&before='+encodeURIComponent(cursor))
+   const data=await api.get<Detail>(inboxReadPath(userId,{id,before:cursor}))
    if(current()){historyStarted.current=true;setOlder(v=>[...v,...data.items]);setCursor(data.nextCursor)}
   }catch(err){if(current())setError(err instanceof Error?err.message:'Could not load older messages.')}
   finally{if(current())setBusy(false)}

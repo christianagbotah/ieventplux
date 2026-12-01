@@ -5,11 +5,12 @@ import {ActivityIndicator,AppState,FlatList,KeyboardAvoidingView,Modal,Platform,
 import {useFocusEffect} from '@react-navigation/native'
 import type {NativeStackScreenProps} from '@react-navigation/native-stack'
 import type {RootStackParamList} from '../navigation'
-import {api,formatDateTime,type DirectContact,type DirectConversation,type DirectDetail,type DirectMessage} from '../api/client'
+import {api,ApiClientError,formatDateTime,type DirectContact,type DirectConversation,type DirectDetail,type DirectMessage} from '../api/client'
 import {useSession} from '../store/session'
 import {readTextRetry,saveTextRetry,clearTextRetry} from '../lib/direct-text-retry'
 import {validPendingText,type PendingText} from '../lib/direct-text-retry-policy'
 import {mobileDesign} from '../ui/PremiumUI'
+import {inboxRefreshPage,shouldClearDirectRead} from '../lib/direct-inbox-read'
 import {subscribeActivity} from '../lib/activity-signal'
 import ChatVoiceRecorder from '../components/ChatVoiceRecorder'
 import ChatVoicePlayer from '../components/ChatVoicePlayer'
@@ -36,7 +37,7 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
  const [detail,setDetail]=useState<DirectDetail|null>(null)
  const [older,setOlder]=useState<DirectMessage[]>([])
  const [cursor,setCursor]=useState<string|null>(null)
- const [page,setPage]=useState(1)
+ const [page,setPage]=useState(1),pageRef=useRef(1)
  const [hasMore,setHasMore]=useState(false)
  const [draft,setDraft]=useState('')
  const [attachmentEnabled,setAttachmentEnabled]=useState(false)
@@ -83,7 +84,7 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
  const [loaded,setLoaded]=useState(false)
  const active=useRef(false)
  const revision=useRef(0)
- const loadingRef=useRef(false)
+ const loadingRef=useRef(false),readController=useRef<AbortController|null>(null)
  const [queued,setQueued]=useState<PendingText|null>(null)
  const [journalReady,setJournalReady]=useState(false)
  const [retryNotice,setRetryNotice]=useState('')
@@ -95,15 +96,16 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
  },[userId]))
  const lastRead=useRef('')
  const historyStarted=useRef(false)
- const load=useCallback(async(next=1)=>{
+ const load=useCallback(async(requested?:number)=>{
+  const next=inboxRefreshPage(pageRef.current,requested)
   if(!active.current||loadingRef.current)return
   loadingRef.current=true
-  const rev=++revision.current
+  const rev=++revision.current,c=new AbortController();readController.current=c
   setLoading(true)
-  const current=()=>active.current&&rev===revision.current
+  const current=()=>active.current&&rev===revision.current&&!c.signal.aborted
   try{
    if(id){
-    const result=await api.directMessages.detail(id)
+    const result=await api.directMessages.detail(userId,id,undefined,c.signal)
     if(!current())return
     setDetail(result);if(!historyStarted.current)setCursor(result.nextCursor)
     const unread=result.items.find(m=>m.senderId!==userId&&!m.readAt)
@@ -112,12 +114,12 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
      void api.directMessages.mutate({action:'read',id,throughId:unread.id,expectedUserId:userId}).catch(()=>{lastRead.current=''})
     }
    }else{
-    const result=await api.directMessages.list(next)
+    const result=await api.directMessages.list(userId,next,c.signal)
     if(!current())return
-    setRows(result.items);setPage(next);setHasMore(result.hasMore)
+    setRows(result.items);pageRef.current=next;setPage(next);setHasMore(result.hasMore)
    }
-   setLoaded(true)
-  }catch(err){if(current())setError(err instanceof Error?err.message:'Could not load messages.')}
+   setLoaded(true);setError('')
+  }catch(err){if(current()){if(shouldClearDirectRead(err instanceof ApiClientError?err.status:undefined)){setRows([]);setDetail(null);setOlder([]);setCursor(null);setContacts(null);setHasMore(false);historyStarted.current=false;lastRead.current=''}setError(err instanceof Error?err.message:'Could not load messages.')}}
   finally{if(current()){setLoading(false);loadingRef.current=false}}
  },[id,userId])
  useFocusEffect(useCallback(()=>{
@@ -126,7 +128,7 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
   const refresh=()=>{if(AppState.currentState==='active')void load()}
   const sub=subscribeActivity(userId,refresh)
   const timer=setInterval(refresh,5000)
-  return()=>{active.current=false;revision.current++;loadingRef.current=false;sub();clearInterval(timer)}
+  return()=>{active.current=false;revision.current++;readController.current?.abort();loadingRef.current=false;sub();clearInterval(timer)}
  },[load,userId]))
  const mutate=async(data:Record<string,unknown>)=>{
   if(!active.current||busy)return
@@ -144,7 +146,7 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
   const q=query.trim(),rev=++searchRevision.current,c=new AbortController()
   if(id||q.length<2){setContacts(null);setSearching(false);return()=>c.abort()}
   setSearching(true);setSearchError('');setContacts(null)
-  const timer=setTimeout(()=>{void api.directMessages.contacts(q,c.signal).then(r=>{if(!c.signal.aborted&&rev===searchRevision.current)setContacts(r.items)}).catch(e=>{if(!c.signal.aborted&&rev===searchRevision.current)setSearchError(e instanceof Error?e.message:'Could not find contacts.')}).finally(()=>{if(!c.signal.aborted&&rev===searchRevision.current)setSearching(false)})},250)
+  const timer=setTimeout(()=>{void api.directMessages.contacts(userId,q,c.signal).then(r=>{if(!c.signal.aborted&&rev===searchRevision.current)setContacts(r.items)}).catch(e=>{if(!c.signal.aborted&&rev===searchRevision.current)setSearchError(e instanceof Error?e.message:'Could not find contacts.')}).finally(()=>{if(!c.signal.aborted&&rev===searchRevision.current)setSearching(false)})},250)
   return()=>{c.abort();clearTimeout(timer);searchRevision.current++}
  },[query,id,userId,searchRetry]))
  const visibleRows=rows.filter(r=>!query.trim()||(r.peer?.displayName??'').toLowerCase().includes(query.trim().toLowerCase()))
@@ -245,7 +247,7 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
  const more=async()=>{
   if(!id||!cursor||busy)return
   setBusy(true);setActionError('')
-  try{const result=await api.directMessages.detail(id,cursor);if(active.current){historyStarted.current=true;setOlder(v=>[...v,...result.items]);setCursor(result.nextCursor)}}
+  try{const result=await api.directMessages.detail(userId,id,cursor);if(active.current){historyStarted.current=true;setOlder(v=>[...v,...result.items]);setCursor(result.nextCursor)}}
   catch(err){if(active.current)setActionError(err instanceof Error?err.message:'Could not load history.')}
   finally{if(active.current)setBusy(false)}
  }
@@ -256,7 +258,7 @@ function Inbox({userId,route,navigation}:Props&{userId:string}){
   ListHeaderComponent={<View style={styles.stack}><Text style={styles.heading}>Messages</Text><Text style={styles.muted}>Private conversations</Text>{feedback}{retryPanel}<View style={styles.row}><TextInput style={[styles.input,{flex:1}]} value={query} onChangeText={changeQuery} maxLength={80} autoCorrect={false} placeholder="Find a connection" placeholderTextColor={styles.muted.color} accessibilityLabel="Find a connection"/>{query.length>0&&<Action label="Clear" secondary onPress={()=>changeQuery('')}/>}</View>{query.trim().length===1&&<Text style={styles.muted}>Type one more character to find connections.</Text>}{searching&&<Text accessibilityLiveRegion="polite" style={styles.muted}>Finding connections…</Text>}{searchError&&<View style={styles.card}><Text accessibilityRole="alert" style={styles.muted}>{searchError}</Text><Action label="Retry search" secondary onPress={()=>setSearchRetry(v=>v+1)}/></View>}{contacts!==null&&<View style={styles.card}><Text style={styles.title}>Your connections</Text>{contacts.length===0?<Text style={styles.muted}>No matching connections.</Text>:contacts.map(p=><Pressable key={p.id} style={styles.contact} disabled={busy} onPress={()=>void mutate({action:'request',userId:p.id})}><Text style={styles.title}>{p.displayName}</Text><Text style={styles.link}>Message ›</Text></Pressable>)}</View>}</View>}
   ListEmptyComponent={query.trim()?null:!loaded&&loading?<ActivityIndicator color={mobileDesign.emerald}/>:loaded?<View style={styles.emptyCard}><Text style={styles.title}>Start a conversation</Text><Text style={styles.muted}>Find a connection to send your first message.</Text></View>:null}
   renderItem={({item})=><Pressable style={styles.contact} accessibilityRole="button" onPress={()=>navigation.push('DirectMessages',{id:item.id})}><View style={styles.avatar}><Text style={styles.link}>{(item.peer?.displayName??'M').slice(0,1).toUpperCase()}</Text></View><View style={{flex:1}}><Text numberOfLines={1} style={styles.title}>{item.peer?.displayName??'Member'}</Text><Text style={styles.muted}>{item.status==='PENDING'?'Message request':item.status==='DECLINED'?'Request declined':'Private conversation'}</Text></View>{!!item.unread&&<View style={styles.badge}><Text style={styles.buttonText}>{item.unread}</Text></View>}</Pressable>}
-  ListFooterComponent={hasMore||page>1?<View style={styles.row}><Action label="Previous" secondary disabled={page<=1||loading} onPress={()=>void load(page-1)}/><Action label="Next" secondary disabled={!hasMore||loading} onPress={()=>void load(page+1)}/></View>:null}/></>
+  ListFooterComponent={hasMore||page>1?<View style={styles.row}><Text style={styles.muted}>Page {page}</Text><Action label="Previous" secondary disabled={page<=1||loading} onPress={()=>void load(page-1)}/><Action label="Next" secondary disabled={!hasMore||loading} onPress={()=>void load(page+1)}/></View>:null}/></>
  const c=detail?.conversation
  if(!c)return <View style={styles.center}>{feedback}{loading&&<ActivityIndicator color={mobileDesign.emerald}/>}<Text style={styles.muted}>Loading conversation…</Text></View>
  const toggleSafety=async()=>{

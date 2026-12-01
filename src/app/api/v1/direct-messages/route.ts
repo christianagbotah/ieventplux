@@ -10,6 +10,8 @@ export async function GET(req:NextRequest){
  return handle(async()=>{
   const user=await requireUser()
   const query=req.nextUrl.searchParams
+  const expected=query.get('expectedUserId')
+  if(expected!==null&&expected!==user.id)throw errors.conflict('The signed-in account changed.')
   if(query.get('contacts')==='1'){await rateLimit(req,'direct-contact-search',120,60000);return ok(await listDirectContacts(user.id,(query.get('q')??'').trim().slice(0,80)))}
   const id=query.get('id'),before=query.get('before')
   if(id!==null){
