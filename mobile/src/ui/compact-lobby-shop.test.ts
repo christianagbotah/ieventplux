@@ -4,7 +4,7 @@ const read=(path:string)=>readFileSync(new URL('../'+path,import.meta.url),'utf8
 test('shop gives discovery priority and groups account and seller actions',()=>{
  const shop=read('screens/MarketplaceScreen.tsx'),activity=read('components/MarketplaceActivity.tsx')
  expect(shop.indexOf('style={styles.hero}')).toBeLessThan(shop.indexOf('style={styles.cartSummary}'))
- expect(shop).toContain('onRequests={()=>navigation.navigate')
+ expect(shop).toContain('requestsLabel="My purchase requests" onRequests={()=>navigation.navigate')
  expect(shop).toContain('placeholderTextColor={styles.cartSub.color}')
  expect(shop).toContain('Online checkout and delivery are not yet enabled.')
  expect(activity).toContain('<CompactActionRow>{onRequests?')
