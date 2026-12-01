@@ -772,9 +772,9 @@ export const api = {
     cancel:(id:string,departureId:string,owner:string)=>request<{id:string;state:string}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/departures/'+encodeURIComponent(departureId)+'?expectedUserId='+encodeURIComponent(owner),{action:'CANCEL'}),
   },
   transportRoutes:{
-    list:(id:string)=>request<{items:TransportRouteDraft[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/transport-routes'),
-    create:(id:string,body:{label:string;originAreaId:string;destinationAreaId:string;departureTime:string;operatingDays:number[];estimatedMinutes:number})=>request<{item:TransportRouteDraft}>('POST','/service-providers/'+encodeURIComponent(id)+'/transport-routes',body),
-    archive:(id:string,routeId:string)=>request<{state:string}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/transport-routes/'+encodeURIComponent(routeId),{action:'ARCHIVE'}),
+    list:(id:string,owner?:string)=>request<{items:TransportRouteDraft[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/transport-routes'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
+    create:(id:string,body:{label:string;originAreaId:string;destinationAreaId:string;departureTime:string;operatingDays:number[];estimatedMinutes:number},owner?:string)=>request<{item:TransportRouteDraft}>('POST','/service-providers/'+encodeURIComponent(id)+'/transport-routes'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
+    archive:(id:string,routeId:string,owner?:string)=>request<{id:string;state:string;cancelledDepartures:number}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/transport-routes/'+encodeURIComponent(routeId)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action:'ARCHIVE'}),
   },
   charterPlans:{
     list:(owner?:string)=>request<{items:CharterPlan[]}>('GET','/transport-charter-plans'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
@@ -789,9 +789,9 @@ export const api = {
     end:(id:string,owner:string)=>request<{id:string;state:string}>('PATCH','/transport-driver-assignments/'+encodeURIComponent(id)+'?expectedUserId='+encodeURIComponent(owner),{action:'END'}),
   },
   transportFleet:{
-    list:(id:string)=>request<{items:FleetVehicle[];classes:FleetClass[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/vehicles'),
-    create:(id:string,body:{label:string;vehicleClass:string;passengerSeats:number;stationAreaId:string|null})=>request<{item:FleetVehicle}>('POST','/service-providers/'+encodeURIComponent(id)+'/vehicles',body),
-    archive:(id:string,vehicleId:string)=>request<{state:string}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/vehicles/'+encodeURIComponent(vehicleId),{action:'ARCHIVE'}),
+    list:(id:string,owner?:string)=>request<{items:FleetVehicle[];classes:FleetClass[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/vehicles'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
+    create:(id:string,body:{label:string;vehicleClass:string;passengerSeats:number;stationAreaId:string|null},owner?:string)=>request<{item:FleetVehicle}>('POST','/service-providers/'+encodeURIComponent(id)+'/vehicles'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
+    archive:(id:string,vehicleId:string,owner?:string)=>request<{id:string;state:string;cancelledDepartures:number;endedAssignments:number}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/vehicles/'+encodeURIComponent(vehicleId)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action:'ARCHIVE'}),
   },
   providerCredentials:{
     list:(providerId:string)=>request<{items:ProviderCredentialSummary[];intakeEnabled:boolean;certificationEnabled:boolean}>('GET','/service-providers/'+encodeURIComponent(providerId)+'/credentials'),
