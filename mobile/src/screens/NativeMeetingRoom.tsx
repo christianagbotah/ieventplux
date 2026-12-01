@@ -205,7 +205,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
   },[connected,disconnected,sessionMatches,leaving])
 
   useEffect(() => {
-    if(!sessionMatches)return
+    if(!sessionMatches||disconnected||leaving)return
     let active = true
     void AudioSession.startAudioSession().then(() => {
       if (active) setAudioReady(true)
@@ -217,14 +217,14 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
       active = false
       void AudioSession.stopAudioSession()
     }
-  }, [sessionMatches])
+  }, [sessionMatches,disconnected,leaving])
 
   useEffect(()=>{if(!sessionMatches&&navigation.isFocused())leave()},[sessionMatches,navigation,leave])
 
   useEffect(() => {
     // Server side also revokes admission and removes participants from LiveKit.
     // Keep a local guard so a revoked user is not left on an inert call screen.
-    if(!sessionMatches)return
+    if(!sessionMatches||disconnected||leaving)return
     let active = true,checking=false
     const verify = async () => {
       if(!active||checking||leaveLock.current)return
@@ -247,7 +247,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
     void verify()
     const interval = setInterval(() => { void verify() }, 15_000)
     return () => { active = false; clearInterval(interval) }
-  }, [meetingId, leave,personal,sessionMatches])
+  }, [meetingId, leave,personal,sessionMatches,disconnected,leaving])
 
   if(!sessionMatches)return <SafeAreaView style={styles.screen}><View style={styles.loading}><Text style={styles.loadingText}>Meeting access ended because the signed-in account changed.</Text><Pressable accessibilityRole="button" style={styles.pageButton} onPress={leave}><Text style={styles.pageText}>Return to lobby</Text></Pressable></View></SafeAreaView>
   return <SafeAreaView style={styles.screen} edges={['top','bottom']}>
