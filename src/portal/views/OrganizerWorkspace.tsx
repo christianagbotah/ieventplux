@@ -4,6 +4,7 @@ import {cediPrice,validCapacity,studioAck,canScheduleBroadcast} from '@/server/b
 import {selectWorkspaceOrg} from '../lib/workspace-org-selection'
 import {OrganizationSettlementSettings} from '../components/OrganizationSettlementSettings'
 
+import {promotionStatus,promotionSpend} from '../../../mobile/src/lib/promotion-overview'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { connectRealtime } from '../realtime'
 import {
@@ -133,6 +134,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
   const canViewReports = ['OWNER', 'ADMIN', 'FINANCE', 'ANALYST'].includes(activeOrg.role)
   const canViewGrowth = [...['OWNER', 'ADMIN', 'FINANCE', 'ANALYST'], 'EVENT_MANAGER'].includes(activeOrg.role)
   const visibleNav = NAV.filter((item) => {
+    if(item.key==='promotions'&&!canManageEvents)return false
     if (['insights', 'finance'].includes(item.key) && !canViewReports) return false
     if (item.key === 'growth' && !canViewGrowth) return false
     if (['studio','meetings', 'creator-media'].includes(item.key) && !canManageEvents) return false
@@ -255,7 +257,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
           {section === 'creator-media' && (canManageEvents ? <CreatorClipsStudio key={user.id+':'+activeOrg.orgId} orgId={activeOrg.orgId} owner={user.id}/> : <RoleRestricted />)}
           {section === 'meetings' && (canManageEvents ? <GroupMeetingsManager orgId={activeOrg.orgId} /> : <RoleRestricted />)}
           {section === 'live' && <LiveRoomView orgId={activeOrg.orgId} />}
-          {section === 'promotions' && <PromotionsView orgId={activeOrg.orgId} />}
+          {section === 'promotions' && (canManageEvents?<PromotionsView key={user.id+':'+activeOrg.orgId} owner={user.id} orgId={activeOrg.orgId}/>:<RoleRestricted/>)}
           {section === 'messages' && <MessagesView orgId={activeOrg.orgId} />}
           {section === 'finance' && (canViewReports ? <div className="space-y-5">{['OWNER','ADMIN','FINANCE'].includes(activeOrg.role)&&<OrganizationSettlementSettings key={activeOrg.orgId} orgId={activeOrg.orgId}/>}<FinanceView orgId={activeOrg.orgId} role={activeOrg.role} /></div> : <RoleRestricted />)}
           {section === 'team' && <TeamView orgId={activeOrg.orgId} role={activeOrg.role} />}
@@ -2711,107 +2713,25 @@ function ChatModerationPanel({ broadcastId, title }: { broadcastId: string; titl
 
 // ── Promotions ──────────────────────────────────────────────────────────────
 
-function PromotionsView({ orgId }: { orgId: string }) {
-  const { toast } = useToast()
-  const [campaigns, setCampaigns] = useState<{ id: string; name: string; status: string; budgetMinor: number; spentMinor: number; cpmMinor: number; event: { title: string }; metrics: { impressions: number; clicks: number; conversions: number; uniqueUsers: number; ctr: string } }[] | null>(null)
-  const [events, setEvents] = useState<OrgEvent[]>([])
-  const [form, setForm] = useState({ eventId: '', name: 'Boost', budget: '50.00' })
-
-  const load = useCallback(async () => {
-    const data = await api.get<{ items: typeof campaigns }>(`/promotions?orgId=${orgId}`).catch(() => ({ items: [] }))
-    setCampaigns(data.items)
-    const evts = await api.get<{ items: OrgEvent[] }>(`/events?mine=1&orgId=${orgId}&pageSize=50`).catch(() => ({ items: [] }))
-    setEvents(evts.items)
-  }, [orgId])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  const create = async () => {
-    try {
-      await api.post('/promotions', {
-        orgId,
-        eventId: form.eventId,
-        name: form.name,
-        budgetMinor: moneyFromCedis(Number(form.budget)),
-        cpmMinor: 500,
-        startsAt: new Date().toISOString(),
-        endsAt: new Date(Date.now() + 7 * 86400000).toISOString(),
-        targeting: { cities: [], categories: [] },
-      })
-      toast({ title: 'Boost campaign created', description: 'Impressions bill atomically against the budget — never over-spend.' })
-      await load()
-    } catch (err) {
-      toast({ title: 'Could not create', description: err instanceof ApiClientError ? err.message : undefined, variant: 'destructive' })
-    }
-  }
-
-  const setStatus = async (id: string, status: string) => {
-    await api.patch(`/promotions/${id}`, { status }).catch(() => {})
-    await load()
-  }
-
-  return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="efx-animated-gradient-text iefx-page-title font-extrabold">Promotions</h1>
-        <p className="text-sm text-muted-foreground">Internal sponsored placements in discovery — clearly labelled, budget-capped.</p>
-      </div>
-
-      <Card className="rounded-2xl">
-        <CardHeader className="pb-2"><CardTitle className="text-base">New boost</CardTitle></CardHeader>
-        <CardContent className="grid gap-2 sm:grid-cols-[1fr_1fr_120px_auto]">
-          <Select value={form.eventId} onValueChange={(v) => setForm((f) => ({ ...f, eventId: v }))}>
-            <SelectTrigger aria-label="Event to boost"><SelectValue placeholder="Event" /></SelectTrigger>
-            <SelectContent>{events.map((e) => <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>)}</SelectContent>
-          </Select>
-          <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Campaign name" aria-label="Campaign name" />
-          <Input value={form.budget} onChange={(e) => setForm((f) => ({ ...f, budget: e.target.value }))} placeholder="₵ budget" inputMode="decimal" aria-label="Budget in cedis" />
-          <Button className="rounded-full ievx-press" disabled={!form.eventId} onClick={() => void create()}>Launch boost</Button>
-        </CardContent>
-      </Card>
-
-      {campaigns === null ? (
-        Array.from({ length: 3 }).map((_, i) => <div key={i} className="ievx-skeleton h-24 rounded-2xl" />)
-      ) : campaigns.length === 0 ? (
-        <EmptyState title="No campaigns yet" description="Boost an event to surface it in Discover with a Sponsored label." />
-      ) : (
-        campaigns.map((c) => (
-          <Card key={c.id} className="rounded-2xl">
-            <CardContent className="space-y-3 p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Megaphone className="h-4 w-4 text-primary" aria-hidden />
-                <p className="font-semibold">{c.name}</p>
-                <Badge variant={c.status === 'RUNNING' ? 'default' : 'secondary'} className="capitalize text-[10px]">{humanize(c.status)}</Badge>
-                <span className="text-xs text-muted-foreground">{c.event.title}</span>
-                <div className="ml-auto flex gap-1.5">
-                  {c.status === 'RUNNING' && <Button size="sm" variant="outline" className="rounded-full" onClick={() => void setStatus(c.id, 'PAUSED')}><Pause className="mr-1 h-3 w-3" /> Pause</Button>}
-                  {c.status === 'PAUSED' && <Button size="sm" className="rounded-full" onClick={() => void setStatus(c.id, 'RUNNING')}><PlayCircle className="mr-1 h-3 w-3" /> Resume</Button>}
-                </div>
-              </div>
-              <div className="grid gap-2 text-xs sm:grid-cols-4">
-                <div className="rounded-lg bg-secondary/50 p-2.5"><p className="text-muted-foreground">Impressions</p><p className="text-base font-bold">{c.metrics.impressions.toLocaleString()}</p></div>
-                <div className="rounded-lg bg-secondary/50 p-2.5"><p className="text-muted-foreground">Clicks (CTR)</p><p className="text-base font-bold">{c.metrics.clicks.toLocaleString()} · {c.metrics.ctr}</p></div>
-                <div className="rounded-lg bg-secondary/50 p-2.5"><p className="text-muted-foreground">Unique users</p><p className="text-base font-bold">{c.metrics.uniqueUsers.toLocaleString()}</p></div>
-                <div className="rounded-lg bg-secondary/50 p-2.5"><p className="text-muted-foreground">Spend / budget</p><p className="text-base font-bold">{money(c.spentMinor)} / {money(c.budgetMinor)}</p></div>
-              </div>
-              <div className="relative h-2 overflow-hidden rounded-full bg-secondary">
-                <div className="relative h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, (c.spentMinor / Math.max(1, c.budgetMinor)) * 100)}%` }}>
-                  <div
-                    aria-hidden="true"
-                    className="efx-progress-stripes-loader__bar pointer-events-none absolute inset-0"
-                    style={{ width: '100%', background: 'repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.28) 0 12px, transparent 12px 24px)' }}
-                  />
-                </div>
-              </div>
-              <p className="text-[11px] text-muted-foreground">Observed delivery only — estimates are never shown as guaranteed reach. Duplicated telemetry cannot bill twice.</p>
-            </CardContent>
-          </Card>
-        ))
-      )}
-    </div>
-  )
+function PromotionsView({orgId,owner}:{orgId:string;owner:string}){
+ const [data,setData]=useState<import('../../../mobile/src/lib/promotion-overview').PromotionOverview|null>(null)
+ const [error,setError]=useState(''),[loading,setLoading]=useState(true),[page,setPage]=useState(1),[rev,setRev]=useState(0)
+ useEffect(()=>{
+  const controller=new AbortController()
+  setLoading(true);setData(null);setError('')
+  const params=new URLSearchParams({orgId,expectedUserId:owner,page:String(page)})
+  void api.get<import('../../../mobile/src/lib/promotion-overview').PromotionOverview>('/promotions?'+params,{signal:controller.signal}).then(result=>{if(!controller.signal.aborted&&usePortal.getState().user?.id===owner)setData(result)}).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Campaign history unavailable.')}).finally(()=>{if(!controller.signal.aborted)setLoading(false)})
+  return()=>controller.abort()
+ },[orgId,owner,page,rev])
+ return <div className="space-y-4">
+  <div className="flex flex-wrap items-center justify-between gap-2"><div><h1 className="iefx-page-title font-extrabold">Promotions</h1><p className="text-sm text-muted-foreground">Campaign history and recorded delivery metrics.</p></div><Button variant="outline" size="sm" disabled={loading} onClick={()=>setRev(v=>v+1)}>Refresh</Button></div>
+  <Card><CardContent className="space-y-2 p-4"><p className="font-semibold">{data?.paidPromotionsAvailable===true?'Paid promotion capability reported available':data?'Paid promotions unavailable':'Promotion availability not verified'}</p><p className="text-sm text-muted-foreground">New campaigns and paid delivery controls are not available from this history view. Existing records do not establish a confirmed payment, audience reach or settlement. No charge is initiated here.</p></CardContent></Card>
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  {loading&&<p className="text-sm text-muted-foreground">Loading campaign history…</p>}
+  {data&&<><p className="text-sm text-muted-foreground">{data.total} recorded campaigns</p>{!data.items.length&&<EmptyState title="No recorded campaigns" description="Paid promotion launch is not available here."/>}
+  {data.items.map(row=>{const spend=promotionSpend(row);return <Card key={row.id}><CardContent className="space-y-3 p-4"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{row.name}</p><span className="text-xs text-muted-foreground">{promotionStatus(row,data.paidPromotionsAvailable)}</span></div><p className="text-sm">{row.event.title}</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[{label:'Recorded impressions',value:row.metrics.impressions},{label:'Recorded clicks',value:row.metrics.clicks},{label:'Recorded conversions',value:row.metrics.conversions},{label:'Recorded unique users',value:row.metrics.uniqueUsers}].map(item=><div key={item.label} className="rounded-lg bg-secondary/50 p-2"><p className="text-xs text-muted-foreground">{item.label}</p><p className="font-semibold">{item.value.toLocaleString('en-US')}</p></div>)}</div><p className="text-sm">Recorded spend / budget: {money(row.spentMinor)} / {money(row.budgetMinor)}</p><p className="text-xs text-muted-foreground">{spend?'Recorded remaining budget: '+money(spend.remainingMinor):'Amounts need reconciliation.'}</p></CardContent></Card>})}
+  {(page>1||data.hasMore)&&<div className="flex items-center justify-between"><Button variant="outline" disabled={loading||page<=1} onClick={()=>setPage(p=>p-1)}>Previous</Button><span className="text-sm">Page {page}</span><Button variant="outline" disabled={loading||!data.hasMore} onClick={()=>setPage(p=>p+1)}>Next</Button></div>}</>}
+ </div>
 }
 
 // ── Messaging ───────────────────────────────────────────────────────────────

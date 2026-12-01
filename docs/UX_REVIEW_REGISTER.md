@@ -53,6 +53,7 @@ Additional implementation: native Following, Notifications and Service enquiries
 - [ ] `mobile/src/screens/OrganizerProfileEditorScreen.tsx`
 - [ ] `mobile/src/screens/OrganizerStudioScreen.tsx`
 - [ ] `mobile/src/screens/PersonalMeetingsScreen.tsx`
+- [ ] `mobile/src/screens/PromotionOverviewScreen.tsx`
 - [ ] `mobile/src/screens/PurchaseRequestsScreen.tsx`
 - [ ] `mobile/src/screens/ReelsScreen.tsx`
 - [ ] `mobile/src/screens/RegisterScreen.tsx`
@@ -159,6 +160,7 @@ Every route has its own source-change history. The checkboxes above remain visua
 | `mobile/src/screens/OrganizerProfileEditorScreen.tsx` | 326 | Pending complete route evidence |
 | `mobile/src/screens/OrganizerStudioScreen.tsx` | 323 | Pending complete route evidence |
 | `mobile/src/screens/PersonalMeetingsScreen.tsx` | 320 | Pending complete route evidence |
+| `mobile/src/screens/PromotionOverviewScreen.tsx` | 316 reconciliation | Pending complete route evidence |
 | `mobile/src/screens/PurchaseRequestsScreen.tsx` | 321 | Pending complete route evidence |
 | `mobile/src/screens/ReelsScreen.tsx` | 326 | Pending complete route evidence |
 | `mobile/src/screens/RegisterScreen.tsx` | 326 | Pending complete route evidence |
@@ -205,7 +207,7 @@ Every route has its own source-change history. The checkboxes above remain visua
 | `src/portal/views/TransportDriverRoster.tsx` | 324 | Pending complete route evidence |
 | `src/portal/views/VerifyEmail.tsx` | 325 | Pending complete route evidence |
 
-Source coverage: 81/81 routes. The combined revision has been released (see dated evidence below). Existing browser and Android suites cover representative routes only; their successful runs do not certify every state, screen-reader behavior or iOS hardware. No individual route checkbox was closed without the required evidence.
+Source coverage: 82/82 routes (including the new promotion history screen; its release remains pending). The combined revision has been released (see dated evidence below). Existing browser and Android suites cover representative routes only; their successful runs do not certify every state, screen-reader behavior or iOS hardware. No individual route checkbox was closed without the required evidence.
 
 
 ## 2026-12-01 — Consolidated UX delivery evidence
