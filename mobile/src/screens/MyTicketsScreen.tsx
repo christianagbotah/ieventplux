@@ -30,7 +30,7 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
  * once the server confirms payment via provider callbacks (never client-side).
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
@@ -62,9 +62,11 @@ import {
   cacheTicketList,
   readCachedTicketDetail,
   readCachedTicketList,
-  clearTicketWallet,
+  ticketWalletScope,
+  isTicketWalletScope,
 } from '../lib/ticket-wallet'
 import { theme } from '../theme'
+import {appendTicketPage} from '../lib/ticket-page'
 import { PremiumBackdrop, TileGlyph, mobileDesign } from '../ui/PremiumUI'
 import { useSession } from '../store/session'
 import type { MyTicketsScreenProps } from '../navigation'
@@ -101,7 +103,13 @@ const ORDER_STATUS_COLORS: Record<string, string> = {
   EXPIRED: theme.colors.textMuted,
 }
 
-export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenProps) {
+export default function MyTicketsScreen(props:MyTicketsScreenProps){
+ const {status,user}=useSession()
+ const styles=useAdaptiveStyles(baseStyles)
+ if(status!=='authenticated'||!user?.id)return <View style={styles.center}><Text style={styles.mutedCenter}>{status==='restoring'?'Restoring your session…':'Sign in to access your tickets.'}</Text>{status!=='restoring'?<Pressable style={styles.retryButton} onPress={()=>props.navigation.navigate('Login')} accessibilityRole="button"><Text style={styles.retryButtonText}>Sign in</Text></Pressable>:null}</View>
+ return <AccountTicketWallet key={user.id} owner={user.id} {...props}/>
+}
+function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{owner:string}) {
  const styles=useAdaptiveStyles(baseStyles)
  const {dark}=useAppearance()
   const { signOut } = useSession()
@@ -111,38 +119,51 @@ export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenPr
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [orders, setOrders] = useState<OrdersState>({ status: 'loading' })
   const [refreshing, setRefreshing] = useState(false)
+  const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[pageError,setPageError]=useState('')
+  const [listBusy,setListBusy]=useState(false)
+  const listLock=useRef(false)
   const [qrTicketId, setQrTicketId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
+    if(listLock.current)return
+    listLock.current=true;setListBusy(true);setPageError('')
+    const scope=ticketWalletScope(owner)
     setState((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     try {
       const page = await api.tickets.list()
-      await cacheTicketList(page.items)
+      if(!isTicketWalletScope(owner,scope))return
+      await cacheTicketList(owner,scope,page.items)
+      if(!isTicketWalletScope(owner,scope))return
+      setPage(page.page);setHasMore(page.hasMore)
       setState(page.items.length === 0 ? { status: 'empty' } : { status: 'ready', items: page.items })
     } catch (err) {
       if (err instanceof ApiClientError && err.code === 'NETWORK') {
         // Offline fallback — the cached wallet keeps the door credential alive.
-        const cached = await readCachedTicketList()
+        const cached = await readCachedTicketList(owner,scope)
+        if(!isTicketWalletScope(owner,scope))return
         if (cached && cached.rows.length > 0) {
+          setHasMore(false)
           setState({ status: 'offline-cache', items: cached.rows, savedAt: cached.savedAt })
           return
         }
       }
       setState({
         status: 'error',
-        message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Could not load your tickets.',
+        message: err instanceof ApiClientError ? err.message : 'Could not load your tickets.',
       })
-    }
-  }, [])
+    }finally{listLock.current=false;setListBusy(false)}
+  }, [owner])
 
   useEffect(() => {
     void load()
   }, [load])
 
   const loadOrders = useCallback(async () => {
+    const scope=ticketWalletScope(owner)
     setOrders((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     try {
       const res = await api.orders.list()
+      if(!isTicketWalletScope(owner,scope))return
       setOrders(res.items.length === 0 ? { status: 'empty' } : { status: 'ready', items: res.items })
     } catch (err) {
       setOrders({
@@ -150,7 +171,7 @@ export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenPr
         message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Could not load your orders.',
       })
     }
-  }, [])
+  }, [owner])
 
   useEffect(() => {
     if (segment === 'orders' && orders.status === 'loading') void loadOrders()
@@ -165,25 +186,28 @@ export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenPr
     return () => clearTimeout(timer)
   }, [orderRef, load])
 
+  const loadMore=async()=>{
+    if(listLock.current||!hasMore||state.status!=='ready')return
+    const scope=ticketWalletScope(owner),nextPage=page+1
+    listLock.current=true;setListBusy(true);setPageError('')
+    try{
+      const result=await api.tickets.list(nextPage)
+      if(!isTicketWalletScope(owner,scope))return
+      if(result.page!==nextPage)throw Error('Unexpected ticket page. Refresh the wallet.')
+      const items=appendTicketPage(state.items,result.items)
+      await cacheTicketList(owner,scope,items)
+      if(!isTicketWalletScope(owner,scope))return
+      setState({status:'ready',items});setPage(nextPage);setHasMore(result.hasMore)
+    }catch(e){if(isTicketWalletScope(owner,scope))setPageError(e instanceof Error?e.message:'Unable to load more tickets.')}
+    finally{listLock.current=false;setListBusy(false)}
+  }
   const refresh = useCallback(async () => {
     setRefreshing(true)
-    try {
-      const page = await api.tickets.list()
-      await cacheTicketList(page.items)
-      setState(page.items.length === 0 ? { status: 'empty' } : { status: 'ready', items: page.items })
-      if (segment === 'orders') {
-        const res = await api.orders.list()
-        setOrders(res.items.length === 0 ? { status: 'empty' } : { status: 'ready', items: res.items })
-      }
-    } catch {
-      // Keep the current list on transient refresh failures.
-    } finally {
-      setRefreshing(false)
-    }
-  }, [segment])
+    try{await load();if(segment==='orders')await loadOrders()}
+    finally{setRefreshing(false)}
+  }, [segment,load,loadOrders])
 
   const handleSignOut = async () => {
-    await clearTicketWallet() // credentials do not outlive the session
     await signOut()
     navigation.reset({ index: 0, routes: [{ name: 'Discover' }] })
   }
@@ -224,7 +248,7 @@ export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenPr
         <View style={styles.offlineBanner}>
           <Text style={styles.offlineBannerText}>
             Offline — showing your saved wallet (saved {formatDateTime((state as { savedAt: string }).savedAt)}). QR
-            codes you opened before still work at the door; pull to refresh when back online.
+            codes you opened before may be available; admission is subject to verification at the door. Pull to refresh when back online.
           </Text>
         </View>
       )}
@@ -280,6 +304,10 @@ export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenPr
             renderItem={({ item }) => (
               <TicketRow ticket={item} onPress={() => setQrTicketId(item.id)} offline={isOfflineCache} />
             )}
+            ListFooterComponent={state.status==='ready'&&hasMore?<View style={{padding:8,alignItems:'center'}}>
+              {pageError?<Text style={styles.mutedCenter} accessibilityRole="alert">{pageError}</Text>:null}
+              <Pressable accessibilityRole="button" disabled={listBusy} onPress={()=>void loadMore()} style={styles.retryButton}><Text style={styles.retryButtonText}>{listBusy?'Loading…':pageError?'Retry loading tickets':'Load more tickets'}</Text></Pressable>
+            </View>:null}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={theme.colors.primary} />
             }
@@ -315,7 +343,7 @@ export default function MyTicketsScreen({ navigation, route }: MyTicketsScreenPr
         />
       )}
 
-      <TicketQrModal ticketId={qrTicketId} onClose={() => setQrTicketId(null)} />
+      <TicketQrModal key={qrTicketId??"closed"} owner={owner} ticketId={qrTicketId} onClose={() => setQrTicketId(null)} />
     </View>
   )
 }
@@ -382,7 +410,7 @@ function OrderRow({ order }: { order: OrderSummary }) {
   )
 }
 
-function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose: () => void }) {
+function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; onClose: () => void;owner:string }) {
  const styles=useAdaptiveStyles(baseStyles)
   const [detail, setDetail] = useState<TicketDetail | null>(null)
   const [plain,setPlain]=useState(false),[artFailed,setArtFailed]=useState(false)
@@ -399,6 +427,7 @@ function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose
       setError(null)
       return
     }
+    const scope=ticketWalletScope(owner)
     let cancelled = false
     setDetail(null)
     setFromCacheAt(null)
@@ -406,16 +435,17 @@ function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose
     api.tickets
       .get(ticketId)
       .then(async (res) => {
-        if (cancelled) return
+        if (cancelled||!isTicketWalletScope(owner,scope)||res.ticket.id!==ticketId) return
         setDetail(res.ticket)
-        await cacheTicketDetail(res.ticket)
+        await cacheTicketDetail(owner,scope,res.ticket)
       })
       .catch(async (err: unknown) => {
         if (cancelled) return
         if (err instanceof ApiClientError && err.code === 'NETWORK') {
           // Offline: the cached QR (if this ticket was opened before) is still
           // the exact credential the venue scanner verifies — labelled saved-at.
-          const cached = await readCachedTicketDetail(ticketId)
+          const cached = await readCachedTicketDetail(owner,scope,ticketId)
+          if(cancelled||!isTicketWalletScope(owner,scope))return
           if (cached) {
             setDetail(cached.row)
             setFromCacheAt(cached.savedAt)
@@ -427,7 +457,7 @@ function TicketQrModal({ ticketId, onClose }: { ticketId: string | null; onClose
     return () => {
       cancelled = true
     }
-  }, [ticketId])
+  }, [ticketId,owner])
 
   if (!ticketId) return null
   const path=ticketArtworkPath(detail?.event.coverImageUrl),art=path?absoluteUrl(path):null

@@ -21,8 +21,25 @@
 import type { TicketDetail, TicketSummary } from '../api/client'
 import { loadDefaultKVStore, type KVStore } from './kv-store'
 
-const LIST_KEY = 'ieventplux.mobile.tickets.v1'
-const DETAIL_PREFIX = 'ieventplux.mobile.ticket.'
+const LEGACY_LIST_KEY = 'ieventplux.mobile.tickets.v1'
+const LEGACY_DETAIL_PREFIX = 'ieventplux.mobile.ticket.'
+const WALLET_PREFIX = 'ieventplux.mobile.wallet.v2.'
+const ownerPrefix = (owner:string) => WALLET_PREFIX+encodeURIComponent(owner)+'.'
+const listKey = (owner:string) => ownerPrefix(owner)+'list'
+const detailPrefix = (owner:string) => ownerPrefix(owner)+'detail.'
+let currentOwner:string|null=null
+let epoch=0
+export function setTicketWalletOwner(owner:string|null){
+ if(currentOwner!==owner){currentOwner=owner;epoch++}
+}
+export function ticketWalletScope(owner:string){return owner&&owner===currentOwner?epoch:null}
+export function isTicketWalletScope(owner:string,scope:number|null){return scope!==null&&owner===currentOwner&&scope===epoch}
+let tail:Promise<unknown>=Promise.resolve()
+function serialize<T>(task:()=>Promise<T>):Promise<T>{
+ const result=tail.then(task,task)
+ tail=result.then(()=>undefined,()=>undefined)
+ return result
+}
 const MAX_DETAILS = 30
 
 let storeOverride: KVStore | null = null
@@ -65,44 +82,43 @@ async function writeJson(key: string, value: unknown): Promise<void> {
   }
 }
 
-export async function cacheTicketList(rows: TicketSummary[]): Promise<void> {
-  await writeJson(LIST_KEY, { savedAt: new Date().toISOString(), rows })
+/** Legacy unscoped entries are never imported or displayed. */
+export async function cacheTicketList(owner:string,scope:number|null,rows: TicketSummary[]): Promise<void> {
+ await serialize(async()=>{if(isTicketWalletScope(owner,scope))await writeJson(listKey(owner),{savedAt:new Date().toISOString(),rows})})
 }
-
-export async function readCachedTicketList(): Promise<CachedTicketList | null> {
-  return readJson<CachedTicketList>(LIST_KEY)
+export async function readCachedTicketList(owner:string,scope:number|null): Promise<CachedTicketList | null> {
+ if(!isTicketWalletScope(owner,scope))return null
+ const cached=await readJson<CachedTicketList>(listKey(owner))
+ return isTicketWalletScope(owner,scope)&&cached&&Array.isArray(cached.rows)&&Number.isFinite(Date.parse(cached.savedAt))?cached:null
 }
-
-export async function cacheTicketDetail(detail: TicketDetail): Promise<void> {
-  await writeJson(`${DETAIL_PREFIX}${detail.id}`, { row: detail, savedAt: new Date().toISOString() } satisfies CachedTicketDetail)
-  // Trim oldest beyond the cap so the wallet can never grow unbounded.
-  try {
-    const store = await getStore()
-    const keys = await store.getAllKeys()
-    const detailKeys = keys.filter((k) => k.startsWith(DETAIL_PREFIX))
-    if (detailKeys.length <= MAX_DETAILS) return
-    const entries = await Promise.all(
-      detailKeys.map(async (k) => ({ key: k, savedAt: (await readJson<CachedTicketDetail>(k))?.savedAt ?? '' }))
-    )
-    entries.sort((a, b) => a.savedAt.localeCompare(b.savedAt))
-    const stale = entries.slice(0, entries.length - MAX_DETAILS).map((e) => e.key)
-    if (stale.length > 0) await store.multiRemove(stale)
-  } catch {
-    // ignore — trimming is best-effort
-  }
+export async function cacheTicketDetail(owner:string,scope:number|null,detail: TicketDetail): Promise<void> {
+ await serialize(async()=>{
+  if(!isTicketWalletScope(owner,scope))return
+  const prefix=detailPrefix(owner)
+  await writeJson(prefix+encodeURIComponent(detail.id), {row:detail,savedAt:new Date().toISOString()} satisfies CachedTicketDetail)
+  try{
+   const store=await getStore(),keys=(await store.getAllKeys()).filter(k=>k.startsWith(prefix))
+   if(keys.length<=MAX_DETAILS)return
+   const entries=await Promise.all(keys.map(async key=>({key,savedAt:(await readJson<CachedTicketDetail>(key))?.savedAt??''})))
+   entries.sort((a,b)=>a.savedAt.localeCompare(b.savedAt))
+   await store.multiRemove(entries.slice(0,entries.length-MAX_DETAILS).map(e=>e.key))
+  }catch{/* storage unavailable */}
+ })
 }
-
-export async function readCachedTicketDetail(id: string): Promise<CachedTicketDetail | null> {
-  return readJson<CachedTicketDetail>(`${DETAIL_PREFIX}${id}`)
+export async function readCachedTicketDetail(owner:string,scope:number|null,id: string): Promise<CachedTicketDetail | null> {
+ if(!isTicketWalletScope(owner,scope))return null
+ const cached=await readJson<CachedTicketDetail>(detailPrefix(owner)+encodeURIComponent(id))
+ return isTicketWalletScope(owner,scope)&&cached?.row?.id===id&&Number.isFinite(Date.parse(cached.savedAt))?cached:null
 }
-
+/** Sign-out invalidates in-flight operations before clearing only this wallet. */
 export async function clearTicketWallet(): Promise<void> {
-  try {
-    const store = await getStore()
-    const keys = await store.getAllKeys()
-    const stale = keys.filter((k) => k === LIST_KEY || k.startsWith(DETAIL_PREFIX))
-    if (stale.length > 0) await store.multiRemove(stale)
-  } catch {
-    // ignore
-  }
+ setTicketWalletOwner(null)
+ await serialize(async()=>{
+  try{
+   const store=await getStore()
+   const keys=await store.getAllKeys()
+   const stale=keys.filter(k=>k===LEGACY_LIST_KEY||k.startsWith(LEGACY_DETAIL_PREFIX)||k.startsWith(WALLET_PREFIX))
+   if(stale.length)await store.multiRemove(stale)
+  }catch{/* scoped reads remain disabled even when storage fails */}
+ })
 }

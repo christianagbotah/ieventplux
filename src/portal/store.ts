@@ -1,6 +1,7 @@
 'use client'
 
 import { create } from 'zustand'
+import {clearTicketCache} from './lib/ticket-cache'
 
 export interface SessionUser {
   id: string
@@ -55,7 +56,10 @@ export const usePortal = create<PortalState>((set) => ({
   realtimeConnected: false,
   assistantOpen: false,
   booted: false,
-  setUser: (user) => set({ user }),
+  setUser: (user) => set(state=>{
+    if(state.user&&state.user.id!==user?.id)clearTicketCache()
+    return {user}
+  }),
   setBooted: (booted) => set({ booted }),
   setMemberships: (memberships) =>
     set((state) => ({
