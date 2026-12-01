@@ -1,4 +1,5 @@
 'use client'
+import {subscribeTransportInventory} from '../../../mobile/src/lib/transport-inventory-signal'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {Button} from '@/components/ui/button'
 import {Card,CardContent} from '@/components/ui/card'
@@ -22,8 +23,8 @@ function Workspace({providerId,owner}:{providerId:string;owner:string}){
  const [ready,setReady]=useState(false),[error,setError]=useState('')
  const ask=useConfirm(),suffix='?expectedUserId='+encodeURIComponent(owner)
  const current=()=>active.current&&usePortal.getState().user?.id===owner
- const load=useCallback(async()=>{const rev=++revision.current;try{const [r,v,d]=await Promise.all([api.get<{items:Route[]}>(base+'/transport-routes'),api.get<{items:Vehicle[]}>(base+'/vehicles'),api.get<{items:Departure[]}>(base+'/departures'+suffix)]);if(!current()||rev!==revision.current)return false;setRoutes(r.items.filter(x=>x.state==='DRAFT'));setVehicles(v.items.filter(x=>x.state==='DRAFT'&&x.passengerSeats>0));setRows(d.items);setReady(true);setError('');return true}catch(e){if(current()&&rev===revision.current){setRoutes([]);setVehicles([]);setRows([]);setReady(false);setError(e instanceof Error?e.message:'Allocation unavailable.')}return false}},[providerId,owner])
- useEffect(()=>{active.current=true;void load();return()=>{active.current=false;revision.current++}},[load])
+ const load=useCallback(async()=>{const rev=++revision.current;try{const [r,v,d]=await Promise.all([api.get<{items:Route[]}>(base+'/transport-routes'+suffix),api.get<{items:Vehicle[]}>(base+'/vehicles'+suffix),api.get<{items:Departure[]}>(base+'/departures'+suffix)]);if(!current()||rev!==revision.current)return false;const nextRoutes=r.items.filter(x=>x.state==='DRAFT'),nextVehicles=v.items.filter(x=>x.state==='DRAFT'&&x.passengerSeats>0);setRoutes(nextRoutes);setVehicles(nextVehicles);setRoute(id=>nextRoutes.some(r=>r.id===id)?id:'');setVehicle(id=>nextVehicles.some(v=>v.id===id)?id:'');setRows(d.items);setReady(true);setError('');return true}catch(e){if(current()&&rev===revision.current){setRoutes([]);setVehicles([]);setRows([]);setReady(false);setError(e instanceof Error?e.message:'Allocation unavailable.')}return false}},[providerId,owner])
+ useEffect(()=>{active.current=true;void load();const stop=subscribeTransportInventory(owner,providerId,()=>{setReady(false);void load()});return()=>{active.current=false;revision.current++;stop()}},[load,owner,providerId])
  const vehicle=vehicles.find(v=>v.id===vehicleId),route=routes.find(r=>r.id===routeId),preview=departurePreview(date,seats,route,vehicle),valid=ready&&!!preview.slot
  async function performSave(){if(!current()||lock.current||!valid||!preview.slot||!route||!vehicle)return;lock.current=true;setBusy(true);setError('');setNotice('');try{
  if(!await ask({title:'Allocate this departure?',description:route.label+' · '+vehicle.label+' · '+format(preview.slot.departureAt.toISOString())+' · '+seats+' declared seats. No booking or dispatch.',confirmLabel:'Allocate'})||!current())return;
