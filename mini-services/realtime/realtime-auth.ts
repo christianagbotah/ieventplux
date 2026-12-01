@@ -72,25 +72,19 @@ export async function mayJoinRealtimeRoom(rawRoom: unknown, cookieHeader: string
 
   if (room.kind === 'broadcast') {
     if (!userId) return false
-    const broadcast = await db.liveBroadcast.findUnique({
-      where: { id: room.id },
-      select: { event: { select: { orgId: true, status: true, deletedAt: true, org: { select: { status: true, deletedAt: true } } } } },
-    })
-    if (!broadcast || broadcast.event.deletedAt || broadcast.event.org.deletedAt || broadcast.event.org.status !== 'ACTIVE') return false
-    if (await acceptedOrgMember(userId, broadcast.event.orgId)) {
-      return canJoinRoom(room, userId, { orgMember: true })
-    }
-    if (!['PUBLISHED', 'LIVE', 'ENDED'].includes(broadcast.event.status)) return false
-    const activePlayback = await db.playbackSession.findFirst({
-      where: {
-        broadcastId: room.id,
-        userId,
-        revokedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-      select: { id: true },
-    })
-    return canJoinRoom(room, userId, { activePlayback: Boolean(activePlayback) })
+    // The periodic room recheck uses the same current policy as HTTP detail,
+    // playback and heartbeat. A previously issued token is not permanent proof.
+    try {
+      const {requireReadableBroadcast,currentViewerAccess}=await import('../../src/server/broadcast-read-access')
+      const {liveOrReplay}=await import('../../src/server/broadcast-read-policy')
+      const {row,manager}=await requireReadableBroadcast(room.id,userId)
+      if(!liveOrReplay(row.status,row.recordingStatus))return false
+      if(manager)return canJoinRoom(room,userId,{orgMember:true})
+      if(!await currentViewerAccess(row,userId))return false
+      const now=new Date()
+      const playback=await db.playbackSession.findFirst({where:{broadcastId:row.id,userId,revokedAt:null,expiresAt:{gt:now},lastHeartbeatAt:{gte:new Date(now.getTime()-120000)}},select:{id:true}})
+      return canJoinRoom(room,userId,{activePlayback:Boolean(playback)})
+    }catch{return false}
   }
 
   const event = await db.event.findUnique({

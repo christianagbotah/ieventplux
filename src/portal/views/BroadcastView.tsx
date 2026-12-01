@@ -119,6 +119,12 @@ function Viewer({id}:{id:string}){
     void api.get<{items:ChatRow[]}>(`/broadcasts/${id}/chat?pageSize=40`).then(r=>{if(!closed&&current())setMessages(r.items.filter(m=>!m.status||m.status==='VISIBLE'))}).catch(()=>{})
     const socket = connectRealtime()
     socket.on('connect', () => socket.emit('join', { room: `broadcast:${id}` }))
+    socket.on('room:denied',()=>{
+      if(closed||!current())return
+      setPlayToken(null);setPlayExpiry(null);setMessages([]);setViewers(0)
+      setPlayError('Broadcast access changed. Refresh eligibility before opening another preview.')
+      socket.disconnect()
+    })
     socket.on('chat', (message: ChatRow) => {
       setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev.slice(-80), message]))
     })

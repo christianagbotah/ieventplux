@@ -134,6 +134,7 @@ io.on('connection', (socket) => {
   let screenToggleCount = 0
   let screenToggleWindow = Date.now()
   let recheckPending = false
+  let broadcastTypingAt=0
 
   // A valid ticket or RSVP at connection time is not permanent permission.
   // Revalidate all joined rooms, including user notifications and event or
@@ -274,9 +275,23 @@ io.on('connection', (socket) => {
   })
 
   // Typing indicators (ephemeral relay only).
-  socket.on('typing', (data: { room?: string; user?: string }) => {
-    if (!joinedRoom || !data?.user) return
-    socket.to(joinedRoom).emit('typing', { user: String(data.user).slice(0, 60) })
+  socket.on('typing', async (data: { room?: string; user?: string }) => {
+    const room=joinedRoom
+    if(!room||!data?.user)return
+    if(room.startsWith('broadcast:')){
+      const now=Date.now()
+      if(now-broadcastTypingAt<1000)return
+      broadcastTypingAt=now
+      try{
+        if(!await mayJoinRealtimeRoom(room,socket.handshake.headers.cookie))return
+        const userId=await activeUserId(socket.handshake.headers.cookie)
+        if(!userId||joinedRoom!==room||!socket.connected)return
+        const actor=await db.user.findUnique({where:{id:userId},select:{displayName:true}})
+        if(actor&&joinedRoom===room&&socket.connected)socket.to(room).emit('typing',{user:actor.displayName.slice(0,60)})
+      }catch{/* ephemeral hints fail closed */}
+      return
+    }
+    socket.to(room).emit('typing', {user:String(data.user).slice(0,60)})
   })
 
   // Presenter's screen-sharing indicator is purely ephemeral. The browser

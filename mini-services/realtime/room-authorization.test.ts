@@ -51,3 +51,14 @@ describe('private realtime room authorization', () => {
     expect(canJoinRoom(room, 'organizer123', {orgMember:true})).toBe(true)
   })
 })
+
+import {readFileSync} from 'node:fs'
+test('broadcast join and periodic authorization share HTTP eligibility and require fresh playback',()=>{
+ const s=readFileSync(new URL('./realtime-auth.ts',import.meta.url),'utf8')
+ const branch=s.split("if (room.kind === 'broadcast')")[1]?.split('const event =')[0]??''
+ expect(branch).toContain('requireReadableBroadcast(room.id,userId)')
+ expect(branch).toContain('currentViewerAccess(row,userId)')
+ expect(branch).toContain('liveOrReplay(row.status,row.recordingStatus)')
+ expect(branch).toContain('lastHeartbeatAt:{gte:')
+ expect(branch).not.toContain('acceptedOrgMember')
+})
