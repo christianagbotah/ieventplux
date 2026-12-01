@@ -120,7 +120,7 @@ async function main() {
       const foreign=await fetch(base+'/notifications?before='+encodeURIComponent(other.id),{headers:{Cookie:attendee}})
       assert(foreign.status===400,'foreign account notification cursor rejected')
       const mark = (id: string) => fetch(base + '/notifications', { method: 'POST', headers: { Cookie: attendee, 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
-      assert((await mark(other.id)).ok && !(await db.notification.findUniqueOrThrow({ where: { id: other.id } })).readAt, 'guessing another account alert ID never marks it read')
+      assert((await mark(other.id)).status===404 && !(await db.notification.findUniqueOrThrow({ where: { id: other.id } })).readAt, 'foreign alert acknowledgement returns not found and never marks it read')
       const acknowledged = await mark(own.id)
       assert(acknowledged.ok && acknowledged.headers.get('cache-control')?.includes('no-store') && !!(await db.notification.findUniqueOrThrow({ where: { id: own.id } })).readAt, 'own notification read is server acknowledged')
       console.log('NATIVE_NOTIFICATION_INBOX_SCOPE_PASS')

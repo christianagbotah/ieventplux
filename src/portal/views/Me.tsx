@@ -77,6 +77,8 @@ function AccountView({ route }: { route: Route }) {
   const notificationHistoryRef = useRef<(string | null)[]>([null])
   const notificationRevision = useRef(0)
   const notificationLoading = useRef(false)
+  const notificationActionLock=useRef(false)
+  const [notificationActing,setNotificationActing]=useState(false)
   const [selectedTicket, setSelectedTicket] = useState<{ row: TicketRow; qrSvg: string; qrPayload: string; offlineCopy?: boolean; savedAt?: string } | null>(null)
   const [ticketsOffline, setTicketsOffline] = useState(false)
   const [ticketPage,setTicketPage]=useState(1),[ticketHasMore,setTicketHasMore]=useState(false)
@@ -182,12 +184,12 @@ function AccountView({ route }: { route: Route }) {
 
   const notificationUserId = user?.id
   const loadNotifications = useCallback(async (history = notificationHistoryRef.current) => {
-    if (!notificationUserId) return
+    if (!notificationUserId||notificationActionLock.current) return
     const revision = ++notificationRevision.current
     notificationLoading.current = true
     setNotificationBusy(true)
     const cursor = history[history.length - 1]
-    const path = '/notifications?pageSize=20' + (cursor ? '&before=' + encodeURIComponent(cursor) : '')
+    const path = '/notifications?pageSize=20&expectedUserId='+encodeURIComponent(notificationUserId) + (cursor ? '&before=' + encodeURIComponent(cursor) : '')
     const current = () => revision === notificationRevision.current && usePortal.getState().user?.id === notificationUserId
     try {
       const result = await api.get<{ items: NotificationRow[]; unread: number; nextCursor?: string | null }>(path)
@@ -255,10 +257,20 @@ function AccountView({ route }: { route: Route }) {
     }finally{transferLock.current=false;if(isCurrent())setTransferBusy(false)}
   }
 
-  const markAllRead = async () => {
-    try { await api.post('/notifications', { all: true }); await loadNotifications() }
-    catch (err) { setNotificationError(err instanceof Error ? err.message : 'Could not mark notifications read.') }
+  const acknowledgeNotification=async(id?:string)=>{
+    if(!notificationUserId||!isCurrent()||notificationActionLock.current||notificationLoading.current)return false
+    notificationActionLock.current=true;setNotificationActing(true);setNotificationError('')
+    try{
+      const result=await api.post<{ok:boolean;unread:number}>('/notifications',id?{id,expectedUserId:notificationUserId}:{all:true,expectedUserId:notificationUserId})
+      if(!isCurrent()||result.ok!==true)return false
+      setUnread(result.unread)
+      const stamp=new Date().toISOString()
+      setNotifications(rows=>rows?.map(row=>(!id||row.id===id)&&!row.readAt?{...row,readAt:stamp}:row)??null)
+      return true
+    }catch(err){if(isCurrent())setNotificationError(err instanceof Error?err.message:'Could not mark notifications read.');return false}
+    finally{notificationActionLock.current=false;if(isCurrent()){setNotificationActing(false);void loadNotifications()}}
   }
+  const markAllRead=()=>acknowledgeNotification()
 
   const uploadBranding=async(file:File|undefined,purpose:'avatar'|'banner')=>{
     if(!file||!user||brandingLock.current)return
@@ -532,7 +544,7 @@ function AccountView({ route }: { route: Route }) {
         <TabsContent value="notifications" className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-sm text-muted-foreground">{unread} unread</p>
-            <Button variant="outline" size="sm" className="rounded-full" onClick={() => void markAllRead()} disabled={unread === 0 || notificationBusy}><Check className="mr-1 h-3.5 w-3.5" /> Mark all read</Button>
+            <Button variant="outline" size="sm" className="rounded-full" onClick={() => void markAllRead()} disabled={unread === 0 || notificationBusy||notificationActing}><Check className="mr-1 h-3.5 w-3.5" /> Mark all read</Button>
           </div>
           {notificationError && <p role="alert" className="text-sm text-destructive">{notificationError} <button className="underline" onClick={() => void loadNotifications()}>Retry</button></p>}
           {notificationHistory.length > 1 && <Button variant="ghost" size="sm" className="rounded-full" disabled={notificationBusy} onClick={() => void loadNotifications([null])}>Back to newest</Button>}
@@ -544,12 +556,11 @@ function AccountView({ route }: { route: Route }) {
             notifications.map((n) => (
               <button
                 key={n.id}
+                disabled={notificationBusy||notificationActing}
                 className={`flex w-full gap-3 rounded-xl border p-4 text-left transition-colors ${n.readAt ? 'border-border/50 bg-card' : 'border-primary/30 bg-primary/5'}`}
                 onClick={async () => {
-                  if (!n.readAt) {
-                    try { await api.post('/notifications', { id: n.id }); await loadNotifications() }
-                    catch (err) { setNotificationError(err instanceof Error ? err.message : 'Could not mark notification read.'); return }
-                  }
+                  if (!n.readAt && !await acknowledgeNotification(n.id)) return
+                  if(!isCurrent())return
                   if (n.link?.startsWith('#/') && !n.link.startsWith('#//')) navigate(n.link.slice(1))
                 }}
               >
@@ -567,9 +578,9 @@ function AccountView({ route }: { route: Route }) {
             ))
           )}
           {notifications !== null && <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-            <Button variant="outline" size="sm" className="rounded-full" disabled={notificationBusy || notificationHistory.length <= 1} onClick={() => void loadNotifications(notificationHistory.slice(0, -1))}>Newer</Button>
+            <Button variant="outline" size="sm" className="rounded-full" disabled={notificationBusy||notificationActing || notificationHistory.length <= 1} onClick={() => void loadNotifications(notificationHistory.slice(0, -1))}>Newer</Button>
             <span className="text-xs text-muted-foreground" aria-live="polite">{notificationBusy ? 'Updating…' : 'Page ' + notificationHistory.length}</span>
-            <Button variant="outline" size="sm" className="rounded-full" disabled={notificationBusy || !nextNotificationCursor} onClick={() => nextNotificationCursor && void loadNotifications([...notificationHistory, nextNotificationCursor])}>Older</Button>
+            <Button variant="outline" size="sm" className="rounded-full" disabled={notificationBusy||notificationActing || !nextNotificationCursor} onClick={() => nextNotificationCursor && void loadNotifications([...notificationHistory, nextNotificationCursor])}>Older</Button>
           </div>}
         </TabsContent>
 
