@@ -777,9 +777,9 @@ export const api = {
     archive:(id:string,routeId:string)=>request<{state:string}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/transport-routes/'+encodeURIComponent(routeId),{action:'ARCHIVE'}),
   },
   charterPlans:{
-    list:()=>request<{items:CharterPlan[]}>('GET','/transport-charter-plans'),
-    create:(body:CharterDraft)=>request<{item:CharterPlan}>('POST','/transport-charter-plans',body),
-    cancel:(id:string)=>request<{state:string}>('PATCH','/transport-charter-plans/'+encodeURIComponent(id),{action:'CANCEL'}),
+    list:(owner?:string)=>request<{items:CharterPlan[]}>('GET','/transport-charter-plans'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
+    create:(body:CharterDraft,owner?:string)=>request<{item:CharterPlan}>('POST','/transport-charter-plans'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
+    cancel:(id:string,owner?:string)=>request<{id:string;state:string}>('PATCH','/transport-charter-plans/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action:'CANCEL'}),
   },
 
   driverAssignments:{
