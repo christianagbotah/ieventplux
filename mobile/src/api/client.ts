@@ -843,6 +843,7 @@ export const api = {
     logout: () => request<{ ok: boolean }>('POST', '/auth/logout'),
   },
   discovery: {
+    recommendations:(owner:string,personalize:boolean,signal?:AbortSignal)=>request<import('../lib/native-recommendations').NativeRecommendationResult>('POST','/ai/recommend',{expectedUserId:owner,personalize},signal),
     plan:(input:import('../lib/native-planner').PlannerInput,signal?:AbortSignal)=>request<import('../lib/native-planner').PlannerResult>('POST','/ai/planner',input,signal),
     compare: (ids:string[],signal?:AbortSignal)=>request<{items:NativeCompareEvent[]}>('GET','/discovery/compare?ids='+encodeURIComponent(ids.join(',')),undefined,signal),
     compareSearch: (q:string,signal?:AbortSignal)=>request<{items:DiscoveryEventCard[];total:number}>('GET','/events?'+new URLSearchParams({q,pageSize:'24'}).toString(),undefined,signal),
