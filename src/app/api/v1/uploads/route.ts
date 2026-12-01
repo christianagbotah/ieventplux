@@ -26,6 +26,8 @@ export async function POST(req: NextRequest) {
     const user = await requireUser()
     const form = await req.formData().catch(() => null)
     if (!form) throw errors.badRequest('Multipart form required.')
+    const expected=form.get('expectedUserId')
+    if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh media upload.')
     const file = form.get('file')
     const eventId = form.get('eventId') ? String(form.get('eventId')) : null
     const kind = ['POSTER', 'GALLERY', 'CLIP', 'PROGRAMME', 'SPEAKER_PHOTO', 'MERCH_PHOTO'].includes(String(form.get('kind'))) ? String(form.get('kind')) : 'GALLERY'
@@ -59,6 +61,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if(form.get('orgId')&&form.get('orgId')!==orgId)throw errors.conflict('The selected event belongs to another organization.')
     if (!orgId) throw errors.badRequest('Select an organization or an event to upload media.')
     if (video) {
       const validEvent=await db.event.findFirst({where:{
