@@ -253,6 +253,8 @@ describe('ticket wallet signOut', () => {
     await storage.setItem('ieventplux.checkin.offlineQueue', '[]')
 
     await clearTicketWallet()
+    expect(storage.map.has(LIST_KEY)).toBe(false)
+    expect(detailKeys()).toHaveLength(0)
 
     expect(await readCachedTicketList("test-owner",ticketWalletScope("test-owner"))).toBeNull()
     expect(await readCachedTicketDetail("test-owner",ticketWalletScope("test-owner"),'d1')).toBeNull()
