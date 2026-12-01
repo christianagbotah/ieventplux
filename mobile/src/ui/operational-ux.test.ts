@@ -9,7 +9,7 @@ test('messages keep safety settings, call availability and sending controls',()=
  expect(web).toContain('inboxReadPath(userId')
  expect(native).toContain('inboxRefreshPage')
  expect(native).toContain("maxWidth:'88%'")
- expect(read('../components/DirectCallControls.tsx')).toContain('audio/video unavailable.')
+ expect(read('../components/DirectCallControls.tsx')).toContain('media connection unavailable.')
 })
 test('editor retains confirmation and adaptive dates',()=>{
  const s=read('../screens/EventEditorScreen.tsx')

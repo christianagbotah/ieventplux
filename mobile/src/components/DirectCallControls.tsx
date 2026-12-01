@@ -60,7 +60,7 @@ export default function DirectCallControls({conversationId,userId,canSend}:{conv
  const button=(label:string,onPress:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.button,disabled&&{opacity:.5}]}><Text style={styles.buttonText}>{label}</Text></Pressable>
  return <View style={styles.panel}>
   <View style={styles.row}>{!call&&canSend&&<>{button('Voice invite',()=>void start('VOICE'),locked)}{button('Video invite',()=>void start('VIDEO'),locked)}</>}{button(history?'Hide history':'Call history',()=>setHistory(v=>!v))}</View>
-  {!data.mediaAvailable&&<Text style={styles.muted}>Test invitations only · audio/video unavailable.</Text>}
+  {!data.mediaAvailable&&<Text style={styles.muted}>Invitation test mode · media connection unavailable.</Text>}
   {!fresh&&<Text style={styles.muted}>Checking current call status…</Text>}
   {call&&<View style={styles.panel}><Text style={styles.title}>{call.status==='ACCEPTED'?'Invitation accepted':incoming?'Incoming '+call.kind.toLowerCase()+' invitation':'Calling…'}</Text><Text style={styles.muted}>{call.status==='ACCEPTED'?'Media is not connected.':incoming?'Accept or decline.':'Waiting for recipient.'}</Text><Text style={styles.muted}>{fresh&&remaining>0?remaining+'s remaining':'Awaiting server confirmation'}</Text><View style={styles.row}>
   {call.status==='RINGING'&&incoming&&<>{button('Accept',()=>void action({action:'accept',id:call.id}),locked||!remaining||!canSend)}{button('Decline',()=>void action({action:'decline',id:call.id}),locked||!remaining)}</>}
