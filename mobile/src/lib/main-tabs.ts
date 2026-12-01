@@ -27,6 +27,6 @@ export function navigationSection(route:string|undefined):MainTabRoute|null{
  if(['SellerStudio','SellerProduct','SellerPaymentSettings','OrganizerStudio','CreateOrganizer','EventEditor','EventManagement','EventProgramme','OrganizerProfileEditor','AwardsStudio','PersonalMeetings','TransportCharterPlanner','TransportDriverRoster'].includes(route))return 'CreateHub'
  if(['Notifications','EditProfile','VerifyEmail','AccountSettings'].includes(route))return 'Account'
  if(['DirectMessages','Reels'].includes(route))return 'Following'
- if(['LiveHub','EventDetail','MeetingAccess','EventCommunity','EventNetwork','EventCompetitions'].includes(route))return 'Discover'
+ if(['LiveHub','EventCompare','EventDetail','MeetingAccess','EventCommunity','EventNetwork','EventCompetitions'].includes(route))return 'Discover'
  return null
 }
