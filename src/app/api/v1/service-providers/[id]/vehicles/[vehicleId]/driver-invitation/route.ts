@@ -7,6 +7,8 @@ type Context={params:Promise<{id:string;vehicleId:string}>}
 export async function POST(req:NextRequest,ctx:Context){
  return handle(async()=>{
   const user=await requireUser(),{id,vehicleId}=await ctx.params
+  const expected=req.nextUrl.searchParams.get('expectedUserId')
+  if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the vehicle roster.')
   await rateLimit(req,'fleet-driver-invite',8,60000)
   try{return await db.$transaction(async tx=>{
    const vehicle=await tx.transportVehicle.findFirst({where:{id:vehicleId,providerId:id,state:'DRAFT',provider:{ownerId:user.id,reviewStatus:{in:['PENDING','APPROVED']},owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}}}},select:{id:true}})

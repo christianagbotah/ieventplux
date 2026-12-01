@@ -70,7 +70,8 @@ try{
  // Reuse only disposable CI fleet fixtures; no commercial dispatch or real driver.
  const rosterPath='/transport-driver-assignments'
  check((await send('GET',rosterPath+'?expectedUserId='+owner.id,b)).status===409,'stale account roster read rejected')
- const invited=await send('POST',path+'/vehicles/'+ids.vehicle+'/driver-invitation',a,{})
+ check((await send('POST',path+'/vehicles/'+ids.vehicle+'/driver-invitation?expectedUserId='+stranger.id,a,{})).status===409,'stale operator invitation request rejected')
+ const invited=await send('POST',path+'/vehicles/'+ids.vehicle+'/driver-invitation?expectedUserId='+owner.id,a,{})
  check(invited.status===201&&typeof invited.data.token==='string','synthetic private invitation created')
  const assignment=invited.data.item.id as string,token=invited.data.token as string
  check((await send('POST',rosterPath+'?expectedUserId='+owner.id,b,{token,consent:true})).status===409,'stale account driver consent rejected')
