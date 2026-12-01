@@ -93,7 +93,7 @@ function Inbox({navigation}:NotificationsScreenProps){
  return <View style={styles.screen}><FeedbackDialog error={actionError} notice={notice} onDismiss={()=>{setActionError('');setNotice('')}}/><FlatList style={styles.screen} contentContainerStyle={styles.content} data={rows} keyExtractor={item=>item.id}
   refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>void load()} tintColor={mobileDesign.emerald}/>}
   ListHeaderComponent={<View style={styles.header}>
-   <View style={styles.headerRow}><View style={styles.summary}><Text style={styles.heading}>Notifications</Text><Text style={styles.count}>{unread} unread</Text></View>
+   <View style={styles.headerRow}><View style={styles.summary}><Text style={styles.heading}>{unread} unread</Text><Text style={styles.count}>Your activity</Text></View>
     <Pressable disabled={busy||loading||unread===0} accessibilityRole="button" accessibilityState={{disabled:busy||loading||unread===0}} onPress={()=>void mark()} style={[styles.secondary,(busy||loading||unread===0)&&styles.disabled]}><Text style={styles.secondaryText}>Mark all read</Text></Pressable>
    </View>
    {showingOlder?<Pressable accessibilityRole="button" disabled={busy||loading} onPress={()=>void load()} style={styles.secondary}><Text style={styles.secondaryText}>Back to latest</Text></Pressable>:null}
@@ -105,7 +105,7 @@ function Inbox({navigation}:NotificationsScreenProps){
    const actionable=!item.readAt||!!target
    return <Pressable accessibilityRole={actionable?'button':undefined} accessibilityLabel={item.title+(item.readAt?'':', unread')} accessibilityState={{disabled:busy||loading||!actionable}}
     disabled={busy||loading||!actionable} onPress={()=>void mark(item)} style={({pressed})=>[styles.card,!item.readAt&&styles.unread,pressed&&{opacity:.75}]}>
-    <TileGlyph kind={target?.screen==='MyTickets'?'ticket':target?.screen==='MarketplaceStore'||target?.screen==='PurchaseRequests'?'store':target?.screen==='EventDetail'||target?.screen==='PersonalMeetings'?'event':'spark'} size={36}/>
+    <TileGlyph kind={target?.screen==='MyTickets'?'ticket':target?.screen==='MarketplaceStore'||target?.screen==='PurchaseRequests'?'store':target?.screen==='EventDetail'||target?.screen==='PersonalMeetings'?'event':'spark'} size={30}/>
     {!item.readAt&&<View style={styles.dot}/>}
     <View style={styles.copy}><Text style={styles.title}>{item.title}</Text><Text style={styles.body}>{item.body}</Text><Text style={styles.meta}>{formatDateTime(item.createdAt)}</Text>
      {target?<Text style={styles.link}>{target.screen==='PersonalMeetings'?(target.meetingId?'Open meeting ›':'Review invitation ›'):target.screen==='EventDetail'?'View event ›':target.screen==='ServiceEnquiries'?'Open service workspace ›':target.screen==='PurchaseRequests'?'View request details ›':target.screen==='MarketplaceStore'?'View storefront ›':target.screen==='DirectMessages'?'Open conversation ›':'Open wallet ›'}</Text>:!item.readAt?<Text style={styles.link}>Mark read</Text>:null}
@@ -120,10 +120,10 @@ const baseStyles=StyleSheet.create({
  center:{flex:1,padding:20,justifyContent:'center',gap:14,backgroundColor:mobileDesign.canvas},
  header:{marginBottom:10,gap:6},summary:{flex:1,minWidth:120,gap:3},headerRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8},
  count:{fontSize:13,fontWeight:'600',color:mobileDesign.inkMuted},heading:{fontSize:18,fontWeight:'700',color:mobileDesign.ink},
- card:{flexDirection:'row',alignItems:'flex-start',gap:10,backgroundColor:'#fff',borderRadius:16,padding:12,marginBottom:8},
+ card:{flexDirection:'row',alignItems:'flex-start',gap:8,backgroundColor:'#fff',borderRadius:12,padding:10,marginBottom:6},
  unread:{backgroundColor:mobileDesign.mintSoft},dot:{width:8,height:8,borderRadius:4,backgroundColor:mobileDesign.emerald,marginTop:6},readDot:{backgroundColor:mobileDesign.border},
- copy:{flex:1,minWidth:0},title:{fontSize:15,lineHeight:21,fontWeight:'700',color:mobileDesign.ink},body:{fontSize:14,lineHeight:21,color:mobileDesign.inkMuted,marginTop:4},
- meta:{fontSize:12,lineHeight:18,color:mobileDesign.inkMuted,marginTop:4},link:{fontSize:13,fontWeight:'600',color:mobileDesign.emerald,marginTop:8},
+ copy:{flex:1,minWidth:0},title:{fontSize:15,lineHeight:21,fontWeight:'700',color:mobileDesign.ink},body:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted,marginTop:2},
+ meta:{fontSize:12,lineHeight:18,color:mobileDesign.inkMuted,marginTop:2},link:{fontSize:13,fontWeight:'600',color:mobileDesign.emerald,marginTop:4},
  empty:{padding:20,gap:6,alignItems:'center',marginTop:20},secondary:{minHeight:44,backgroundColor:'#fff',paddingHorizontal:12,paddingVertical:6,borderRadius:22,justifyContent:'center',alignItems:'center'},
  secondaryText:{fontSize:13,fontWeight:'600',color:mobileDesign.emerald},disabled:{opacity:.5},primary:{minHeight:44,alignSelf:'flex-start',paddingHorizontal:18,backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',borderRadius:22},primaryText:{color:'#fff',fontWeight:'700',fontSize:14},
  errorBox:{padding:12,borderRadius:12,backgroundColor:'#fdf2f2',gap:8},error:{color:'#a73530',fontSize:13,lineHeight:20},

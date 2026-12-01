@@ -26,7 +26,7 @@ describe('compact native visual hierarchy',()=>{
   })
   test('navigation supports system scaling without oversized normal-density labels',()=>{
     const source=readFileSync(new URL('../components/AppTabBar.tsx',import.meta.url),'utf8')
-    expect(source).toContain('fontScale>=1.4')
+    expect(source).toContain('fontScale>=1.3||width<340')
     expect(source).toContain('allowFontScaling')
     expect(source).toContain('fontSize:11,lineHeight:15')
     expect(source).not.toContain('allowFontScaling={false}')

@@ -14,7 +14,7 @@ This register tracks each native screen and web portal view. Scope is the existi
 
 Native: Shop & discover and personal meeting lobby (PR 320 merged; emulator workflow passed; updated APK pending); shared tab bar and Account settings in this change.
 Web: Marketplace explore, Personal meetings, Service directory; shared voice assistant breakpoint and compact action row CSS.
-All other routes below require individual visual and workflow review. Shared navigation changes apply broadly but do not certify individual screens.
+Additional implementation: native Following, Notifications and Service enquiries, web Following. Direct messages and Account profile have parallel open feature PRs; review after integrating those changes. All routes below require individual visual and workflow review. Shared navigation changes apply broadly but do not certify individual screens.
 
 ## Native screens
 - [ ] `mobile/src/screens/AccountScreen.tsx`

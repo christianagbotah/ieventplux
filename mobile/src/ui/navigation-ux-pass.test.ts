@@ -17,3 +17,13 @@ test('marketplace prioritizes search while preserving checkout limitations and n
  expect(s).toContain("navigate('/cart')")
  expect(s).toContain('Online checkout, shipping and refunds are not yet enabled.')
 })
+
+test('feed, notification and enquiry screens prioritize meaningful content and preserve actions',()=>{
+ const feed=read('../screens/FollowingScreen.tsx'),notices=read('../screens/NotificationsScreen.tsx'),enquiries=read('../screens/ServiceEnquiriesScreen.tsx')
+ expect(feed).toContain('title="Latest updates"')
+ expect(feed).toContain('poster:{height:158')
+ expect(notices).toContain('{unread} unread')
+ expect(notices).toContain('Mark all read')
+ expect(enquiries).toContain('title="Private enquiries" action="Refresh"')
+ expect(enquiries).toContain('No payment or booking.')
+})

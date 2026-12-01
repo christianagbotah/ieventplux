@@ -71,15 +71,14 @@ function FollowingTimeline({navigation}:FollowingScreenProps){
     ListHeaderComponent={<View>
       <View style={styles.hero}>
         
-        <View style={styles.heroKicker}><Text style={styles.heroKickerText}>✦  YOUR INNER CIRCLE</Text><Text style={styles.heroKickerExtra}>FOLLOWING</Text></View>
-        <Text style={styles.heading}>Closer to the moments that matter.</Text>
-        <Text style={styles.description}>Fresh events and announcements from the people and organizers you choose to follow.</Text>
+        <Text style={styles.heading}>Your following feed</Text>
+        <Text style={styles.description}>Public events and updates from organizers you follow.</Text>
         <View style={styles.heroFoot}>
           <View style={styles.statNumberBox}><Text style={styles.statNumber}>{followingCount.toLocaleString('en-US')}</Text><Text style={styles.statLabel}>organizers followed</Text></View>
           <Pressable accessibilityRole="button" style={styles.heroDiscover} onPress={()=>navigation.navigate('Discover')}><Text style={styles.heroDiscoverText}>Find more  ↗</Text></Pressable>
         </View>
       </View>
-      <SectionHeading eyebrow="ONLY THE PEOPLE YOU FOLLOW" title="Your activity feed" subtitle="Public updates, genuine event listings and announcements"/>
+      <SectionHeading title="Latest updates"/>
       {error?<View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={()=>void load(null)} style={styles.retry}><Text style={styles.retryText}>Retry feed  ↗</Text></Pressable></View>:null}
       {busy&&!items.length?<ActivityIndicator color={theme.colors.primary} style={styles.loader}/>:null}
     </View>}
@@ -102,7 +101,7 @@ function FeedCard({item,onPress}:{item:FeedRow;onPress:()=>void}){
     <View style={styles.cardTop}>
       <View style={styles.avatar}><Text style={styles.avatarText}>{item.event.org.name.trim().slice(0,2).toUpperCase()}</Text></View>
       <View style={styles.cardAuthor}><Text style={styles.authorName} numberOfLines={1}>{item.event.org.name}</Text><Text style={styles.authorMeta}>{item.kind==='UPDATE'?'Shared an announcement':'Published an experience'} · {formatDate(item.activityAt)}</Text></View>
-      {item.important?<LabelPill label="IMPORTANT" tone="cream"/>:<Text style={styles.moreIcon}>✦</Text>}
+      {item.important?<LabelPill label="IMPORTANT" tone="cream"/>:null}
     </View>
     {item.kind==='UPDATE'?<View style={styles.announcement}><Text style={styles.announcementTitle}>{item.title}</Text><Text style={styles.announcementBody}>{item.body}</Text></View>:null}
     {cover?<Image source={{uri:cover}} style={styles.poster} resizeMode="cover" accessibilityLabel={item.event.title+' event artwork'}/>:
@@ -118,13 +117,13 @@ function FeedCard({item,onPress}:{item:FeedRow;onPress:()=>void}){
 
 const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:mobileDesign.layout.edge,paddingTop:10,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:20,padding:14,marginBottom:10,overflow:'hidden'},
+  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:12,padding:10,marginBottom:8,overflow:'hidden'},
   heroKicker:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},heroKickerText:{fontSize:10,fontWeight:'900',letterSpacing:1.3,color:mobileDesign.emerald},
   heroKickerExtra:{fontSize:9,fontWeight:'900',color:mobileDesign.inkMuted,letterSpacing:1},
-  heading:{color:mobileDesign.ink,fontSize:23,lineHeight:29,fontWeight:'800',letterSpacing:-.5,marginTop:7,maxWidth:360},
-  description:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:21,marginTop:10},
-  heroFoot:{borderTopWidth:1,borderTopColor:mobileDesign.border,marginTop:8,paddingTop:8,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:14},
-  statNumberBox:{flexDirection:'row',alignItems:'center',gap:10},statNumber:{fontSize:20,fontWeight:'700',color:mobileDesign.ink},statLabel:{color:mobileDesign.inkMuted,fontSize:11,fontWeight:'700'},
+  heading:{color:mobileDesign.ink,fontSize:19,lineHeight:24,fontWeight:'800',letterSpacing:-.3,marginTop:0,maxWidth:360},
+  description:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:18,marginTop:4},
+  heroFoot:{borderTopWidth:1,borderTopColor:mobileDesign.border,marginTop:8,paddingTop:6,flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:6},
+  statNumberBox:{flex:1,minWidth:0,flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:6},statNumber:{fontSize:20,fontWeight:'700',color:mobileDesign.ink},statLabel:{color:mobileDesign.inkMuted,fontSize:11,fontWeight:'700'},
   heroDiscover:{minHeight:44,borderRadius:13,backgroundColor:'#fff',paddingHorizontal:13,justifyContent:'center'},heroDiscoverText:{fontSize:12,color:mobileDesign.emerald,fontWeight:'900'},
   card:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:14,overflow:'hidden',marginBottom:10,
     shadowColor:mobileDesign.shadow,shadowOpacity:.025,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
