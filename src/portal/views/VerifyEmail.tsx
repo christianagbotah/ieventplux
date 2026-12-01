@@ -46,8 +46,8 @@ function Verification() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Please try again.'); setAttempt(n=>n+1) }
     finally { lock.current=false;setBusy(false) }
   }
-  return <section className="mx-auto max-w-md px-4 py-10">
-    <div className="space-y-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-7">
+  return <section className="mx-auto max-w-md px-3 py-4 sm:py-6">
+    <div className="space-y-3 rounded-xl border bg-card p-3 sm:p-5">
       {user?.emailVerifiedAt ? <ShieldCheck className="size-9 text-emerald-600" aria-hidden /> : <Mail className="size-9 text-primary" aria-hidden />}
       <h1 className="text-2xl font-bold">{user?.emailVerifiedAt ? 'Email verified' : 'Verify your email'}</h1>
       {!booted ? <p role="status">Checking your account…</p> : !user ? <>
@@ -60,12 +60,12 @@ function Verification() {
         <p className="text-sm text-muted-foreground">Enter the six-digit code sent to <strong className="break-all text-foreground">{user.email}</strong>. If you do not have a code, request a new one below.</p>
         <SubmissionFeedback message={error} attempt={attempt}/>
         {notice && <p role="status" className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm">{notice}</p>}
-        <form className="space-y-4" onSubmit={e => {e.preventDefault(); void submit(false)}}>
+        <form className="space-y-2" onSubmit={e => {e.preventDefault(); void submit(false)}}>
           <label htmlFor="email-verification-code" className="block text-sm font-medium">Verification code</label>
           <Input id="email-verification-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" />
           <Button disabled={busy || code.length !== 6} type="submit" className="w-full">{busy ? 'Please wait…' : 'Verify email'}</Button>
         </form>
-        <Button disabled={busy} variant="outline" onClick={() => void submit(true)}>{busy ? 'Please wait…' : 'Send a new code'}</Button>
+        <Button disabled={busy} variant="ghost" onClick={() => void submit(true)}>{busy ? 'Please wait…' : 'Send a new code'}</Button>
         <p className="text-xs text-muted-foreground">Codes expire after 30 minutes.</p>
         <a href="ieventplux://verify-email" className="block text-sm text-primary underline underline-offset-4">Open verification in the installed mobile app</a>
         <a className="block text-sm text-primary underline underline-offset-4" href={returnHref}>{returnLabel}</a>

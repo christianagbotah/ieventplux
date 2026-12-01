@@ -44,15 +44,15 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
     ListHeaderComponent={<View>
       <View style={styles.hero}>
         <View style={styles.heroKicker}><View style={[styles.signalDot,!summary.onAir&&{backgroundColor:mobileDesign.inkMuted}]}/><Text style={styles.kicker}>THE LIVE EXPERIENCE</Text><Text style={styles.heroSignal}>{summary.label.toUpperCase()}</Text></View>
-        <Text style={styles.heroTitle}>Be part of it.{"\n"}<Text style={styles.heroTitleAccent}>From anywhere.</Text></Text>
-        <Text style={styles.heroBody}>Real-time events, performances and gatherings shared by organizers worldwide.</Text>
+        <Text style={styles.heroTitle}>Live & replays</Text>
+        <Text style={styles.heroBody}>Watch public and ticketed broadcasts.</Text>
         <View style={styles.heroBottom}>
           <View><Text style={styles.liveCount}>{summary.count===null?'—':summary.count.toLocaleString('en-US')}</Text><Text style={styles.liveCountLabel}>live broadcasts</Text></View>
           <Pressable style={styles.heroRefresh} accessibilityRole="button" accessibilityLabel="Refresh live broadcasts" onPress={()=>void refresh()}><Text style={styles.heroRefreshText}>Refresh  ↻</Text></Pressable>
         </View>
       </View>
       <Pressable accessibilityRole="button" style={styles.card} onPress={()=>navigation.navigate('PersonalMeetings')}><View style={styles.cardBody}><Text style={styles.cardTitle}>Group meetings</Text><Text style={styles.cardMeta}>Host your own room or discover public voice and video meetings.</Text></View></Pressable>
-      <SectionHeading eyebrow="HAPPENING AT THIS MOMENT" title="Live experiences" subtitle="Join available live broadcasts as they happen"/>
+      <SectionHeading title="Live experiences"/>
       {busy?<ActivityIndicator style={styles.loader} color={theme.colors.primary}/>:null}
       {error?<View style={styles.errorBox}><Text style={styles.error} accessibilityRole="alert">{error}</Text><Pressable style={styles.retry} accessibilityRole="button" onPress={()=>void refresh()}><Text style={styles.retryText}>Try again</Text></Pressable></View>:null}
     </View>}
@@ -79,12 +79,12 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
 }
 const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:mobileDesign.layout.edge,paddingTop:10,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:20,overflow:'hidden',padding:14,marginBottom:10},
+  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:12,overflow:'hidden',padding:10,marginBottom:6},
   heroKicker:{flexDirection:'row',alignItems:'center',gap:8},signalDot:{width:9,height:9,borderRadius:5,backgroundColor:'#fa6464'},
   kicker:{color:mobileDesign.emerald,fontWeight:'900',fontSize:10,letterSpacing:1,flex:1},heroSignal:{fontSize:9,color:'#a9443e',letterSpacing:1,fontWeight:'900'},
-  heroTitle:{color:mobileDesign.ink,fontSize:23,lineHeight:29,fontWeight:'800',letterSpacing:-.5,marginTop:7},heroTitleAccent:{color:mobileDesign.emerald},
+  heroTitle:{color:mobileDesign.ink,fontSize:20,lineHeight:25,fontWeight:'800',letterSpacing:-.3,marginTop:4},heroTitleAccent:{color:mobileDesign.emerald},
   heroBody:{fontSize:13,color:mobileDesign.inkMuted,lineHeight:19,marginTop:6},
-  heroBottom:{marginTop:8,paddingTop:8,borderTopWidth:1,borderTopColor:mobileDesign.border,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+  heroBottom:{marginTop:6,paddingTop:4,borderTopWidth:1,borderTopColor:mobileDesign.border,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
   liveCount:{color:mobileDesign.ink,fontSize:20,fontWeight:'900'},liveCountLabel:{color:mobileDesign.inkMuted,fontSize:11,fontWeight:'700'},
   heroRefresh:{backgroundColor:'#fff',borderRadius:10,minHeight:44,paddingHorizontal:10,justifyContent:'center'},heroRefreshText:{fontSize:12,fontWeight:'900',color:mobileDesign.emerald},
   loader:{padding:18},errorBox:{backgroundColor:'#fff0ed',padding:13,borderRadius:14,marginBottom:13,gap:8},error:{color:theme.colors.danger,fontSize:12,lineHeight:19},retry:{alignSelf:'flex-start',minHeight:44,justifyContent:'center'},retryText:{color:mobileDesign.emerald,fontWeight:'900'},
@@ -93,7 +93,7 @@ const baseStyles=StyleSheet.create({
   emptyTitle:{fontSize:21,fontWeight:'900',color:mobileDesign.ink,textAlign:'center',marginTop:21,paddingHorizontal:17},
   emptyBody:{fontSize:13,lineHeight:21,color:mobileDesign.inkMuted,textAlign:'center',paddingHorizontal:22,marginTop:10},
   cta:{backgroundColor:mobileDesign.emerald,paddingHorizontal:19,minHeight:51,borderRadius:15,justifyContent:'center',marginTop:20},ctaText:{fontSize:13,fontWeight:'900',color:'#fff'},
-  card:{backgroundColor:'#fff',borderRadius:24,overflow:'hidden',borderWidth:1,borderColor:mobileDesign.border,marginBottom:18,
+  card:{backgroundColor:'#fff',borderRadius:12,overflow:'hidden',borderWidth:1,borderColor:mobileDesign.border,marginBottom:8,
     shadowColor:mobileDesign.shadow,shadowOpacity:.025,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
   imageWrap:{height:158,backgroundColor:mobileDesign.forest,overflow:'hidden'},image:{width:'100%',height:'100%'},
   fallback:{flex:1,alignItems:'center',justifyContent:'center',overflow:'hidden'},fallbackMark:{fontSize:23,color:'#fff',fontWeight:'900',letterSpacing:-.5},
