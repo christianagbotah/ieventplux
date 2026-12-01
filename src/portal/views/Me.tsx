@@ -550,7 +550,8 @@ function AccountView({ route }: { route: Route }) {
                     try { await api.post('/notifications', { id: n.id }); await loadNotifications() }
                     catch (err) { setNotificationError(err instanceof Error ? err.message : 'Could not mark notification read.'); return }
                   }
-                  if (n.link?.startsWith('#/') && !n.link.startsWith('#//')) navigate(n.link.slice(1))
+                  if(n.link==='/services/enquiries')navigate('/services/enquiries')
+                  else if (n.link?.startsWith('#/') && !n.link.startsWith('#//')) navigate(n.link.slice(1))
                 }}
               >
                 {n.readAt ? (

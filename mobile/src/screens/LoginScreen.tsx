@@ -73,6 +73,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
         case 'Marketplace': navigation.replace('Marketplace');break
         case 'PurchaseRequests': navigation.replace('PurchaseRequests',{id:route.params?.purchaseRequestId});break
         case 'Services': navigation.replace('Services');break
+        case 'ServiceEnquiries': navigation.replace('ServiceEnquiries',{providerId:route.params?.serviceProviderId});break
         case 'Checkin': navigation.replace('Checkin');break
         case 'VerifyEmail': navigation.replace('VerifyEmail');break
         case 'PersonalMeetings': navigation.replace('PersonalMeetings',{meetingId:meetingLinkId(route.params?.meetingId)});break

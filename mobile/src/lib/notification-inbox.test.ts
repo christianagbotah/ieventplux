@@ -31,3 +31,9 @@ test('notification cursor follows the last row and cannot repeat or escape the h
  for(const nextCursor of [null,'a','../x','b?token=x'])expect(()=>nextAlertCursor({...page,nextCursor},null)).toThrow()
  expect(()=>nextAlertCursor(page,'b')).toThrow()
 })
+test('service alerts open only the exact internal enquiry workspace',()=>{
+ expect(alertDestination('/services/enquiries')).toEqual({screen:'ServiceEnquiries'})
+ expect(alertDestination('#/services/enquiries')).toEqual({screen:'ServiceEnquiries'})
+ expect(alertDestination('/services/enquiries?provider=untrusted')).toBeNull()
+ expect(alertDestination('https://example.invalid/services/enquiries')).toBeNull()
+})
