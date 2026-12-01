@@ -18,6 +18,7 @@ import {ScreenCapturePickerView} from '@livekit/react-native-webrtc'
 import { Track, RoomEvent, ConnectionQuality } from 'livekit-client'
 import { api, ApiClientError, absoluteUrl } from '../api/client'
 import type { NativeMeetingScreenProps } from '../navigation'
+import {meetingConnectionLabel,shouldStopMeetingStartup,MEETING_STARTUP_TIMEOUT_MS} from '../lib/meeting-connection-state'
 import {inCallInvitePath} from '../lib/in-call-invitation'
 import {meetingTrackKey,orderedMeetingTracks,meetingTileWidth} from '../lib/meeting-track-layout'
 import {WaitingGuests} from '../components/WaitingGuests'
@@ -186,35 +187,48 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
   const [error, setError] = useState('')
   const [connected, setConnected] = useState(false),[disconnected,setDisconnected]=useState(false)
   const [leaving, setLeaving] = useState(false)
+  const leaveLock=useRef(false)
   const leave = useCallback(() => {
-    if (leaving) return
-    setLeaving(true)
-    navigation.goBack()
-  }, [leaving, navigation])
+    if (leaveLock.current) return
+    leaveLock.current=true;setLeaving(true)
+    if(navigation.canGoBack())navigation.goBack()
+    else if(personal)navigation.replace('PersonalMeetings',{meetingId})
+    else navigation.replace('Discover')
+  }, [navigation,personal,meetingId])
+  useEffect(()=>{
+    if(!shouldStopMeetingStartup({connected,disconnected,sessionMatches,leaving}))return
+    const timer=setTimeout(()=>{
+      setError('The meeting could not connect in time. Return to the lobby, check your connection and join again.')
+      setDisconnected(true)
+    },MEETING_STARTUP_TIMEOUT_MS)
+    return()=>clearTimeout(timer)
+  },[connected,disconnected,sessionMatches,leaving])
 
   useEffect(() => {
-    if(!sessionMatches)return
+    if(!sessionMatches||disconnected||leaving)return
     let active = true
     void AudioSession.startAudioSession().then(() => {
       if (active) setAudioReady(true)
       else void AudioSession.stopAudioSession()
     }).catch(() => {
-      if (active) setError('Unable to start phone audio routing. Check audio permissions and try again.')
+      if (active){setError('Unable to start phone audio routing. Check audio permissions and try again.');setDisconnected(true)}
     })
     return () => {
       active = false
       void AudioSession.stopAudioSession()
     }
-  }, [sessionMatches])
+  }, [sessionMatches,disconnected,leaving])
 
   useEffect(()=>{if(!sessionMatches&&navigation.isFocused())leave()},[sessionMatches,navigation,leave])
 
   useEffect(() => {
     // Server side also revokes admission and removes participants from LiveKit.
     // Keep a local guard so a revoked user is not left on an inert call screen.
-    if(!sessionMatches)return
-    let active = true
+    if(!sessionMatches||disconnected||leaving)return
+    let active = true,checking=false
     const verify = async () => {
+      if(!active||checking||leaveLock.current)return
+      checking=true
       try {
         const detail = personal?await api.personalMeetings.detail(meetingId):await api.meetings.detail(meetingId)
         if (!active) return
@@ -228,11 +242,12 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
           setError('Meeting admission is no longer valid.')
           leave()
         }
-      }
+      }finally{checking=false}
     }
+    void verify()
     const interval = setInterval(() => { void verify() }, 15_000)
     return () => { active = false; clearInterval(interval) }
-  }, [meetingId, leave,personal,sessionMatches])
+  }, [meetingId, leave,personal,sessionMatches,disconnected,leaving])
 
   if(!sessionMatches)return <SafeAreaView style={styles.screen}><View style={styles.loading}><Text style={styles.loadingText}>Meeting access ended because the signed-in account changed.</Text><Pressable accessibilityRole="button" style={styles.pageButton} onPress={leave}><Text style={styles.pageText}>Return to lobby</Text></Pressable></View></SafeAreaView>
   return <SafeAreaView style={styles.screen} edges={['top','bottom']}>
@@ -241,26 +256,26 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
       <View style={styles.headerMark}><Text style={styles.headerMarkText}>✦</Text></View>
       <View style={styles.grow}>
         <Text numberOfLines={1} style={styles.heading}>{title||'iEventPlux Meeting'}</Text>
-        <Text style={styles.subheading}>{connected?'●  Connected securely':'◌  Connecting to secure room…'}</Text>
+        <Text style={styles.subheading}>{meetingConnectionLabel({audioReady,connected,disconnected})}</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Leave meeting" onPress={leave} style={styles.headerLeave}>
         <Text style={styles.leaveText}>Leave</Text>
       </Pressable>
     </View>
-    <FeedbackDialog error={error}/>
+    <FeedbackDialog error={error} onDismiss={()=>setError('')}/>
     {error ? <View style={styles.errorCard}>
       <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
       <Pressable onPress={leave} accessibilityRole="button" style={styles.errorClose}>
-        <Text style={styles.pageText}>Return to meeting</Text>
+        <Text style={styles.pageText}>Return to lobby</Text>
       </Pressable>
     </View> : null}
     {disconnected?<View style={styles.loading}><Text style={styles.loadingText}>Connection ended. Return to the meeting lobby to obtain fresh admission and reconnect.</Text><Pressable accessibilityRole="button" onPress={leave} style={styles.pageButton}><Text style={styles.pageText}>Return to lobby</Text></Pressable></View>:audioReady ? <LiveKitRoom
       token={token} serverUrl={serverUrl} connect={true}
       audio={microphone} video={voiceOnly?false:camera}
       options={{ adaptiveStream: true, dynacast: true }}
-      onConnected={() => setConnected(true)}
+      onConnected={() => {setConnected(true);setError('')}}
       onDisconnected={()=>{setConnected(false);setDisconnected(true)}}
-      onError={() => setError('The media connection could not start. Check connectivity or use the system browser option.')}
+      onError={() => {setConnected(false);setDisconnected(true);setError('The media connection could not start. Return to the lobby and join again.')}}
       onMediaDeviceFailure={() => setError('A camera or microphone is unavailable. Check device permissions or turn it off and rejoin.')}
     >
       <ConnectionStatus/>
