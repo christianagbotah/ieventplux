@@ -358,6 +358,11 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/org-event-access-smoke.ts
 
+      - name: Synthetic streaming studio lifecycle and concurrency (isolated database)
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/broadcast-studio-smoke.ts
+
       - name: Ticket transfer ownership and admission concurrency
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"

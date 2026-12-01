@@ -1,0 +1,68 @@
+/** Disposable local CI only. Never publishes actual media or contacts real viewers. */
+import {randomBytes,createHash,randomUUID} from 'node:crypto'
+import {db} from '../src/lib/db'
+import {env} from '../src/server/env'
+if(process.env.CI!=='true'||process.env.IEVENTPLUX_ISOLATED_DB_TEST!=='yes'||process.env.NODE_ENV==='production'||env.videoProvider!=='simulator')throw Error('Isolated simulator CI only.')
+const url=new URL(process.env.DATABASE_URL??'')
+if(!['localhost','127.0.0.1'].includes(url.hostname)||url.port!=='5432'||url.pathname!=='/ieventplux')throw Error('Unexpected test database.')
+const base=(process.env.SMOKE_BASE_URL??'http://localhost:3000/api/v1').replace(/\/$/,'')
+const sessions:string[]=[]
+async function actor(email:string){
+ const user=await db.user.findUniqueOrThrow({where:{email},select:{id:true}})
+ const token=randomBytes(24).toString('hex')
+ const row=await db.session.create({data:{userId:user.id,tokenHash:createHash('sha256').update(token).digest('hex'),expiresAt:new Date(Date.now()+600000)}})
+ sessions.push(row.id)
+ return {id:user.id,cookie:'ievx_session='+token}
+}
+function check(v:unknown,label:string){if(!v)throw Error(label);console.log('PASS '+label)}
+async function main(){
+ const org=await db.organization.findUniqueOrThrow({where:{slug:'lightworld-chapel'},select:{id:true}})
+ let eventId=''
+ const fixtureIds:string[]=[]
+ try{
+  const owner=await actor('pastor@lightworld.dev'),visitor=await actor('ama@example.dev')
+  const event=await db.event.create({data:{orgId:org.id,title:'Synthetic studio fixture',slug:'ci-studio-'+randomUUID(),description:'Disposable simulator acceptance only.',categorySlug:'community',visibility:'INVITE_ONLY',status:'DRAFT',startsAt:new Date(Date.now()+3600000),endsAt:new Date(Date.now()+7200000)}})
+  eventId=event.id
+  const call=async(path:string,actor:typeof owner,input:object)=>{
+   const r=await fetch(base+'/broadcasts'+path,{method:'POST',headers:{Cookie:actor.cookie,'Content-Type':'application/json','x-forwarded-for':'192.0.2.111'},body:JSON.stringify(input)})
+   return {status:r.status,data:await r.json(),headers:r.headers}
+  }
+  const body={expectedUserId:owner.id,eventId,title:'Synthetic studio fixture',accessPolicy:'FREE',viewerCapacity:50}
+  check((await call('',visitor,{...body,expectedUserId:visitor.id})).status===403,'unrelated attendee cannot schedule broadcast')
+  check((await call('',owner,{...body,expectedUserId:visitor.id})).status===409,'stale studio account cannot schedule')
+  check((await call('',owner,{...body,viewerCapacity:50.5})).status===400,'fractional capacity rejected')
+  check((await call('',owner,{...body,accessPolicy:'PAID',priceMinor:100,replayPriceMinor:0})).status===400,'unsupported zero paid replay override rejected')
+  const created=await call('',owner,body)
+  check(created.status===200&&created.data.broadcast.eventId===eventId&&created.data.broadcast.status==='SCHEDULED','private synthetic draft schedule recorded')
+  const id=created.data.broadcast.id as string;fixtureIds.push(id)
+  const action=(name:string,actor=owner,expected=actor.id)=>call('/'+id+'/'+name,actor,{expectedUserId:expected})
+  check((await action('start')).status===409,'draft event cannot start a session')
+  await db.event.update({where:{id:eventId},data:{status:'PUBLISHED'}})
+  check((await action('start',owner,visitor.id)).status===409,'stale studio account cannot start')
+  check((await action('start',visitor)).status===403,'unrelated account cannot start')
+  const startRace=await Promise.all([action('start'),action('start')])
+  check(startRace.filter(r=>r.status===200).length===1&&startRace.filter(r=>r.status===409).length===1,'concurrent synthetic start has one winner')
+  const started=startRace.find(r=>r.status===200)!
+  check(started.data.id===id&&started.data.status==='LIVE'&&started.data.simulated===true&&started.headers.get('cache-control')?.includes('no-store'),'exact private simulated start acknowledgement')
+  check((await db.event.findUniqueOrThrow({where:{id:eventId}})).status==='PUBLISHED','preview does not change event lifecycle')
+  check(await db.notification.count({where:{link:'#/broadcast/'+id}})===0,'preview does not send public live alerts')
+  const rotated=await action('rotate-key')
+  check(rotated.status===200&&rotated.data.id===id&&rotated.data.simulated===true&&rotated.data.streamKey!==started.data.streamKey,'simulated key replacement acknowledged')
+  const session=await db.playbackSession.create({data:{broadcastId:id,userId:owner.id,tokenHash:createHash('sha256').update(randomBytes(24)).digest('hex'),expiresAt:new Date(Date.now()+600000)}})
+  const endRace=await Promise.all([action('end'),action('end')])
+  check(endRace.filter(r=>r.status===200).length===1&&endRace.filter(r=>r.status===409).length===1,'concurrent synthetic end has one winner')
+  const ended=endRace.find(r=>r.status===200)!
+  check(ended.data.id===id&&ended.data.status==='ENDED'&&ended.data.simulated===true&&ended.data.recordingStatus==='AVAILABLE','exact synthetic replay acknowledgement')
+  const row=await db.liveBroadcast.findUniqueOrThrow({where:{id}})
+  check(row.status==='ENDED'&&row.streamKeyHash===null&&row.ingestUrl===null&&row.recordingUrl?.startsWith('simulated://'),'ended preview revokes test ingest')
+  check(!!(await db.playbackSession.findUniqueOrThrow({where:{id:session.id}})).revokedAt,'ending preview revokes playback sessions')
+  check((await db.event.findUniqueOrThrow({where:{id:eventId}})).status==='PUBLISHED','ending preview does not end the actual event')
+  check((await action('rotate-key')).status===409&&(await action('start')).status===409,'ended broadcast cannot rotate or restart')
+  console.log('BROADCAST_STUDIO_HTTP_SMOKE_PASS')
+ }finally{
+  if(fixtureIds.length)await db.auditLog.deleteMany({where:{entityType:'LiveBroadcast',entityId:{in:fixtureIds}}})
+  if(eventId)await db.event.delete({where:{id:eventId}})
+  await db.session.deleteMany({where:{id:{in:sessions}}})
+ }
+}
+main().catch(e=>{console.error(e instanceof Error?e.message:'Studio test failed');process.exitCode=1}).finally(()=>db.$disconnect())
