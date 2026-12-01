@@ -4,7 +4,7 @@ import {ActivityIndicator,AppState,FlatList,Pressable,RefreshControl,StyleSheet,
 import {useFocusEffect} from '@react-navigation/native'
 import {api,ApiClientError,formatDateTime,type NotificationItem} from '../api/client'
 import {useSession} from '../store/session'
-import {subscribeActivity} from '../lib/activity-signal'
+import {invalidateActivity,subscribeActivity} from '../lib/activity-signal'
 import {alertDestination,mergeAlerts,nextAlertCursor} from '../lib/notification-inbox'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 import {TileGlyph,mobileDesign} from '../ui/PremiumUI'
@@ -36,12 +36,12 @@ function Inbox({navigation}:NotificationsScreenProps){
  const showingOlderRef=useRef(false)
  const locked=useRef(false)
  const load=useCallback(async(before:string|null=null)=>{
-  if(locked.current)return
+  if(locked.current||!user?.id)return
   locked.current=true
   const current=++revision.current
   setLoading(true);setError('')
   try{
-   const result=await api.notifications.list(before)
+   const result=await api.notifications.list(before,user.id)
    if(current!==revision.current)return
    const next=nextAlertCursor(result,before)
    setRows(previous=>before===null?result.items:mergeAlerts(previous,result.items))
@@ -51,7 +51,7 @@ function Inbox({navigation}:NotificationsScreenProps){
   }finally{
    if(current===revision.current){setLoading(false);locked.current=false}
   }
- },[])
+ },[user?.id])
  useFocusEffect(useCallback(()=>{
   locked.current=false;setBusy(false);void load()
   const refresh=()=>{if(AppState.currentState==='active'&&!showingOlderRef.current&&!locked.current)void load()}
@@ -60,19 +60,19 @@ function Inbox({navigation}:NotificationsScreenProps){
   return()=>{unsubscribe();clearInterval(timer);revision.current++;locked.current=false}
  },[load,user?.id]))
  const mark=async(row?:NotificationItem)=>{
-  if(locked.current)return
+  if(locked.current||!user?.id)return
   locked.current=true;setBusy(true);setActionError('');setNotice('')
   const current=++revision.current
   let navigateAfter=false
   try{
    if(!row||!row.readAt){
-    const result=row?await api.notifications.mark(row.id):await api.notifications.markAll()
+    const result=row?await api.notifications.mark(row.id,user.id):await api.notifications.markAll(user.id)
     if(!result.ok)throw new Error('Read acknowledgement failed')
     if(current!==revision.current)return
     // Only a successful server acknowledgement changes the local read state.
     const readAt=new Date().toISOString()
     setRows(previous=>previous.map(item=>(!row||item.id===row.id)&&!item.readAt?{...item,readAt}:item))
-    setUnread(previous=>row?Math.max(0,previous-1):0);if(!row)setNotice('All notifications marked as read.')
+    setUnread(result.unread);invalidateActivity(user.id);if(!row)setNotice('All notifications marked as read.')
    }
    navigateAfter=true
   }catch(err){if(current===revision.current)setActionError(errorMessage(err))}

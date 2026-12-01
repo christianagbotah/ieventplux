@@ -130,8 +130,8 @@ export default function AppPortal() {
     const refresh = async () => {
       const current = ++revision
       try {
-        const data = await api.get<{ unread: number }>('/notifications?pageSize=1')
-        if (!active || current !== revision) return
+        const data = await api.get<{ unread: number }>('/notifications?pageSize=1&expectedUserId='+encodeURIComponent(notificationUserId))
+        if (!active || current !== revision || usePortal.getState().user?.id!==notificationUserId) return
         setUnread(data.unread)
         window.dispatchEvent(new Event('ievx:notifications-changed'))
       } catch { /* retain the last confirmed state while offline */ }
@@ -146,7 +146,7 @@ export default function AppPortal() {
     socket.on('disconnect', () => setRealtimeConnected(false))
     socket.on('room:denied', () => setRealtimeConnected(false))
     socket.on('notification', (payload: { id: string; title: string; body: string; type?:string }) => {
-      if (!active) return
+      if (!active || usePortal.getState().user?.id!==notificationUserId) return
       if (payload.id && !seen.has(payload.id)) {
         if (seen.size >= 500) seen.clear()
         seen.add(payload.id)
