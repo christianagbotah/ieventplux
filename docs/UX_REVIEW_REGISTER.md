@@ -112,3 +112,7 @@ Additional implementation: native Following, Notifications and Service enquiries
 ### Commerce and ticket pass
 
 Native purchase-request details and ticket wallet, web purchase-request details and cart updated. Marketplace 320px header failed the browser height budget (399px); scoped three-column action toolbar and single search row implemented without changing the 230px acceptance limit. Rerun required. No route marked visually accepted from source assertions alone.
+
+### Event and profile pass
+
+PR 321 merged after full engineering and responsive browser acceptance. Native event booking now precedes optional social/programme links, while live engagement remains above booking. Native profile image controls sit together in a compact section; web account header and profile form use less vertical space, and event details have a smaller hero and wrapping action row. Full visual/interaction acceptance for these changes is pending.

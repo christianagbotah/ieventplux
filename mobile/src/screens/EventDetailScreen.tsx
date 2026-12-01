@@ -225,30 +225,6 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
         {event.description ? <Text style={styles.description}>{event.description}</Text> : null}
       </View>
 
-      {publicLinks?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10}}>
-        <Pressable accessibilityRole="button" style={styles.publicAction} onPress={()=>void sharePublicEvent()}><Text style={styles.publicActionText}>Share event</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Download calendar file" style={styles.publicAction} onPress={()=>void downloadCalendar()}><Text style={styles.publicActionText}>Calendar (.ics)</Text></Pressable>
-      </View>:null}
-      <EventProgrammeSections event={event} onOpenProgramme={path => void openProgramme(path)} />
-
-      <View style={styles.engageSection}>
-        <SectionHeading title="Join the experience"/>
-        <View style={[styles.socialButtons, stackSocial && styles.socialButtonsStacked]}>
-          <SocialShortcut title="Group meetings" detail="Camera, mic & live rooms" kind="event" stacked={stackSocial}
-            accessibilityLabel="Open this event's group meeting and device permissions"
-            onPress={()=>navigation.navigate('MeetingAccess',{eventId:event.id})}/>
-          <SocialShortcut title="Conversations" detail="Discuss with your community" kind="organizer" stacked={stackSocial}
-            accessibilityLabel="Open event community discussions and replies"
-            onPress={()=>navigation.navigate('EventCommunity',{eventId:event.id,eventTitle:event.title,status:event.status,canManage})}/>
-          <SocialShortcut title="Find your people" detail="Opt-in attendee connections" kind="organizer" stacked={stackSocial}
-            accessibilityLabel="See private opt-in attendee network for this event"
-            onPress={()=>navigation.navigate('EventNetwork',{eventId:event.id,eventTitle:event.title})}/>
-          <SocialShortcut title="Awards & voting" detail="Celebrate your favorites" kind="spark" stacked={stackSocial}
-            accessibilityLabel="View award nominees and cast a free supporter vote"
-            onPress={()=>navigation.navigate('EventCompetitions',{eventId:event.id,eventTitle:event.title})}/>
-        </View>
-      </View>
-
       <EventLiveEngagement eventId={event.id} eventStatus={event.status} onSignIn={()=>navigation.navigate('Login')} onReveal={revealEngagement}/>
       <EventDemandCard key={event.id} event={event} canManage={canManage} />
       <View style={styles.ticketsHeading}><SectionHeading title="Tickets & entry"/></View>
@@ -289,6 +265,30 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
       <Text style={styles.footnote}>
         Paid checkout opens securely in your browser. Tickets appear once payment is confirmed.
       </Text>
+
+      {publicLinks?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10}}>
+        <Pressable accessibilityRole="button" style={styles.publicAction} onPress={()=>void sharePublicEvent()}><Text style={styles.publicActionText}>Share event</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Download calendar file" style={styles.publicAction} onPress={()=>void downloadCalendar()}><Text style={styles.publicActionText}>Calendar (.ics)</Text></Pressable>
+      </View>:null}
+      <EventProgrammeSections event={event} onOpenProgramme={path => void openProgramme(path)} />
+
+      <View style={styles.engageSection}>
+        <SectionHeading title="Join the experience"/>
+        <View style={[styles.socialButtons, stackSocial && styles.socialButtonsStacked]}>
+          <SocialShortcut title="Group meetings" detail="Camera, mic & live rooms" kind="event" stacked={stackSocial}
+            accessibilityLabel="Open this event's group meeting and device permissions"
+            onPress={()=>navigation.navigate('MeetingAccess',{eventId:event.id})}/>
+          <SocialShortcut title="Conversations" detail="Discuss with your community" kind="organizer" stacked={stackSocial}
+            accessibilityLabel="Open event community discussions and replies"
+            onPress={()=>navigation.navigate('EventCommunity',{eventId:event.id,eventTitle:event.title,status:event.status,canManage})}/>
+          <SocialShortcut title="Find your people" detail="Opt-in attendee connections" kind="organizer" stacked={stackSocial}
+            accessibilityLabel="See private opt-in attendee network for this event"
+            onPress={()=>navigation.navigate('EventNetwork',{eventId:event.id,eventTitle:event.title})}/>
+          <SocialShortcut title="Awards & voting" detail="Celebrate your favorites" kind="spark" stacked={stackSocial}
+            accessibilityLabel="View award nominees and cast a free supporter vote"
+            onPress={()=>navigation.navigate('EventCompetitions',{eventId:event.id,eventTitle:event.title})}/>
+        </View>
+      </View>
 
       {canManage ? (
         <Pressable
@@ -368,16 +368,16 @@ const baseStyles=StyleSheet.create({
   eventHeading:{marginTop:10},eventBadges:{flexDirection:'row',flexWrap:'wrap',gap:8},
   statusBadge:{backgroundColor:mobileDesign.mintSoft,borderRadius:12,paddingHorizontal:9,paddingVertical:5},
   statusBadgeText:{fontSize:11,fontWeight:'700',color:mobileDesign.emerald,letterSpacing:.4},
-  modeBadge:{backgroundColor:'#eff2f8',borderRadius:12,paddingHorizontal:12,paddingVertical:8},
+  modeBadge:{backgroundColor:'#eff2f8',borderRadius:9,paddingHorizontal:9,paddingVertical:5},
   modeBadgeText:{fontSize:11,fontWeight:'700',color:mobileDesign.inkMuted,letterSpacing:.3},
   title:{marginTop:6,fontSize:22,lineHeight:28,fontWeight:'700',color:mobileDesign.ink,letterSpacing:-1},
-  publicAction:{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:'#fff'},publicActionText:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},
+  publicAction:{flexGrow:1,minHeight:44,justifyContent:'center',alignItems:'center',paddingHorizontal:10,borderRadius:10},publicActionText:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},
   eventOrganizer:{marginTop:7,fontSize:13,color:mobileDesign.inkMuted,lineHeight:19},organizerName:{fontWeight:'700',color:mobileDesign.emerald},
   infoCard:{marginTop:10,backgroundColor:'#fff',borderRadius:12,paddingHorizontal:10,paddingVertical:6,borderWidth:1,borderColor:mobileDesign.border,
     shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:13,shadowOffset:{width:0,height:7},elevation:2},
-  infoRow:{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:8},
-  infoIcon:{width:37,fontSize:23,fontWeight:'700',color:mobileDesign.emerald,textAlign:'center'},
-  infoBody:{flex:1,gap:4},infoLabel:{fontSize:11,color:mobileDesign.inkMuted,fontWeight:'700',letterSpacing:.3},
+  infoRow:{flexDirection:'row',alignItems:'center',gap:6,paddingVertical:5},
+  infoIcon:{width:28,fontSize:20,fontWeight:'700',color:mobileDesign.emerald,textAlign:'center'},
+  infoBody:{flex:1,minWidth:0,gap:2},infoLabel:{fontSize:11,color:mobileDesign.inkMuted,fontWeight:'700',letterSpacing:.3},
   infoValue:{fontSize:14,color:mobileDesign.ink,fontWeight:'700',lineHeight:20},infoSub:{fontSize:12,color:mobileDesign.inkMuted,lineHeight:18},
   infoDivider:{height:1,backgroundColor:mobileDesign.border},
   meta:{marginTop:4,color:mobileDesign.inkMuted,fontSize:14},
@@ -393,7 +393,7 @@ const baseStyles=StyleSheet.create({
   ticketsHeading:{marginTop:16},sectionTitle:{fontSize:18,fontWeight:'700',color:mobileDesign.ink},
   ticketRow:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,padding:10,marginBottom:8,
     shadowColor:mobileDesign.shadow,shadowOpacity:.045,shadowRadius:12,shadowOffset:{width:0,height:7},elevation:1},
-  ticketMain:{flexDirection:'row',alignItems:'flex-start',gap:12},ticketInfo:{flex:1},
+  ticketMain:{flexDirection:'row',alignItems:'flex-start',gap:8},ticketInfo:{flex:1,minWidth:0},
   ticketName:{fontSize:15,fontWeight:'700',color:mobileDesign.ink,lineHeight:21},ticketDescription:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted,marginTop:5},
   ticketTypeBadge:{backgroundColor:mobileDesign.mintSoft,paddingHorizontal:9,paddingVertical:6,borderRadius:10},
   ticketTypeBadgeText:{fontSize:14,color:mobileDesign.emerald,fontWeight:'700',letterSpacing:.4},
