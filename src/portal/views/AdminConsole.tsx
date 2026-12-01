@@ -5,6 +5,8 @@ import {
   Search, ShieldCheck, Users, Building2, CalendarDays, Flag, Percent, CreditCard, Wallet, RotateCw, Bell, ScrollText, Plug, Settings2, Landmark, Loader2, Check, X, Play, Tags, Church, Music, Presentation, Wrench, Code2, Heart, Users as UsersIcon, Sparkles, PartyPopper, Activity, Calendar, Trash2, Pencil, Plus, HeartPulse, Database, ShieldAlert, Archive, TrendingUp,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useConfirm } from '@/components/ui/confirm-dialog-provider'
+import { moderationStatus } from '@/server/moderation-decision-policy'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -628,32 +630,62 @@ function EventsAdmin() {
 }
 
 function Moderation() {
+  const account=usePortal(s=>s.user)
+  if(!account||!['MODERATOR','SUPER_ADMIN'].includes(account.role))return <EmptyState title="Moderator access required" description="Only authorized moderators can review private reports."/>
+  return <ModerationWorkspace key={account.id} owner={account.id}/>
+}
+function ModerationWorkspace({owner}:{owner:string}) {
   const { toast } = useToast()
+  const confirm=useConfirm()
+  const active=useRef(false),lock=useRef(false),revision=useRef(0)
+  const current=()=>active.current&&usePortal.getState().user?.id===owner
+  const [notes,setNotes]=useState<Record<string,string>>({})
+  const [error,setError]=useState('')
+  const [loading,setLoading]=useState(true)
+  const [data,setData]=useState<{items:{id:string;targetType:string;targetId:string;reason:string;details?:string|null;status:string;createdAt:string;reporter?:{displayName:string}|null;actions:string[]}[]}|null>(null)
   const [evidence,setEvidence]=useState<{reportId:string;message:{body:string;createdAt:string;removedAt:string|null;sender:{displayName:string};attachment?:{filename:string;mime:string;size:number}|null}}|null>(null)
   const [reviewBusy,setReviewBusy]=useState<string|null>(null)
   const viewMessage=async(id:string)=>{
-    setReviewBusy(id);setEvidence(null)
-    try{const result=await api.get<{message:{body:string;createdAt:string;removedAt:string|null;sender:{displayName:string};attachment?:{filename:string;mime:string;size:number}|null}}>(`/admin/moderation/${id}/message`);setEvidence({reportId:id,message:result.message})}
+    if(lock.current||!current())return;lock.current=true;setReviewBusy(id);setEvidence(null)
+    try{const result=await api.get<{message:{body:string;createdAt:string;removedAt:string|null;sender:{displayName:string};attachment?:{filename:string;mime:string;size:number}|null}}>(`/admin/moderation/${id}/message`);if(current())setEvidence({reportId:id,message:result.message})}
     catch(err){toast({description:err instanceof ApiClientError?err.message:'Could not view reported message.',variant:'destructive'})}
-    finally{setReviewBusy(null)}
+    finally{lock.current=false;if(current())setReviewBusy(null)}
   }
-  const [data, reload, loading] = useAdmin<{ items: { id: string; targetType: string; targetId: string; reason: string; details?: string | null; status: string; createdAt: string; reporter?: { displayName: string; email: string } | null }[] }>('/admin/moderation')
-
+  const reload=useCallback(async()=>{
+    const rev=++revision.current
+    setLoading(true);setError('');setEvidence(null)
+    try{const result=await api.get<NonNullable<typeof data>>('/admin/moderation');if(current()&&rev===revision.current)setData(result)}
+    catch(err){if(current()&&rev===revision.current){setData(null);setError(err instanceof Error?err.message:'Could not load reports.')}}
+    finally{if(current()&&rev===revision.current)setLoading(false)}
+  },[owner])
+  useEffect(()=>{active.current=true;void reload();return()=>{active.current=false;revision.current++}},[reload])
   const action = async (id: string, act: string) => {
+    const report=data?.items.find(r=>r.id===id)
+    if(!report?.actions.includes(act)||lock.current||!current())return
+    const note=(notes[id]??'').trim()
+    const impact=act==='REMOVE_CONTENT'||act==='SUSPEND_USER'
+    if(impact&&note.length<10){setError('Enter a review reason of at least 10 characters.');return}
+    lock.current=true;setReviewBusy(id);setError('')
     try {
-      await api.post(`/admin/moderation/${id}/action`, { action: act })
+      if(!await confirm({title:humanize(act)+'?',description:'Apply this decision to the selected '+humanize(report.targetType)+' report. '+(impact?'Reason: '+note:'The decision will be recorded in the audit log.'),tone:impact?'danger':'normal',confirmLabel:'Confirm decision'})||!current())return
+      const result=await api.post<{status:string}>(`/admin/moderation/${id}/action`, { action:act,note,expectedUserId:owner })
+      if(!current())return
+      if(result.status!==moderationStatus(act))throw Error('Decision was not confirmed. Refresh the queue.')
       setEvidence(null)
-      toast({ title: `Report ${act === 'DISMISS' ? 'dismissed' : act==='REVIEWING'?'under review':'actioned'}` })
-      reload()
+      setNotes(prev=>{const next={...prev};delete next[id];return next})
+      toast({ title: 'Report '+humanize(result.status) })
+      await reload()
     } catch (err) {
-      toast({ description: err instanceof ApiClientError ? err.message : 'Action failed.', variant: 'destructive' })
-    }
+      if(current())setError(err instanceof Error?err.message:'Action failed.')
+    }finally{lock.current=false;if(current())setReviewBusy(null)}
   }
 
   if (loading) return <AdminLoader label="Loading reports…" />
-  if (!data || data.items.length === 0) return <EmptyState title="No open reports" description="User reports on events, comments, broadcasts and private messages land here." />
+  if (!data) return <div className="space-y-2"><p role="alert" className="text-destructive text-sm">{error||'Report queue unavailable.'}</p><Button onClick={()=>void reload()}>Retry</Button></div>
+  if (data.items.length === 0) return <EmptyState title="No open reports" description="User reports on events, comments, broadcasts and private messages land here." />
   return (
     <div className="space-y-3">
+      <Button variant="outline" disabled={!!reviewBusy} onClick={()=>void reload()}>Refresh report queue</Button>{error&&<p role="alert" className="text-destructive text-sm">{error}</p>}
       {data.items.map((r) => (
         <Card key={r.id} className="rounded-2xl">
           <CardContent className="space-y-2 p-4">
@@ -669,11 +701,11 @@ function Moderation() {
               <Button size="sm" variant="outline" disabled={!!reviewBusy} onClick={()=>evidence?.reportId===r.id?setEvidence(null):void viewMessage(r.id)}>{evidence?.reportId===r.id?'Hide message':reviewBusy===r.id?'Loading…':'View reported message'}</Button>
               {evidence?.reportId===r.id&&<div className="space-y-1"><p className="text-xs font-semibold">{evidence.message.sender.displayName} · {relative(evidence.message.createdAt)}</p><p className="whitespace-pre-wrap break-words text-sm">{evidence.message.body}</p>{evidence.message.attachment&&<a className="block text-sm underline" href={'/api/v1/admin/moderation/'+encodeURIComponent(r.id)+'/attachment'}>Download reported attachment (review carefully)</a>}</div>}
             </div>}
+            <p className="text-xs text-muted-foreground">Status: {humanize(r.status)}</p>
+            <Label htmlFor={'moderation-note-'+r.id}>Review reason (required for removal or suspension)</Label>
+            <Textarea id={'moderation-note-'+r.id} value={notes[r.id]??''} onChange={e=>setNotes(prev=>({...prev,[r.id]:e.target.value}))} maxLength={500} disabled={!!reviewBusy} placeholder="Record a concise, factual review reason."/>
             <div className="flex flex-wrap gap-1.5 pt-1">
-              {r.targetType==='DIRECT_MESSAGE'&&<Button size="sm" variant="outline" className="rounded-full" disabled={r.status==='REVIEWING'} onClick={()=>void action(r.id,'REVIEWING')}>Mark reviewing</Button>}
-              <Button size="sm" variant="destructive" className="rounded-full" onClick={() => void action(r.id, 'REMOVE_CONTENT')}>Remove content</Button>
-              <Button size="sm" variant="outline" className="rounded-full" onClick={() => void action(r.id, 'SUSPEND_USER')}>Suspend user</Button>
-              <Button size="sm" variant="ghost" className="rounded-full" onClick={() => void action(r.id, 'DISMISS')}>Dismiss</Button>
+              {r.actions.map(act=><Button key={act} size="sm" variant={act==='REMOVE_CONTENT'||act==='SUSPEND_USER'?'destructive':'outline'} className="rounded-full" disabled={!!reviewBusy} onClick={()=>void action(r.id,act)}>{humanize(act)}</Button>)}
             </div>
           </CardContent>
         </Card>
