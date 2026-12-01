@@ -748,7 +748,7 @@ export type DriverAssignment={id:string;state:string;expiresAt:string;isExpired:
 export type CharterPlan={id:string;title:string;origin:ServiceArea;destination:ServiceArea;departureAt:string;returnAt:string|null;passengers:number;state:string;capacityEstimate:{illustrativeSeats:number;vehicles:number}[]}
 export type CharterDraft={title:string;originAreaId:string;destinationAreaId:string;departureAt:string;returnAt:string|null;passengers:number;requestKey:string}
 export type TransportRouteDraft={id:string;label:string;origin:ServiceArea;destination:ServiceArea;departureMinute:number;operatingDays:number[];estimatedMinutes:number;state:string}
-export type DepartureDraft={id:string;state:string;departureAt:string;arrivalAt:string;allocatedSeats:number;route:{label:string};vehicle:{label:string;passengerSeats:number}}
+export type DepartureDraft={id:string;routeId:string;vehicleId:string;state:string;departureAt:string;arrivalAt:string;allocatedSeats:number;route:{label:string};vehicle:{label:string;passengerSeats:number}}
 export interface PersonalMeeting {id:string;hostId:string;title:string;visibility:'PUBLIC'|'PRIVATE';kind:'VOICE'|'VIDEO';status:'SCHEDULED'|'LIVE'|'ENDED';host:{id:string;displayName:string};createdAt:string;scheduledAt?:string|null;durationMinutes?:number;seriesId?:string|null;waitingRoom?:boolean}
 export interface PersonalMeetingDetail {meeting:PersonalMeeting;access:{canView:boolean;canManage:boolean;canJoin:boolean;waitingStatus?:string}}
 export interface MeetingContact {id:string;displayName:string}
@@ -767,9 +767,9 @@ export const api = {
     action:<T>(expectedUserId:string,action:string,body:Record<string,unknown>={})=>request<T>('POST','/personal-meetings',{...body,action,expectedUserId}),
   },
   transportDepartures:{
-    list:(id:string)=>request<{items:DepartureDraft[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/departures'),
-    create:(id:string,body:{routeId:string;vehicleId:string;date:string;allocatedSeats:number})=>request<{item:DepartureDraft}>('POST','/service-providers/'+encodeURIComponent(id)+'/departures',body),
-    cancel:(id:string,departureId:string)=>request<{state:string}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/departures/'+encodeURIComponent(departureId),{action:'CANCEL'}),
+    list:(id:string,owner:string)=>request<{items:DepartureDraft[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/departures?expectedUserId='+encodeURIComponent(owner)),
+    create:(id:string,body:{routeId:string;vehicleId:string;date:string;allocatedSeats:number},owner:string)=>request<{item:DepartureDraft;bookingEnabled:boolean;dispatchEnabled:boolean}>('POST','/service-providers/'+encodeURIComponent(id)+'/departures?expectedUserId='+encodeURIComponent(owner),body),
+    cancel:(id:string,departureId:string,owner:string)=>request<{id:string;state:string}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/departures/'+encodeURIComponent(departureId)+'?expectedUserId='+encodeURIComponent(owner),{action:'CANCEL'}),
   },
   transportRoutes:{
     list:(id:string)=>request<{items:TransportRouteDraft[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/transport-routes'),
