@@ -42,10 +42,12 @@ function Review({owner,orgId}:{owner:string;orgId:string}){
   if(!data?.enabled||loading||busy||picker.current||!active.current)return
   picker.current=true;const rev=revision.current;setError('');setNotice('')
   try{
-   const module=await import('expo-document-picker')
-   const result=await module.getDocumentAsync({type:['video/mp4','video/webm'],multiple:false,copyToCacheDirectory:true})
+   const documentPicker=await import('expo-document-picker')
+   const result=await documentPicker.getDocumentAsync({type:['video/mp4','video/webm'],multiple:false,copyToCacheDirectory:true})
    if(result.canceled)return
-   const a=result.assets[0],candidate={uri:a.uri,name:a.name,mimeType:a.mimeType??'',size:a.size??0}
+   const a=result.assets[0]
+   if(!a)return
+   const candidate={uri:a.uri,name:a.name,mimeType:a.mimeType??'',size:a.size??0}
    if(!active.current||rev!==revision.current||!validCreatorVideo(candidate,data.maxBytes,FileSystem.cacheDirectory)){await remove(candidate);if(active.current&&rev===revision.current)setError('Choose a supported MP4 or WebM video within the stated size limit.');return}
    discard();picked.current=candidate;setFile(candidate);clearConsent()
   }catch{if(active.current&&rev===revision.current)setError('Video selection unavailable.')}
