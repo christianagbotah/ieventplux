@@ -41,7 +41,8 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
     const { id } = await ctx.params
     const user = await requireUser()
-    const body = await readJson<{ action?: string }>(req)
+    const body = await readJson<{ action?: string; expectedUserId?:string }>(req)
+    if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.forbidden('Your account changed. Sign in again before transferring a ticket.')
     const ticket = await db.ticket.findUnique({ where: { id } })
     if (!ticket) throw errors.notFound('Ticket not found.')
     if (ticket.userId !== user.id) throw errors.forbidden('Only the ticket holder can transfer it.')
