@@ -44,4 +44,38 @@ class PlannerTests(unittest.TestCase):
         self.selection['active']['unit-web']['name']='../web-eeeeeee-20261128'
         with self.assertRaises(ValueError):p.propose(self.old,self.selection,self.root)
 
+    def test_explicit_durable_candidates_only(self):
+        candidate = dict(item('worker','f'*40),durable=True)
+        self.selection['reviewed_candidates'] = [candidate]
+        out = p.propose(self.old,self.selection,self.root)
+        self.assertIn(candidate,out['candidates'])
+        self.assertNotIn('reviewed_candidates',out)
+        for invalid in (dict(candidate,durable=False),dict(item('worker','a'*40),durable=True),self.old['candidates'][0]):
+            self.selection['reviewed_candidates'] = [invalid]
+            with self.assertRaises(ValueError): p.propose(self.old,self.selection,self.root)
+    def test_acceptance_is_bound_to_exact_runtime_set(self):
+        plan = p.propose(self.old,self.selection,self.root)
+        receipt = {k:copy.deepcopy(plan[k]) for k in ('active','rollback')}
+        receipt.update(deployment_verified=True,database_compatibility_passed=True,isolated_rollback_passed=True,evidence_id='isolated-acceptance-001')
+        p.validate_acceptance(plan,receipt)
+        for key in ('deployment_verified','database_compatibility_passed','isolated_rollback_passed'):
+            bad = dict(receipt,**{key:False})
+            with self.assertRaises(ValueError): p.validate_acceptance(plan,bad)
+        bad = copy.deepcopy(receipt)
+        bad['rollback'][0]['sha'] = 'f'*40
+        with self.assertRaises(ValueError): p.validate_acceptance(plan,bad)
+    def test_atomic_activation_checks_previous_state(self):
+        import json
+        from unittest.mock import patch
+        manifest = self.root / 'manifest.json'
+        manifest.write_text(json.dumps(self.old))
+        manifest.chmod(0o600)
+        plan = p.propose(self.old,self.selection,self.root)
+        with patch.object(p,'private_json',side_effect=lambda path:json.loads(Path(path).read_text())):
+            p.activate_manifest(manifest,plan,self.old)
+            self.assertEqual(json.loads(manifest.read_text()),plan)
+            self.assertEqual(manifest.stat().st_mode & 0o777,0o600)
+            with self.assertRaises(ValueError): p.activate_manifest(manifest,self.old,self.old)
+            self.assertEqual(json.loads(manifest.read_text()),plan)
+
 if __name__=='__main__':unittest.main(verbosity=2)
