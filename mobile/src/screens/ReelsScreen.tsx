@@ -3,7 +3,7 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,AppState,FlatList,Pressable,RefreshControl,Share,StyleSheet,Text,View,useWindowDimensions,type ViewToken} from 'react-native'
 import {api,formatDate,type NativeEventClip} from '../api/client'
-import {useIsFocused} from '@react-navigation/native'
+import {useFocusEffect,useIsFocused} from '@react-navigation/native'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 import {VerifiedReelMedia} from '../components/VerifiedReelMedia'
 import {trustedReelVideoUrl} from '../lib/reel-playback'
@@ -32,15 +32,24 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
   const reactionLock=useRef(false),reactionRevision=useRef(0)
   const [reacted,setReacted]=useState<Record<string,boolean>>({})
   const [reactionBusy,setReactionBusy]=useState<string|null>(null)
+  const controller=useRef<AbortController|null>(null)
   const load=useCallback(async()=>{
-    try{const result=await api.discovery.reels();setClips(result.clips);setError('')}
-    catch{setError('Event previews are unavailable. Pull down to retry.')}
-    finally{setBusy(false);setRefreshing(false)}
+    controller.current?.abort()
+    const request=new AbortController();controller.current=request
+    setBusy(true);setError('')
+    try{const result=await api.discovery.reels(request.signal);if(!request.signal.aborted)setClips(result.clips)}
+    catch{if(!request.signal.aborted){setClips([]);setVisibleClipId(null);setError('Event previews are unavailable. Pull down to retry.')}}
+    finally{if(!request.signal.aborted){setBusy(false);setRefreshing(false)}}
   },[])
-  useEffect(()=>{void load()},[load])
-  useEffect(()=>{const sub=AppState.addEventListener('change',state=>setAppActive(state==='active'));return()=>sub.remove()},[])
+  useFocusEffect(useCallback(()=>{
+    void load()
+    const timer=setInterval(()=>{if(AppState.currentState==='active')void load()},60000)
+    const sub=AppState.addEventListener('change',state=>{setAppActive(state==='active');if(state==='active')void load();else{controller.current?.abort();setClips([]);setVisibleClipId(null)}})
+    return()=>{controller.current?.abort();clearInterval(timer);sub.remove();setClips([]);setVisibleClipId(null)}
+  },[load]))
   useEffect(()=>{reactionRevision.current++;reactionLock.current=false;setReacted({});setReactionBusy(null);setActionError('')},[user?.id])
   const like=async(clip:NativeEventClip)=>{
+    if(busy||error)return
     if(status!=='authenticated')return navigation.navigate('Login')
     if(reactionLock.current||reacted[clip.id])return
     reactionLock.current=true;const revision=reactionRevision.current;setReactionBusy(clip.id);setActionError('')
@@ -49,6 +58,7 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
     finally{if(revision===reactionRevision.current){reactionLock.current=false;setReactionBusy(null)}}
   }
   const share=async(clip:NativeEventClip)=>{
+    if(busy||error)return
     try{await Share.share({message:clip.event.title+'\n'+eventWebUrl(clip.event.slug)})}
     catch{setActionError('Could not open the share sheet. Try again.')}
   }
@@ -72,7 +82,7 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
       <Pressable style={styles.explore} accessibilityRole="button" onPress={()=>navigation.navigate('Discover')}><Text style={styles.exploreText}>Explore real events  →</Text></Pressable>
     </View>:null}
     renderItem={({item})=><View style={[styles.card,{minHeight:cardHeight}]}>
-      <VerifiedReelMedia clip={item} active={focused&&appActive&&visibleClipId===item.id}/>
+      <VerifiedReelMedia clip={item} active={focused&&appActive&&!busy&&!error&&visibleClipId===item.id}/>
       <View style={styles.shade} pointerEvents="none"/>
       <View style={styles.top} pointerEvents="box-none"><View style={styles.chip}><Text style={styles.chipText}>{trustedReelVideoUrl(item.url)?'▶  APPROVED VIDEO':'✦  EVENT STORY'}</Text></View>
         <Text style={styles.topBrand}>iEventPlux</Text></View>
@@ -88,7 +98,7 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
         <Text style={styles.eventName} numberOfLines={2}>{item.event.title}</Text>
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" accessibilityLabel={'Love preview of '+item.event.title}
-            disabled={reactionBusy===item.id||Boolean(reacted[item.id])} onPress={()=>void like(item)} style={styles.actionButton}>
+            disabled={busy||reactionBusy===item.id||Boolean(reacted[item.id])} onPress={()=>void like(item)} style={styles.actionButton}>
             <Text style={styles.actionSymbol}>{reacted[item.id]?'♥':'♡'}</Text><Text style={styles.actionText}>{reacted[item.id]?'Loved':'Love'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={'Share event '+item.event.title}
