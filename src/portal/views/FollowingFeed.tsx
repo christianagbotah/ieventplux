@@ -100,19 +100,19 @@ function FollowingTimeline() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-9">
-      <div className="mb-7 flex flex-wrap items-start justify-between gap-3">
+    <div className="mx-auto max-w-6xl px-3 py-3 sm:px-5 sm:py-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary"><Globe2 className="size-4" /> Events and communities worldwide</p>
-          <h1 className="mt-2 flex items-center gap-2 text-2xl font-extrabold sm:text-3xl"><UsersRound className="size-7 text-primary" /> Following</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">New events and announcements from organizers you follow. Private gatherings and unrelated promotions never appear here.</p>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Globe2 className="size-3.5" /> Public updates only</p>
+          <h1 className="mt-1 flex items-center gap-2 text-xl font-bold sm:text-2xl"><UsersRound className="size-7 text-primary" /> Following</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Events and announcements from organizers you follow. Private gatherings never appear here.</p>
         </div>
         <Button variant="outline" size="sm" className="min-h-10 rounded-full" disabled={loading} onClick={() => void load(null)}>
           {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Refresh
         </Button>
       </div>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <section className="min-w-0 space-y-4" aria-label="Your Following timeline" aria-busy={loading}>
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <section className="min-w-0 space-y-3" aria-label="Your Following timeline" aria-busy={loading}>
           {items === null && !error && Array.from({ length: 2 }, (_, i) => <div key={i} className="rounded-2xl border bg-card p-4"><EventCardSkeleton /></div>)}
           {error && <div className="rounded-2xl border border-destructive/30 p-4" role="alert">
             <p className="text-sm">{error}</p>
@@ -128,7 +128,7 @@ function FollowingTimeline() {
             </p>
             <Button className="mt-5" onClick={() => navigate('/')}>Discover organizers <ArrowRight className="ml-2 size-4" /></Button>
           </section>}
-          {items?.map((item) => <article key={item.kind + ':' + item.id} className="min-w-0 overflow-hidden rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
+          {items?.map((item) => <article key={item.kind + ':' + item.id} className="min-w-0 overflow-hidden rounded-xl border border-border/70 bg-card p-3 sm:p-4">
             <div className="flex min-w-0 items-start gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 {item.kind === 'UPDATE' ? <Megaphone className="size-5" /> : <CalendarDays className="size-5" />}

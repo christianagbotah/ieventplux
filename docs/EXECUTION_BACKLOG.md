@@ -309,3 +309,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Cross-store buyer/seller activity, explicit request tracking and private bounded history API; CI and staging acceptance pending. Payment collection, confirmed order and delivery not enabled.
 
 - [ ] Compact native Shop & discover and personal meeting lobby: prioritize discovery/join, combine related navigation, collapse contact invitations, fix themed waiting-room and seller text; validate Android visual acceptance and publish combined QA APK.
+
+- [ ] Full route-by-route native and web UX audit and implementation, including shared components and per-route visual/workflow acceptance: [UX review register](UX_REVIEW_REGISTER.md). First pass: compact marketplace/meetings/services, settings and navigation; continue all remaining routes.

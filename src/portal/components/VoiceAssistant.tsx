@@ -187,7 +187,7 @@ function Concierge({owner}:{owner:string}){
     // previously opened panel, offer a functional search path and dismissal.
     if (!assistantOpen) return null
     return (
-      <div className="fixed inset-x-3 bottom-20 z-40 rounded-2xl border border-border bg-card p-4 shadow-xl md:inset-x-auto md:right-5 md:bottom-6 md:w-[360px]" role="dialog" aria-label="Event guide availability">
+      <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-border bg-card p-4 shadow-xl lg:inset-x-auto lg:right-5 lg:bottom-6 lg:w-[360px]" role="dialog" aria-label="Event guide availability">
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm font-bold">iEventPlux event guide</p>
           <Button variant="ghost" size="icon" aria-label="Close event guide" onClick={() => setAssistantOpen(false)}><X className="size-4" /></Button>
@@ -205,7 +205,7 @@ function Concierge({owner}:{owner:string}){
       <button
         aria-label="Open AI voice concierge"
         onClick={() => setAssistantOpen(true)}
-        className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3 z-40 flex h-11 w-11 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-[transform,opacity] duration-200 hover:scale-105 ievx-press md:bottom-6 md:opacity-100 ${inputFocused ? 'pointer-events-none scale-75 opacity-0' : 'opacity-100'}`}
+        className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3 z-40 flex h-11 w-11 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-[transform,opacity] duration-200 hover:scale-105 ievx-press lg:bottom-6 lg:opacity-100 ${inputFocused ? 'pointer-events-none scale-75 opacity-0' : 'opacity-100'}`}
         tabIndex={inputFocused ? -1 : 0}
       >
         <Sparkles className="size-5 sm:size-6" aria-hidden />
@@ -218,7 +218,7 @@ function Concierge({owner}:{owner:string}){
   }
 
   return (
-    <div className="fixed inset-x-3 bottom-16 z-40 md:inset-x-auto md:right-5 md:bottom-5 md:w-[400px] ievx-scale" role="dialog" aria-label="AI voice concierge">
+    <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 lg:inset-x-auto lg:right-5 lg:bottom-5 lg:w-[400px] ievx-scale" role="dialog" aria-label="AI voice concierge">
       <div className="ievx-glass overflow-hidden rounded-2xl border border-border/70 shadow-2xl">
         <div className="flex items-center justify-between bg-primary px-4 py-3 text-primary-foreground">
           <div className="flex items-center gap-2">

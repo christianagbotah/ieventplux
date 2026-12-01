@@ -33,7 +33,7 @@ function TabIcon({ name, selected, dark=false }: { name: IconName; selected: boo
 export function AppTabBar({ active, onSelect, dark=false }: { active: MainTabRoute; onSelect: (route: MainTabRoute) => void; dark?:boolean }) {
   const insets = useSafeAreaInsets()
   const {fontScale,width}=useWindowDimensions()
-  const expanded=fontScale>=1.4||width<310
+  const expanded=fontScale>=1.3||width<340
   return <View style={[styles.outer, dark&&{backgroundColor:darkSurface.card,borderColor:darkSurface.border}, expanded&&styles.outerExpanded, { paddingBottom: Math.max(insets.bottom, 4) }]} accessibilityRole="tablist">
     {MAIN_TABS.map(tab => {
       const selected = tab.route === active
@@ -43,7 +43,7 @@ export function AppTabBar({ active, onSelect, dark=false }: { active: MainTabRou
         <View style={[styles.iconBox, selected && styles.selectedIcon,tab.route==='CreateHub'&&styles.createIcon]}>
           <TabIcon name={tab.icon} selected={selected} dark={dark}/>
         </View>
-        <Text allowFontScaling style={[styles.label, selected && styles.selectedLabel,dark&&{color:selected?darkSurface.accent:darkSurface.muted}]}>{tab.label}</Text>
+        <Text allowFontScaling numberOfLines={expanded?2:1} adjustsFontSizeToFit={!expanded} minimumFontScale={0.85} style={[styles.label, selected && styles.selectedLabel,dark&&{color:selected?darkSurface.accent:darkSurface.muted}]}>{tab.label}</Text>
         <View style={[styles.indicator,selected&&styles.indicatorActive]}/>
       </Pressable>
     })}
@@ -59,11 +59,11 @@ const styles = StyleSheet.create({
   },
   outerExpanded:{flexWrap:'wrap'},
   tabExpanded:{flex:0,width:'33.333%'},
-  tab:{flex:1,minHeight:48,alignItems:'center',justifyContent:'center',gap:2,paddingHorizontal:1},
+  tab:{flex:1,minWidth:0,minHeight:48,alignItems:'center',justifyContent:'center',gap:2,paddingHorizontal:1},
   iconBox:{height:25,minWidth:32,alignItems:'center',justifyContent:'center',borderRadius:14},
   selectedIcon:{backgroundColor:'transparent'},
   createIcon:{backgroundColor:theme.colors.primary,minWidth:31,height:28,borderRadius:14},
-  label:{fontSize:11,lineHeight:15,textAlign:'center',fontWeight:'600',color:theme.colors.textMuted,letterSpacing:-.1},
+  label:{maxWidth:"100%",fontSize:11,lineHeight:15,textAlign:'center',fontWeight:'600',color:theme.colors.textMuted,letterSpacing:-.1},
   selectedLabel:{color:theme.colors.primaryDark,fontWeight:'700'},
   indicator:{height:2,width:12,borderRadius:2,backgroundColor:'transparent'},
   indicatorActive:{backgroundColor:theme.colors.primary},
