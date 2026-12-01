@@ -95,6 +95,7 @@ export async function processScan(req: ScanRequest): Promise<ScanResult> {
 
   const ticket = await db.ticket.findUnique({ where: { id: ticketId }, include: { ticketType: true } })
   if (!ticket) return { result: 'INVALID', detail: 'Ticket not found.' }
+  if(!isSameScanCredential(req.payload,ticket,verifyTicketSignature))return {result:'INVALID',detail:'Ticket credential has changed. Ask the holder to refresh their pass.'}
   if (ticket.eventId !== req.eventId) {
     await db.admissionScan.create({
       data: { ticketId: ticket.id, eventId: req.eventId, scannerId: req.scannerId, deviceSessionId: req.deviceSessionId ?? null, result: 'INVALID', source: req.source ?? 'ONLINE', clientScanId: req.clientScanId, note: 'Ticket belongs to another event' },
@@ -109,7 +110,7 @@ export async function processScan(req: ScanRequest): Promise<ScanResult> {
     return await db.$transaction(async (tx): Promise<ScanResult> => {
       const admittedAt = new Date()
       const changed = await tx.ticket.updateMany({
-        where: { id: ticket.id, eventId: req.eventId, status: 'VALID' },
+        where: { id: ticket.id, eventId: req.eventId, status: 'VALID', code:ticket.code },
         data: { status: 'CHECKED_IN', checkedInAt: admittedAt, checkedInBy: req.scannerId },
       })
 
@@ -141,9 +142,10 @@ export async function processScan(req: ScanRequest): Promise<ScanResult> {
       // never overwrite the winner's checkedInAt/checkedInBy.
       const current = await tx.ticket.findUniqueOrThrow({
         where: { id: ticket.id },
-        select: { status: true, checkedInAt: true },
+        select: { status: true, checkedInAt: true, code:true },
       })
-      const alreadyAdmitted = current.status === 'CHECKED_IN'
+      const changedCredential=current.code!==ticket.code
+      const alreadyAdmitted = !changedCredential&&current.status === 'CHECKED_IN'
       const conflict = alreadyAdmitted && req.source === 'OFFLINE_SYNC'
       const outcome = alreadyAdmitted ? (conflict ? 'CONFLICT' : 'DUPLICATE') : 'INVALID'
       await tx.admissionScan.create({
@@ -156,7 +158,7 @@ export async function processScan(req: ScanRequest): Promise<ScanResult> {
           source: req.source ?? 'ONLINE',
           clientScanId: req.clientScanId,
           capturedOfflineAt: req.capturedOfflineAt ? new Date(req.capturedOfflineAt) : null,
-          note: alreadyAdmitted
+          note: changedCredential?'Ticket credential changed during admission':alreadyAdmitted
             ? conflict
               ? 'Offline scan conflicts with earlier admission; preserved for review'
               : 'Duplicate scan; already admitted'
@@ -166,7 +168,7 @@ export async function processScan(req: ScanRequest): Promise<ScanResult> {
       if (!alreadyAdmitted) {
         return {
           result: 'INVALID',
-          detail: 'Ticket is ' + current.status.toLowerCase().replaceAll('_', ' ') + ' and cannot be admitted.',
+          detail: changedCredential?'Ticket credential has changed. Ask the holder to refresh their pass.':'Ticket is ' + current.status.toLowerCase().replaceAll('_', ' ') + ' and cannot be admitted.',
         }
       }
       return {

@@ -49,8 +49,9 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (body.action === 'transfer') {
       const token = transferToken()
-      await db.ticket.update({ where: { id }, data: { transferToken: token } })
-      return jsonOk({ transferToken: token, claimUrl: `${(await import('@/server/env')).env.appUrl}/#/claim/${token}`, note: 'Share this link with the recipient. It can be claimed once.' })
+      const changed=await db.ticket.updateMany({where:{id,userId:user.id,status:'VALID',code:ticket.code},data:{transferToken:token}})
+      if(changed.count!==1)throw errors.conflict('Ticket changed. Refresh your wallet and try again.')
+      return jsonOk({ transferToken: token, claimUrl: `${(await import('@/server/env')).env.appUrl}/#/claim/${token}`, note: 'Share this link with the recipient. It can be claimed once.' },{headers:{'Cache-Control':'private, no-store'}})
     }
     throw errors.badRequest('Unknown ticket action.')
   })
