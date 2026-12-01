@@ -561,7 +561,8 @@ function AccountView({ route }: { route: Route }) {
                 onClick={async () => {
                   if (!n.readAt && !await acknowledgeNotification(n.id)) return
                   if(!isCurrent())return
-                  if (n.link?.startsWith('#/') && !n.link.startsWith('#//')) navigate(n.link.slice(1))
+                  if(n.link==='/services/enquiries')navigate('/services/enquiries')
+                  else if (n.link?.startsWith('#/') && !n.link.startsWith('#//')) navigate(n.link.slice(1))
                 }}
               >
                 {n.readAt ? (
