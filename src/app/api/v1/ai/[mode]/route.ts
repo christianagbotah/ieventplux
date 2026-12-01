@@ -6,6 +6,7 @@ import { formatMoney } from '@/server/money'
 import { PUBLIC_EVENT_WHERE, buildDiscoveryWhere } from '@/server/services/events'
 import { llmClient, llmReply, llmJson } from '@/server/ai/llm'
 import { membershipFor, orgCan } from '@/server/permissions'
+import {rankRecommendations,type RecommendationSignals} from '@/server/ai/recommendation-policy'
 import {validVoiceFile} from '@/portal/lib/concierge-voice-policy'
 import {plannerTicketEstimate,plannerCost,ghanaPlannerWindow} from '@/server/ai/planner-pricing'
 import {validatedCatalogueFilters,catalogueResultSummary} from '@/server/ai/catalogue-grounding'
@@ -194,81 +195,23 @@ async function runSmartSearch(query: string) {
 
 // ── AI recommendations: real history → LLM picks → honest fallback ───────────
 
-async function runRecommendations(userId: string) {
-  const now = new Date()
-  const [myTickets, saves, follows] = await Promise.all([
-    db.ticket.findMany({
-      where: { userId, status: { in: ['VALID', 'CHECKED_IN'] }, event: PUBLIC_EVENT_WHERE },
-      select: { eventId: true, event: { select: { categorySlug: true, city: true, orgId: true, title: true } } },
-      take: 60,
-    }),
-    db.eventInterest.findMany({
-      where: { userId, event: PUBLIC_EVENT_WHERE },
-      select: { eventId: true, event: { select: { categorySlug: true, city: true, orgId: true, title: true } } },
-      take: 60,
-    }),
-    db.follow.findMany({ where: { followerId: userId, orgId: { not: null },org:{status:'ACTIVE',deletedAt:null} }, select: { orgId: true }, take: 60 }),
+async function runRecommendations(userId:string,personalize:boolean){
+ const now=new Date()
+ let signals:RecommendationSignals|undefined
+ // Personal history is queried only after an explicit request. No history is
+ // sent to a model provider. Only public, active event metadata participates.
+ if(personalize){
+  const [tickets,saves,follows]=await Promise.all([
+   db.ticket.findMany({where:{userId,status:{in:['VALID','CHECKED_IN']},event:PUBLIC_EVENT_WHERE},select:{eventId:true,event:{select:{categorySlug:true,city:true,orgId:true}}},orderBy:[{issuedAt:'desc'},{id:'desc'}],take:60}),
+   db.eventInterest.findMany({where:{userId,event:PUBLIC_EVENT_WHERE},select:{eventId:true,event:{select:{categorySlug:true,city:true,orgId:true}}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:60}),
+   db.follow.findMany({where:{followerId:userId,orgId:{not:null},org:{status:'ACTIVE',deletedAt:null}},select:{orgId:true},orderBy:[{createdAt:'desc'},{id:'desc'}],take:60})
   ])
-
-  const attendedIds = [...new Set([...myTickets, ...saves].map((t) => t.eventId))]
-  const favCategories = [...new Set([...myTickets, ...saves].map((t) => t.event.categorySlug))]
-  const favCities = [...new Set([...myTickets, ...saves].map((t) => t.event.city).filter(Boolean))] as string[]
-  const favOrgIds = [...new Set([...myTickets, ...saves].map((t) => t.event.orgId))]
-  const followedOrgIds = follows.map((f) => f.orgId) as string[]
-
-  const candidates = await db.event.findMany({
-    where: { ...PUBLIC_EVENT_WHERE, startsAt: { gte: now }, status: { in: ['PUBLISHED', 'LIVE'] }, id: attendedIds.length ? { notIn: attendedIds } : undefined },
-    orderBy: { startsAt: 'asc' },
-    take: 24,
-    select: { ...eventCardSelect, description: true },
-  })
-  if (candidates.length === 0) return { items: [], reasons: {}, degraded: false, note: 'You are all caught up — no upcoming events left to suggest.' }
-
-  const summarize = (e: (typeof candidates)[number]) =>
-    `- id=${e.id} | "${e.title}" | category=${e.categorySlug} | city=${e.city ?? 'online'} | ${e.mode.toLowerCase()} | ${e.startsAt.toUTCString()} | org=${e.org.name}${e.summary ? ` | ${e.summary.slice(0, 90)}` : ''}`
-
-  const hasHistory = favCategories.length + favCities.length + favOrgIds.length + followedOrgIds.length > 0
-  if (!hasHistory) {
-    // Honest fallback: popularity by real tickets sold (no LLM personalization invented).
-    const trending = [...candidates]
-      .sort((a, b) => b.ticketTypes.reduce((s, t) => s + t.soldCount, 0) - a.ticketTypes.reduce((s, t) => s + t.soldCount, 0))
-      .slice(0, 4)
-    return { items: trending, reasons: {}, degraded: true, note: null }
-  }
-
-  try {
-    const system = [
-      'You are the iEventPlux recommendation engine. Pick the 4 upcoming events a specific attendee is MOST likely to enjoy.',
-      'Respond with ONLY JSON: {"picks": [{"id": string, "reason": string}]}. reason = one sentence (max 90 chars) explaining the pick using their history. Never invent events.',
-      `The attendee's history: favorite categories: ${favCategories.join(', ') || 'none'}; cities they attended: ${favCities.join(', ') || 'none'}; organizers they follow: ${followedOrgIds.concat(favOrgIds).join(', ') || 'none'}.`,
-      'Prefer matching categories/cities and followed organizers; keep variety (no more than 2 from the same category).',
-    ].join('\n')
-    const parsed = await llmJson<{ picks?: { id?: string; reason?: string }[] }>(system, candidates.map(summarize).join('\n'))
-    const byId = new Map(candidates.map((c) => [c.id, c]))
-    const reasons: Record<string, string> = {}
-    const picked = (parsed.picks ?? [])
-      .filter((p) => typeof p.id === 'string' && byId.has(p.id))
-      .slice(0, 4)
-      .map((p) => {
-        reasons[p.id as string] = String(p.reason ?? '').slice(0, 120) || 'Matches your event history.'
-        return byId.get(p.id as string)
-      })
-      .filter(Boolean) as typeof candidates
-    if (picked.length === 0) throw new Error('no valid picks')
-    // Top up with real candidates if the model returned fewer than 3 picks.
-    if (picked.length < 3) {
-      for (const c of candidates) {
-        if (picked.length >= 4) break
-        if (!picked.some((p) => p.id === c.id)) picked.push(c)
-      }
-    }
-    return { items: picked, reasons, degraded: false, note: null }
-  } catch {
-    const trending = [...candidates]
-      .sort((a, b) => b.ticketTypes.reduce((s, t) => s + t.soldCount, 0) - a.ticketTypes.reduce((s, t) => s + t.soldCount, 0))
-      .slice(0, 4)
-    return { items: trending, reasons: {}, degraded: true, note: null }
-  }
+  const history=[...tickets,...saves]
+  signals={categories:[...new Set(history.map(r=>r.event.categorySlug))],cities:[...new Set(history.map(r=>r.event.city).filter((v):v is string=>!!v))],organizers:[...new Set([...history.map(r=>r.event.orgId),...follows.map(r=>r.orgId).filter((v):v is string=>!!v)])],excluded:[...new Set(history.map(r=>r.eventId))]}
+ }
+ const candidates=await db.event.findMany({where:{...PUBLIC_EVENT_WHERE,status:{in:['PUBLISHED','LIVE']},startsAt:{gte:now},...(signals?.excluded.length?{id:{notIn:[...signals.excluded]}}:{})},orderBy:[{startsAt:'asc'},{id:'asc'}],take:60,select:{...eventCardSelect,orgId:true}})
+ const result=rankRecommendations(candidates,signals)
+ return {items:result.items.map(({orgId,...item})=>item),reasons:result.reasons,personalized:result.personalized,degraded:!result.personalized,source:'CATALOGUE',note:personalize&&!result.personalized?'No matching history signals in the current catalogue; showing general picks.':null}
 }
 
 // ── AI planner: day-by-day itinerary from REAL catalogue events ──────────────
@@ -515,14 +458,16 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const result = await runPlanner(body)
       return jsonOk(result,{headers:{'Cache-Control':'no-store'}})
     }
-    if (!env.aiEnabled) throw errors.unavailable('AI_DISABLED','AI generation is disabled on this deployment. Contact the platform administrator for activation.')
-
-    if (mode === 'recommend') {
-      await rateLimit(req, 'ai-recommend', 10, 60_000)
-      const user = await requireUser()
-      const result = await runRecommendations(user.id)
-      return jsonOk(result,{headers:{'Cache-Control':'private, no-store'}})
+    if(mode==='recommend'){
+      await rateLimit(req,'ai-recommend',10,60000)
+      const user=await requireUser()
+      const body=await readJson<{expectedUserId?:string;personalize?:boolean}>(req)
+      if(body?.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh recommendations.')
+      if(body?.personalize!==undefined&&typeof body.personalize!=='boolean')throw errors.badRequest('Choose general or personalized suggestions.')
+      if(body?.personalize===true&&body.expectedUserId!==user.id)throw errors.conflict('Confirm your account before using history.')
+      return jsonOk(await runRecommendations(user.id,body?.personalize===true),{headers:{'Cache-Control':'private, no-store'}})
     }
+    if (!env.aiEnabled) throw errors.unavailable('AI_DISABLED', 'AI generation is disabled on this deployment. Contact the platform administrator for activation.')
 
     if (mode === 'studio') {
       const user = await requireUser()

@@ -66,6 +66,21 @@ async function main() {
   const pastor = await auth('pastor@lightworld.dev')
   if(process.env.CI==='true'&&process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
     const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'},select:{id:true}})
+    const recommend=async(body:object,cookie?:string)=>{
+      const response=await fetch(base+'/ai/recommend',{method:'POST',headers:{...(cookie?{Cookie:cookie}:{}),'Content-Type':'application/json'},body:JSON.stringify(body)})
+      return {status:response.status,data:await response.json(),headers:response.headers}
+    }
+    assert((await recommend({personalize:true})).status===401,'anonymous recommendation history request denied')
+    assert((await recommend({personalize:true,expectedUserId:staff.id},attendee)).status===409,'recommendation history account mismatch denied')
+    assert((await recommend({personalize:true},attendee)).status===409,'personalization requires explicit current account')
+    const general=await recommend({},attendee)
+    assert(general.status===200&&general.data.source==='CATALOGUE'&&general.data.personalized===false&&Object.keys(general.data.reasons).length===0&&general.headers.get('cache-control')?.includes('no-store'),'legacy recommendation request uses only general private catalogue results')
+    const chosen=await recommend({personalize:true,expectedUserId:ama.id},attendee)
+    assert(chosen.status===200&&chosen.data.source==='CATALOGUE'&&Array.isArray(chosen.data.items)&&chosen.data.items.length<=4,'explicit account-scoped recommendation operates without model generation')
+  }
+
+  if(process.env.CI==='true'&&process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
+    const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'},select:{id:true}})
     const get=async(owner:string,cookie?:string)=>{
       const r=await fetch(base+'/me/sessions?expectedUserId='+encodeURIComponent(owner),{headers:cookie?{Cookie:cookie}:{}})
       return {status:r.status,data:await r.json(),headers:r.headers}
