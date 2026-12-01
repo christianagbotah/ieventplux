@@ -247,7 +247,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
               </Text>
             </View>
             <Text style={styles.viewerMeta}>
-              {isLive ? `${broadcast.viewerCount} watching · cap ${broadcast.viewerCapacity}` : broadcast.status === 'ENDED' ? 'Ended' : 'Scheduled'}
+              {isLive ? `Capacity ${broadcast.viewerCapacity}` : broadcast.status === 'ENDED' ? 'Ended' : 'Scheduled'}
             </Text>
           </View>
           <Text style={styles.title} numberOfLines={2}>

@@ -114,7 +114,7 @@ jobs:
         run: bun test src/server/android-qa-release-policy.test.ts
 
       - name: Global public event comparison link and safety rules
-        run: bun test src/server/public-event-compare.test.ts src/server/public-discovery-visibility.test.ts src/server/ticket-transfer-integrity.test.ts
+        run: bun test src/server/public-event-compare.test.ts src/server/public-discovery-visibility.test.ts src/server/broadcast-read-policy.test.ts src/server/ticket-transfer-integrity.test.ts
 
       - name: Reviewed job publication policy
         run: bun test src/server/job-listing-policy.test.ts src/server/job-search-policy.test.ts src/server/promotion-billing-policy.test.ts src/server/featured-service-policy.test.ts
