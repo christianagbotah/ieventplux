@@ -16,6 +16,7 @@ import {
 import { api, type Membership, type User } from '../api/client'
 import {AppState} from 'react-native'
 import {setOfflineCheckinOwner,clearCheckinCache} from '../lib/checkin-offline'
+import {setTicketWalletOwner,clearTicketWallet} from '../lib/ticket-wallet'
 import {setTextRetryOwner} from '../lib/direct-text-retry'
 import {allowPushAccount,refreshPush,revokePushBeforeLogout} from '../lib/push-registration'
 
@@ -46,12 +47,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const res = await api.auth.me()
       if (res.user) {
+        setTicketWalletOwner(res.user.id)
         setTextRetryOwner(res.user.id)
         setOfflineCheckinOwner(res.user.id)
         setUser(res.user)
         setMemberships(res.memberships ?? [])
         setStatus('authenticated')
       } else {
+        setTicketWalletOwner(null)
         setTextRetryOwner(null)
         setOfflineCheckinOwner(null)
         setUser(null)
@@ -61,6 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setError(null)
     } catch (err) {
       // Transport/config failure — distinct from "signed out", surfaced in the UI.
+      setTicketWalletOwner(null)
       setOfflineCheckinOwner(null)
       setStatus('error')
       setError(
@@ -74,6 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   const signIn = useCallback((nextUser: User, nextMemberships: Membership[]) => {
+    setTicketWalletOwner(nextUser.id)
     setTextRetryOwner(nextUser.id)
     setOfflineCheckinOwner(nextUser.id)
     setUser(nextUser)
@@ -95,8 +100,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   },[status,user?.id])
 
   const signOut = useCallback(async () => {
+    setTicketWalletOwner(null)
     setTextRetryOwner(null)
     setOfflineCheckinOwner(null)
+    await clearTicketWallet()
     if(user?.id)await clearCheckinCache(user.id).catch(()=>{})
     try {
       if(user?.id)await revokePushBeforeLogout(user.id).catch(()=>{})

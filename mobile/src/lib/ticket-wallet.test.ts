@@ -18,6 +18,8 @@ import {
   readCachedTicketDetail,
   readCachedTicketList,
   setWalletStore,
+  setTicketWalletOwner,
+  ticketWalletScope,
   type CachedTicketDetail,
 } from './ticket-wallet'
 import type { TicketDetail, TicketSummary } from '../api/client'
@@ -69,12 +71,13 @@ let storage: MemoryKVStore
 beforeEach(() => {
   storage = new MemoryKVStore()
   setWalletStore(storage)
+  setTicketWalletOwner("test-owner")
 })
 
 // ─────────────────────────────────────────────────────────── test data ────
 
-const LIST_KEY = 'ieventplux.mobile.tickets.v1'
-const DETAIL_KEY_PREFIX = 'ieventplux.mobile.ticket.'
+const LIST_KEY = 'ieventplux.mobile.wallet.v2.test-owner.list'
+const DETAIL_KEY_PREFIX = 'ieventplux.mobile.wallet.v2.test-owner.detail.'
 const MAX_DETAILS = 30
 
 function summary(id: string): TicketSummary {
@@ -123,14 +126,14 @@ async function seedDetail(id: string, savedAt: string): Promise<void> {
 
 describe('ticket wallet list cache', () => {
   test('readCachedTicketList is null before anything is cached', async () => {
-    expect(await readCachedTicketList()).toBeNull()
+    expect(await readCachedTicketList("test-owner",ticketWalletScope("test-owner"))).toBeNull()
   })
 
   test('list cache write/read round-trips the rows with a real save timestamp', async () => {
     const rows = [summary('t1'), summary('t2')]
-    await cacheTicketList(rows)
+    await cacheTicketList("test-owner",ticketWalletScope("test-owner"),rows)
 
-    const cached = await readCachedTicketList()
+    const cached = await readCachedTicketList("test-owner",ticketWalletScope("test-owner"))
     expect(cached).not.toBeNull()
     expect(cached?.rows).toEqual(rows)
     expect(Number.isNaN(new Date(cached?.savedAt ?? '').getTime())).toBe(false)
@@ -138,25 +141,25 @@ describe('ticket wallet list cache', () => {
   })
 
   test('re-caching replaces the previous list (one list per wallet)', async () => {
-    await cacheTicketList([summary('t1')])
-    await cacheTicketList([summary('t2'), summary('t3')])
-    const cached = await readCachedTicketList()
+    await cacheTicketList("test-owner",ticketWalletScope("test-owner"),[summary('t1')])
+    await cacheTicketList("test-owner",ticketWalletScope("test-owner"),[summary('t2'), summary('t3')])
+    const cached = await readCachedTicketList("test-owner",ticketWalletScope("test-owner"))
     expect(cached?.rows.map((r) => r.id)).toEqual(['t2', 't3'])
   })
 
   test('a corrupted list cache degrades to null, not a crash', async () => {
     await storage.setItem(LIST_KEY, '{oops')
-    expect(await readCachedTicketList()).toBeNull()
+    expect(await readCachedTicketList("test-owner",ticketWalletScope("test-owner"))).toBeNull()
   })
 
   test('a failing storage layer degrades list reads to null', async () => {
     setWalletStore(new BrokenKVStore())
-    expect(await readCachedTicketList()).toBeNull()
+    expect(await readCachedTicketList("test-owner",ticketWalletScope("test-owner"))).toBeNull()
   })
 
   test('cacheTicketList never throws even when the write fails', async () => {
     setWalletStore(new WriteFailingKVStore())
-    await cacheTicketList([summary('t1')]) // must resolve, not reject
+    await cacheTicketList("test-owner",ticketWalletScope("test-owner"),[summary('t1')]) // must resolve, not reject
   })
 })
 
@@ -164,14 +167,14 @@ describe('ticket wallet list cache', () => {
 
 describe('ticket wallet detail cache', () => {
   test('readCachedTicketDetail is null for an uncached ticket', async () => {
-    expect(await readCachedTicketDetail('never-cached')).toBeNull()
+    expect(await readCachedTicketDetail("test-owner",ticketWalletScope("test-owner"),'never-cached')).toBeNull()
   })
 
   test('detail cache write/read round-trips the QR credentials', async () => {
     const d = detail('d1')
-    await cacheTicketDetail(d)
+    await cacheTicketDetail("test-owner",ticketWalletScope("test-owner"),d)
 
-    const cached = await readCachedTicketDetail('d1')
+    const cached = await readCachedTicketDetail("test-owner",ticketWalletScope("test-owner"),'d1')
     expect(cached).not.toBeNull()
     expect(cached?.row).toEqual(d)
     expect(cached?.row.qrPayload).toBe('IEVX1.d1.sig')
@@ -181,17 +184,17 @@ describe('ticket wallet detail cache', () => {
 
   test('a corrupted detail cache degrades to null, not a crash', async () => {
     await storage.setItem(`${DETAIL_KEY_PREFIX}d1`, '{oops')
-    expect(await readCachedTicketDetail('d1')).toBeNull()
+    expect(await readCachedTicketDetail("test-owner",ticketWalletScope("test-owner"),'d1')).toBeNull()
   })
 
   test('a failing storage layer degrades detail reads to null', async () => {
     setWalletStore(new BrokenKVStore())
-    expect(await readCachedTicketDetail('d1')).toBeNull()
+    expect(await readCachedTicketDetail("test-owner",ticketWalletScope("test-owner"),'d1')).toBeNull()
   })
 
   test('cacheTicketDetail never throws even when write and trim walk both fail', async () => {
     setWalletStore(new WriteFailingKVStore())
-    await cacheTicketDetail(detail('d1')) // writeJson swallows; the trim walk is best-effort
+    await cacheTicketDetail("test-owner",ticketWalletScope("test-owner"),detail('d1')) // writeJson swallows; the trim walk is best-effort
   })
 })
 
@@ -208,14 +211,14 @@ describe('ticket wallet detail cap', () => {
     expect(detailKeys()).toHaveLength(30)
 
     // 30 == the cap: writing one more evicts exactly the oldest.
-    await cacheTicketDetail(detail('fresh'))
+    await cacheTicketDetail("test-owner",ticketWalletScope("test-owner"),detail('fresh'))
     let keys = detailKeys()
     expect(keys).toHaveLength(MAX_DETAILS)
     expect(keys.includes(`${DETAIL_KEY_PREFIX}seed-0`)).toBe(false) // oldest evicted
     expect(keys.includes(`${DETAIL_KEY_PREFIX}fresh`)).toBe(true)
 
     // Five more writes rotate five more oldest entries out — never above 30.
-    for (let i = 0; i < 5; i++) await cacheTicketDetail(detail(`more-${i}`))
+    for (let i = 0; i < 5; i++) await cacheTicketDetail("test-owner",ticketWalletScope("test-owner"),detail(`more-${i}`))
     keys = detailKeys()
     expect(keys).toHaveLength(MAX_DETAILS)
     for (let i = 1; i <= 5; i++) {
@@ -226,10 +229,10 @@ describe('ticket wallet detail cap', () => {
   })
 
   test('at exactly 30 details nothing is evicted (the trim only fires above the cap)', async () => {
-    for (let i = 0; i < 29; i++) await cacheTicketDetail(detail(`d-${i}`))
+    for (let i = 0; i < 29; i++) await cacheTicketDetail("test-owner",ticketWalletScope("test-owner"),detail(`d-${i}`))
     expect(detailKeys()).toHaveLength(29)
 
-    await cacheTicketDetail(detail('d-29'))
+    await cacheTicketDetail("test-owner",ticketWalletScope("test-owner"),detail('d-29'))
     const keys = detailKeys()
     expect(keys).toHaveLength(30)
     for (let i = 0; i <= 29; i++) {
@@ -242,20 +245,44 @@ describe('ticket wallet detail cap', () => {
 
 describe('ticket wallet signOut', () => {
   test('clearTicketWallet removes the list and every cached detail — and nothing else', async () => {
-    await cacheTicketList([summary('t1')])
-    await cacheTicketDetail(detail('d1'))
-    await cacheTicketDetail(detail('d2'))
+    await cacheTicketList("test-owner",ticketWalletScope("test-owner"),[summary('t1')])
+    await cacheTicketDetail("test-owner",ticketWalletScope("test-owner"),detail('d1'))
+    await cacheTicketDetail("test-owner",ticketWalletScope("test-owner"),detail('d2'))
     // Keys owned by other subsystems that share the storage.
     await storage.setItem('ieventplux.mobile.sessionToken', 'tok')
     await storage.setItem('ieventplux.checkin.offlineQueue', '[]')
 
     await clearTicketWallet()
 
-    expect(await readCachedTicketList()).toBeNull()
-    expect(await readCachedTicketDetail('d1')).toBeNull()
-    expect(await readCachedTicketDetail('d2')).toBeNull()
+    expect(await readCachedTicketList("test-owner",ticketWalletScope("test-owner"))).toBeNull()
+    expect(await readCachedTicketDetail("test-owner",ticketWalletScope("test-owner"),'d1')).toBeNull()
+    expect(await readCachedTicketDetail("test-owner",ticketWalletScope("test-owner"),'d2')).toBeNull()
     // Unrelated keys are untouched — signOut clears THIS wallet only.
     expect(storage.map.get('ieventplux.mobile.sessionToken')).toBe('tok')
     expect(storage.map.get('ieventplux.checkin.offlineQueue')).toBe('[]')
   })
+})
+
+test('legacy unscoped wallet and other account caches cannot be read',async()=>{
+ const owner='test-owner',scope=ticketWalletScope(owner)
+ await storage.setItem('ieventplux.mobile.tickets.v1',JSON.stringify({savedAt:new Date().toISOString(),rows:[summary('legacy')]}))
+ expect(await readCachedTicketList(owner,scope)).toBeNull()
+ await cacheTicketList(owner,scope,[summary('own')])
+ await cacheTicketDetail(owner,scope,detail('own'))
+ setTicketWalletOwner('another-owner')
+ expect(await readCachedTicketList('another-owner',ticketWalletScope('another-owner'))).toBeNull()
+ expect(await readCachedTicketDetail('another-owner',ticketWalletScope('another-owner'),'own')).toBeNull()
+ expect(await readCachedTicketList(owner,scope)).toBeNull()
+ setTicketWalletOwner(owner)
+ expect(await readCachedTicketList(owner,scope)).toBeNull()
+ expect((await readCachedTicketList(owner,ticketWalletScope(owner)))?.rows[0]?.id).toBe('own')
+})
+test('a stale request cannot repopulate wallet after sign-out',async()=>{
+ const owner='test-owner',scope=ticketWalletScope(owner)
+ await clearTicketWallet()
+ await cacheTicketList(owner,scope,[summary('stale')])
+ await cacheTicketDetail(owner,scope,detail('stale'))
+ setTicketWalletOwner(owner)
+ expect(await readCachedTicketList(owner,ticketWalletScope(owner))).toBeNull()
+ expect(await readCachedTicketDetail(owner,ticketWalletScope(owner),'stale')).toBeNull()
 })
