@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a private retention proposal; never replace the watched manifest or delete a runtime."""
+"""Prepare a private retention proposal or activate it with explicit acceptance evidence. Never delete runtimes."""
 import argparse
 import copy
 import fcntl
@@ -17,8 +17,8 @@ spec.loader.exec_module(retention)
 
 
 def propose(previous, selection, root):
-    if set(selection) != {'active', 'rollback'}:
-        raise ValueError('Selection must contain only explicit active and rollback entries')
+    if not {'active', 'rollback'} <= set(selection) <= {'active', 'rollback', 'reviewed_candidates'}:
+        raise ValueError('Selection must contain explicit active and rollback entries and optional reviewed candidates')
     if not isinstance(selection['active'], dict) or set(selection['active']) != set(previous['active']):
         raise ValueError('Active service mapping changed; explicit policy review required')
     active, rollback = list(selection['active'].values()), selection['rollback']
@@ -38,7 +38,7 @@ def propose(previous, selection, root):
     if len(protected) != 6:
         raise ValueError('Active and rollback paths must be distinct')
     result = copy.deepcopy(previous)
-    result.update(copy.deepcopy(selection))
+    result.update({k: copy.deepcopy(selection[k]) for k in ("active", "rollback")})
     # Keep only the previous explicitly reviewed candidates; never nominate the
     # old active or rollback runtime just because a newer one was deployed.
     seen = set()
@@ -50,7 +50,53 @@ def propose(previous, selection, root):
         seen.add(p)
         if p not in protected:
             result['candidates'].append(copy.deepcopy(i))
+    reviewed = selection.get('reviewed_candidates', [])
+    if not isinstance(reviewed, list):
+        raise ValueError('Reviewed candidates must be a list')
+    for i in reviewed:
+        if not isinstance(i, dict) or set(i) != {'component', 'name', 'sha', 'durable'} or i['durable'] is not True:
+            raise ValueError('New candidate requires explicit durable recovery identity')
+        p = retention.entry(root, i)
+        if p in protected or p in seen:
+            raise ValueError('Reviewed candidate is protected or duplicated')
+        seen.add(p)
+        result['candidates'].append(copy.deepcopy(i))
     return result
+
+
+def validate_acceptance(plan, receipt):
+    required = {'active', 'rollback', 'deployment_verified', 'database_compatibility_passed',
+                'isolated_rollback_passed', 'evidence_id'}
+    if not isinstance(receipt, dict) or set(receipt) != required:
+        raise ValueError('Acceptance receipt fields missing or unexpected')
+    if receipt['active'] != plan['active'] or receipt['rollback'] != plan['rollback']:
+        raise ValueError('Acceptance receipt does not match selected runtime identities')
+    if any(receipt[k] is not True for k in ('deployment_verified', 'database_compatibility_passed', 'isolated_rollback_passed')):
+        raise ValueError('Deployment, database and isolated rollback acceptance required')
+    if not isinstance(receipt['evidence_id'], str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}', receipt['evidence_id']):
+        raise ValueError('Invalid private acceptance evidence identifier')
+
+
+def activate_manifest(path, plan, previous):
+    path = Path(path)
+    if private_json(path) != previous:
+        raise ValueError('Manifest changed during verification')
+    fd, tmp = tempfile.mkstemp(prefix='.retention-manifest-', dir=str(path.parent))
+    try:
+        with os.fdopen(fd, 'w') as f:
+            json.dump(plan, f, indent=2)
+            f.write('\n')
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(parent)
+        finally:
+            os.close(parent)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def private_json(path):
@@ -67,7 +113,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--manifest', required=True)
     ap.add_argument('--selection', required=True)
+    ap.add_argument('--activate', action='store_true', help='Atomically refresh watched manifest; never remove releases')
+    ap.add_argument('--acceptance', help='Private root-owned exact deployment/rollback acceptance receipt')
     args = ap.parse_args()
+    if args.activate != bool(args.acceptance):
+        ap.error('--activate and --acceptance must be provided together')
     if os.geteuid() != 0:
         raise SystemExit('Run as authorized root operator')
     previous = private_json(args.manifest)
@@ -84,9 +134,16 @@ def main():
             f = open(name, 'r+')
             locks.append(f)
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if private_json(args.manifest) != previous:
+            raise ValueError('Manifest changed while acquiring deployment locks')
         plan = propose(previous, selection, root)
+        if args.activate:
+            validate_acceptance(plan, private_json(args.acceptance))
         retention.check_health(plan, root)
         for i in list(plan['active'].values()) + plan['rollback']:
+            retention.local_identity(retention.entry(root, i), i)
+            retention.release_metadata(plan['repo'], i)
+        for i in selection.get('reviewed_candidates', []):
             retention.local_identity(retention.entry(root, i), i)
             retention.release_metadata(plan['repo'], i)
         for i in plan['rollback']:
@@ -94,6 +151,10 @@ def main():
                 archive = retention.download(plan['repo'], i, Path(tmp), durable=True)
                 retention.compare_archive(retention.entry(root, i), archive, i['component'], tracked_uploads=plan.get('tracked_uploads', {}))
         retention.check_health(plan, root)
+        if args.activate:
+            activate_manifest(args.manifest, plan, previous)
+            print('VERIFIED_MANIFEST_ACTIVATED; no runtime removed by planner')
+            return
         # The watched manifest is never written. Output is a new 0600 file in a
         # unique private scratch directory for separate operator review.
         directory = Path(tempfile.mkdtemp(prefix='ievx-retention-proposal-', dir='/tmp'))
