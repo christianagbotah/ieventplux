@@ -133,6 +133,7 @@ export interface NativeEventClip {
   nextEvent: { id: string; title: string; slug: string } | null
   org: { name: string; slug: string }
   views: number
+  myReaction?:boolean
 }
 
 export interface TicketType {
@@ -850,7 +851,7 @@ export const api = {
     jobs: (cursor?:string,q='',signal?:AbortSignal) => request<{items:PublicJob[];nextCursor:string|null}>('GET','/discovery/jobs?'+new URLSearchParams({...(cursor?{cursor}:{}),...(q?{q}:{})}).toString(),undefined,signal),
     job: (id:string) => request<{item:PublicJob}>('GET','/discovery/jobs/'+encodeURIComponent(id)),
     /** The same public, real-catalogue event previews as the web Reels feed. */
-    reels: (signal?:AbortSignal) => request<{ clips: NativeEventClip[] }>('GET', '/discovery/reels',undefined,signal),
+    reels: (signal?:AbortSignal,owner?:string) => request<{ clips: NativeEventClip[] }>('GET', '/discovery/reels'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),undefined,signal),
     locations: () => request<{ countries: { code: string; count: number }[] }>('GET', '/discovery/locations'),
     searchEvents: (query: string, category: string) => {
       const params = new URLSearchParams({ page: '1', pageSize: '36' })
@@ -983,8 +984,8 @@ export const api = {
     feed: (cursor?: string | null) => request<NativeFollowingPage>(
       'GET', '/social/feed?pageSize=12' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
     ),
-    react: (clipId: string) => request<{ ok: boolean }>(
-      'POST', '/social/reaction', { targetType: 'MEDIA', targetId: clipId, kind: 'HEART' },
+    react: (clipId:string,owner:string,active:boolean) => request<{reacted:boolean;targetId:string}>(
+      'POST', '/social/reaction', {expectedUserId:owner,targetType:'MEDIA',targetId:clipId,kind:'HEART',active},
     ),
   },
   networking: {

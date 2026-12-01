@@ -319,6 +319,43 @@ async function main() {
   )
   assert(!('media' in detail.event), 'event response omits raw internal media records')
 
+  if(process.env.CI==='true'&&process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
+    const sourceEvent=await db.event.findUniqueOrThrow({where:{id:broadcast.eventId},select:{id:true,orgId:true}})
+    const fixture=await db.mediaAsset.create({data:{orgId:sourceEvent.orgId,eventId:sourceEvent.id,kind:'CLIP',status:'READY',url:'/ci-reel-preview.png',caption:'Synthetic reaction QA',views:7}})
+    const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'},select:{id:true}})
+    const payload={targetType:'MEDIA',targetId:fixture.id,kind:'HEART'}
+    const react=async(cookie:string|undefined,body:object)=>{
+      const r=await fetch(base+'/social/reaction',{method:'POST',headers:{...(cookie?{Cookie:cookie}:{}),'Content-Type':'application/json','x-forwarded-for':'192.0.2.113'},body:JSON.stringify(body)})
+      return {status:r.status,data:await r.json(),headers:r.headers}
+    }
+    const feed=async(cookie?:string,owner?:string)=>{
+      const r=await fetch(base+'/discovery/reels'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{headers:cookie?{Cookie:cookie}:{}})
+      return {status:r.status,data:await r.json(),headers:r.headers}
+    }
+    const item=(response:Awaited<ReturnType<typeof feed>>)=>response.data.clips?.find((clip:{id:string})=>clip.id===fixture.id)
+    try{
+      assert((await react(undefined,payload)).status===401,'anonymous cannot react')
+      assert((await react(attendee,{...payload,expectedUserId:staff.id})).status===409,'stale account cannot react')
+      const requests=await Promise.all([react(attendee,payload),react(attendee,{...payload,active:true,expectedUserId:ama.id})])
+      assert(requests.every(r=>r.status===200&&r.data.targetId===fixture.id&&r.data.reacted===true),'concurrent Love and legacy retry both acknowledge active')
+      assert(await db.reaction.count({where:{targetType:'MEDIA',targetId:fixture.id,userId:ama.id,kind:'HEART'}})===1,'one durable heart row after concurrent writes')
+      const mine=await feed(attendee,ama.id)
+      assert(mine.status===200&&mine.headers.get('cache-control')?.includes('no-store')&&item(mine)?.myReaction===true,'private signed-in feed restores stored Love state')
+      assert(item(await feed(pastor,staff.id))?.myReaction===false&&item(await feed())?.myReaction===false,'other account and anonymous feed never reveal another viewer reaction')
+      assert((await feed(attendee,staff.id)).status===409,'account mismatch cannot obtain personalized feed')
+      assert((await react(attendee,{...payload,active:false})).data.reacted===false&&(await react(attendee,{...payload,active:false})).data.reacted===false,'removing Love can be retried')
+      assert(item(await feed(attendee,ama.id))?.myReaction===false,'removed state survives refresh')
+      assert((await db.mediaAsset.findUniqueOrThrow({where:{id:fixture.id}})).views===7,'Love never increments video views')
+      await db.mediaAsset.update({where:{id:fixture.id},data:{status:'PROCESSING'}})
+      assert((await react(attendee,payload)).status===404&&!item(await feed()),'pending clip cannot be reacted to or discovered')
+    }finally{
+      await db.reaction.deleteMany({where:{targetType:'MEDIA',targetId:fixture.id}})
+      await db.mediaAsset.delete({where:{id:fixture.id}})
+    }
+    console.log('REEL_REACTION_HTTP_SMOKE_PASS')
+  }
+
+
   if(process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
     const fixture=await db.liveBroadcast.create({data:{eventId:broadcast.eventId,title:'Synthetic broadcast privacy QA',accessPolicy:'FREE',status:'LIVE',viewerCapacity:50,startedAt:new Date()}})
     const path='/broadcasts/'+fixture.id

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { createHash } from 'node:crypto'
 import { handle, jsonOk, requireUser, readJson, errors, rateLimit, sanitizeText, jsonList, pagination } from '@/server/api'
 import { db } from '@/lib/db'
+import {publicReelWhere,reelReactionInput} from '@/server/reel-reaction-policy'
 import { getSession } from '@/server/auth'
 import { publishNotification, publishNotificationRead } from '@/server/services/notify'
 import {
@@ -111,24 +112,26 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (action === 'reaction') {
       await rateLimit(req, 'reaction', 30, 60_000)
-      const targetType = String(body.targetType ?? 'MEDIA')
-      const targetId = String(body.targetId ?? '')
-      const kind = ['LIKE', 'CELEBRATE', 'HEART', 'FIRE'].includes(String(body.kind)) ? String(body.kind) : 'LIKE'
-      if (!targetId) throw errors.badRequest('Missing target.')
-      const existing = await db.reaction.findFirst({ where: { targetType, targetId, userId: user.id } })
-      if (existing) {
-        if (existing.kind === kind) {
-          await db.reaction.delete({ where: { id: existing.id } })
-          return jsonOk({ reacted: false })
-        }
-        await db.reaction.update({ where: { id: existing.id }, data: { kind } })
-        return jsonOk({ reacted: true, kind })
-      }
-      await db.reaction.create({ data: { targetType, targetId, userId: user.id, kind } })
-      if (targetType === 'MEDIA') {
-        await db.mediaAsset.update({ where: { id: targetId }, data: { views: { increment: 1 } } }).catch(() => {})
-      }
-      return jsonOk({ reacted: true, kind })
+      if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh Reels.')
+      const input=reelReactionInput(body)
+      if(!input)throw errors.badRequest('Choose a valid public reel and Love reaction.')
+      const result=await db.$transaction(async tx=>{
+        // Serialize all current reaction writers for this media row.
+        // No schema migration or changes to playback view counts.
+        const locked=await tx.$queryRaw<{id:string}[]>`SELECT "id" FROM "MediaAsset" WHERE "id"=${input.targetId} FOR UPDATE`
+        if(locked.length!==1)throw errors.notFound('Reel unavailable.')
+        const media=await tx.mediaAsset.findFirst({where:{...publicReelWhere,id:input.targetId},select:{id:true}})
+        if(!media)throw errors.notFound('Reel unavailable.')
+        const where={targetType:'MEDIA',targetId:media.id,userId:user.id}
+        const rows=await tx.reaction.findMany({where,select:{id:true,kind:true},orderBy:[{createdAt:'asc'},{id:'asc'}]})
+        const heart=rows.find(r=>r.kind==='HEART')
+        if(input.active){
+          if(!heart)await tx.reaction.create({data:{...where,kind:'HEART'}})
+          else if(rows.filter(r=>r.kind==='HEART').length>1)await tx.reaction.deleteMany({where:{...where,kind:'HEART',id:{not:heart.id}}})
+        }else await tx.reaction.deleteMany({where:{...where,kind:'HEART'}})
+        return {reacted:input.active,kind:'HEART',targetId:media.id}
+      })
+      return jsonOk(result,{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'report') {

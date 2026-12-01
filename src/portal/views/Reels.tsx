@@ -21,19 +21,27 @@ interface Clip {
   nextEvent: { id: string; title: string; slug: string } | null
   org: { name: string; slug: string }
   views: number
+  myReaction?:boolean
 }
 
 /** Published MP4 files play as native browser video; poster-only previews stay static.
  * All data comes from the server's public READY-only Reels feed, never mock clips.
  */
-export default function Reels() {
+export default function Reels(){
+  const owner=usePortal(s=>s.user?.id)
+  return <Feed key={owner??'guest'} owner={owner}/>
+}
+function Feed({owner}:{owner?:string}){
   const { user } = usePortal()
   const [clips, setClips] = useState<Clip[] | null>(null)
   const [active, setActive] = useState(-1)
   const [loadError,setLoadError]=useState(false)
   const [refreshing,setRefreshing]=useState(true)
   const [refreshKey,setRefreshKey]=useState(0)
-  const [reacted, setReacted] = useState<Record<string, boolean>>({})
+  const reactionLock=useRef(false),alive=useRef(false)
+  const [reactionBusy,setReactionBusy]=useState(false)
+  const current=()=>alive.current&&usePortal.getState().user?.id===owner
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [pageVisible,setPageVisible] = useState(true)
   const [reactionError,setReactionError] = useState('')
@@ -42,12 +50,12 @@ export default function Reels() {
   useEffect(()=>{
     const controller=new AbortController()
     setRefreshing(true);setLoadError(false)
-    void api.get<{clips:Clip[]}>('/discovery/reels',{signal:controller.signal}).then(data=>{
-      if(!controller.signal.aborted)setClips(data.clips)
+    void api.get<{clips:Clip[]}>('/discovery/reels'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{signal:controller.signal}).then(data=>{
+      if(!controller.signal.aborted&&current())setClips(data.clips)
     }).catch(()=>{if(!controller.signal.aborted){setClips([]);setActive(-1);setLoadError(true)}}).finally(()=>{if(!controller.signal.aborted)setRefreshing(false)})
     return()=>controller.abort()
-  },[refreshKey])
-  const refresh=useCallback(()=>setRefreshKey(n=>n+1),[])
+  },[refreshKey,owner])
+  const refresh=useCallback(()=>{if(!reactionLock.current)setRefreshKey(n=>n+1)},[])
   useEffect(()=>{
     const onVisible=()=>{if(document.visibilityState==='visible')refresh()}
     const timer=window.setInterval(onVisible,60000)
@@ -82,14 +90,17 @@ export default function Reels() {
     return ()=>observer.disconnect()
   },[clips])
 
-  const react = async (clip: Clip) => {
-    if(refreshing||loadError)return
-    if (!user) return navigate('/signin')
-    if (reacted[clip.id]) return
-    setReactionError('')
-    setReacted((r) => ({ ...r, [clip.id]: true }))
-    try { await api.post('/social/reaction', { targetType: 'MEDIA', targetId: clip.id, kind: 'HEART' }) }
-    catch {setReacted((r) => ({ ...r, [clip.id]: false }));setReactionError('Could not save your reaction. Please try again.') }
+  const react=async(clip:Clip)=>{
+    if(refreshing||loadError||reactionLock.current||!current())return
+    if(!user||!owner)return navigate('/signin')
+    reactionLock.current=true;setReactionBusy(true);setReactionError('')
+    const active=!clip.myReaction
+    try{
+      const result=await api.post<{reacted:boolean;targetId:string}>('/social/reaction',{expectedUserId:owner,targetType:'MEDIA',targetId:clip.id,kind:'HEART',active})
+      if(result.targetId!==clip.id||result.reacted!==active)throw Error('Reaction not confirmed.')
+      if(current())setClips(prev=>prev?.map(c=>c.id===clip.id?{...c,myReaction:result.reacted}:c)??null)
+    }catch{if(current()){setReactionError('Could not confirm the reaction. Refreshing your saved state.');setRefreshKey(n=>n+1)}}
+    finally{reactionLock.current=false;if(current())setReactionBusy(false)}
   }
 
   const share = async (clip: Clip) => {
@@ -120,7 +131,7 @@ export default function Reels() {
       <div className="mx-auto max-w-md px-4 py-20 text-center">
         <p className="text-lg font-semibold">No clips yet</p>
         <p className="mt-2 text-sm text-muted-foreground">Organizer clips from past events will appear here.</p>
-        <div className="mt-4 flex justify-center gap-2"><Button onClick={refresh} variant="outline" disabled={refreshing}>Refresh</Button><Button className="rounded-full" onClick={() => navigate('/')}>Discover events</Button></div>
+        <div className="mt-4 flex justify-center gap-2"><Button onClick={refresh} variant="outline" disabled={refreshing||reactionBusy}>Refresh</Button><Button className="rounded-full" onClick={() => navigate('/')}>Discover events</Button></div>
       </div>
     )
   }
@@ -163,8 +174,8 @@ export default function Reels() {
                 <input
                   type="checkbox"
                   className="efx-heart-burst-toggle__input"
-                  checked={!!reacted[c.id]}
-                  disabled={refreshing}
+                  checked={!!c.myReaction}
+                  disabled={refreshing||reactionBusy}
                   onChange={() => void react(c)}
                   aria-label="Like this reel"
                 />
@@ -176,7 +187,7 @@ export default function Reels() {
                   </svg>
                 </span>
                 <span className="efx-heart-burst-toggle__text" style={{ color: '#ffffff' }}>
-                  {reacted[c.id] ? 'Loved' : 'Love'}
+                  {c.myReaction ? 'Loved' : 'Love'}
                 </span>
               </label>
               <button className="flex items-center gap-1.5 text-white/90 hover:text-white" onClick={() => navigate(`/event/${c.event.slug}`)} aria-label="Open event">
