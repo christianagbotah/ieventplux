@@ -842,6 +842,11 @@ export const api = {
     me: () => request<MeResponse>('GET', '/auth/me'),
     logout: () => request<{ ok: boolean }>('POST', '/auth/logout'),
   },
+  concierge:{
+    status:(signal?:AbortSignal)=>request<{available:boolean;voiceAvailable:boolean;note?:string}>('GET','/ai/status',undefined,signal),
+    chat:(owner:string,message:string,conversationId:string|null,signal?:AbortSignal)=>request<import('../lib/native-concierge').ConciergeResponse>('POST','/ai/chat',{expectedUserId:owner,message,conversationId},signal),
+    voice:(form:FormData,signal?:AbortSignal)=>request<import('../lib/native-concierge').ConciergeResponse>('POST','/ai/voice',form,signal),
+  },
   discovery: {
     recommendations:(owner:string,personalize:boolean,signal?:AbortSignal)=>request<import('../lib/native-recommendations').NativeRecommendationResult>('POST','/ai/recommend',{expectedUserId:owner,personalize},signal),
     plan:(input:import('../lib/native-planner').PlannerInput,signal?:AbortSignal)=>request<import('../lib/native-planner').PlannerResult>('POST','/ai/planner',input,signal),
