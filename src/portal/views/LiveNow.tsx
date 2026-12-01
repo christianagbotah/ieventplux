@@ -8,22 +8,10 @@ import { Card } from '@/components/ui/card'
 import { api } from '../api'
 import { navigate } from '../router'
 import { EmptyState } from '../components/EventCard'
-import { money, dateLong, humanize } from '../format'
+import { money, dateLong } from '../format'
+import {liveDirectory,broadcastAccessLabel,broadcastDirectoryStatus,type DirectoryBroadcast} from '../../../mobile/src/lib/live-directory'
 
-interface BroadcastRow {
-  id: string
-  title: string
-  description?: string | null
-  accessPolicy: string
-  priceMinor?: number | null
-  replayPriceMinor?: number | null
-  status: string
-  startedAt?: string | null
-  endedAt?: string | null
-  minutesUsed?: number | null
-  viewerCapacity: number
-  event: { id: string; title: string; slug: string; coverImageUrl?: string | null; org: { name: string; slug: string } }
-}
+type BroadcastRow=DirectoryBroadcast
 
 export default function LiveNow() {
   const [live, setLive] = useState<BroadcastRow[] | null>(null)
@@ -39,17 +27,17 @@ export default function LiveNow() {
       .get<{ live: BroadcastRow[]; replays: BroadcastRow[] }>('/discovery/live', { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return
-        setLive(data.live)
-        setReplays(data.replays)
+        const directory=liveDirectory(data)
+        setLive(directory.live)
+        setReplays(directory.replays)
         setLoadError(false)
       })
       .catch(() => {
         if (controller.signal.aborted) return
         setLoadError(true)
-        // Initial network errors must leave the skeleton state and reveal the
-        // accessible retry view. Subsequent failures keep the last known list.
-        setLive((previous) => previous ?? [])
-        setReplays((previous) => previous ?? [])
+        // Do not describe a stale directory as current live availability.
+        setLive([])
+        setReplays([])
       }).finally(() => {
         if (!controller.signal.aborted) setRefreshing(false)
       })
@@ -57,12 +45,14 @@ export default function LiveNow() {
   }, [refreshKey])
 
   useEffect(() => {
-    const id = window.setInterval(() => setRefreshKey((current) => current + 1), 60_000)
-    return () => window.clearInterval(id)
+    const refreshVisible=()=>{if(!document.hidden)setRefreshKey(current=>current+1)}
+    const id = window.setInterval(refreshVisible, 60_000)
+    document.addEventListener('visibilitychange',refreshVisible)
+    return () => {window.clearInterval(id);document.removeEventListener('visibilitychange',refreshVisible)}
   }, [])
 
-  const accessLabel = (b: BroadcastRow) =>
-    b.accessPolicy === 'FREE' ? 'Free stream' : b.accessPolicy === 'PAID' ? (b.priceMinor ? `Pass ${money(b.priceMinor)}` : 'Paid pass') : b.accessPolicy === 'TICKET_HOLDERS' ? 'Ticket holders' : 'Invitation only'
+  const summary=broadcastDirectoryStatus(live!==null&&!refreshing,loadError,live?.length??0)
+  const accessLabel=(b:BroadcastRow)=>broadcastAccessLabel(b,money)
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -86,12 +76,12 @@ export default function LiveNow() {
 
       {loadError && (
         <div role="alert" className="ievx-surface mb-6 flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-          <span>Live broadcasts could not be refreshed. Showing the last available results, if any.</span>
+          <span>Live broadcasts could not be refreshed. Current availability is unknown.</span>
           <Button size="sm" variant="outline" onClick={() => setRefreshKey((current) => current + 1)}>Retry</Button>
         </div>
       )}
 
-      {live !== null && live.length > 0 && (
+      {summary.onAir && live !== null && live.length > 0 && (
         <div className="mb-8">
           <div className="ievx-surface flex items-center gap-3 border-destructive/20 bg-destructive/5 px-5 py-4">
             <span className="ievx-live-dot" aria-hidden />
@@ -101,14 +91,14 @@ export default function LiveNow() {
         </div>
       )}
 
-      {live === null ? (
+      {live === null || refreshing ? (
         <div className="grid gap-5 md:grid-cols-2">
           {Array.from({ length: 4 }).map((_, i) => <div key={i} className="ievx-skeleton h-56 rounded-2xl" />)}
         </div>
       ) : live.length === 0 && loadError ? (
         <EmptyState title="Live broadcasts unavailable" description="The live feed could not be loaded. Please retry." action={<Button variant="outline" className="rounded-full" onClick={() => setRefreshKey((current) => current + 1)}>Retry</Button>} />
       ) : live.length === 0 ? (
-        <EmptyState title="No live broadcasts right now" description="Follow organizers to get notified the moment they go live." action={<Button className="rounded-full" onClick={() => navigate('/')}>Discover events</Button>} />
+        <EmptyState title="No live broadcasts right now" description="Explore upcoming events and check back for new broadcasts." action={<Button className="rounded-full" onClick={() => navigate('/')}>Discover events</Button>} />
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           {live.map((b, i) => (
@@ -120,7 +110,7 @@ export default function LiveNow() {
                   )}
                   <div className="absolute inset-0 bg-black/35" />
                   <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-destructive px-2.5 py-1 text-[11px] font-bold uppercase text-white">
-                    <span className="ievx-live-dot" style={{ background: 'white' }} /> Live
+                    <span className="ievx-live-dot" style={{ background: 'white' }} /> {summary.onAir?'Live':'Checking'}
                     <span className="efx-badge-ping__ping" aria-hidden style={{ left: '10px', right: 'auto', top: 'calc(50% - 4px)', width: '8px', height: '8px' }} />
                   </span>
                   <span className="absolute inset-0 m-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/90 text-primary shadow-lg transition-transform group-hover:scale-110">
@@ -135,7 +125,7 @@ export default function LiveNow() {
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 p-3">
                 <div className="flex flex-wrap gap-1.5">
                   <Badge variant="outline" className="text-[11px]">{accessLabel(b)}</Badge>
-                  <Badge variant="secondary" className="text-[11px] gap-1"><Users className="h-3 w-3" /> cap {b.viewerCapacity.toLocaleString()}</Badge>
+                  {typeof b.viewerCapacity==='number'&&Number.isSafeInteger(b.viewerCapacity)&&b.viewerCapacity>0&&<Badge variant="secondary" className="text-[11px] gap-1"><Users className="h-3 w-3" /> Capacity {b.viewerCapacity.toLocaleString()}</Badge>}
                 </div>
                 <button
                   type="button"
@@ -151,7 +141,7 @@ export default function LiveNow() {
         </div>
       )}
 
-      {replays && replays.length > 0 && (
+      {!refreshing && !loadError && replays && replays.length > 0 && (
         <section className="mt-12">
           <h2 className="mb-4 flex items-center gap-2 text-lg font-bold"><Monitor className="h-5 w-5 text-primary" aria-hidden /> Replays & recordings</h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -171,9 +161,7 @@ export default function LiveNow() {
                   </p>
                   <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">
                     <Badge variant="outline" className="text-[10px]">{accessLabel(b)}</Badge>
-                    {b.replayPriceMinor !== null && b.replayPriceMinor !== undefined && b.replayPriceMinor > 0 ? (
-                      <Badge variant="secondary" className="text-[10px]">Replay {money(b.replayPriceMinor)}</Badge>
-                    ) : null}
+
                   </div>
                 </div>
               </button>
