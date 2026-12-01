@@ -29,3 +29,7 @@
 - `src/portal/views/Reels.tsx`: compact layout refinement; visual acceptance pending.
 
 Source-only. No route acceptance or deployment claimed. Unchanged files still need individual review.
+
+## Expanded acceptance harness
+
+The browser adds 360/430px discovery sizes and ten seeded-owner route checks with screenshots and accessibility snapshots at 360/430/768/1440 widths in light/dark themes. Android adds 360/430dp and 768dp tablet guest discovery, shop, create and meeting-entry captures. These verify selected states only; authenticated native, iOS, actual calls, payment, keyboard/screen-reader, and every per-route state still require evidence. The previous creator marketing slogan is no longer used as a visual test locator.
