@@ -12,7 +12,7 @@ test('awards, discussions and networking use shared native design primitives',()
 })
 test('free votes remain server-authorized and confirm before submission',()=>{
   const c=read('screens/EventCompetitionsScreen.tsx')
-  expect(c).toContain('api.competitions.vote(contest.id,category.id,nominee.id)')
+  expect(c).toContain('api.competitions.vote(contest.id,category.id,nominee.id,account)')
   expect(c).toContain('category.myNomineeId')
   expect(c).toContain('contest.countsVisible')
   expect(c).toContain('No payment will be taken.')

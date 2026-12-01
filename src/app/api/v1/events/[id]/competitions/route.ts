@@ -9,10 +9,12 @@ import {getSession} from '@/server/auth'
 type Context = { params: Promise<{ id: string }> }
 
 /** Event awards and nominations; drafts and private event data remain gated. */
-export async function GET(_req: NextRequest, ctx: Context) {
+export async function GET(req: NextRequest, ctx: Context) {
   return handle(async () => {
     const { id } = await ctx.params
     const session=await getSession()
+    const expected=req.nextUrl.searchParams.get('expectedUserId')
+    if(expected!==null&&expected!==(session?.user.id??'guest'))throw errors.conflict('Your account changed. Refresh awards.')
     return jsonOk(await competitionSnapshot(id,session?.user.id??null),{headers:{'Cache-Control':'private, no-store'}})
   })
 }

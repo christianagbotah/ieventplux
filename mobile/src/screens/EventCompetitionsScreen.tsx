@@ -1,11 +1,13 @@
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Genuine server-backed award categories and one-free-vote ballots.
  * No fabricated tallies, offline votes or client-side winners. */
-import {useCallback,useEffect,useState} from 'react'
+import {useCallback,useRef,useState} from 'react'
 import {ActivityIndicator,Image,Pressable,ScrollView,StyleSheet,Text,View,type DimensionValue} from 'react-native'
 import {absoluteUrl,api,ApiClientError,type EventCompetitionView,type CompetitionNomineeView,type CompetitionCategoryView} from '../api/client'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 import {ActionDialog,type ActionPrompt} from '../components/ActionDialog'
+import {useFocusEffect} from '@react-navigation/native'
+import {ballotConfirmed} from '../lib/ballot-confirmation'
 import {useSession} from '../store/session'
 import {theme} from '../theme'
 import {PremiumBackdrop,LabelPill,TileGlyph,mobileDesign} from '../ui/PremiumUI'
@@ -16,11 +18,19 @@ const timeLabel=(value:string)=>{
   return Number.isFinite(date)?new Date(date).toLocaleString():'Time to be announced'
 }
 
-export default function EventCompetitionsScreen({route,navigation}:EventCompetitionsScreenProps){
+export default function EventCompetitionsScreen(props:EventCompetitionsScreenProps){
+ const {user,status}=useSession()
+ const styles=useAdaptiveStyles(baseStyles)
+ if(status==='restoring')return <ActivityIndicator style={styles.loader} color={theme.colors.primary}/>
+ return <Ballot key={(status==='authenticated'?user?.id:'guest')+':'+props.route.params.eventId} {...props}/>
+}
+function Ballot({route,navigation}:EventCompetitionsScreenProps){
  const styles=useAdaptiveStyles(baseStyles);
 
   const {eventId,eventTitle}=route.params
-  const {user}=useSession()
+  const {user,status}=useSession()
+  const account=status==='authenticated'?user?.id??'guest':'guest'
+  const active=useRef(false),revision=useRef(0),lock=useRef(false),focus=useRef(0)
   const [competitions,setCompetitions]=useState<EventCompetitionView[]>([])
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
@@ -29,40 +39,44 @@ export default function EventCompetitionsScreen({route,navigation}:EventCompetit
   const [busy,setBusy]=useState(false)
   const [prompt,setPrompt]=useState<ActionPrompt|null>(null)
   const load=useCallback(async()=>{
+    const rev=++revision.current
     try{
-      const response=await api.competitions.list(eventId)
+      const response=await api.competitions.list(eventId,account)
+      if(!active.current||rev!==revision.current)return
       setCompetitions(response.competitions)
       setError('')
     }catch(reason){
-      // Never display an old private ballot when access is revoked.
+      if(!active.current||rev!==revision.current)return
       setCompetitions([])
       setError(reason instanceof ApiClientError?reason.message:'Cannot load award competitions.')
-    }finally{setLoading(false)}
-  },[eventId])
-  useEffect(()=>{void load()},[load,user?.id])
-  useEffect(()=>{
-    const timer=setInterval(()=>{void load()},30000)
-    return()=>clearInterval(timer)
-  },[load])
+    }finally{if(active.current&&rev===revision.current)setLoading(false)}
+  },[eventId,account])
+  useFocusEffect(useCallback(()=>{
+    active.current=true;focus.current++;setLoading(true);setBusy(lock.current);void load()
+    const timer=setInterval(()=>{if(!lock.current)void load()},30000)
+    return()=>{active.current=false;focus.current++;revision.current++;clearInterval(timer);setPrompt(null)}
+  },[load]))
   function confirmVote(contest:EventCompetitionView,category:CompetitionCategoryView,nominee:CompetitionNomineeView){
     if(busy||!contest.canVote||category.myNomineeId)return
-    if(!user){navigation.navigate('Login');return}
+    if(account==='guest'){navigation.navigate('Login');return}
     setPrompt({
       title:'Vote for '+nominee.name+'?',
       description:'You have one FREE vote in the '+category.title+' category. You cannot change your selection later. No payment will be taken.',
       confirmLabel:'Cast free vote',
       onConfirm:()=>{
-        if(busy)return
-        setBusy(true)
+        if(lock.current||!active.current)return
+        const rev=focus.current
+        lock.current=true;setBusy(true)
         void(async()=>{
           try{
-            await api.competitions.vote(contest.id,category.id,nominee.id)
+            const result=await api.competitions.vote(contest.id,category.id,nominee.id,account)
+            if(!active.current||rev!==focus.current)return
+            if(!ballotConfirmed(result,{competitionId:contest.id,categoryId:category.id,nomineeId:nominee.id}))throw Error('Ballot confirmation was not received. Check your recorded choice.')
             await load()
-            setFeedback('Your vote for '+nominee.name+' was recorded securely.')
+            if(active.current&&rev===focus.current)setFeedback('Your vote for '+nominee.name+' was recorded securely.')
           }catch(reason){
-            await load()
-            setActionError(reason instanceof ApiClientError?reason.message:'Your vote could not be recorded.')
-          }finally{setBusy(false);setPrompt(null)}
+            if(active.current&&rev===focus.current){await load();if(active.current&&rev===focus.current)setActionError(reason instanceof Error?reason.message:'Check your recorded choice before retrying.')}
+          }finally{lock.current=false;if(active.current){setBusy(false);setPrompt(null);if(rev!==focus.current)void load()}}
         })()
       },
     })
