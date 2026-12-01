@@ -19,7 +19,7 @@ import { EmptyState, type EventCardData } from './EventCard'
  * the cheapest live ticket, and degradation is labelled.
  */
 
-interface PlannerPick { event: EventCardData; reason: string; estMinor: number; soldOut: boolean }
+interface PlannerPick { event: EventCardData; reason: string; estMinor: number|null; availability?:string }
 interface PlannerResponse {
   summary: string
   degraded: boolean
@@ -28,8 +28,10 @@ interface PlannerResponse {
   window: { kind: string; label: string; start: string; end: string }
   partySize: number
   budgetMinor: number | null
-  estPerPersonMinor: number
-  estTotalMinor: number
+  estPerPersonMinor: number|null
+  estTotalMinor: number|null
+  knownSubtotalMinor?:number
+  unknownCount?:number
   days: { date: string; picks: PlannerPick[] }[]
   empty: boolean
 }
@@ -73,7 +75,7 @@ function downloadPlanIcs(result: PlannerResponse) {
         `DTEND:${icsStamp(end)}`,
         `SUMMARY:${icsEscape(pick.event.title)}`,
         pick.event.city ? `LOCATION:${icsEscape(pick.event.city)}` : '',
-        `DESCRIPTION:${icsEscape(`${pick.reason} — planned with the iEventPlux AI planner.`)}`,
+        `DESCRIPTION:${icsEscape(`${pick.reason} — planned with the iEventPlux event planner.`)}`,
         `URL:${typeof window !== 'undefined' ? window.location.origin : ''}/#/event/${pick.event.slug}`,
         'END:VEVENT',
       ].filter(Boolean)
@@ -136,11 +138,11 @@ export function PlannerPanel({
   }, [win, city, party, budget, interests])
 
   const budgetPct = useMemo(() => {
-    if (!result || !result.budgetMinor) return null
+    if (!result || !result.budgetMinor || result.estTotalMinor===null) return null
     return Math.min(100, Math.round((result.estTotalMinor / result.budgetMinor) * 100))
   }, [result])
 
-  const overBudget = Boolean(result?.budgetMinor && result.estTotalMinor > result.budgetMinor)
+  const overBudget = Boolean(result?.budgetMinor && result.estTotalMinor!==null && result.estTotalMinor > result.budgetMinor)
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -155,13 +157,13 @@ export function PlannerPanel({
           {/* Soft transition into the panel body (the aurora edge would otherwise cut hard against the sheet background) */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-background" aria-hidden />
           <div className="efx-aurora-bg__content">
-            <span className="efx-aurora-bg__kicker">AI ITINERARY · LIVE CATALOGUE</span>
+            <span className="efx-aurora-bg__kicker">EVENT ITINERARY · PUBLIC CATALOGUE</span>
             <h2 className="efx-animated-gradient-text iefx-headline" style={{ fontSize: 'clamp(1.55rem, 5vw, 2rem)' }}>
               Plan your days.
             </h2>
             <p className="efx-aurora-bg__meta" style={{ marginTop: '0.55rem', maxWidth: '26rem' }}>
               Tell iEventPlux when, where and how much — it drafts a day-by-day schedule from the live catalogue
-              with real ticket prices and a downloadable calendar file.
+              with ticket estimates and a downloadable calendar file.
             </p>
           </div>
         </div>
@@ -259,7 +261,7 @@ export function PlannerPanel({
               <Wand2 className="h-4 w-4" aria-hidden /> Build my plan
             </button>
             <p className="text-center text-[11px] text-muted-foreground">
-              Picks come only from the live catalogue. Estimates use each event&apos;s cheapest live ticket.
+              Picks come from the public catalogue. Estimates use currently eligible cedi ticket tiers for your party; no reservation is made.
             </p>
           </section>
         )}
@@ -294,13 +296,13 @@ export function PlannerPanel({
               )}
             </div>
 
-            {(result.estTotalMinor > 0 || result.budgetMinor) && (
+            {(result.estTotalMinor!==null && result.estPerPersonMinor!==null && result.days.length>0) && (
               <div className="efx-progress-stripes-loader" style={{ maxWidth: 'none', margin: 0 }} role="status" aria-label="Estimated ticket budget">
                 <div className="efx-progress-stripes-loader__track">
                   <div
                     className="efx-progress-stripes-loader__bar"
                     style={{
-                      width: `${budgetPct ?? 100}%`,
+                      width: `${budgetPct ?? 0}%`,
                       ...(overBudget ? { background: 'repeating-linear-gradient(45deg, #d97706 0 12px, #fbbf24 12px 24px)' } : {}),
                     }}
                   />
@@ -366,10 +368,10 @@ export function PlannerPanel({
                             </p>
                           </div>
                           <div className="flex shrink-0 flex-col items-end gap-1.5">
-                            <span className="text-sm font-bold text-primary">{pick.estMinor === 0 ? 'Free' : money(pick.estMinor)}</span>
-                            {pick.soldOut && (
+                            <span className="text-sm font-bold text-primary">{pick.estMinor===null?'Unconfirmed':pick.estMinor===0?'Free tier estimate':money(pick.estMinor)}</span>
+                            {pick.availability==='UNCONFIRMED' && (
                               <Badge variant="outline" className="gap-1 text-[10px]">
-                                <BadgeCheck className="h-3 w-3" aria-hidden /> Sold out · waitlist
+                                <BadgeCheck className="h-3 w-3" aria-hidden /> Check availability
                               </Badge>
                             )}
                           </div>
@@ -397,7 +399,7 @@ export function PlannerPanel({
                   <RotateCcw className="h-4 w-4" aria-hidden /> Adjust and re-plan
                 </Button>
                 <p className="text-center text-[11px] text-muted-foreground">
-                  Estimates use the cheapest live ticket per event — your final price is confirmed at checkout.
+                  Ticket estimates exclude fees, travel and other costs. Inventory and price are confirmed at checkout.
                 </p>
               </div>
             )}
