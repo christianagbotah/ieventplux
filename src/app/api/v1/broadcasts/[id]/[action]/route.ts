@@ -5,6 +5,8 @@ import { eventOrgAccess } from '@/server/permissions'
 import { issuePlayback, verifyPlayback, startBroadcast, endBroadcast, rotateStreamKey, resolveEntitlement, moderateChatMessage } from '@/server/services/broadcasts'
 import { realtimeEmit } from '@/server/services/realtime'
 import { env } from '@/server/env'
+import {requireReadableBroadcast,currentViewerAccess} from '@/server/broadcast-read-access'
+import {broadcastMetadataSelect,liveOrReplay} from '@/server/broadcast-read-policy'
 
 type RouteContext = { params: Promise<{ id: string; action: string }> }
 
@@ -34,39 +36,28 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       const { page, pageSize, offset } = pagination(req, 40, 100)
       // Viewers read VISIBLE only. Organizers (broadcast:manage) see the full
       // moderation ledger — HIDDEN and FLAGGED rows included, with status labels.
-      const session = await (await import('@/server/auth')).getSession()
-      let organizer = false
-      if (session) {
-        const broadcast = await db.liveBroadcast.findUnique({ where: { id }, select: { eventId: true } })
-        if (broadcast) organizer = (await eventOrgAccess(session.user.id, broadcast.eventId, 'broadcast:manage')).allowed
-      }
+      const user=await requireUser()
+      const {row,manager:organizer}=await requireReadableBroadcast(id,user.id)
+      if(!organizer&&(!liveOrReplay(row.status,row.recordingStatus)||!await currentViewerAccess(row,user.id)))throw errors.forbidden('Viewing access is required for chat.')
       const statusFilter = organizer ? undefined : 'VISIBLE'
       const messages = await db.chatMessage.findMany({
         where: { broadcastId: id, ...(statusFilter ? { status: statusFilter } : {}) },
-        include: { user: { select: { id: true, displayName: true, avatarUrl: true } } },
+        select: { id:true,body:true,status:true,createdAt:true,user:{select:{id:true,displayName:true,avatarUrl:true}} },
         orderBy: { createdAt: 'desc' },
         skip: offset,
         take: pageSize,
       })
       const total = await db.chatMessage.count({ where: { broadcastId: id, ...(statusFilter ? { status: statusFilter } : {}) } })
-      return jsonList(messages.reverse(), total, page, pageSize)
+      return jsonOk({items:messages.reverse(),total,page,pageSize,hasMore:page*pageSize<total},{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'detail') {
-      const broadcast = await db.liveBroadcast.findUnique({
-        where: { id },
-        include: { event: { select: { id: true, title: true, slug: true, startsAt: true, endsAt: true, coverImageUrl: true, org: { select: { name: true, slug: true } }, visibility: true } } },
-      })
-      if (!broadcast) throw errors.notFound('Broadcast not found.')
-      const session = await (await import('@/server/auth')).getSession()
-      let access: { allowed: boolean; reason?: string; requires?: string } = { allowed: broadcast.accessPolicy === 'FREE' }
-      if (session && !access.allowed) {
-        const entitlement = await resolveEntitlement(broadcast, session.user.id)
-        if (entitlement && entitlement.status === 'ACTIVE' && (!entitlement.expiresAt || entitlement.expiresAt > new Date())) access = { allowed: true }
-        else access = { allowed: false, reason: 'expired_or_revoked' }
-      } else if (!access.allowed) {
-        access = { allowed: false, reason: 'sign_in_required', requires: broadcast.accessPolicy }
-      }
+      const session=await (await import('@/server/auth')).getSession()
+      const {row}=await requireReadableBroadcast(id,session?.user.id)
+      const broadcast=await db.liveBroadcast.findUnique({where:{id},select:broadcastMetadataSelect})
+      if(!broadcast)throw errors.notFound('Broadcast not found.')
+      const allowed=Boolean(session&&await currentViewerAccess(row,session.user.id))
+      const access={allowed,...(!allowed?{reason:session?'expired_or_revoked':'sign_in_required',requires:broadcast.accessPolicy}:{})}
       // Replay surface: an ENDED broadcast with a ready recording plays back on
       // demand (same access policy as live; capacity does not apply to replays).
       // replayPriceMinor overrides the pass price for on-demand viewing; when
@@ -82,7 +73,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       // (Detail previously auto-rotated on every organizer page load while LIVE —
       // killing a running OBS uplink mid-stream. Fixed this round.)
       return jsonOk({
-        broadcast: { ...broadcast, streamKeyHash: undefined, ingestUrl: undefined },
+        broadcast,
         access,
         ingest: null,
         replay,
@@ -90,8 +81,8 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         deliveryNote:
           env.videoProvider === 'simulator'
             ? 'Synthetic stream — Cloudflare Stream credentials are not configured. Entitlement, tokens and session enforcement are fully active.'
-            : 'Cloudflare Stream playback.',
-      })
+            : 'Cloudflare Stream provider configured; real playback is not yet implemented.',
+      },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     throw errors.notFound('Unknown broadcast endpoint.')
@@ -108,38 +99,39 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     if (action === 'play') {
       await rateLimit(req, 'playback', 30, 60_000)
       const result = await issuePlayback({ broadcastId: id, userId: user.id, ip: req.headers.get('x-forwarded-for') ?? undefined })
-      return jsonOk(result)
+      return jsonOk(result,{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'verify') {
       const token = String(body.token ?? '')
-      const result = await verifyPlayback(id, token)
+      const result = await verifyPlayback(id, token,user.id)
       if (!result.ok) throw errors.forbidden(`Playback session ${result.reason.toLowerCase()}.`)
-      return jsonOk({ valid: true })
+      return jsonOk({ valid: true },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'heartbeat') {
       const token = String(body.token ?? '')
-      const result = await verifyPlayback(id, token)
+      const result = await verifyPlayback(id, token,user.id)
       if (!result.ok) throw errors.forbidden(`Playback session ${result.reason.toLowerCase()}.`)
       const session = await db.playbackSession.findUnique({ where: { id: result.session?.id ?? '' } })
-      return jsonOk({ alive: true, expiresAt: session?.expiresAt })
+      return jsonOk({ alive: true, expiresAt: session?.expiresAt },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'chat') {
       await rateLimit(req, 'chat', 15, 60_000)
       const text = (await import('@/server/api')).sanitizeText(body.body, 400)
       if (text.length < 1) throw errors.badRequest('Message is empty.')
-      const broadcast = await db.liveBroadcast.findUnique({ where: { id } })
-      if (!broadcast || broadcast.status !== 'LIVE') throw errors.conflict('Chat is only available during live broadcasts.')
+      const {row:broadcast}=await requireReadableBroadcast(id,user.id)
+      if(!await currentViewerAccess(broadcast,user.id))throw errors.forbidden('Viewing access is required for chat.')
+      if (broadcast.status !== 'LIVE') throw errors.conflict('Chat is only available during live broadcasts.')
       const message = await db.chatMessage.create({
         data: { broadcastId: id, userId: user.id, orgId: (await db.event.findUnique({ where: { id: broadcast.eventId }, select: { orgId: true } }))?.orgId ?? null, body: text },
       })
-      const relayed = { ...message, user: { id: user.id, displayName: user.displayName } }
+      const relayed = { id:message.id,body:message.body,status:message.status,createdAt:message.createdAt,user:{id:user.id,displayName:user.displayName} }
       // Relay the *confirmed* message to everyone in the broadcast room
       // (the sender included — clients dedupe by id and also append locally).
-      await realtimeEmit(`broadcast:${id}`, 'chat', relayed)
-      return jsonOk({ message: relayed })
+      await realtimeEmit(`broadcast:${id}`, 'chat', relayed).catch(()=>{})
+      return jsonOk({ message: relayed },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'start') {

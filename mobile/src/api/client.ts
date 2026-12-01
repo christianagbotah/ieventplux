@@ -524,7 +524,7 @@ export interface BroadcastDetail {
   priceMinor: number | null
   replayPriceMinor: number | null
   viewerCapacity: number
-  viewerCount: number
+  viewerCount?: number
   recordingStatus: string | null
   startedAt?: string | null
   endedAt?: string | null

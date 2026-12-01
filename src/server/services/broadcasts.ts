@@ -6,6 +6,8 @@ import { env } from '../env'
 import {Prisma} from '@prisma/client'
 import {orgCan} from '../permissions'
 import {canStartBroadcast} from '../broadcast-studio-policy'
+import {requireReadableBroadcast,currentViewerAccess} from '../broadcast-read-access'
+import {liveOrReplay} from '../broadcast-read-policy'
 
 /**
  * Live broadcasting: entitlement enforcement, short-lived protected playback
@@ -21,6 +23,8 @@ const PLAYBACK_TTL_MS = 10 * 60 * 1000
 const ACTIVE_VIEWER_WINDOW_MS = 2 * 60 * 1000
 
 export async function issuePlayback(params: { broadcastId: string; userId: string; ip?: string | null }) {
+  const context=await requireReadableBroadcast(params.broadcastId,params.userId)
+  if(!await currentViewerAccess(context.row,params.userId))throw errors.forbidden('Viewing access is required.')
   const broadcast = await db.liveBroadcast.findUnique({ where: { id: params.broadcastId }, include: { event: true } })
   if (!broadcast) throw errors.notFound('Broadcast not found.')
 
@@ -37,7 +41,7 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
   // can admit a viewer over — acceptable at this scale and documented honestly.
   if (!isReplay) {
     const activeViewers = await db.playbackSession.findMany({
-      where: { broadcastId: broadcast.id, revokedAt: null, lastHeartbeatAt: { gte: new Date(Date.now() - ACTIVE_VIEWER_WINDOW_MS) } },
+      where: { broadcastId: broadcast.id, revokedAt: null, expiresAt:{gt:new Date()}, lastHeartbeatAt: { gte: new Date(Date.now() - ACTIVE_VIEWER_WINDOW_MS) } },
       select: { userId: true },
       distinct: ['userId'],
     })
@@ -52,7 +56,6 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
   }
 
   // Free broadcasts follow the event's privacy policy (public/unlisted/invited).
-  const event = broadcast.event
   let entitlementId: string | null = null
 
   if (broadcast.accessPolicy !== 'FREE') {
@@ -71,9 +74,6 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
     if (entitlement.status !== 'ACTIVE') throw errors.forbidden('Your viewing access is no longer active.')
     if (entitlement.expiresAt && entitlement.expiresAt < new Date()) throw errors.forbidden('Your viewing pass has expired.')
     entitlementId = entitlement.id
-  } else if (event.visibility === 'INVITE_ONLY') {
-    const invited = await db.rsvp.findFirst({ where: { eventId: event.id, userId: params.userId, status: 'APPROVED' } })
-    if (!invited) throw errors.forbidden('This broadcast is invitation-only.')
   }
 
   const token = playbackToken()
@@ -99,12 +99,14 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
   }
 }
 
-export async function verifyPlayback(broadcastId: string, token: string) {
+export async function verifyPlayback(broadcastId: string, token: string,userId:string) {
   const session = await db.playbackSession.findUnique({ where: { tokenHash: sha256(token) } })
-  if (!session || session.broadcastId !== broadcastId) return { ok: false, reason: 'INVALID' as const }
+  if (!session || session.broadcastId !== broadcastId||session.userId!==userId) return { ok: false, reason: 'INVALID' as const }
   if (session.revokedAt) return { ok: false, reason: 'REVOKED' as const }
   if (session.expiresAt < new Date()) return { ok: false, reason: 'EXPIRED' as const }
-  await db.playbackSession.update({ where: { id: session.id }, data: { lastHeartbeatAt: new Date() } }).catch(() => {})
+  try{const {row}=await requireReadableBroadcast(broadcastId,userId);if(!liveOrReplay(row.status,row.recordingStatus)||!await currentViewerAccess(row,userId))return {ok:false,reason:'REVOKED' as const}}catch{return {ok:false,reason:'REVOKED' as const}}
+  const updated=await db.playbackSession.updateMany({where:{id:session.id,userId,revokedAt:null,expiresAt:{gt:new Date()}},data:{lastHeartbeatAt:new Date()}})
+  if(updated.count!==1)return {ok:false,reason:'REVOKED' as const}
   return { ok: true as const, session }
 }
 
@@ -117,14 +119,12 @@ export async function resolveEntitlement(broadcast: { id: string; eventId: strin
     where: {
       userId,
       eventId: broadcast.eventId,
-      status: 'VALID',
+      status: {in:['VALID','CHECKED_IN']},
       ticketType: { OR: [{ includesVirtualAccess: true }, { kind: { in: ['VIRTUAL', 'HYBRID'] } }] },
     },
   })
   if (ticket && (broadcast.accessPolicy === 'TICKET_HOLDERS' || broadcast.accessPolicy === 'PAID')) {
-    return db.viewingEntitlement.create({
-      data: { userId, broadcastId: broadcast.id, kind: 'TICKET_BENEFIT', status: 'ACTIVE', expiresAt: null },
-    })
+    return db.viewingEntitlement.upsert({where:{userId_broadcastId:{userId,broadcastId:broadcast.id}},create:{userId,broadcastId:broadcast.id,kind:'TICKET_BENEFIT',status:'ACTIVE',expiresAt:null},update:{}})
   }
   return null
 }

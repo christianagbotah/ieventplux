@@ -3,8 +3,8 @@ import { handle, jsonOk, requireUser, readJson, errors, jsonList, pagination, sa
 import { db } from '@/lib/db'
 import {canScheduleBroadcast,validCapacity,validPassPrice} from '@/server/broadcast-studio-policy'
 import { eventOrgAccess } from '@/server/permissions'
-import { getSession } from '@/server/auth'
-import { verifyPlayback, issuePlayback, startBroadcast, endBroadcast, rotateStreamKey } from '@/server/services/broadcasts'
+import {broadcastMetadataSelect} from '@/server/broadcast-read-policy'
+import {membershipsOf,orgCan} from '@/server/permissions'
 
 /**
  * Broadcasts:
@@ -20,29 +20,23 @@ export async function GET(req: NextRequest) {
     if (mine) {
       const user = await requireUser()
       const orgId = url.searchParams.get('orgId') ?? undefined
-      const broadcasts = await db.liveBroadcast.findMany({
-        where: { event: { orgId } },
-        include: { event: { select: { id: true, title: true, slug: true, startsAt: true, orgId: true, org: { select: { name: true } } } } },
-        orderBy: [{ status: 'asc' }, { startedAt: 'desc' }],
-        take: 40,
-      })
-      // Filter to memberships the caller actually holds.
-      const memberships = await db.membership.findMany({ where: { userId: user.id }, select: { orgId: true } })
-      const myOrgs = new Set(memberships.map((m) => m.orgId))
-      const items = broadcasts.filter((b) => myOrgs.has(b.event.orgId))
-      return jsonOk({ items: items.map((b) => ({ ...b, streamKeyHash: undefined, ingestUrl: b.status === 'LIVE' ? '(active — visible in studio)' : b.ingestUrl })) })
+      const memberships=await membershipsOf(user.id)
+      const myOrgs=memberships.filter(m=>orgCan(m.role,'broadcast:manage')&&m.orgStatus==='ACTIVE').map(m=>m.orgId)
+      if(orgId&&!myOrgs.includes(orgId))throw errors.forbidden('Broadcast management requires an accepted organizer role.')
+      const items=await db.liveBroadcast.findMany({where:{event:{orgId:{in:orgId?[orgId]:myOrgs},deletedAt:null,org:{deletedAt:null,status:'ACTIVE'}}},select:broadcastMetadataSelect,orderBy:[{status:'asc'},{startedAt:'desc'},{id:'asc'}],take:40})
+      return jsonOk({items},{headers:{'Cache-Control':'private, no-store'}})
     }
 
-    const where = { status: 'LIVE', event: { visibility: 'PUBLIC', deletedAt: null } }
+    const where = { status: 'LIVE', event: { visibility: 'PUBLIC', status:{in:['PUBLISHED','LIVE']}, deletedAt: null,org:{status:'ACTIVE',deletedAt:null} } }
     const items = await db.liveBroadcast.findMany({
       where,
-      include: { event: { select: { id: true, slug: true, title: true, coverImageUrl: true, org: { select: { name: true, slug: true } } } } },
+      select:broadcastMetadataSelect,
       orderBy: { startedAt: 'desc' },
       skip: offset,
       take: pageSize,
     })
     const total = await db.liveBroadcast.count({ where })
-    return jsonList(items, total, page, pageSize)
+    return jsonOk({items,total,page,pageSize,hasMore:page*pageSize<total},{headers:{'Cache-Control':'no-store'}})
   })
 }
 
@@ -66,6 +60,7 @@ export async function POST(req: NextRequest) {
     const viewerCapacity=body.viewerCapacity??500
     if(!validCapacity(viewerCapacity))throw errors.badRequest('Viewer capacity must be a whole number between 50 and 20,000.')
     const broadcast = await db.liveBroadcast.create({
+      select:broadcastMetadataSelect,
       data: {
         eventId,
         title,
@@ -78,6 +73,6 @@ export async function POST(req: NextRequest) {
         createdById: user.id,
       },
     })
-    return jsonOk({ broadcast, note: 'Schedule created. Open the Streaming Studio to get the ingest key and go live.' })
+    return jsonOk({ broadcast, note: 'Schedule created. Open the Streaming Studio to manage it.' },{headers:{'Cache-Control':'private, no-store'}})
   })
 }
