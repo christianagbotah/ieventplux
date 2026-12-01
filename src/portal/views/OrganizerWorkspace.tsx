@@ -1730,7 +1730,7 @@ function OrdersView({ orgId, initialEventId }: { orgId: string; initialEventId: 
           </SelectContent>
         </Select>
       </div>
-      <div className="ievx-surface grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-center">
+      <div className="ievx-surface grid gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-center">
         <div className="relative min-w-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
@@ -3036,17 +3036,17 @@ function FinanceView({ orgId, role }: { orgId: string; role: string }) {
         <p className="text-sm text-muted-foreground">Balanced ledger · settlement holds · payout requests</p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {[
           { label: 'Gross sales', value: money(s.grossSalesMinor) },
           { label: 'Platform fees', value: money(s.platformFeesMinor) },
           { label: 'Pending settlement', value: money(s.pendingSettlementMinor) },
           { label: 'Available payout', value: money(s.availablePayoutMinor), highlight: true },
         ].map((c) => (
-          <Card key={c.label} className="rounded-2xl">
-            <CardContent className="p-5">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">{c.label}</p>
-              <p className={`mt-1 text-lg font-extrabold ${c.highlight ? 'text-primary' : ''}`}>{c.value}</p>
+          <Card key={c.label} className="min-w-0 rounded-xl">
+            <CardContent className="p-3">
+              <p className="break-words text-xs font-medium text-muted-foreground">{c.label}</p>
+              <p className={`mt-1 break-words text-base font-bold tabular-nums sm:text-lg ${c.highlight ? 'text-primary' : ''}`}>{c.value}</p>
             </CardContent>
           </Card>
         ))}

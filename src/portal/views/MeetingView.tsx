@@ -563,9 +563,9 @@ export default function MeetingView({ id }: { id: string }) {
         {meeting && <p className="text-sm text-muted-foreground">{meeting.event.orgName} · {meeting.event.title}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={() => navigate(meeting ? '/event/' + meeting.event.slug : '/')}>Event page</Button>
+        <Button variant="ghost" size="sm" onClick={() => navigate(meeting ? '/event/' + meeting.event.slug : '/')}>Event page</Button>
         <Button variant="outline" size="sm" onClick={() => void shareLink()} disabled={!meeting}><Copy className="mr-2 size-4" /> Share invite</Button>
-        <Button variant="outline" size="sm" onClick={() => void load()}><RefreshCw className="size-4" /></Button>
+        <Button variant="ghost" size="sm" aria-label="Refresh meeting status" onClick={() => void load()}><RefreshCw className="size-4" /></Button>
       </div>
     </div>
 

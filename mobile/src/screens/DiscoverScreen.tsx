@@ -493,7 +493,7 @@ const baseStyles=StyleSheet.create({
   introTitle: { color: theme.colors.text, fontSize: 24, fontWeight: '700', letterSpacing: -1.0 },
   liveShortcut: { backgroundColor: '#f9eeee', borderRadius: 100, paddingHorizontal: 13, minHeight: 44, justifyContent: 'center' },
   liveShortcutText: { color: '#a73530', fontSize: 12, fontWeight: '700', letterSpacing: .2 },
-  hero: { backgroundColor: '#e9f7f2', borderRadius: 20, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 2, marginBottom: 12, overflow: 'hidden' },
+  hero: { backgroundColor: '#e9f7f2', borderRadius: 12, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 2, marginBottom: 8, overflow: 'hidden' },
   heroEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   heroDot: { width: 7, height: 7, backgroundColor: '#f3c464', borderRadius: 4 },
   heroKicker: { color: '#d8fbe9', fontSize: 12, fontWeight: '700', letterSpacing: 1.15, flexShrink: 1 },

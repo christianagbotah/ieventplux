@@ -889,7 +889,7 @@ export default function Discover({ route }: { route: Route }) {
 
             {/* Organizer CTA — the two-sided marketplace, made explicit */}
             <section aria-label="For organizers" className="mb-4">
-              <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary via-primary to-emerald-700 p-6 text-primary-foreground sm:p-8">
+              <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-primary via-primary to-emerald-700 p-3 text-primary-foreground sm:p-5">
                 <Building2 className="pointer-events-none absolute -right-6 -top-6 h-32 w-32 opacity-10" aria-hidden />
                 <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
                   <div className="max-w-xl">

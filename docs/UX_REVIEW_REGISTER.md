@@ -116,3 +116,93 @@ Native purchase-request details and ticket wallet, web purchase-request details 
 ### Event and profile pass
 
 PR 321 merged after full engineering and responsive browser acceptance. Native event booking now precedes optional social/programme links, while live engagement remains above booking. Native profile image controls sit together in a compact section; web account header and profile form use less vertical space, and event details have a smaller hero and wrapping action row. Full visual/interaction acceptance for these changes is pending.
+
+## Route-level evidence ledger (1 December 2026)
+
+Every route has its own source-change history. The checkboxes above remain visual/interaction/release acceptance gates, NOT a count of changed files. PR references below do not imply merged or deployed.
+
+| Route | Source change | Visual and interaction acceptance |
+|---|---|---|
+| `mobile/src/screens/AccountScreen.tsx` | this source pass | Pending complete route evidence |
+| `mobile/src/screens/AccountSettingsScreen.tsx` | 321 | Pending complete route evidence |
+| `mobile/src/screens/AwardsStudioScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/BroadcastScreen.tsx` | 324 | Pending complete route evidence |
+| `mobile/src/screens/CheckinScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/ConciergeScreen.tsx` | 325 | Pending complete route evidence |
+| `mobile/src/screens/CreateHubScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/CreateOrganizerScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/CreatorReviewScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/DirectMessagesScreen.tsx` | 324 | Pending complete route evidence |
+| `mobile/src/screens/DiscoverScreen.tsx` | this source pass | Pending complete route evidence |
+| `mobile/src/screens/EditProfileScreen.tsx` | 322 | Pending complete route evidence |
+| `mobile/src/screens/EventCommunityScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/EventCompareScreen.tsx` | this source pass | Pending complete route evidence |
+| `mobile/src/screens/EventCompetitionsScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/EventDetailScreen.tsx` | 322 | Pending complete route evidence |
+| `mobile/src/screens/EventEditorScreen.tsx` | 324 | Pending complete route evidence |
+| `mobile/src/screens/EventManagementScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/EventNetworkScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/EventPlannerScreen.tsx` | 325 | Pending complete route evidence |
+| `mobile/src/screens/EventProgrammeScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/EventRecommendationsScreen.tsx` | 325 | Pending complete route evidence |
+| `mobile/src/screens/FollowingScreen.tsx` | 321 | Pending complete route evidence |
+| `mobile/src/screens/JobStudioScreen.tsx` | 324 | Pending complete route evidence |
+| `mobile/src/screens/JobsScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/LiveHubScreen.tsx` | 325 | Pending complete route evidence |
+| `mobile/src/screens/LoginScreen.tsx` | this source pass | Pending complete route evidence |
+| `mobile/src/screens/MarketplaceScreen.tsx` | 320 | Pending complete route evidence |
+| `mobile/src/screens/MarketplaceStoreScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/MeetingAccessScreen.tsx` | this source pass | Pending complete route evidence |
+| `mobile/src/screens/MyTicketsScreen.tsx` | 321 | Pending complete route evidence |
+| `mobile/src/screens/NativeMeetingRoom.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/NotificationsScreen.tsx` | 321 | Pending complete route evidence |
+| `mobile/src/screens/OrganizerProfileEditorScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/OrganizerStudioScreen.tsx` | 323 | Pending complete route evidence |
+| `mobile/src/screens/PersonalMeetingsScreen.tsx` | 320 | Pending complete route evidence |
+| `mobile/src/screens/PurchaseRequestsScreen.tsx` | 321 | Pending complete route evidence |
+| `mobile/src/screens/ReelsScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/RegisterScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/SellerPaymentSettingsScreen.tsx` | 323 | Pending complete route evidence |
+| `mobile/src/screens/SellerProductScreen.tsx` | 323 | Pending complete route evidence |
+| `mobile/src/screens/SellerStudioScreen.tsx` | 323 | Pending complete route evidence |
+| `mobile/src/screens/ServiceEnquiriesScreen.tsx` | 321 | Pending complete route evidence |
+| `mobile/src/screens/ServicesScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/TransportCharterPlannerScreen.tsx` | 324 | Pending complete route evidence |
+| `mobile/src/screens/TransportDriverRosterScreen.tsx` | 324 | Pending complete route evidence |
+| `mobile/src/screens/VerifyEmailScreen.tsx` | 325 | Pending complete route evidence |
+| `src/portal/views/AdminConsole.tsx` | 324 | Pending complete route evidence |
+| `src/portal/views/AiStudio.tsx` | this source pass | Pending complete route evidence |
+| `src/portal/views/AuthView.tsx` | 324 | Pending complete route evidence |
+| `src/portal/views/BroadcastView.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/ClaimTicket.tsx` | this source pass | Pending complete route evidence |
+| `src/portal/views/CreateHub.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/CreateOrg.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/DirectMessages.tsx` | 324 | Pending complete route evidence |
+| `src/portal/views/Discover.tsx` | this source pass | Pending complete route evidence |
+| `src/portal/views/EffectsStudio.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/EventCompareView.tsx` | 325 | Pending complete route evidence |
+| `src/portal/views/EventDetail.tsx` | 322 | Pending complete route evidence |
+| `src/portal/views/FollowingFeed.tsx` | 321 | Pending complete route evidence |
+| `src/portal/views/InviteRedeem.tsx` | this source pass | Pending complete route evidence |
+| `src/portal/views/Jobs.tsx` | 324 | Pending complete route evidence |
+| `src/portal/views/LiveNow.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/MarketplaceCart.tsx` | 321 | Pending complete route evidence |
+| `src/portal/views/MarketplaceExplore.tsx` | 321 | Pending complete route evidence |
+| `src/portal/views/MarketplaceSellerStudio.tsx` | 323 | Pending complete route evidence |
+| `src/portal/views/MarketplaceStorefront.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/Me.tsx` | 322 | Pending complete route evidence |
+| `src/portal/views/MeetingSfuRoom.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/MeetingView.tsx` | this source pass | Pending complete route evidence |
+| `src/portal/views/OrderView.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/OrgProfile.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/OrganizerWorkspace.tsx` | this source pass | Pending complete route evidence |
+| `src/portal/views/PersonalMeetings.tsx` | 321 | Pending complete route evidence |
+| `src/portal/views/PurchaseRequests.tsx` | 321 | Pending complete route evidence |
+| `src/portal/views/Reels.tsx` | 326 | Pending complete route evidence |
+| `src/portal/views/ServiceDirectory.tsx` | 321 | Pending complete route evidence |
+| `src/portal/views/ServiceEnquiries.tsx` | 325 | Pending complete route evidence |
+| `src/portal/views/TransportCharterPlanner.tsx` | 324 | Pending complete route evidence |
+| `src/portal/views/TransportDriverRoster.tsx` | 324 | Pending complete route evidence |
+| `src/portal/views/VerifyEmail.tsx` | 325 | Pending complete route evidence |
+
+Source coverage: 81/81 routes. Existing browser and Android suites cover representative routes only; their successful runs do not certify all states, screen-reader behavior, iOS hardware, or a released combined revision. No checklist checkbox was closed without the required evidence.
