@@ -25,3 +25,8 @@ test('prices keep original currencies and do not invent free entry',()=>{
 test('native and server public comparison identifier rules stay identical',()=>{
  expect(readFileSync(new URL('./public-event-compare.ts',import.meta.url),'utf8')).toBe(readFileSync(new URL('../../../src/server/public-event-compare.ts',import.meta.url),'utf8'))
 })
+test('native comparison uses shared attribute rows to keep values aligned',()=>{
+ const source=readFileSync(new URL('../screens/EventCompareScreen.tsx',import.meta.url),'utf8')
+ expect(source).toContain('fields.map(field=><View key={field.title} style={s.tableRow}>{compared.map')
+ expect(source).toContain("tableRow:{flexDirection:'row',alignItems:'stretch'")
+})

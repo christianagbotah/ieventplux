@@ -68,7 +68,11 @@ export default function EventCompareScreen({navigation}:Props){
   {compared?<View style={s.card}><SectionHeading title="Comparison results"/>
    {excluded?<Text accessibilityRole="alert" style={s.body}>Some selected events are no longer public or available. They have been excluded from the results.</Text>:null}
    {!compared.length?<Text style={s.body}>No public events remain in this selection.</Text>:<ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{gap:6}}>
-    {compared.map(event=><View key={event.id} style={{width:182,gap:8}}><Text style={s.heading} numberOfLines={3}>{event.title}</Text>{fields.map(field=><View key={field.title} style={s.field}><Text style={s.caption}>{field.title}</Text><Text style={s.body}>{field.value(event)}</Text></View>)}<PremiumButton secondary label="View event" onPress={()=>navigation.navigate('EventDetail',{eventId:event.id})}/></View>)}
+    <View style={{gap:0}}>
+     <View style={s.tableRow}>{compared.map(event=><View key={event.id} style={s.tableCell}><Text style={s.heading}>{event.title}</Text></View>)}</View>
+     {fields.map(field=><View key={field.title} style={s.tableRow}>{compared.map(event=><View key={event.id} style={s.tableCell}><Text style={s.caption}>{field.title}</Text><Text style={s.body}>{field.value(event)}</Text></View>)}</View>)}
+     <View style={s.tableRow}>{compared.map(event=><View key={event.id} style={s.tableCell}><PremiumButton secondary label="View event" onPress={()=>navigation.navigate('EventDetail',{eventId:event.id})}/></View>)}</View>
+    </View>
    </ScrollView>}
    {compared.length>=2?<PremiumButton secondary label="Share comparison" onPress={()=>void share()}/>:null}
   </View>:null}
@@ -80,4 +84,4 @@ export default function EventCompareScreen({navigation}:Props){
   }):<Text style={s.body}>No matching public events. Try another search.</Text>}
  </ScrollView>
 }
-const base=StyleSheet.create({screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,gap:10,paddingBottom:24},card:{backgroundColor:'#fff',padding:10,gap:8,borderWidth:1,borderColor:mobileDesign.border,borderRadius:12},heading:{fontSize:14,fontWeight:'800',color:mobileDesign.ink},body:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},caption:{fontSize:12,fontWeight:'600',color:mobileDesign.inkMuted},accent:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},row:{flexDirection:'row',alignItems:'center',gap:8,minHeight:44},action:{minHeight:44,justifyContent:'center',paddingHorizontal:6},field:{padding:6,minHeight:62,borderTopWidth:1,borderColor:mobileDesign.border,gap:3},input:{backgroundColor:'#fff',color:mobileDesign.ink,minHeight:44,borderWidth:1,borderRadius:10,borderColor:mobileDesign.border,paddingHorizontal:10}})
+const base=StyleSheet.create({screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,gap:10,paddingBottom:24},card:{backgroundColor:'#fff',padding:10,gap:8,borderWidth:1,borderColor:mobileDesign.border,borderRadius:12},heading:{fontSize:14,fontWeight:'800',color:mobileDesign.ink},body:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},caption:{fontSize:12,fontWeight:'600',color:mobileDesign.inkMuted},accent:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},row:{flexDirection:'row',alignItems:'center',gap:8,minHeight:44},action:{minHeight:44,justifyContent:'center',paddingHorizontal:6},tableRow:{flexDirection:'row',alignItems:'stretch',gap:6},tableCell:{width:182,padding:8,borderTopWidth:1,borderColor:mobileDesign.border,gap:4},input:{backgroundColor:'#fff',color:mobileDesign.ink,minHeight:44,borderWidth:1,borderRadius:10,borderColor:mobileDesign.border,paddingHorizontal:10}})
