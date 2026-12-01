@@ -113,6 +113,9 @@ jobs:
       - name: Official Android QA release URL safety regression
         run: bun test src/server/android-qa-release-policy.test.ts
 
+      - name: Creator review and native/web scope policy
+        run: bun test mobile/src/lib/creator-review.test.ts src/portal/lib/creator-web-parity.test.ts
+
       - name: Global public event comparison link and safety rules
         run: bun test src/server/public-event-compare.test.ts src/server/public-discovery-visibility.test.ts src/server/broadcast-read-policy.test.ts src/server/broadcast-studio-policy.test.ts src/server/ticket-transfer-integrity.test.ts
 

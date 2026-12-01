@@ -252,7 +252,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
           {section === 'orders' && <OrdersView orgId={activeOrg.orgId} initialEventId={route.query.get('eventId') ?? ''} />}
           {section === 'attendees' && <AttendeesView orgId={activeOrg.orgId} initialEventId={route.query.get('eventId') ?? ''} />}
           {section === 'studio' && (canManageEvents?<StudioView key={user.id+':'+activeOrg.orgId} orgId={activeOrg.orgId} owner={user.id}/>:<RoleRestricted/>)}
-          {section === 'creator-media' && (canManageEvents ? <CreatorClipsStudio orgId={activeOrg.orgId} /> : <RoleRestricted />)}
+          {section === 'creator-media' && (canManageEvents ? <CreatorClipsStudio key={user.id+':'+activeOrg.orgId} orgId={activeOrg.orgId} owner={user.id}/> : <RoleRestricted />)}
           {section === 'meetings' && (canManageEvents ? <GroupMeetingsManager orgId={activeOrg.orgId} /> : <RoleRestricted />)}
           {section === 'live' && <LiveRoomView orgId={activeOrg.orgId} />}
           {section === 'promotions' && <PromotionsView orgId={activeOrg.orgId} />}

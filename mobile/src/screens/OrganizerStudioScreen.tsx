@@ -13,7 +13,11 @@ import {PremiumBackdrop,mobileDesign} from '../ui/PremiumUI'
 import type {OrganizerStudioScreenProps} from '../navigation'
 
 const WEB='https://ieventplux.lightworldtech.com/#'
-export default function OrganizerStudioScreen({navigation}:OrganizerStudioScreenProps){
+export default function OrganizerStudioScreen(props:OrganizerStudioScreenProps){
+ const {user,status}=useSession()
+ return <Studio key={(user?.id??'guest')+':'+status} {...props}/>
+}
+function Studio({navigation}:OrganizerStudioScreenProps){
  const styles=useAdaptiveStyles(baseStyles)
 
   const {status}=useSession()
@@ -102,6 +106,7 @@ export default function OrganizerStudioScreen({navigation}:OrganizerStudioScreen
       </View>
       {canEdit?<Pressable style={styles.create} accessibilityRole="button" onPress={()=>navigation.navigate('EventEditor',{orgId:orgId!})}><Text style={styles.createText}>＋  Create an event draft</Text></Pressable>:<Text style={styles.permissionNote}>Your {selected?.role.replaceAll('_',' ').toLowerCase()} membership can view its events. Editing requires an organizer or event manager role.</Text>}
       {selected&&['OWNER','ADMIN'].includes(selected.role)?<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('OrganizerProfileEditor',{orgId:selected.orgId,slug:selected.orgSlug})}><Text style={styles.secondaryText}>Edit organization profile & branding</Text></Pressable>:null}
+      {selected&&canEdit&&<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('CreatorReview',{orgId:selected.orgId,orgName:selected.orgName})}><Text style={styles.secondaryText}>Creator media · review status ›</Text></Pressable>}
       {selected&&organizerWebLinks(selected.orgId,selected.role).length>0&&<View style={{gap:6}}>
         <Text style={styles.sectionLabel}>BUSINESS TOOLS · WEB PORTAL</Text>
         <Text style={styles.permissionNote}>These advanced tools open the secure web workspace for {selected.orgName}. You may need to sign in there.</Text>

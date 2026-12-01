@@ -31,6 +31,7 @@ export type RootStackParamList = {
   SellerPaymentSettings:{slug:string}
   SellerProduct: {slug:string}
   OrganizerStudio: undefined
+  CreatorReview:{orgId:string;orgName:string}
   CreateOrganizer: undefined
   EventEditor: {orgId:string;eventId?:string}
   /** Event detail + checkout. Accepts the event id or slug. */
