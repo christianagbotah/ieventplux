@@ -60,8 +60,8 @@ export default function DirectCallControls({conversationId,userId,canSend}:{conv
  const incoming=call?.calleeId===userId
  const remaining=call?callSeconds(callDeadline(call.expiresAt,data.serverNow,seen),now):0
  const fresh=callStatusFresh(seen,now),locked=busy||!fresh
- return <div className="space-y-2 border-b px-3 py-2">
-  <div className="flex flex-wrap items-center gap-2">
+ return <div className="space-y-1 border-b px-2 py-1 sm:px-3">
+  <div className="ievx-compact-action-row flex flex-wrap items-center gap-1">
    {!call&&canSend&&<><Button type="button" size="sm" variant="outline" disabled={locked} onClick={()=>start('VOICE')}><Phone className="size-4"/>Voice invite</Button><Button type="button" size="sm" variant="outline" disabled={locked} onClick={()=>start('VIDEO')}><Video className="size-4"/>Video invite</Button></>}
    <Button type="button" size="sm" variant="ghost" onClick={()=>setHistory(v=>!v)}>{history?'Hide call history':'Call history'}</Button>
   </div>

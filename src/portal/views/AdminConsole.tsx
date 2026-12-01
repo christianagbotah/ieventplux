@@ -533,7 +533,7 @@ function EventsAdmin() {
         <h2 className="ievx-section-title">Event oversight</h2>
         <p className="mt-1 text-sm text-muted-foreground">Review published and pending event listings. Suspensions require a recorded reason.</p>
       </div>
-      <div className="ievx-surface grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_175px]">
+      <div className="ievx-surface grid gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_175px_auto]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
@@ -552,7 +552,9 @@ function EventsAdmin() {
             ))}
           </SelectContent>
         </Select>
+        <Button variant="ghost" size="sm" className="min-h-11" disabled={!query&&status==='ALL'} onClick={()=>{setQuery('');setStatus('ALL')}}>Clear filters</Button>
       </div>
+      <p role="status" className="text-xs text-muted-foreground">{items.length} matching events on this page</p>
       <p className="text-xs text-muted-foreground" aria-live="polite">{items.length} of {data.items.length} loaded events</p>
       {items.length === 0 ? (
         <EmptyState title="No events match" description="Try a different search or clear the status filter." action={<Button variant="outline" onClick={() => { setQuery(''); setStatus('ALL') }}>Clear filters</Button>} />
