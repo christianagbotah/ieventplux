@@ -40,6 +40,6 @@ test('the UI never creates an off-screen video player or redirects to web for na
   expect(media).toContain('p.staysActiveInBackground=false')
   expect(media).toContain("player.addListener('statusChange'")
   expect(reels).toContain('onViewableItemsChanged={onViewableItemsChanged}')
-  expect(reels).toContain('focused&&appActive&&visibleClipId===item.id')
+  expect(reels).toContain('focused&&appActive&&!busy&&!error&&visibleClipId===item.id')
   expect(reels).not.toContain('Linking.openURL')
 })

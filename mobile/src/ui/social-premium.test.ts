@@ -12,7 +12,9 @@ test('second premium native pass uses the same real React Native visuals across 
 })
 test('Reels uses real server clip data and never plays poster-only media as video',()=>{
   const reel=screen('ReelsScreen')
-  expect(reel).toContain('api.discovery.reels()')
+  expect(reel).toContain('api.discovery.reels(request.signal)')
+  expect(reel).toContain('controller.current?.abort()')
+  expect(reel).toContain('!busy&&!error&&visibleClipId===item.id')
   expect(reel).toContain('<VerifiedReelMedia')
   expect(reel).toContain('trustedReelVideoUrl(item.url)')
   expect(reel).toContain('Artwork-only event previews stay static')

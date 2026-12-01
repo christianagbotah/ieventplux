@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MessageCircle, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -29,19 +29,31 @@ interface Clip {
 export default function Reels() {
   const { user } = usePortal()
   const [clips, setClips] = useState<Clip[] | null>(null)
-  const [active, setActive] = useState(0)
+  const [active, setActive] = useState(-1)
+  const [loadError,setLoadError]=useState(false)
+  const [refreshing,setRefreshing]=useState(true)
+  const [refreshKey,setRefreshKey]=useState(0)
   const [reacted, setReacted] = useState<Record<string, boolean>>({})
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [pageVisible,setPageVisible] = useState(true)
   const [reactionError,setReactionError] = useState('')
   const containerRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    void api
-      .get<{ clips: Clip[] }>('/discovery/reels')
-      .then((data) => setClips(data.clips))
-      .catch(() => setClips([]))
-  }, [])
+  useEffect(()=>{
+    const controller=new AbortController()
+    setRefreshing(true);setLoadError(false)
+    void api.get<{clips:Clip[]}>('/discovery/reels',{signal:controller.signal}).then(data=>{
+      if(!controller.signal.aborted)setClips(data.clips)
+    }).catch(()=>{if(!controller.signal.aborted){setClips([]);setActive(-1);setLoadError(true)}}).finally(()=>{if(!controller.signal.aborted)setRefreshing(false)})
+    return()=>controller.abort()
+  },[refreshKey])
+  const refresh=useCallback(()=>setRefreshKey(n=>n+1),[])
+  useEffect(()=>{
+    const onVisible=()=>{if(document.visibilityState==='visible')refresh()}
+    const timer=window.setInterval(onVisible,60000)
+    document.addEventListener('visibilitychange',onVisible)
+    return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisible)}
+  },[refresh])
 
   // A visible card only plays while the Reels tab has browser focus. The
   // intersection root is this feed, not the global page or another screen.
@@ -71,6 +83,7 @@ export default function Reels() {
   },[clips])
 
   const react = async (clip: Clip) => {
+    if(refreshing||loadError)return
     if (!user) return navigate('/signin')
     if (reacted[clip.id]) return
     setReactionError('')
@@ -80,7 +93,8 @@ export default function Reels() {
   }
 
   const share = async (clip: Clip) => {
-    const url = `${window.location.origin}/#/event/${clip.event.slug}`
+    if(refreshing||loadError)return
+    const url = `${window.location.origin}/#/event/${encodeURIComponent(clip.event.slug)}`
     try {
       if (navigator.share) await navigator.share({ title: clip.event.title, url })
       else {
@@ -100,17 +114,17 @@ export default function Reels() {
     )
   }
 
+  if(loadError)return <div className="mx-auto max-w-md space-y-3 px-4 py-12 text-center"><p role="alert">Reels could not be refreshed. Current availability is unknown.</p><Button onClick={refresh}>Retry</Button></div>
   if (clips.length === 0) {
     return (
       <div className="mx-auto max-w-md px-4 py-20 text-center">
         <p className="text-lg font-semibold">No clips yet</p>
         <p className="mt-2 text-sm text-muted-foreground">Organizer clips from past events will appear here.</p>
-        <Button className="mt-4 rounded-full" onClick={() => navigate('/')}>Discover events</Button>
+        <div className="mt-4 flex justify-center gap-2"><Button onClick={refresh} variant="outline" disabled={refreshing}>Refresh</Button><Button className="rounded-full" onClick={() => navigate('/')}>Discover events</Button></div>
       </div>
     )
   }
 
-  const clip = clips[Math.min(active, clips.length - 1)]
 
   return (
     <div ref={containerRef} className="ievx-reel-snap ievx-scrollbar mx-auto h-[calc(100vh-4rem-4rem)] max-w-md snap-y overflow-y-auto md:h-[calc(100vh-4rem)]" role="feed" aria-label="Event clips feed">
@@ -118,7 +132,7 @@ export default function Reels() {
         <article key={c.id} data-reel-index={i} className="relative mb-3 h-[calc(100vh-9rem)] snap-start overflow-hidden rounded-3xl bg-black md:h-[calc(100vh-6.5rem)]">
           <div className="absolute inset-0 overflow-hidden">
             <ReelPlayableMedia src={c.url} posterUrl={c.posterUrl} title={c.event.title}
-              active={i===active} pageVisible={pageVisible} />
+              active={i===active} pageVisible={pageVisible&&!refreshing} />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-black/30" />
           </div>
 
@@ -150,6 +164,7 @@ export default function Reels() {
                   type="checkbox"
                   className="efx-heart-burst-toggle__input"
                   checked={!!reacted[c.id]}
+                  disabled={refreshing}
                   onChange={() => void react(c)}
                   aria-label="Like this reel"
                 />

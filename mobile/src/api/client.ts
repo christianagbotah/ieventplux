@@ -850,7 +850,7 @@ export const api = {
     jobs: (cursor?:string,q='',signal?:AbortSignal) => request<{items:PublicJob[];nextCursor:string|null}>('GET','/discovery/jobs?'+new URLSearchParams({...(cursor?{cursor}:{}),...(q?{q}:{})}).toString(),undefined,signal),
     job: (id:string) => request<{item:PublicJob}>('GET','/discovery/jobs/'+encodeURIComponent(id)),
     /** The same public, real-catalogue event previews as the web Reels feed. */
-    reels: () => request<{ clips: NativeEventClip[] }>('GET', '/discovery/reels'),
+    reels: (signal?:AbortSignal) => request<{ clips: NativeEventClip[] }>('GET', '/discovery/reels',undefined,signal),
     locations: () => request<{ countries: { code: string; count: number }[] }>('GET', '/discovery/locations'),
     searchEvents: (query: string, category: string) => {
       const params = new URLSearchParams({ page: '1', pageSize: '36' })
