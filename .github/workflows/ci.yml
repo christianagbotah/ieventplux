@@ -111,7 +111,7 @@ jobs:
         run: bun test src/server/marketplace-checkout-review.test.ts src/server/marketplace-quote-policy.test.ts src/server/marketplace-quote-surface.test.ts src/portal/lib/marketplace-basket.test.ts mobile/src/lib/marketplace-basket.test.ts
 
       - name: Official Android QA release URL safety regression
-        run: bun test src/server/android-qa-release-policy.test.ts
+        run: bun test src/server/android-qa-release-policy.test.ts mobile/src/lib/account-session.test.ts
 
       - name: Creator review and native/web scope policy
         run: bun test mobile/src/lib/creator-review.test.ts src/portal/lib/creator-web-parity.test.ts

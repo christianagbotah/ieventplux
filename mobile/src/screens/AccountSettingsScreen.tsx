@@ -5,6 +5,7 @@ import type {RootStackParamList} from '../navigation'
 import {useSession} from '../store/session'
 import {PremiumButton,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import PushSettings from '../components/PushSettings'
+import AccountSessionOverview from '../components/AccountSessionOverview'
 import PushDeviceManager from '../components/PushDeviceManager'
 
 type Props=NativeStackScreenProps<RootStackParamList,'AccountSettings'>
@@ -23,6 +24,8 @@ export default function AccountSettingsScreen({navigation}:Props){
    <View style={styles.divider}/>
    <Pressable accessibilityRole="button" style={styles.row} onPress={()=>navigation.navigate('VerifyEmail')}><TileGlyph kind="message" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Email verification</Text><Text style={styles.copy}>{user.emailVerifiedAt?'Verified':'Verification required'}</Text></View><Text style={styles.link}>›</Text></Pressable>
   </View>
+  <SectionHeading title="Sign-in security"/>
+  <AccountSessionOverview key={'sessions:'+user.id} owner={user.id}/>
   <SectionHeading title="Notifications & devices"/>
   <PushSettings key={user.id} userId={user.id}/>
   <PushDeviceManager key={'devices:'+user.id} userId={user.id}/>
