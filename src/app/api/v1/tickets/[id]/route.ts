@@ -12,25 +12,18 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
     void req
     const { id } = await ctx.params
     const user = await requireUser()
-    const ticket = await db.ticket.findUnique({
-      where: { id },
-      include: {
-        event: { select: { id: true, title: true, slug: true, coverImageUrl: true, startsAt: true, endsAt: true, timezone: true, venue: true, org: { select: { name: true } } } },
+    // Entry passes are personal. Organizer staff use event attendee and
+    // check-in roster endpoints, not another attendee's wallet credential.
+    const ticket = await db.ticket.findFirst({
+      where: { id, userId: user.id },
+      select: {
+        id: true, eventId: true, code: true, holderName: true,
+        status: true, checkedInAt: true, seatInfo: true,
+        event: { select: { id: true, title: true, slug: true, coverImageUrl: true, startsAt: true, endsAt: true, timezone: true, venue: { select: {name:true,city:true} }, org: { select: { name: true } } } },
         ticketType: { select: { name: true, kind: true, includesVirtualAccess: true } },
-        scans: { orderBy: { scannedAt: 'desc' }, take: 5 },
       },
     })
-    if (!ticket) throw errors.notFound('Ticket not found.')
-    // Access: holder, or event-org staff (roster access).
-    let allowed = ticket.userId === user.id
-    if (!allowed) {
-      const evt = await db.event.findUnique({ where: { id: ticket.eventId }, select: { orgId: true } })
-      if (evt) {
-        const m = await db.membership.findFirst({ where: { userId: user.id, orgId: evt.orgId } })
-        if (m) allowed = true
-      }
-    }
-    if (!allowed) throw errors.forbidden('This ticket belongs to another attendee.')
+    if (!ticket) throw errors.notFound('Ticket not found in your wallet.')
     const payload = ticketQrPayload(ticket.id, ticket.code)
     return jsonOk({
       ticket: {
@@ -39,7 +32,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         qrSvg: await qrSvg(payload, 240, true),
         qrArtworkReady: true,
       },
-    })
+    }, {headers:{'Cache-Control':'private, no-store'}})
   })
 }
 

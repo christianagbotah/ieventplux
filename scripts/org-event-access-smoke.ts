@@ -65,6 +65,22 @@ async function main() {
 
   const pastor = await auth('pastor@lightworld.dev')
   if(process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
+    const tier=await db.ticketType.findFirstOrThrow({where:{orgId:chapel.id},select:{id:true,eventId:true}})
+    const ticket=await db.ticket.create({data:{ticketTypeId:tier.id,eventId:tier.eventId,userId:ama.id,code:'TKT-CI-'+randomUUID(),holderName:'Synthetic wallet holder',qrSecret:'synthetic-wallet-fixture'}})
+    const get=async(path:string,cookie?:string)=>fetch(base+path,{headers:cookie?{Cookie:cookie}:{}})
+    try{
+      const response=await get('/tickets/'+ticket.id,attendee),data=await response.json()
+      assert(response.ok&&data.ticket.id===ticket.id&&response.headers.get('cache-control')?.includes('no-store'),'holder receives private ticket detail')
+      assert(Object.keys(data.ticket).sort().join(',')===['id','eventId','code','holderName','status','checkedInAt','seatInfo','event','ticketType','qrPayload','qrSvg','qrArtworkReady'].sort().join(','),'ticket detail is limited to reviewed wallet fields')
+      assert((await get('/tickets/'+ticket.id,pastor)).status===404,'organizer staff cannot open another attendee personal entry pass')
+      assert((await get('/tickets/'+ticket.id)).status===401,'anonymous ticket detail denied')
+      const listResponse=await get('/tickets?pageSize=1&page=1',attendee),page=await listResponse.json()
+      assert(listResponse.ok&&listResponse.headers.get('cache-control')?.includes('no-store')&&page.page===1&&typeof page.hasMore==='boolean','wallet listing is private and paginated')
+      assert(page.items.every((row:object)=>Object.keys(row).sort().join(',')===['id','eventId','code','holderName','status','checkedInAt','event','ticketType'].sort().join(',')),'wallet list returns only reviewed summary fields')
+    }finally{await db.ticket.delete({where:{id:ticket.id}})}
+  }
+
+  if(process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
     const marker='ci-payment-status-'+randomUUID()
     const invoice=await db.invoice.create({data:{orgId:chapel.id,number:marker,description:'Synthetic private receipt',amountMinor:1000,status:'DUE'}})
     const attempt=await db.paymentAttempt.create({data:{invoiceId:invoice.id,reference:marker,amountMinor:1000,provider:'SIMULATOR',providerToken:'CI-NOT-FOR-CLIENT',status:'PENDING'}})
