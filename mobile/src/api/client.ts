@@ -1,3 +1,4 @@
+import {inboxReadPath} from '../lib/direct-inbox-read'
 import {meetingDirectoryPath} from '../lib/meeting-directory'
 import type {PurchaseRequestHistory,PurchaseRequestResponse,purchaseRequestBody,RequestDecision,PurchaseRequestRow} from '../lib/marketplace-requests'
 /**
@@ -1074,9 +1075,9 @@ export const api = {
     mutate: (data:Record<string,unknown>)=>request<{call:DirectCall;replayed?:boolean}>('POST','/direct-calls',data),
   },
   directMessages: {
-    list: (page=1)=>request<{items:DirectConversation[];hasMore:boolean}>('GET','/direct-messages?page='+page),
-    contacts: (q:string,signal?:AbortSignal)=>request<{items:DirectContact[]}>('GET','/direct-messages?contacts=1&q='+encodeURIComponent(q),undefined,signal),
-    detail: (id:string,before?:string)=>request<DirectDetail>('GET','/direct-messages?id='+encodeURIComponent(id)+(before?'&before='+encodeURIComponent(before):'')),
+    list: (owner:string,page=1,signal?:AbortSignal)=>request<{items:DirectConversation[];hasMore:boolean}>('GET',inboxReadPath(owner,{page:String(page)}),undefined,signal),
+    contacts: (owner:string,q:string,signal?:AbortSignal)=>request<{items:DirectContact[]}>('GET',inboxReadPath(owner,{contacts:'1',q}),undefined,signal),
+    detail: (owner:string,id:string,before?:string,signal?:AbortSignal)=>request<DirectDetail>('GET',inboxReadPath(owner,{id,...(before?{before}:{})}),undefined,signal),
     mutate: (data:Record<string,unknown>)=>request<{conversation?:DirectConversation;message?:DirectMessage;marked?:number;replayed?:boolean}>('POST','/direct-messages',data),
     sendStatus: (id:string,expectedUserId:string,clientKey:string)=>request<{committed:boolean}>('POST','/direct-messages',{action:'send-status',id,expectedUserId,clientKey}),
     attachmentConfig: ()=>request<{enabled:boolean;maxBytes:number}>('GET','/direct-messages/attachments'),
