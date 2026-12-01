@@ -1,6 +1,6 @@
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Approved MP4 video plays natively; artwork-only event previews stay static. */
-import {useCallback,useEffect,useRef,useState} from 'react'
+import {useCallback,useRef,useState} from 'react'
 import {ActivityIndicator,AppState,FlatList,Pressable,RefreshControl,Share,StyleSheet,Text,View,useWindowDimensions,type ViewToken} from 'react-native'
 import {api,formatDate,type NativeEventClip} from '../api/client'
 import {useFocusEffect,useIsFocused} from '@react-navigation/native'
@@ -13,7 +13,11 @@ import {PremiumBackdrop,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import type {ReelsScreenProps} from '../navigation'
 
 const eventWebUrl=(slug:string)=>'https://ieventplux.lightworldtech.com/#/event/'+encodeURIComponent(slug)
-export default function ReelsScreen({navigation}:ReelsScreenProps){
+export default function ReelsScreen(props:ReelsScreenProps){
+ const {user,status}=useSession()
+ return <Feed key={(user?.id??'guest')+':'+status} {...props}/>
+}
+function Feed({navigation}:ReelsScreenProps){
  const styles=useAdaptiveStyles(baseStyles)
 
   const {status,user}=useSession()
@@ -30,33 +34,38 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
   const [refreshing,setRefreshing]=useState(false)
   const [error,setError]=useState(''),[actionError,setActionError]=useState('')
   const reactionLock=useRef(false),reactionRevision=useRef(0)
-  const [reacted,setReacted]=useState<Record<string,boolean>>({})
+  const owner=user?.id
   const [reactionBusy,setReactionBusy]=useState<string|null>(null)
   const controller=useRef<AbortController|null>(null)
   const load=useCallback(async()=>{
+    if(reactionLock.current)return
     controller.current?.abort()
     const request=new AbortController();controller.current=request
     setBusy(true);setError('')
-    try{const result=await api.discovery.reels(request.signal);if(!request.signal.aborted)setClips(result.clips)}
+    try{const result=await api.discovery.reels(request.signal,owner);if(!request.signal.aborted)setClips(result.clips)}
     catch{if(!request.signal.aborted){setClips([]);setVisibleClipId(null);setError('Event previews are unavailable. Pull down to retry.')}}
     finally{if(!request.signal.aborted){setBusy(false);setRefreshing(false)}}
-  },[])
+  },[owner])
   useFocusEffect(useCallback(()=>{
     void load()
     const timer=setInterval(()=>{if(AppState.currentState==='active')void load()},60000)
     const sub=AppState.addEventListener('change',state=>{setAppActive(state==='active');if(state==='active')void load();else{controller.current?.abort();setClips([]);setVisibleClipId(null)}})
-    return()=>{controller.current?.abort();clearInterval(timer);sub.remove();setClips([]);setVisibleClipId(null)}
+    return()=>{reactionRevision.current++;reactionLock.current=false;setReactionBusy(null);controller.current?.abort();clearInterval(timer);sub.remove();setClips([]);setVisibleClipId(null)}
   },[load]))
-  useEffect(()=>{reactionRevision.current++;reactionLock.current=false;setReacted({});setReactionBusy(null);setActionError('')},[user?.id])
   const like=async(clip:NativeEventClip)=>{
-    if(busy||error)return
-    if(status!=='authenticated')return navigation.navigate('Login')
-    if(reactionLock.current||reacted[clip.id])return
+    if(busy||error||reactionLock.current)return
+    if(status!=='authenticated'||!owner)return navigation.navigate('Login')
     reactionLock.current=true;const revision=reactionRevision.current;setReactionBusy(clip.id);setActionError('')
-    try{await api.social.react(clip.id);if(revision===reactionRevision.current)setReacted(prev=>({...prev,[clip.id]:true}))}
-    catch{if(revision===reactionRevision.current)setActionError('Could not save your reaction. Try again.')}
-    finally{if(revision===reactionRevision.current){reactionLock.current=false;setReactionBusy(null)}}
+    let reconcile=false
+    const active=!clip.myReaction
+    try{
+      const result=await api.social.react(clip.id,owner,active)
+      if(result.targetId!==clip.id||result.reacted!==active)throw Error('Reaction not confirmed.')
+      if(revision===reactionRevision.current)setClips(prev=>prev.map(c=>c.id===clip.id?{...c,myReaction:result.reacted}:c))
+    }catch{if(revision===reactionRevision.current){setActionError('Could not confirm the reaction. Refreshing saved state.');reconcile=true}}
+    finally{if(revision===reactionRevision.current){reactionLock.current=false;setReactionBusy(null);if(reconcile)void load()}}
   }
+
   const share=async(clip:NativeEventClip)=>{
     if(busy||error)return
     try{await Share.share({message:clip.event.title+'\n'+eventWebUrl(clip.event.slug)})}
@@ -98,8 +107,8 @@ export default function ReelsScreen({navigation}:ReelsScreenProps){
         <Text style={styles.eventName} numberOfLines={2}>{item.event.title}</Text>
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" accessibilityLabel={'Love preview of '+item.event.title}
-            disabled={busy||reactionBusy===item.id||Boolean(reacted[item.id])} onPress={()=>void like(item)} style={styles.actionButton}>
-            <Text style={styles.actionSymbol}>{reacted[item.id]?'♥':'♡'}</Text><Text style={styles.actionText}>{reacted[item.id]?'Loved':'Love'}</Text>
+            disabled={busy||reactionBusy!==null} accessibilityState={{selected:!!item.myReaction}} onPress={()=>void like(item)} style={styles.actionButton}>
+            <Text style={styles.actionSymbol}>{item.myReaction?'♥':'♡'}</Text><Text style={styles.actionText}>{item.myReaction?'Loved':'Love'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={'Share event '+item.event.title}
             onPress={()=>void share(item)} style={styles.actionButton}><Text style={styles.actionSymbol}>↗</Text><Text style={styles.actionText}>Share</Text></Pressable>
