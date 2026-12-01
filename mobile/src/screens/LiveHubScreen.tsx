@@ -3,7 +3,7 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native premium live hub. Only actual server-verified LIVE broadcasts appear. */
 import {useCallback,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
-import {liveDirectory,broadcastAccessLabel,type DirectoryBroadcast} from '../lib/live-directory'
+import {liveDirectory,broadcastDirectoryStatus,broadcastAccessLabel,type DirectoryBroadcast} from '../lib/live-directory'
 import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,View,useWindowDimensions} from 'react-native'
 import {absoluteUrl,api,formatMinor} from '../api/client'
 import {theme} from '../theme'
@@ -17,16 +17,18 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
   const [replays,setReplays]=useState<LiveEvent[]>([])
   const controller=useRef<AbortController|null>(null)
   const [busy,setBusy]=useState(true)
+  const [ready,setReady]=useState(false)
   const [refreshing,setRefreshing]=useState(false)
   const [error,setError]=useState('')
   const refresh=useCallback(async()=>{
+    setBusy(true)
     controller.current?.abort()
     const c=new AbortController();controller.current=c
     try{
       const directory=liveDirectory(await api.discovery.live(c.signal))
       if(c.signal.aborted)return
-      setEvents(directory.live);setReplays(directory.replays);setError('')
-    }catch{if(!c.signal.aborted){setEvents([]);setReplays([]);setError('Live broadcasts could not be refreshed. Check your connection.')}}
+      setEvents(directory.live);setReplays(directory.replays);setReady(true);setError('')
+    }catch{if(!c.signal.aborted){setEvents([]);setReplays([]);setReady(false);setError('Live broadcasts could not be refreshed. Check your connection.')}}
     finally{if(!c.signal.aborted){setBusy(false);setRefreshing(false)}}
   },[])
   useFocusEffect(useCallback(()=>{
@@ -34,17 +36,18 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
     const timer=setInterval(()=>void refresh(),60000)
     return()=>{clearInterval(timer);controller.current?.abort()}
   },[refresh]))
+  const summary=broadcastDirectoryStatus(ready&&!busy,!!error,events.length)
   const openLive=(event:LiveEvent)=>navigation.navigate('Broadcast',{broadcastId:event.id})
   return <FlatList style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
-    data={events} keyExtractor={item=>item.id}
+    data={summary.onAir?events:[]} keyExtractor={item=>item.id}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);void refresh()}} tintColor={theme.colors.primary}/>}
     ListHeaderComponent={<View>
       <View style={styles.hero}>
-        <View style={styles.heroKicker}><View style={styles.signalDot}/><Text style={styles.kicker}>THE LIVE EXPERIENCE</Text><Text style={styles.heroSignal}>{events.length>0?'ON AIR':'LIVE HUB'}</Text></View>
+        <View style={styles.heroKicker}><View style={[styles.signalDot,!summary.onAir&&{backgroundColor:mobileDesign.inkMuted}]}/><Text style={styles.kicker}>THE LIVE EXPERIENCE</Text><Text style={styles.heroSignal}>{summary.label.toUpperCase()}</Text></View>
         <Text style={styles.heroTitle}>Be part of it.{"\n"}<Text style={styles.heroTitleAccent}>From anywhere.</Text></Text>
         <Text style={styles.heroBody}>Real-time events, performances and gatherings shared by organizers worldwide.</Text>
         <View style={styles.heroBottom}>
-          <View><Text style={styles.liveCount}>{events.length.toLocaleString('en-US')}</Text><Text style={styles.liveCountLabel}>live broadcasts</Text></View>
+          <View><Text style={styles.liveCount}>{summary.count===null?'—':summary.count.toLocaleString('en-US')}</Text><Text style={styles.liveCountLabel}>live broadcasts</Text></View>
           <Pressable style={styles.heroRefresh} accessibilityRole="button" accessibilityLabel="Refresh live broadcasts" onPress={()=>void refresh()}><Text style={styles.heroRefreshText}>Refresh  ↻</Text></Pressable>
         </View>
       </View>
@@ -59,7 +62,7 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
       <Text style={styles.emptyBody}>When organizers start genuine broadcasts, they’ll appear here. Explore upcoming events and join their communities in the meantime.</Text>
       <Pressable style={styles.cta} accessibilityRole="button" onPress={()=>navigation.navigate('Discover')}><Text style={styles.ctaText}>Explore upcoming events  →</Text></Pressable>
     </View>:null}
-    ListFooterComponent={replays.length>0?<View><SectionHeading title="Replays & recordings" subtitle="Access is checked before playback"/>{replays.map(item=><Pressable key={item.id} accessibilityRole="button" accessibilityLabel={'Open replay '+item.title} onPress={()=>openLive(item)} style={styles.card}><View style={styles.cardBody}><Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text><Text style={styles.cardMeta}>{item.event.org.name}</Text><Text style={styles.cardMeta}>{broadcastAccessLabel(item,formatMinor)} · Replay</Text><Text style={styles.action}>View recording ›</Text></View></Pressable>)}</View>:null}
+    ListFooterComponent={ready&&!busy&&!error&&replays.length>0?<View><SectionHeading title="Replays & recordings" subtitle="Access is checked before playback"/>{replays.map(item=><Pressable key={item.id} accessibilityRole="button" accessibilityLabel={'Open replay '+item.title} onPress={()=>openLive(item)} style={styles.card}><View style={styles.cardBody}><Text style={[styles.cardTitle,{height:textSlot(2,22,fontScale)}]} numberOfLines={2} ellipsizeMode="tail">{item.title}</Text><Text style={[styles.cardMeta,{height:textSlot(1,18,fontScale)}]} numberOfLines={1}>{item.event.org.name}</Text><Text style={styles.cardMeta}>{broadcastAccessLabel(item,formatMinor)} · Replay</Text><Text style={styles.action}>View recording ›</Text></View></Pressable>)}</View>:null}
     renderItem={({item})=><Pressable accessibilityRole="button" accessibilityLabel={'Watch live broadcast: '+item.title} onPress={()=>openLive(item)} style={({pressed})=>[styles.card,pressed&&{opacity:.82}]}>
       <View style={styles.imageWrap}>
         {item.event.coverImageUrl&&absoluteUrl(item.event.coverImageUrl)?<Image source={{uri:absoluteUrl(item.event.coverImageUrl)!}} style={styles.image} resizeMode="cover" accessibilityLabel={item.title+' broadcast cover'}/>:

@@ -16,5 +16,6 @@ test('live preview and full directory reserve equal text space at accessibility 
  expect(web).toContain('h-12 line-clamp-2 break-words')
  expect(web).toContain('h-10 line-clamp-2 break-words')
  expect(web).toContain('mt-auto flex flex-wrap')
- expect(web).toContain('replayPriceMinor')
+ expect(web).toContain('broadcastAccessLabel(b,money)')
+ expect(readFileSync(new URL('../lib/live-directory.ts',import.meta.url),'utf8')).toContain('b.replayPriceMinor??b.priceMinor')
 })
