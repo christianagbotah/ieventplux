@@ -1037,6 +1037,9 @@ export const api = {
   tickets: {
     list: (page=1) => request<TicketsPage>('GET', '/tickets?page='+page+'&pageSize=20'),
     get: (id: string) => request<{ ticket: TicketDetail }>('GET', `/tickets/${encodeURIComponent(id)}`),
+    transfer: (id:string,expectedUserId:string)=>request<{transferToken:string}>('POST','/tickets/'+encodeURIComponent(id),{action:'transfer',expectedUserId}),
+    claim: (token:string,expectedUserId:string)=>request<{claimed:boolean;ticketId:string}>('POST','/tickets/transfer/'+encodeURIComponent(token),{expectedUserId}),
+
   },
   checkin: {
     /** Online scan — `clientScanId` is an idempotency key (server dedups it). */

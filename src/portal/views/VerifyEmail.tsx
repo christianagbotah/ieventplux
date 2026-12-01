@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import {SubmissionFeedback} from '@/components/ui/submission-feedback'
 import { api } from '../api'
 import {useRoute} from '../router'
+import {ticketClaimReturn} from '../../../mobile/src/lib/ticket-transfer-link'
 import {shopVerificationReturn} from '../lib/shop-verification'
 import { usePortal, type SessionUser } from '../store'
 
@@ -15,8 +16,9 @@ function Verification() {
   const { user, booted, setUser } = usePortal()
   const route = useRoute()
   const shopReturn = shopVerificationReturn(route.query.get('returnTo'))
-  const returnHref = shopReturn ? '#'+shopReturn : '#/me?tab=profile'
-  const returnLabel = shopReturn ? 'Return to my shop' : 'Back to my account'
+  const claimReturn=ticketClaimReturn(route.query.get('returnTo'))
+  const returnHref = claimReturn?'#'+claimReturn:shopReturn ? '#'+shopReturn : '#/me?tab=profile'
+  const returnLabel = claimReturn?'Return to your ticket invitation':shopReturn ? 'Return to my shop' : 'Back to my account'
   const [code, setCode] = useState('')
   const lock=useRef(false)
   const [busy, setBusy] = useState(false)
