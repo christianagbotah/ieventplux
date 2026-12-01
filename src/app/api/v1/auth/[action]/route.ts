@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
-import { handle, jsonOk, requireUser, readJson, rateLimit, errors, jsonList } from '@/server/api'
+import { handle, jsonOk, requireUser, readJson, rateLimit, errors, requireSession } from '@/server/api'
 import { db } from '@/lib/db'
+import {accountSessionSnapshot} from '@/server/account-session-overview'
 import { createSession, setSessionCookie, hashPassword, verifyPassword, getSession, clearSessionCookie, touchSession, elevateSession, sha256 } from '@/server/auth'
 import { otpCode } from '@/server/ids'
 import { audit } from '@/server/audit'
@@ -16,33 +17,22 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
     const { action } = await ctx.params
     if (action === 'me') {
       const session = await getSession()
-      if (!session) return jsonOk({ user: null })
+      if (!session) return jsonOk({ user: null },{headers:{'Cache-Control':'private, no-store'}})
       await touchSession(session.sessionId)
       const { membershipsOf } = await import('@/server/permissions')
       const memberships = await membershipsOf(session.user.id)
-      return jsonOk({ user: session.user, memberships })
+      return jsonOk({ user: session.user, memberships },{headers:{'Cache-Control':'private, no-store'}})
     }
     if (action === 'sessions') {
-      const user = await requireUser()
-      const sessions = await db.session.findMany({
-        where: { userId: user.id, revokedAt: null, expiresAt: { gt: new Date() } },
-        orderBy: { lastSeenAt: 'desc' },
-        take: 20,
-      })
-      return jsonList(
-        sessions.map((s) => ({
-          id: s.id,
-          ip: s.ip,
-          userAgent: s.userAgent,
-          createdAt: s.createdAt,
-          lastSeenAt: s.lastSeenAt,
-          expiresAt: s.expiresAt,
-          elevated: Boolean(s.elevatedAt && Date.now() - s.elevatedAt.getTime() < 10 * 60_000),
-        })),
-        sessions.length,
-        1,
-        50
-      )
+      const {user,sessionId}=await requireSession()
+      const expected=req.nextUrl.searchParams.get('expectedUserId')
+      if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh sign-in sessions.')
+      const snapshot=await accountSessionSnapshot(user.id,sessionId)
+      if(!snapshot)throw errors.unauthorized()
+      // Preserve the legacy session identifier for existing revoke-session callers,
+      // but omit raw IP and user-agent data. The settings overview needs neither.
+      const items=snapshot.items.map((item,i)=>({...item,id:snapshot.rows[i]!.id,elevated:Boolean(snapshot.rows[i]!.elevatedAt&&Date.now()-snapshot.rows[i]!.elevatedAt!.getTime()<600000)}))
+      return jsonOk({items,total:snapshot.total,page:1,pageSize:50,hasMore:snapshot.hasMore},{headers:{'Cache-Control':'private, no-store'}})
     }
     throw errors.notFound('Unknown auth endpoint.')
   })

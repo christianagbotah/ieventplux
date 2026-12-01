@@ -77,6 +77,15 @@ async function main() {
     assert(mine.data.items.filter((row:{current:boolean})=>row.current).length===1&&mine.data.items[0]?.current===true,'current sign-in is identified and first')
     assert(mine.data.items.every((row:object)=>Object.keys(row).sort().join(',')==='createdAt,current,device,expiresAt,lastSeenAt'),'session summaries never expose ids, raw agent, IP or credentials')
     assert(mine.data.total===await db.session.count({where:{userId:ama.id,revokedAt:null,expiresAt:{gt:new Date()}}}),'session total is scoped to current account')
+    const legacy=await fetch(base+'/auth/sessions?expectedUserId='+encodeURIComponent(ama.id),{headers:{Cookie:attendee}})
+    const legacyData=await legacy.json()
+    assert(legacy.ok&&legacy.headers.get('cache-control')?.includes('no-store')&&legacyData.items[0]?.current===true,'legacy session list shares private current-session overview')
+    assert(legacyData.items.every((row:object)=>Object.keys(row).sort().join(',')==='createdAt,current,device,elevated,expiresAt,id,lastSeenAt'),'legacy list retains identifier but excludes raw metadata')
+    assert(legacyData.total===mine.data.total&&legacyData.pageSize===50,'legacy count and page size reflect shared snapshot')
+    assert((await fetch(base+'/auth/sessions?expectedUserId='+encodeURIComponent(staff.id),{headers:{Cookie:attendee}})).status===409,'legacy session list rejects mismatched account')
+    const profile=await fetch(base+'/auth/me',{headers:{Cookie:attendee}})
+    assert(profile.headers.get('cache-control')?.includes('no-store'),'private session bootstrap cannot be cached')
+
   }
 
   if(process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
