@@ -1,5 +1,6 @@
 import {NextRequest} from 'next/server'
-import {Prisma} from '@prisma/client'
+import {Prisma,type Notification} from '@prisma/client'
+import {publishNotification} from '@/server/services/notify'
 import {db} from '@/lib/db'
 import {handle,jsonOk,requireUser,readJson,rateLimit,errors} from '@/server/api'
 import {parseEnquiry} from '@/server/service-enquiry-policy'
@@ -7,9 +8,11 @@ import {SERVICE_CATEGORIES} from '@/server/service-directory-policy'
 import {eligibleProvider} from '@/server/service-provider-lifecycle'
 export const dynamic='force-dynamic'
 const select={id:true,providerId:true,customerId:true,description:true,community:true,status:true,quoteMinor:true,quoteNote:true,quoteExpiresAt:true,createdAt:true,provider:{select:{displayName:true,category:true}},customer:{select:{displayName:true}}} as const
-export async function GET(){
+export async function GET(req:NextRequest){
  return handle(async()=>{
   const user=await requireUser()
+  const expected=req.nextUrl.searchParams.get('expectedUserId')
+  if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the service workspace.')
   const rows=await db.serviceEnquiry.findMany({where:{OR:[{customerId:user.id},{provider:{ownerId:user.id}}]},select,orderBy:[{createdAt:'desc'},{id:'desc'}],take:100})
   const items=rows.map(({customerId,...row})=>({...row,role:customerId===user.id?'CUSTOMER':'PROVIDER'}))
   return jsonOk({items,bookingEnabled:false,paymentEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
@@ -18,10 +21,13 @@ export async function GET(){
 export async function POST(req:NextRequest){
  return handle(async()=>{
   const user=await requireUser()
+  const expected=req.nextUrl.searchParams.get('expectedUserId')
+  if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the service workspace.')
   await rateLimit(req,'service-enquiry-create',10,60000)
   let input
   try{input=parseEnquiry(await readJson(req))}catch{throw errors.badRequest('Enter a service description and community.')}
-  try{return await db.$transaction(async tx=>{
+  try{let notice:Notification|null=null
+  const response=await db.$transaction(async tx=>{
    const customer=await tx.user.findUnique({where:{id:user.id},select:{status:true,deletedAt:true,emailVerifiedAt:true}})
    if(customer?.status!=='ACTIVE'||customer.deletedAt||!customer.emailVerifiedAt)throw errors.forbidden('Active verified account required.')
    const p=await tx.serviceProviderProfile.findUnique({where:{id:input.providerId},include:{owner:{select:{status:true,deletedAt:true,emailVerifiedAt:true}}}})
@@ -32,14 +38,17 @@ export async function POST(req:NextRequest){
    const prior=await tx.serviceEnquiry.findUnique({where:{providerId_customerId_requestKey:key},select:{id:true,description:true,community:true,status:true}})
    if(prior){
     if(prior.description!==input.description||prior.community!==input.community)throw errors.conflict('Request key already used for different details.')
-    return jsonOk({id:prior.id,status:prior.status,replayed:true,bookingEnabled:false,paymentEnabled:false})
+    return jsonOk({id:prior.id,status:prior.status,replayed:true,bookingEnabled:false,paymentEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
    }
    const existing=await tx.serviceEnquiry.count({where:{customerId:user.id,providerId:p.id,status:{in:['REQUESTED','QUOTED']}}})
    if(existing>=3)throw errors.conflict('Too many open enquiries with this provider.')
    const row=await tx.serviceEnquiry.create({data:{...key,description:input.description,community:input.community},select:{id:true,status:true}})
-   await tx.notification.create({data:{userId:p.ownerId,type:'SERVICE_ENQUIRY',title:'New service enquiry',body:'A customer has requested a quotation. Review it in your service workspace.',link:'/services/enquiries'}})
+   notice=await tx.notification.create({data:{userId:p.ownerId,type:'SERVICE_ENQUIRY',title:'New service enquiry',body:'A customer has requested a quotation. Review it in your service workspace.',link:'#/services/enquiries'}})
    await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'service-customer',action:'service-enquiry.create',entityType:'ServiceEnquiry',entityId:row.id,after:JSON.stringify({status:row.status})}})
-   return jsonOk({...row,replayed:false,bookingEnabled:false,paymentEnabled:false},{status:201})
-  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&['P2002','P2034'].includes(String(e.code)))throw errors.conflict('Enquiry changed; retry using the same request key.');throw e}
+   return jsonOk({...row,replayed:false,bookingEnabled:false,paymentEnabled:false},{status:201,headers:{'Cache-Control':'private, no-store'}})
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
+  if(notice)await publishNotification(notice).catch(()=>{/* durable inbox remains available */})
+  return response
+  }catch(e){if(e&&typeof e==='object'&&'code'in e&&['P2002','P2034'].includes(String(e.code)))throw errors.conflict('Enquiry changed; retry using the same request key.');throw e}
  })
 }

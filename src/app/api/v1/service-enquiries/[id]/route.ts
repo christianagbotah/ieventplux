@@ -1,5 +1,6 @@
 import {NextRequest} from 'next/server'
-import {Prisma} from '@prisma/client'
+import {Prisma,type Notification} from '@prisma/client'
+import {publishNotification} from '@/server/services/notify'
 import {db} from '@/lib/db'
 import {handle,jsonOk,requireUser,readJson,rateLimit,errors} from '@/server/api'
 import {enquiryDecision} from '@/server/service-enquiry-policy'
@@ -9,9 +10,12 @@ type Context={params:Promise<{id:string}>}
 export async function PATCH(req:NextRequest,ctx:Context){
  return handle(async()=>{
   const user=await requireUser()
+  const expected=req.nextUrl.searchParams.get('expectedUserId')
+  if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the service workspace.')
   await rateLimit(req,'service-enquiry-decision',30,60000)
   const {id}=await ctx.params,raw=await readJson(req)
-  try{return await db.$transaction(async tx=>{
+  try{let notice:Notification|null=null
+  const response=await db.$transaction(async tx=>{
    const row=await tx.serviceEnquiry.findFirst({where:{id,OR:[{customerId:user.id},{provider:{ownerId:user.id}}]},include:{customer:{select:{status:true,deletedAt:true,emailVerifiedAt:true}},provider:{include:{owner:{select:{status:true,deletedAt:true,emailVerifiedAt:true}}}}}})
    if(!row)throw errors.notFound('Enquiry not found.')
    const role=row.customerId===user.id?'CUSTOMER':'PROVIDER'
@@ -29,9 +33,12 @@ export async function PATCH(req:NextRequest,ctx:Context){
    // A blocked or inactive recipient must not receive new contact notifications.
    const recipient=role==='CUSTOMER'?row.provider.owner:row.customer
    const blocked=await tx.userBlock.findFirst({where:{OR:[{blockerId:row.customerId,blockedId:row.provider.ownerId},{blockerId:row.provider.ownerId,blockedId:row.customerId}]}})
-   if(!blocked&&recipient.status==='ACTIVE'&&!recipient.deletedAt)await tx.notification.create({data:{userId:role==='CUSTOMER'?row.provider.ownerId:row.customerId,type:'SERVICE_ENQUIRY_UPDATE',title:'Service enquiry updated',body:'Review the latest enquiry status in your service workspace.',link:'/services/enquiries'}})
+   if(!blocked&&recipient.status==='ACTIVE'&&!recipient.deletedAt)notice=await tx.notification.create({data:{userId:role==='CUSTOMER'?row.provider.ownerId:row.customerId,type:'SERVICE_ENQUIRY_UPDATE',title:'Service enquiry updated',body:'Review the latest enquiry status in your service workspace.',link:'#/services/enquiries'}})
    await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:role,action:'service-enquiry.decision',entityType:'ServiceEnquiry',entityId:id,before:JSON.stringify({status:row.status}),after:JSON.stringify(updated)}})
-   return jsonOk({item:updated,bookingEnabled:false,paymentEnabled:false})
-  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&e.code==='P2034')throw errors.conflict('Enquiry changed; refresh and retry.');throw e}
+   return jsonOk({item:updated,bookingEnabled:false,paymentEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
+  if(notice)await publishNotification(notice).catch(()=>{/* durable inbox remains available */})
+  return response
+  }catch(e){if(e&&typeof e==='object'&&'code'in e&&e.code==='P2034')throw errors.conflict('Enquiry changed; refresh and retry.');throw e}
  })
 }

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
+import { moderationActions, moderationStatus } from '@/server/moderation-decision-policy'
 import { handle, jsonOk, requireUser, readJson, errors, rateLimit, sanitizeText, jsonList, pagination } from '@/server/api'
 import { db } from '@/lib/db'
 import { platformCan } from '@/server/permissions'
@@ -117,8 +119,8 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
 
     if (root === 'moderation') {
       if (!platformCan(user.role, 'admin:moderate')) throw errors.forbidden('Moderator role required.')
-      const items = await db.moderationReport.findMany({ where: { status: { in: ['OPEN', 'REVIEWING'] } }, include: { reporter: { select: { displayName: true, email: true } } }, orderBy: { createdAt: 'asc' }, take: 100 })
-      return jsonOk({ items })
+      const items = await db.moderationReport.findMany({ where: { status: { in: ['OPEN', 'REVIEWING'] },targetType:{not:'JOB_LISTING'} }, select:{id:true,targetType:true,targetId:true,reason:true,details:true,status:true,createdAt:true,reviewedAt:true,reporter:{select:{displayName:true}}}, orderBy: [{createdAt:'asc'},{id:'asc'}], take: 100 })
+      return jsonOk({ items:items.map(r=>({...r,actions:moderationActions(r.targetType,r.status)})) },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (root === 'fees') {
@@ -353,6 +355,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (root === 'moderation' && id && op === 'action') {
       if (!platformCan(user.role, 'admin:moderate')) throw errors.forbidden('Moderator role required.')
+      if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh the review queue.')
       const action = String(body.action ?? '')
       if (!['DISMISS', 'REVIEWING', 'REMOVE_CONTENT', 'SUSPEND_USER'].includes(action)) throw errors.badRequest('Invalid moderation action.')
       const report = await db.moderationReport.findUnique({ where: { id } })
@@ -362,22 +365,37 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
         const { resolveReportedMessage } = await import('@/server/services/direct-moderation')
         return jsonOk(await resolveReportedMessage(id, user, action, sanitizeText(body.note, 500)), { headers: { 'Cache-Control': 'private, no-store' } })
       }
-      if (action === 'REMOVE_CONTENT') {
-        if (report.targetType === 'EVENT') await db.event.updateMany({ where: { id: report.targetId }, data: { status: 'CANCELLED', cancelReason: 'Removed by moderation.' } })
-        if (report.targetType === 'COMMENT') await db.comment.updateMany({ where: { id: report.targetId }, data: { status: 'REMOVED' } })
-        if (report.targetType === 'BROADCAST') await db.liveBroadcast.updateMany({ where: { id: report.targetId }, data: { status: 'ENDED' } })
-      }
-      if (action === 'SUSPEND_USER' && report.targetType === 'USER') {
-        await db.user.updateMany({ where: { id: report.targetId }, data: { status: 'SUSPENDED' } })
-        await db.session.updateMany({ where: { userId: report.targetId, revokedAt: null }, data: { revokedAt: new Date() } })
-      }
-      await db.moderationReport.update({
-        where: { id },
-        data: { status: action === 'DISMISS' ? 'DISMISSED' : 'ACTIONED', reviewerId: user.id, reviewedAt: new Date(), resolutionNote: sanitizeText(body.note, 500) || action },
-      })
-      const { audit } = await import('@/server/audit')
-      await audit({ actorUserId: user.id, actorLabel: user.email, action: `moderation.${action.toLowerCase()}`, entityType: 'ModerationReport', entityId: id })
-      return jsonOk({ status: action })
+      await rateLimit(req, 'moderation-decision', 30, 60_000)
+      if(!moderationActions(report.targetType,report.status).includes(action))throw errors.conflict('Decision unavailable for this report. Refresh the queue.')
+      const note=sanitizeText(body.note,500)
+      if((action==='REMOVE_CONTENT'||action==='SUSPEND_USER')&&(!note||note.length<10))throw errors.badRequest('Enter a review reason of at least 10 characters.')
+      try{
+        const result=await db.$transaction(async tx=>{
+          const current=await tx.moderationReport.findUnique({where:{id}})
+          if(!current||!moderationActions(current.targetType,current.status).includes(action))throw errors.conflict('Report changed. Refresh the queue.')
+          if(current.reporterId===user.id)throw errors.forbidden('An independent reviewer must decide your own report.')
+          const now=new Date()
+          if(action==='REMOVE_CONTENT'){
+            let changed:{count:number}
+            if(current.targetType==='EVENT')changed=await tx.event.updateMany({where:{id:current.targetId,deletedAt:null,status:{not:'CANCELLED'}},data:{status:'CANCELLED',cancelReason:note}})
+            else if(current.targetType==='COMMENT')changed=await tx.comment.updateMany({where:{id:current.targetId,status:{not:'REMOVED'}},data:{status:'REMOVED'}})
+            else if(current.targetType==='BROADCAST')changed=await tx.liveBroadcast.updateMany({where:{id:current.targetId,status:{in:['SCHEDULED','LIVE']}},data:{status:'ENDED',endedAt:now}})
+            else throw errors.badRequest('Unsupported content target.')
+            if(!changed.count)throw errors.conflict('Reported content is unavailable or already removed.')
+          }
+          if(action==='SUSPEND_USER'){
+            const changed=await tx.user.updateMany({where:{id:current.targetId,role:'USER',status:'ACTIVE',deletedAt:null},data:{status:'SUSPENDED'}})
+            if(!changed.count)throw errors.conflict('This account cannot be suspended through a report.')
+            await tx.session.updateMany({where:{userId:current.targetId,revokedAt:null},data:{revokedAt:now}})
+          }
+          const status=moderationStatus(action)
+          const changed=await tx.moderationReport.updateMany({where:{id,status:current.status},data:{status,reviewerId:user.id,reviewedAt:now,resolutionNote:note||action}})
+          if(changed.count!==1)throw errors.conflict('Report changed. Refresh the queue.')
+          await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:user.email.slice(0,120),action:'moderation.'+action.toLowerCase(),entityType:'ModerationReport',entityId:id}})
+          return {status}
+        },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
+        return jsonOk(result,{headers:{'Cache-Control':'private, no-store'}})
+      }catch(e){if(e&&typeof e==='object'&&'code'in e&&String(e.code)==='P2034')throw errors.conflict('Report changed. Refresh the queue.');throw e}
     }
 
     if (root === 'fees' && !id) {

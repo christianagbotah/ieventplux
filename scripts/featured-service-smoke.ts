@@ -1,5 +1,6 @@
 /** Synthetic CI-only real HTTP lifecycle. Never use a deployed database. */
 import {db} from '../src/lib/db'
+import {randomUUID} from 'node:crypto'
 if(process.env.CI!=='true'||process.env.IEVENTPLUX_ISOLATED_DB_TEST!=='yes'||process.env.NODE_ENV==='production')throw Error('CI only')
 const url=new URL(process.env.DATABASE_URL||'')
 if(!['localhost','127.0.0.1'].includes(url.hostname)||url.pathname!=='/ieventplux')throw Error('Disposable database required')
@@ -42,6 +43,48 @@ try{
  check((await req('PATCH',feature,admin,decision)).status===400,'unpublished provider cannot be featured')
  check((await req('PATCH',state,visitor,{action:'PUBLISH'})).status===404,'foreign owner cannot publish')
  check((await req('PATCH',state,owner,{action:'PUBLISH'})).status===200,'owner publishes approved listing')
+ // Run the enquiry-to-appointment journey only on the disposable CI provider.
+ const providerOwner=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'},select:{id:true}})
+ const customer=await db.user.findUniqueOrThrow({where:{email:'ama@example.dev'},select:{id:true}})
+ const eq='/service-enquiries',ap='/service-appointments'
+ const ownerQuery='?expectedUserId='+providerOwner.id,customerQuery='?expectedUserId='+customer.id
+ const enquiryBody={providerId:id,requestKey:randomUUID(),community:'CI synthetic',description:'Synthetic photography enquiry for isolated CI.'}
+ check((await req('GET',eq+ownerQuery,visitor)).status===409,'stale account enquiry read rejected')
+ check((await req('POST',eq+ownerQuery,visitor,enquiryBody)).status===409,'stale account enquiry submission rejected')
+ const enquiry=await req('POST',eq+customerQuery,visitor,enquiryBody)
+ check(enquiry.status===201&&enquiry.data.bookingEnabled===false&&enquiry.data.paymentEnabled===false&&enquiry.cache?.includes('no-store'),'private enquiry created without payment or booking')
+ const enquiryId=enquiry.data.id as string
+ const replay=await req('POST',eq+customerQuery,visitor,enquiryBody)
+ check(replay.status===200&&replay.data.id===enquiryId&&replay.data.replayed===true,'identical enquiry retries reuse record')
+ const customerList=await req('GET',eq+customerQuery,visitor)
+ check(customerList.data.items.some((r:{id:string;role:string})=>r.id===enquiryId&&r.role==='CUSTOMER'),'customer sees own enquiry')
+ const providerList=await req('GET',eq+ownerQuery,owner)
+ check(providerList.data.items.some((r:{id:string;role:string})=>r.id===enquiryId&&r.role==='PROVIDER'),'provider sees incoming enquiry')
+ check(!(await req('GET',eq,admin)).data.items.some((r:{id:string})=>r.id===enquiryId),'unrelated administrator cannot read private enquiry')
+ const quoteBody={action:'QUOTE',quoteMinor:15000,quoteNote:'Synthetic scope only'}
+ check((await req('PATCH',eq+'/'+enquiryId+customerQuery,owner,quoteBody)).status===409,'stale account quotation rejected')
+ check((await req('PATCH',eq+'/'+enquiryId+ownerQuery,owner,quoteBody)).data.item?.status==='QUOTED','provider quotation recorded')
+ check((await req('PATCH',eq+'/'+enquiryId+customerQuery,visitor,{action:'ACCEPT_QUOTE'})).data.item?.status==='QUOTE_ACCEPTED','customer accepts non-binding quote')
+ const slot=new Date(Math.ceil((Date.now()+2*3600000)/60000)*60000).toISOString()
+ const booking={enquiryId,startsAt:slot,durationMinutes:60}
+ check((await req('GET',ap+ownerQuery,visitor)).status===409,'stale account appointment list rejected')
+ check((await req('POST',ap+ownerQuery,visitor,booking)).status===409,'stale account appointment request rejected')
+ const requested=await req('POST',ap+customerQuery,visitor,booking)
+ check(requested.status===201&&requested.data.item.status==='REQUESTED'&&requested.data.paymentEnabled===false&&requested.data.dispatchEnabled===false,'private appointment requested without payment or dispatch')
+ const appointmentId=requested.data.item.id as string
+ const repeated=await req('POST',ap+customerQuery,visitor,booking)
+ check(repeated.status===200&&repeated.data.replayed===true&&repeated.data.item.id===appointmentId,'identical appointment retry returns same record')
+ check((await req('PATCH',ap+'/'+appointmentId+customerQuery,owner,{action:'CONFIRM'})).status===409,'stale account cannot confirm appointment')
+ check((await req('PATCH',ap+'/'+appointmentId+customerQuery,visitor,{action:'CONFIRM'})).status===400,'customer cannot confirm own request')
+ const confirmed=await req('PATCH',ap+'/'+appointmentId+ownerQuery,owner,{action:'CONFIRM'})
+ check(confirmed.status===200&&confirmed.data.item.status==='CONFIRMED'&&confirmed.cache?.includes('no-store'),'provider confirms exact private appointment')
+ check((await req('PATCH',ap+'/'+appointmentId,admin,{action:'CANCEL'})).status===404,'unrelated administrator cannot cancel private appointment')
+ check((await req('PATCH',ap+'/'+appointmentId+customerQuery,visitor,{action:'CANCEL'})).data.item?.status==='CANCELLED','customer cancels future appointment')
+ const notifications=await req('GET','/notifications?pageSize=50&expectedUserId='+customer.id,visitor)
+ check(notifications.status===200&&Array.isArray(notifications.data.items),'customer notification list available')
+ check(notifications.data.items.some((n:{type:string;link:string})=>n.type==='SERVICE_APPOINTMENT_UPDATE'&&n.link==='#/services/enquiries'),'service decision alert has internal workspace destination')
+ console.log('SERVICE_ENQUIRY_APPOINTMENT_HTTP_LIFECYCLE_PASSED')
+
  check((await req('PATCH',feature,admin,{...decision,days:15})).status===400,'duration bounded')
  check((await req('PATCH',feature,admin,{...decision,priceMinor:100})).status===400,'billing injection denied')
  const featured=await req('PATCH',feature,admin,decision)

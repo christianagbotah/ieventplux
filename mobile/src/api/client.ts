@@ -805,14 +805,14 @@ export const api = {
     revoke:(id:string)=>request<{revoked:boolean}>('DELETE','/service-providers/'+encodeURIComponent(id)+'/area'),
   },
   serviceAppointments:{
-    list:()=>request<{items:ServiceAppointment[]}>('GET','/service-appointments'),
-    create:(body:{enquiryId:string;startsAt:string;durationMinutes:number})=>request<{item:{id:string;status:string}}>('POST','/service-appointments',body),
-    decide:(id:string,action:string)=>request<{item:{id:string;status:string}}>('PATCH','/service-appointments/'+encodeURIComponent(id),{action}),
+    list:(owner?:string)=>request<{items:ServiceAppointment[]}>('GET','/service-appointments'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
+    create:(body:{enquiryId:string;startsAt:string;durationMinutes:number},owner?:string)=>request<{item:{id:string;status:string}}>('POST','/service-appointments'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
+    decide:(id:string,action:string,owner?:string)=>request<{item:{id:string;status:string}}>('PATCH','/service-appointments/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action}),
   },
   serviceEnquiries:{
-    list:()=>request<{items:ServiceEnquiry[]}>('GET','/service-enquiries'),
-    create:(body:{providerId:string;requestKey:string;description:string;community:string})=>request<{id:string;status:string}>('POST','/service-enquiries',body),
-    decide:(id:string,body:{action:string;quoteMinor?:number;quoteNote?:string})=>request<{item:{id:string;status:string}}>('PATCH','/service-enquiries/'+encodeURIComponent(id),body),
+    list:(owner?:string)=>request<{items:ServiceEnquiry[]}>('GET','/service-enquiries'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
+    create:(body:{providerId:string;requestKey:string;description:string;community:string},owner?:string)=>request<{id:string;status:string}>('POST','/service-enquiries'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
+    decide:(id:string,body:{action:string;quoteMinor?:number;quoteNote?:string},owner?:string)=>request<{item:{id:string;status:string}}>('PATCH','/service-enquiries/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
   },
   serviceProviders: {
     featured:()=>request<{items:PublicServiceProvider[]}>('GET','/discovery/featured-services'),
