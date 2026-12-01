@@ -11,6 +11,7 @@ test('public discovery always constrains events to active nondeleted organizatio
 test('sponsored campaigns are filtered before the bounded catalogue query',()=>{
  const sponsored=source.split('export async function sponsoredEvents')[1]??''
  expect(sponsored).toContain("event: { ...PUBLIC_EVENT_WHERE, status: { in: ['PUBLISHED', 'LIVE', 'POSTPONED'] } }")
+ expect(sponsored).toContain('if(!PAID_PROMOTIONS_CERTIFIED)return []')
  expect(sponsored).toContain('!c.event.deletedAt')
  expect(sponsored).toContain('seen.add(c.eventId)')
 })

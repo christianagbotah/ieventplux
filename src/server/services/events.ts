@@ -1,5 +1,6 @@
 import { db } from '../../lib/db'
 import { errors } from '../api'
+import {PAID_PROMOTIONS_CERTIFIED} from '../promotion-billing-policy'
 import { discoveryCalendarWindow } from '../discovery-time'
 
 /**
@@ -135,6 +136,8 @@ export function buildDiscoveryWhere(filters: DiscoveryFilters, now = new Date())
 
 /** Sponsored placements: running campaigns inside schedule + budget, labelled. */
 export async function sponsoredEvents(limit = 3) {
+  // Historical campaign rows are not proof of authorized paid delivery.
+  if(!PAID_PROMOTIONS_CERTIFIED)return []
   const campaigns = await db.promotionCampaign.findMany({
     where: { status: 'RUNNING', startsAt: { lte: new Date() }, endsAt: { gte: new Date() }, event: { ...PUBLIC_EVENT_WHERE, status: { in: ['PUBLISHED', 'LIVE', 'POSTPONED'] } } },
     include: { event: { include: { org: { select: { name: true } } } } },

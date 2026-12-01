@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server'
-import { handle, jsonOk, requireUser, readJson, errors, jsonList, pagination } from '@/server/api'
+import { handle, jsonOk, requireUser, readJson, errors, pagination } from '@/server/api'
 import { db } from '@/lib/db'
 import { membershipFor, orgCan } from '@/server/permissions'
+import {PAID_PROMOTIONS_CERTIFIED} from '@/server/promotion-billing-policy'
 import { createCampaign, campaignMetrics } from '@/server/services/promotions'
 
 /** GET /api/v1/promotions?orgId= — list org campaigns. */
@@ -10,13 +11,15 @@ export async function GET(req: NextRequest) {
     const user = await requireUser()
     const url = new URL(req.url)
     const orgId = url.searchParams.get('orgId') ?? ''
+    const expected=url.searchParams.get('expectedUserId')
+    if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh campaigns.')
     const membership = await membershipFor(user.id, orgId)
     if (!membership || !orgCan(membership.role, 'promotions:manage')) throw errors.forbidden('Promotions require an organizer role.')
     const { page, pageSize, offset } = pagination(req, 20, 60)
     const campaigns = await db.promotionCampaign.findMany({
       where: { orgId },
       include: { event: { select: { id: true, title: true, slug: true, coverImageUrl: true } } },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{createdAt:'desc'},{id:'desc'}],
       skip: offset,
       take: pageSize,
     })
@@ -24,7 +27,7 @@ export async function GET(req: NextRequest) {
     const items = await Promise.all(
       campaigns.map(async (c) => ({ ...c, metrics: await campaignMetrics(c.id) }))
     )
-    return jsonList(items, total, page, pageSize)
+    return jsonOk({items,total,page,pageSize,hasMore:page*pageSize<total,paidPromotionsAvailable:PAID_PROMOTIONS_CERTIFIED&&membership.orgStatus==='ACTIVE'},{headers:{'Cache-Control':'private, no-store'}})
   })
 }
 
@@ -33,7 +36,8 @@ export async function POST(req: NextRequest) {
   return handle(async () => {
     const user = await requireUser()
     const body = await readJson<Record<string, unknown>>(req)
-    const orgId = String(body.orgId ?? '')
+    if(body?.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh campaigns.')
+    const orgId = String(body?.orgId ?? '')
     const membership = await membershipFor(user.id, orgId)
     if (!membership || !orgCan(membership.role, 'promotions:manage')) throw errors.forbidden('Promotions require an organizer role.')
     const campaign = await createCampaign({

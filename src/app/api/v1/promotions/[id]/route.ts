@@ -10,14 +10,15 @@ type RouteContext = { params: Promise<{ id: string }> }
 /** GET /api/v1/promotions/[id] — campaign detail + metrics. */
 export async function GET(req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
-    void req
     const { id } = await ctx.params
     const user = await requireUser()
+    const expected=req.nextUrl.searchParams.get('expectedUserId')
+    if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh campaigns.')
     const campaign = await db.promotionCampaign.findUnique({ where: { id }, include: { event: { select: { title: true, slug: true } } } })
     if (!campaign) throw errors.notFound('Campaign not found.')
     const membership = await membershipFor(user.id, campaign.orgId)
     if (!membership || !orgCan(membership.role, 'promotions:manage')) throw errors.forbidden('Promotions require an organizer role.')
-    return jsonOk({ campaign: { ...campaign, metrics: await campaignMetrics(id) } })
+    return jsonOk({ campaign: { ...campaign, metrics: await campaignMetrics(id) },paidPromotionsAvailable:PAID_PROMOTIONS_CERTIFIED&&membership.orgStatus==='ACTIVE' },{headers:{'Cache-Control':'private, no-store'}})
   })
 }
 
@@ -26,11 +27,14 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
     const { id } = await ctx.params
     const user = await requireUser()
-    const body = await readJson<{ status?: string; budgetMinor?: number }>(req)
+    const body = await readJson<{ status?: string; budgetMinor?: number;expectedUserId?:string;orgId?:string }>(req)
+    if(!body||typeof body!=='object')throw errors.badRequest('Invalid campaign update.')
+    if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh campaigns.')
     const campaign = await db.promotionCampaign.findUnique({ where: { id } })
     if (!campaign) throw errors.notFound('Campaign not found.')
     const membership = await membershipFor(user.id, campaign.orgId)
     if (!membership || !orgCan(membership.role, 'promotions:manage')) throw errors.forbidden('Promotions require an organizer role.')
+    if(body.orgId!==undefined&&body.orgId!==campaign.orgId)throw errors.conflict('The campaign belongs to another organization.')
     if(!PAID_PROMOTIONS_CERTIFIED&&(body.status==='RUNNING'||body.budgetMinor!==undefined))throw errors.unavailable('PROMOTION_NOT_CERTIFIED','Paid promotions are not available yet.')
     const data: Record<string, unknown> = {}
     if (body.status && ['PAUSED', 'RUNNING', 'SCHEDULED', 'COMPLETED'].includes(String(body.status))) data.status = String(body.status)
