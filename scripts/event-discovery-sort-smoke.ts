@@ -6,8 +6,9 @@ if(!['localhost','127.0.0.1'].includes(url.hostname)||url.port!=='5432'||url.pat
 const base='http://127.0.0.1:3000/api/v1/events'
 const check=(v:unknown,label:string)=>{if(!v)throw new Error(label);console.log('PASS '+label)}
 async function main(){
- const org=await db.organization.findFirstOrThrow({where:{deletedAt:null},select:{id:true}})
+ const owner=await db.organization.findFirstOrThrow({where:{status:'ACTIVE',deletedAt:null},select:{ownerId:true}})
  const marker='CI-discovery-'+randomUUID(),ids:string[]=[]
+ const org=await db.organization.create({data:{ownerId:owner.ownerId,name:marker,slug:marker.toLowerCase(),status:'ACTIVE'}})
  const make=async(name:string,visibility:string,prices:{currency:string;priceMinor:number;active?:boolean}[],status='PUBLISHED')=>{
   const event=await db.event.create({data:{orgId:org.id,title:marker+' '+name,slug:marker.toLowerCase()+'-'+name,description:'Isolated synthetic discovery fixture',categorySlug:'community',visibility,status,startsAt:new Date(Date.now()+86400000),endsAt:new Date(Date.now()+90000000)}})
   ids.push(event.id)
@@ -33,7 +34,29 @@ async function main(){
   check(usd.data.total===3&&usd.data.items[1].id===a.id,'USD ranking does not compare cedi minor units')
   check((await list('sort=price')).status===400,'missing sort currency rejected')
   check((await list('from=invalid')).status===400,'invalid dates rejected')
+  const live=await db.liveBroadcast.create({data:{eventId:a.id,title:'Synthetic live directory entry',status:'LIVE',startedAt:new Date()}})
+  const replay=await db.liveBroadcast.create({data:{eventId:b.id,title:'Synthetic replay directory entry',status:'ENDED',recordingStatus:'AVAILABLE',endedAt:new Date()}})
+  const directory=async()=>{
+   const r=await fetch('http://127.0.0.1:3000/api/v1/discovery/live')
+   check(r.ok&&r.headers.get('cache-control')?.includes('no-store'),'live directory response is not cached')
+   return r.json()
+  }
+  const compare=async()=>{
+   const r=await fetch('http://127.0.0.1:3000/api/v1/discovery/compare?ids='+encodeURIComponent([a.id,b.id].join(',')))
+   check(r.ok,'public comparison request succeeds')
+   return r.json()
+  }
+  const before=await directory()
+  const row=before.live.find((x:{id:string})=>x.id===live.id)
+  check(row&&before.replays.some((x:{id:string})=>x.id===replay.id),'public live and available replay listed')
+  check(Object.keys(row).sort().join(',')===['id','title','accessPolicy','priceMinor','replayPriceMinor','currency','status','recordingStatus','startedAt','endedAt','minutesUsed','viewerCapacity','event'].sort().join(','),'public directory exposes exactly reviewed catalogue fields')
+  check((await compare()).items.length===2,'active public events can be compared')
+  await db.organization.update({where:{id:org.id},data:{status:'SUSPENDED'}})
+  check((await list('sort=price&currency=GHS')).data.total===0,'suspended organizer removed from ranked public catalogue')
+  check((await compare()).items.length===0,'suspended organizer removed from comparison')
+  const after=await directory()
+  check(!after.live.some((x:{id:string})=>x.id===live.id)&&!after.replays.some((x:{id:string})=>x.id===replay.id),'suspended organizer removed from live and replay directory')
   console.log('EVENT_DISCOVERY_SORT_SMOKE_PASS')
- }finally{await db.event.deleteMany({where:{id:{in:ids}}})}
+ }finally{await db.event.deleteMany({where:{id:{in:ids},orgId:org.id}});await db.organization.delete({where:{id:org.id}})}
 }
 main().catch(err=>{console.error(err instanceof Error?err.message:'Discovery smoke failed');process.exitCode=1}).finally(()=>db.$disconnect())

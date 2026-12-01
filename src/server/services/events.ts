@@ -32,6 +32,7 @@ export function canTransition(from: string, to: string): boolean {
 export const PUBLIC_EVENT_WHERE = {
   visibility: 'PUBLIC',
   deletedAt: null,
+  org: { status: 'ACTIVE', deletedAt: null },
   status: { in: ['PUBLISHED', 'LIVE', 'POSTPONED', 'ENDED'] },
 }
 
@@ -135,14 +136,14 @@ export function buildDiscoveryWhere(filters: DiscoveryFilters, now = new Date())
 /** Sponsored placements: running campaigns inside schedule + budget, labelled. */
 export async function sponsoredEvents(limit = 3) {
   const campaigns = await db.promotionCampaign.findMany({
-    where: { status: 'RUNNING', startsAt: { lte: new Date() }, endsAt: { gte: new Date() } },
+    where: { status: 'RUNNING', startsAt: { lte: new Date() }, endsAt: { gte: new Date() }, event: { ...PUBLIC_EVENT_WHERE, status: { in: ['PUBLISHED', 'LIVE', 'POSTPONED'] } } },
     include: { event: { include: { org: { select: { name: true } } } } },
     take: limit * 2,
     orderBy: { spentMinor: 'desc' },
   })
   const seen = new Set<string>()
   return campaigns
-    .filter((c) => c.event.visibility === 'PUBLIC' && !['CANCELLED', 'ENDED'].includes(c.event.status) && !seen.has(c.eventId) && seen.add(c.eventId))
+    .filter((c) => c.event.visibility === 'PUBLIC' && !c.event.deletedAt && ['PUBLISHED', 'LIVE', 'POSTPONED'].includes(c.event.status) && !seen.has(c.eventId) && seen.add(c.eventId))
     .slice(0, limit)
     .map((c) => ({ campaignId: c.id, event: c.event, sponsored: true }))
 }
