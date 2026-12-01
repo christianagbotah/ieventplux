@@ -5,11 +5,12 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native'
 import {absoluteUrl,api,ApiClientError,type NativeMarketplaceStore} from '../api/client'
-import {PremiumButton,PremiumBackdrop,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
+import {PremiumBackdrop,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import {theme} from '../theme'
 import {useSession} from '../store/session'
 import {useNativeCart,countNativeCart} from '../lib/shop-cart'
 import {MarketplaceActivity} from '../components/MarketplaceActivity'
+import {CompactAction,CompactActionRow} from '../ui/CompactActions'
 import type {MarketplaceScreenProps} from '../navigation'
 
 export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
@@ -38,28 +39,27 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
   const changeSearch=(value:string)=>{revision.current++;setSearch(value);setLoading(true);setError('')}
   useEffect(()=>{const timer=setTimeout(()=>void load(search.trim()),250);return()=>{clearTimeout(timer);revision.current++}},[load,search])
   const header=<View>
-    <View style={styles.cartSummary}>
-      <View style={styles.cartHeading}><TileGlyph kind="store" size={36}/><View style={{flex:1}}><Text style={styles.cardTitle}>My cart</Text><Text style={styles.cartSub}>{countNativeCart(cart)} items across {Object.keys(cart).length} stores</Text></View></View>
-      {!cartReady?<Text>Loading cart…</Text>:Object.keys(cart).length===0?<Text style={{color:styles.cartSub.color,fontSize:12}}>Your cart is empty.</Text>:Object.entries(cart).map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true})} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:6}}><Text style={{flex:1,color:styles.cardTitle.color}}>{stores.find(store=>store.slug===slug)?.name??slug} · {Object.values(basket).reduce((n,q)=>n+q,0)} items</Text><Text style={{color:styles.cardFooterText.color,fontWeight:'700'}}>View cart ›</Text></Pressable>)}
-    </View>
-    {user?<PremiumButton secondary label="My purchase requests" onPress={()=>navigation.navigate('PurchaseRequests')}/>:null}
-    {user?<MarketplaceActivity key={user.id} userId={user.id} onOpen={(_slug,id)=>navigation.navigate('PurchaseRequests',{id})}/>:null}
     <View style={styles.hero}>
-      <View style={styles.kickerRow}><Text style={styles.kicker}>THE iEVENTPLUX MARKETPLACE</Text><Text style={styles.kickerBadge}>✦</Text></View>
       <Text style={styles.heroTitle}>Find your next favourite.</Text>
-      <Text style={styles.heroDescription}>Discover products and services from independent sellers.</Text>
       <View style={styles.searchRow}>
         <Text style={styles.searchIcon}>⌕</Text>
         <TextInput style={styles.search} value={search} onChangeText={changeSearch} maxLength={90}
-          placeholder="Search stores or categories" placeholderTextColor={mobileDesign.inkSoft}
+          placeholder="Search stores or categories" placeholderTextColor={styles.cartSub.color}
           accessibilityLabel="Search store names or categories" returnKeyType="search"/>
         {search.length>0&&<Pressable accessibilityRole="button" accessibilityLabel="Clear marketplace search" style={styles.find} onPress={()=>changeSearch('')}><Text style={styles.findText}>Clear</Text></Pressable>}
       </View>
     </View>
-    <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('SellerStudio')} style={[styles.advisory,{marginBottom:12}]}><TileGlyph kind="store" size={40}/><View style={{flex:1}}><Text style={{fontSize:16,fontWeight:'700',color:mobileDesign.ink}}>Sell on iEventPlux</Text><Text style={styles.advisoryText}>Create or manage your store  ›</Text></View></Pressable>
-    <View style={styles.advisory}><Text style={styles.advisoryIcon}>ⓘ</Text><Text style={styles.advisoryText}>Independent storefront discovery is available. Online checkout and delivery are not yet enabled for these stores.</Text></View>
-    <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('Services')} style={styles.advisory}><Text style={styles.advisoryText}>Find local services or register as a service provider  →</Text></Pressable>
-    <SectionHeading eyebrow="OUR COMMUNITY OF SELLERS" title="Explore storefronts"
+    <View style={styles.cartSummary}>
+      <View style={styles.cartHeading}><TileGlyph kind="store" size={30}/><View style={{flex:1}}><Text style={styles.cardTitle}>My cart</Text><Text style={styles.cartSub}>{!cartReady?"Loading…":countNativeCart(cart)===0?"Your cart is empty.":countNativeCart(cart)+" items · "+Object.keys(cart).length+" stores"}</Text></View></View>
+      {!cartReady?<Text style={styles.cartSub}>Loading cart…</Text>:Object.keys(cart).length===0?null:Object.entries(cart).map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true})} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:6}}><Text style={{flex:1,color:styles.cardTitle.color}}>{stores.find(store=>store.slug===slug)?.name??slug} · {Object.values(basket).reduce((n,q)=>n+q,0)} items</Text><Text style={{color:styles.cardFooterText.color,fontWeight:'700'}}>View cart ›</Text></Pressable>)}
+    </View>
+    {user?<MarketplaceActivity key={user.id} userId={user.id} onRequests={()=>navigation.navigate('PurchaseRequests')} onOpen={(_slug,id)=>navigation.navigate('PurchaseRequests',{id})}/>:null}
+    <View style={styles.quickLinks}><CompactActionRow>
+      <CompactAction label="Sell on iEventPlux" onPress={()=>navigation.navigate('SellerStudio')}/>
+      <CompactAction label="Find local services" onPress={()=>navigation.navigate('Services')}/>
+    </CompactActionRow></View>
+    <View style={styles.advisory}><Text style={styles.advisoryIcon}>ⓘ</Text><Text style={styles.advisoryText}>Online checkout and delivery are not yet enabled.</Text></View>
+    <SectionHeading title="Explore storefronts"
       subtitle={loading?'Finding published sellers…':`${stores.length} ${stores.length===1?'store':'stores'} in this view`}/>
     {loading?<ActivityIndicator color={theme.colors.primary} style={styles.loader}/>:null}
     {error?<View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
@@ -108,17 +108,17 @@ function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}
 const baseStyles=StyleSheet.create({
   gridRow:{gap:8},
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:20,overflow:'hidden',padding:14,marginBottom:10},
-  cartSummary:{padding:12,borderRadius:18,backgroundColor:'#fff',marginBottom:10,gap:6},cartHeading:{flexDirection:'row',alignItems:'center',gap:10},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},
+  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:14,overflow:'hidden',padding:10,marginBottom:8},
+  cartSummary:{padding:8,borderRadius:12,backgroundColor:'#fff',marginBottom:6,gap:2},cartHeading:{flexDirection:'row',alignItems:'center',gap:10},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},
   kickerRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   kicker:{fontSize:10,fontWeight:'900',letterSpacing:1.2,color:mobileDesign.emerald},kickerBadge:{fontSize:22,color:mobileDesign.emerald},
-  heroTitle:{fontSize:23,fontWeight:'800',letterSpacing:-.5,lineHeight:29,color:mobileDesign.ink,marginTop:4},
+  heroTitle:{fontSize:19,fontWeight:'800',letterSpacing:-.3,lineHeight:24,color:mobileDesign.ink},
   heroAccent:{color:'#c6f6dd'},heroDescription:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:18,marginTop:5,maxWidth:340},
-  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:22,backgroundColor:'#fff',paddingHorizontal:10,marginTop:10,minHeight:44},
+  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:10,backgroundColor:'#fff',paddingHorizontal:10,marginTop:6,minHeight:44},
   searchIcon:{fontSize:20,color:mobileDesign.emerald},search:{flex:1,color:mobileDesign.ink,fontSize:13,minHeight:44},
   find:{backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',borderRadius:22,paddingHorizontal:12,minHeight:44},
   findText:{color:'#fff',fontSize:12,fontWeight:'900'},
-  advisory:{flexDirection:'row',gap:6,borderRadius:10,backgroundColor:mobileDesign.mintSoft,padding:8,marginBottom:12,alignItems:'flex-start'},
+  quickLinks:{backgroundColor:'#fff',borderRadius:10,marginBottom:4},advisory:{flexDirection:'row',gap:6,paddingHorizontal:4,paddingVertical:4,marginBottom:4,alignItems:'center'},
   advisoryIcon:{color:mobileDesign.emerald,fontWeight:'900',fontSize:17},
   advisoryText:{flex:1,color:'#3b655c',fontSize:11,lineHeight:18},loader:{margin:16},
   errorBox:{backgroundColor:'#fff4f0',borderRadius:13,padding:13,gap:9,marginBottom:12},error:{fontSize:12,color:theme.colors.danger},
