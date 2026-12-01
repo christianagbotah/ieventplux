@@ -1643,4 +1643,4 @@ body {
 .ievx-teaser-footer {margin-top:auto!important;min-height:1.25rem;line-height:1.25rem}
 
 .ievx-grid-two-line {line-height:1.25em;height:2.5em;min-height:2.5em;overflow:hidden;flex-shrink:0}
-.ievx-grid-price {line-height:1.3em;min-height:1.3em}
+.ievx-grid-price {line-height:1.3em;min-height:2.6em;overflow-wrap:anywhere;flex-shrink:0}
