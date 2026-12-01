@@ -256,6 +256,7 @@ jobs:
           bun test src/server/direct-message-policy.test.ts src/server/direct-activity-policy.test.ts src/server/direct-report-policy.test.ts src/server/moderation-decision-policy.test.ts
           bun test src/portal/lib/direct-text-retry-policy.test.ts
           bun run scripts/direct-messaging-smoke.ts
+          bun run scripts/moderation-decision-smoke.ts
           bun test src/server/direct-attachment-policy.test.ts
           bun run scripts/direct-attachment-smoke.ts
           bun test src/server/direct-call-policy.test.ts src/server/direct-call-media.test.ts src/server/direct-call-room-policy.test.ts src/portal/lib/direct-call-ui-policy.test.ts
