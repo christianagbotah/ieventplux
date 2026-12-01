@@ -15,9 +15,18 @@ test('shared React Native visual system is image-free, scalable, and genuinely n
 })
 test('high traffic native screens use the same hero art and typography system',()=>{
   for(const name of ['LoginScreen','AccountScreen','MarketplaceScreen',
-    'MyTicketsScreen','OrganizerStudioScreen','EventEditorScreen','CreateOrganizerScreen','SellerStudioScreen','SellerProductScreen']){
+    'MyTicketsScreen','OrganizerStudioScreen','EventEditorScreen','CreateOrganizerScreen']){
     expect(screen(name)).toContain('PremiumBackdrop')
   }
+})
+test('compact seller operation headers use shared native studio surfaces instead of decorative heroes',()=>{
+ for(const name of ['SellerStudioScreen','SellerProductScreen','SellerPaymentSettingsScreen']){
+  const code=screen(name)
+  expect(code).toContain('useAdaptiveStyles(studioStyles)')
+  expect(code).toContain('style={[s.card,{padding:10,gap:3}]}')
+  expect(code).not.toContain('PremiumBackdrop')
+  expect(code).not.toContain('WebView')
+ }
 })
 test('lightweight discovery and creator screens use native soft cards with accessible reflow',()=>{
  const discover=screen('DiscoverScreen'),create=screen('CreateHubScreen')

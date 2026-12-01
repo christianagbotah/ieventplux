@@ -75,31 +75,30 @@ export default function MarketplaceSellerStudio(){
     <p className="mt-3 text-sm text-muted-foreground">Sign in or register to create an independent storefront that people can discover beyond one event.</p>
     <Button className="mt-6" onClick={()=>navigate('/signin')}>Sign in to start</Button>
   </div>
-  return <div className="mx-auto max-w-6xl space-y-6 px-4 py-7 sm:px-6 pb-16">
+  return <div className="mx-auto max-w-6xl space-y-3 px-3 py-3 sm:px-5 pb-16">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <Badge variant="secondary" className="mb-3 gap-1"><Store className="size-3"/>SELLER STUDIO</Badge>
-        <h1 className="text-2xl font-bold sm:text-3xl">Your businesses, always open.</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-7 text-muted-foreground">Create independent stores, list detailed products and variants, and manage physical inventory. Commerce and delivery activation follow verified payment and fulfilment certification.</p>
+        <h1 className="text-xl font-bold sm:text-2xl">Seller Studio</h1>
+        <p className="mt-1 max-w-2xl text-sm leading-5 text-muted-foreground">Manage stores, products and inventory. Checkout and delivery require verified certification.</p>
       </div>
-      <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>navigate('/shop')}>Browse marketplace</Button>
+      <div className="ievx-compact-action-row flex flex-wrap gap-1"><Button variant="ghost" onClick={()=>navigate('/shop')}>Browse marketplace</Button>
         <Button onClick={()=>{setName('');setSlug('');setCategory('');setTagline('');setDescription('');setWebsite('');setCity('');setCountry('Ghana');setRegion('');setAddress('');setLocation(emptyStoreLocation);setSubmitError('');setOpen(true)}}><Plus className="mr-2 size-4"/>New store</Button>
       </div>
     </div>
-    <div className="grid gap-4 sm:grid-cols-3">
-      <Card className="rounded-2xl"><CardContent className="flex items-center gap-3 p-5"><Store className="size-7 text-primary"/><div><p className="text-2xl font-extrabold">{stores.length}</p><p className="text-xs text-muted-foreground">Owned storefronts</p></div></CardContent></Card>
-      <Card className="rounded-2xl"><CardContent className="flex items-center gap-3 p-5"><ClipboardList className="size-7 text-primary"/><div><p className="text-2xl font-extrabold">{stores.reduce((n,s)=>n+s.productCount,0)}</p><p className="text-xs text-muted-foreground">Product records</p></div></CardContent></Card>
-      <Card className="rounded-2xl"><CardContent className="flex items-center gap-3 p-5"><ShieldCheck className="size-7 text-primary"/><div><p className="text-2xl font-extrabold">{stores.filter(s=>s.status==='ACTIVE').length}</p><p className="text-xs text-muted-foreground">Public storefronts</p></div></CardContent></Card>
+    <div className="grid grid-cols-3 gap-2">
+      <Card className="rounded-2xl"><CardContent className="flex min-w-0 flex-col items-start gap-1 p-2 sm:flex-row sm:items-center sm:gap-2 sm:p-4"><Store className="size-5 shrink-0 text-primary"/><div><p className="text-lg font-bold tabular-nums sm:text-2xl">{stores.length}</p><p className="text-xs text-muted-foreground">Owned storefronts</p></div></CardContent></Card>
+      <Card className="rounded-2xl"><CardContent className="flex min-w-0 flex-col items-start gap-1 p-2 sm:flex-row sm:items-center sm:gap-2 sm:p-4"><ClipboardList className="size-5 shrink-0 text-primary"/><div><p className="text-lg font-bold tabular-nums sm:text-2xl">{stores.reduce((n,s)=>n+s.productCount,0)}</p><p className="text-xs text-muted-foreground">Product records</p></div></CardContent></Card>
+      <Card className="rounded-2xl"><CardContent className="flex min-w-0 flex-col items-start gap-1 p-2 sm:flex-row sm:items-center sm:gap-2 sm:p-4"><ShieldCheck className="size-5 shrink-0 text-primary"/><div><p className="text-lg font-bold tabular-nums sm:text-2xl">{stores.filter(s=>s.status==='ACTIVE').length}</p><p className="text-xs text-muted-foreground">Public storefronts</p></div></CardContent></Card>
     </div>
     {error&&<p role="alert" className="rounded-xl bg-destructive/10 p-4 text-sm text-destructive">{error}</p>}
     {loading?<div className="rounded-xl border p-6 text-sm text-muted-foreground">Loading your stores…</div>:stores.length?
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {stores.map(s=><Card key={s.id} className="rounded-2xl border-border/70 transition-shadow hover:shadow-lg">
-        <CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><Badge variant="outline">{s.category}</Badge><Badge variant="outline">{s.status}</Badge></div><CardTitle className="mt-3">{s.name}</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
+      {stores.map(s=><Card key={s.id} className="flex min-w-0 flex-col rounded-xl border-border/70 transition-shadow hover:shadow-sm">
+        <CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><Badge variant="outline">{s.category}</Badge><Badge variant="outline">{s.status}</Badge></div><CardTitle className="mt-2 line-clamp-2 min-h-10 break-words">{s.name}</CardTitle></CardHeader>
+        <CardContent className="flex flex-1 flex-col gap-2">
           <p className="line-clamp-2 min-h-10 text-sm text-muted-foreground">{s.tagline||'Configure this store and prepare your catalogue.'}</p>
           <p className="text-xs text-muted-foreground">{s.productCount} published product records · {s.verificationState==='VERIFIED'?'Seller verified':'Seller verification pending'}</p>
-          <Button className="w-full" onClick={()=>navigate('/shop/'+s.slug)}>Manage store <ArrowRight className="ml-2 size-4"/></Button>
+          <Button className="mt-auto w-full" onClick={()=>navigate('/shop/'+s.slug)}>Manage store <ArrowRight className="ml-2 size-4"/></Button>
         </CardContent>
       </Card>)}
     </div>:<div className="rounded-2xl border border-dashed p-10 text-center">

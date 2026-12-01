@@ -85,9 +85,8 @@ function Studio({navigation}:OrganizerStudioScreenProps){
   const header=<View style={styles.header}>
     <View style={styles.hero}>
       <PremiumBackdrop mode="midnight"/>
-      <Text style={styles.kicker}>THE CREATOR WORKSPACE</Text>
-      <Text style={styles.heroTitle}>Your events, your community.</Text>
-      <Text style={styles.heroSub}>Manage real events across your authorized organizations. Your native workspace uses the same server as the web portal.</Text>
+      <Text style={styles.heroTitle}>Organizer Studio</Text>
+      <Text style={styles.heroSub}>Manage events across your organizations.</Text>
     </View>
     {orgError?<Text style={styles.error} accessibilityRole="alert">{orgError}</Text>:null}
     {webError?<Text style={styles.error} accessibilityRole="alert">{webError}</Text>:null}
@@ -105,8 +104,8 @@ function Studio({navigation}:OrganizerStudioScreenProps){
         <View style={styles.stats}><Text style={styles.statNumber}>{items.filter(x=>x.status==='DRAFT').length}</Text><Text style={styles.statCaption}>drafts on this page</Text></View>
       </View>
       {canEdit?<Pressable style={styles.create} accessibilityRole="button" onPress={()=>navigation.navigate('EventEditor',{orgId:orgId!})}><Text style={styles.createText}>＋  Create an event draft</Text></Pressable>:<Text style={styles.permissionNote}>Your {selected?.role.replaceAll('_',' ').toLowerCase()} membership can view its events. Editing requires an organizer or event manager role.</Text>}
-      {selected&&['OWNER','ADMIN'].includes(selected.role)?<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('OrganizerProfileEditor',{orgId:selected.orgId,slug:selected.orgSlug})}><Text style={styles.secondaryText}>Edit organization profile & branding</Text></Pressable>:null}
-      {selected&&canEdit&&<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('CreatorReview',{orgId:selected.orgId,orgName:selected.orgName})}><Text style={styles.secondaryText}>Creator media · review status ›</Text></Pressable>}
+      <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{selected&&['OWNER','ADMIN'].includes(selected.role)?<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('OrganizerProfileEditor',{orgId:selected.orgId,slug:selected.orgSlug})}><Text style={styles.secondaryText}>Edit organization profile & branding</Text></Pressable>:null}
+      {selected&&canEdit&&<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('CreatorReview',{orgId:selected.orgId,orgName:selected.orgName})}><Text style={styles.secondaryText}>Creator media · review status ›</Text></Pressable>}</View>
       {selected&&organizerWebLinks(selected.orgId,selected.role).length>0&&<View style={{gap:6}}>
         <Text style={styles.sectionLabel}>BUSINESS TOOLS · WEB PORTAL</Text>
         <Text style={styles.permissionNote}>These advanced tools open the secure web workspace for {selected.orgName}. You may need to sign in there.</Text>
@@ -132,10 +131,9 @@ function Studio({navigation}:OrganizerStudioScreenProps){
           <View style={styles.badge}><Text style={styles.badgeText}>{item.status.replaceAll('_',' ')} · {item.visibility.replaceAll('_',' ')}</Text></View>
         </View>
       </View>
-      <Pressable accessibilityRole="button" style={styles.create} onPress={()=>navigation.navigate('EventManagement',{orgId:orgId!,eventId:item.id})}><Text style={styles.createText}>Manage event ›</Text></Pressable>
-      <View style={styles.eventActions}>
-        {canEdit?<Pressable style={styles.actionPrimary} accessibilityRole="button" accessibilityLabel={'Edit '+item.title}
-          onPress={()=>navigation.navigate('EventEditor',{orgId:orgId!,eventId:item.id})}><Text style={styles.actionPrimaryText}>Edit details</Text></Pressable>:null}
+      <View style={styles.eventActions}><Pressable accessibilityRole="button" style={styles.actionPrimary} onPress={()=>navigation.navigate('EventManagement',{orgId:orgId!,eventId:item.id})}><Text style={styles.actionPrimaryText}>Manage</Text></Pressable>
+        {canEdit?<Pressable style={styles.actionSecondary} accessibilityRole="button" accessibilityLabel={'Edit '+item.title}
+          onPress={()=>navigation.navigate('EventEditor',{orgId:orgId!,eventId:item.id})}><Text style={styles.actionSecondaryText}>Edit details</Text></Pressable>:null}
         <Pressable style={styles.actionSecondary} accessibilityRole="button" accessibilityLabel={'Preview '+item.title}
           onPress={()=>navigation.navigate('EventDetail',{eventId:item.id})}><Text style={styles.actionSecondaryText}>Preview event</Text></Pressable>
       </View>
@@ -146,8 +144,8 @@ function Studio({navigation}:OrganizerStudioScreenProps){
 const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:theme.colors.bg},content:{paddingHorizontal:10,paddingTop:10,paddingBottom:24},
   header:{gap:8,marginBottom:6},hero:{backgroundColor:mobileDesign.forestDeep,padding:12,borderRadius:14,marginBottom:8,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.19,shadowRadius:19,shadowOffset:{width:0,height:10},elevation:5},
-  kicker:{color:'#aee7d7',fontSize:10,fontWeight:'900',letterSpacing:1.2},heroTitle:{color:'#fff',fontSize:23,lineHeight:29,fontWeight:'800',marginTop:6,letterSpacing:-.5},
-  heroSub:{color:'#e4f4ef',fontSize:13,lineHeight:21,marginTop:12},
+  kicker:{color:'#aee7d7',fontSize:10,fontWeight:'900',letterSpacing:1.2},heroTitle:{color:'#fff',fontSize:20,lineHeight:26,fontWeight:'800',marginTop:0,letterSpacing:-.5},
+  heroSub:{color:'#e4f4ef',fontSize:13,lineHeight:19,marginTop:4},
   sectionLabel:{fontSize:11,fontWeight:'900',letterSpacing:1,color:theme.colors.textMuted,marginTop:8},
   orgs:{flexDirection:'row',flexWrap:'wrap',gap:8},orgChip:{borderWidth:1,borderColor:theme.colors.border,backgroundColor:'#fff',borderRadius:10,minHeight:44,paddingHorizontal:10,paddingVertical:6,maxWidth:'100%'},
   orgActive:{borderColor:theme.colors.primary,backgroundColor:theme.web.tealSoft},
@@ -165,12 +163,12 @@ const baseStyles=StyleSheet.create({
   event:{borderWidth:1,borderColor:theme.colors.border,backgroundColor:'#fff',borderRadius:12,marginBottom:8,padding:10,gap:8,shadowColor:mobileDesign.shadow,shadowOpacity:.05,shadowRadius:12,shadowOffset:{width:0,height:7},elevation:2},
   eventMain:{flexDirection:'row',gap:8},eventImage:{height:72,width:72,borderRadius:10,backgroundColor:theme.colors.border},
   eventImagePlaceholder:{justifyContent:'center',alignItems:'center',backgroundColor:theme.web.tealSoft},imagePlaceholderText:{fontSize:29,color:theme.colors.primary},
-  eventInfo:{flex:1,justifyContent:'center',gap:5},eventTitle:{fontWeight:'900',fontSize:15,lineHeight:21,color:theme.colors.text},
+  eventInfo:{flex:1,minWidth:0,justifyContent:'center',gap:5},eventTitle:{fontWeight:'900',fontSize:15,lineHeight:21,color:theme.colors.text},
   eventDate:{fontSize:11,color:theme.colors.textMuted},badge:{backgroundColor:theme.web.tealSoft,alignSelf:'flex-start',borderRadius:9,paddingHorizontal:8,paddingVertical:5},
-  badgeText:{fontSize:10,fontWeight:'800',color:theme.colors.primary},eventActions:{flexDirection:'row',gap:9},
-  actionPrimary:{flex:1,minHeight:44,borderRadius:10,justifyContent:'center',alignItems:'center',backgroundColor:theme.colors.primary},
+  badgeText:{fontSize:10,fontWeight:'800',color:theme.colors.primary},eventActions:{flexDirection:'row',flexWrap:'wrap',gap:6},
+  actionPrimary:{flex:1,minWidth:76,minHeight:44,borderRadius:10,justifyContent:'center',alignItems:'center',backgroundColor:theme.colors.primary},
   actionPrimaryText:{color:'#fff',fontWeight:'800',fontSize:12},
-  actionSecondary:{flex:1,minHeight:44,borderRadius:10,justifyContent:'center',alignItems:'center',borderColor:theme.colors.border,borderWidth:1},
+  actionSecondary:{flex:1,minWidth:76,minHeight:44,borderRadius:10,justifyContent:'center',alignItems:'center',borderColor:theme.colors.border,borderWidth:1},
   actionSecondaryText:{color:theme.colors.text,fontWeight:'800',fontSize:12},
   loadMore:{minHeight:44,borderRadius:10,backgroundColor:'#fff',borderWidth:1,borderColor:theme.colors.border,alignItems:'center',justifyContent:'center'},
   loadMoreText:{color:theme.colors.primary,fontWeight:'900'},fullStudio:{padding:16,alignItems:'center',marginTop:4},fullStudioText:{color:theme.colors.primary,fontSize:12,fontWeight:'800',textAlign:'center'},
