@@ -58,7 +58,7 @@ export const usePortal = create<PortalState>((set) => ({
   booted: false,
   setUser: (user) => set(state=>{
     if(state.user&&state.user.id!==user?.id)clearTicketCache()
-    return {user}
+    return state.user?.id!==user?.id?{user,unread:0,memberships:[],activeOrgId:null,realtimeConnected:false}:{user}
   }),
   setBooted: (booted) => set({ booted }),
   setMemberships: (memberships) =>

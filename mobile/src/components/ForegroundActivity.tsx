@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react'
 import {AppState,Pressable,StyleSheet,Text,View} from 'react-native'
 import {api,absoluteUrl} from '../api/client'
 import {io} from 'socket.io-client'
-import {invalidateActivity} from '../lib/activity-signal'
+import {invalidateActivity,subscribeActivity} from '../lib/activity-signal'
 import {reconcileActivity,type ActivityCursor} from '../lib/foreground-activity'
 import {mobileDesign} from '../ui/PremiumUI'
 
@@ -32,7 +32,7 @@ export default function ForegroundActivity({userId,visible,onOpen}:{userId:strin
    if(running){dirty=true;return}
    running=true
    try{
-    const data=await api.notifications.list()
+    const data=await api.notifications.list(null,userId)
     if(!alive||!active)return
     const next=reconcileActivity(cursor.current,data.items)
     cursor.current=next.cursor
@@ -69,12 +69,14 @@ export default function ForegroundActivity({userId,visible,onOpen}:{userId:strin
    if(active){socket?.connect();void refresh();invalidateActivity(userId)}
    else{joined=false;socket?.disconnect();if(debounce!==null){clearTimeout(debounce);debounce=null}}
   })
+  const unsubscribe=subscribeActivity(userId,()=>void refresh())
   const timer=setInterval(()=>{
    if(!joined||Date.now()-lastRefresh>=30000)void refresh()
   },8000)
   if(active){socket?.connect();void refresh()}
   return()=>{
    alive=false
+   unsubscribe()
    clearInterval(timer)
    if(debounce!==null)clearTimeout(debounce)
    sub.remove()
