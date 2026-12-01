@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { api, ApiClientError } from '../api'
 import { navigate } from '../router'
 import { usePortal } from '../store'
+import {broadcastPhase,previewSessionAllowed} from '../../../mobile/src/lib/broadcast-viewer-state'
 import { PlayerSim } from '../components/PlayerSim'
 import { initials, relative, humanize, money, dateLong } from '../format'
 import { useToast } from '@/hooks/use-toast'
@@ -44,6 +45,10 @@ interface BroadcastPayload {
 }
 
 export default function BroadcastView({ id }: { id: string }) {
+  const owner=usePortal(s=>s.user?.id)
+  return <Viewer key={(owner??'guest')+':'+id} id={id}/>
+}
+function Viewer({id}:{id:string}){
   const { user } = usePortal()
   const { toast } = useToast()
   const [data, setData] = useState<BroadcastPayload | null>(null)
@@ -56,32 +61,40 @@ export default function BroadcastView({ id }: { id: string }) {
   const [roomFull, setRoomFull] = useState<string | null>(null)
   const [playError, setPlayError] = useState<string | null>(null)
   const chatRef = useRef<HTMLDivElement>(null)
+  const active=useRef(false),playLock=useRef(false),sendLock=useRef(false)
+  const [starting,setStarting]=useState(false),[sending,setSending]=useState(false)
+  const owner=user?.id
+  const current=()=>active.current&&usePortal.getState().user?.id===owner
 
   const load = useCallback(async () => {
     try {
       const payload = await api.get<BroadcastPayload>(`/broadcasts/${id}/detail`)
-      setData(payload)
-      const chat = await api.get<{ items: ChatRow[] }>(`/broadcasts/${id}/chat?pageSize=40`).catch(() => ({ items: [] }))
-      setMessages(chat.items)
+      if(!current())return
+      setData(payload);setError(null);setPlayToken(null);setPlayExpiry(null);setMessages([]);setPlayError(null);setRoomFull(null)
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Broadcast not found.')
+      if(current())setError(err instanceof ApiClientError ? err.message : 'Broadcast not found.')
     }
-  }, [id])
+  }, [id,owner])
 
   useEffect(() => {
-    void load()
-  }, [load, user?.id])
+    active.current=true;void load();return()=>{active.current=false}
+  }, [load])
 
   // Start playback when access is allowed (entitlement-checked server-side).
   // Handles live rooms at capacity (ROOM_FULL — retry offered) and replays.
   const startPlayback = useCallback(async () => {
+    if(!data||!current()||playLock.current||!previewSessionAllowed(data.broadcast.status,data.replay.available,!!owner,data.access.allowed,data.delivery))return
+    playLock.current=true;setStarting(true)
     setRoomFull(null)
     setPlayError(null)
     try {
-      const result = await api.post<{ playbackToken: string; expiresAt: string; mode?: 'LIVE' | 'REPLAY' }>(`/broadcasts/${id}/play`)
+      const result = await api.post<{ playbackToken: string; expiresAt: string; mode?: 'LIVE' | 'REPLAY';delivery?:string }>(`/broadcasts/${id}/play`)
+      if(!current())return
+      if(result.delivery!=='SYNTHETIC'||!result.playbackToken||!Number.isFinite(Date.parse(result.expiresAt))||Date.parse(result.expiresAt)<=Date.now())throw Error('Playback session not confirmed.')
       setPlayToken(result.playbackToken)
       setPlayExpiry(result.expiresAt)
     } catch (err) {
+      if(!current())return
       if (err instanceof ApiClientError && err.code === 'ROOM_FULL') {
         setRoomFull(err.message)
         return
@@ -90,24 +103,20 @@ export default function BroadcastView({ id }: { id: string }) {
         setPlayError(err.message)
         return
       }
-      /* entitlement failures are already shown by the access gate */
-    }
-  }, [id])
+      setPlayError('Could not start preview. Please retry.')
+    }finally{playLock.current=false;if(current())setStarting(false)}
+  }, [id,owner,data])
 
   const isReplay = data?.broadcast.status === 'ENDED'
   const replayReady = data?.replay.available ?? false
 
-  useEffect(() => {
-    if (!data?.access.allowed || playToken || !user) return
-    if (isReplay && !replayReady) return // replay not prepared — panel explains
-    void (async () => {
-      await startPlayback()
-    })()
-  }, [data, playToken, user, isReplay, replayReady, startPlayback])
-
+  const phase=broadcastPhase(data?.broadcast.status??'',replayReady)
+  // Start only on an explicit viewer action. Never loop on a failed request.
   // Realtime: join the broadcast room for chat + presence.
   useEffect(() => {
-    if (!data || !playToken) return
+    if (!data || !playToken || !owner || !data.access.allowed) return
+    let closed=false
+    void api.get<{items:ChatRow[]}>(`/broadcasts/${id}/chat?pageSize=40`).then(r=>{if(!closed&&current())setMessages(r.items.filter(m=>!m.status||m.status==='VISIBLE'))}).catch(()=>{})
     const socket = connectRealtime()
     socket.on('connect', () => socket.emit('join', { room: `broadcast:${id}` }))
     socket.on('chat', (message: ChatRow) => {
@@ -135,38 +144,36 @@ export default function BroadcastView({ id }: { id: string }) {
       }
     })
     return () => {
-      socket.disconnect()
+      closed=true;socket.disconnect();setMessages([]);setViewers(0)
     }
   }, [data, id, isReplay, playToken])
 
   // Session heartbeat keeps the protected playback token alive.
   useEffect(() => {
     if (!playToken) return
-    const timer = setInterval(() => {
-      void api.post(`/broadcasts/${id}/heartbeat`, { token: playToken }).catch(() => {
-        toast({ description: 'Playback session expired — rejoining…', variant: 'destructive' })
-        setPlayToken(null)
-        void startPlayback()
-      })
-    }, 60_000)
-    return () => clearInterval(timer)
-  }, [playToken, id, toast, startPlayback])
+    let running=false,stopped=false
+    const stop=()=>{if(!stopped&&current()){setPlayToken(null);setPlayExpiry(null);setPlayError('Preview session ended. Refresh access and try again.')}}
+    const expiry=window.setTimeout(stop,Math.max(0,Date.parse(playExpiry??'')-Date.now()))
+    const timer=window.setInterval(async()=>{if(running||stopped)return;running=true;try{await api.post(`/broadcasts/${id}/heartbeat`,{token:playToken})}catch{stop()}finally{running=false}},60000)
+    return()=>{stopped=true;window.clearTimeout(expiry);window.clearInterval(timer)}
+  }, [playToken,playExpiry,id,owner])
 
   const sendChat = async () => {
     if (!user) return navigate('/signin')
-    if (!data || data.broadcast.status !== 'LIVE') return // transcript is read-only
+    if (!current()||sendLock.current||!data?.access.allowed||!playToken||data.broadcast.status !== 'LIVE') return // transcript is read-only
     if (draft.trim().length < 1) return
     // Persistence + authorization via the API; the confirmed message is relayed
     // through the realtime room. The local append is the fallback when the relay
     // is unavailable — the socket handler dedupes by id either way.
-    const confirmed = await api.post<{ message: ChatRow }>(`/broadcasts/${id}/chat`, { body: draft }).catch((err) => {
-      toast({ description: err instanceof ApiClientError ? err.message : 'Could not send the message.', variant: 'destructive' })
+    sendLock.current=true;setSending(true)
+    try{const confirmed = await api.post<{ message: ChatRow }>(`/broadcasts/${id}/chat`, { body: draft }).catch((err) => {
+      if(current())toast({ description: err instanceof ApiClientError ? err.message : 'Could not send the message.', variant: 'destructive' })
       return null
     })
-    if (confirmed?.message) {
+    if (current()&&confirmed?.message) {
       setMessages((prev) => (prev.some((m) => m.id === confirmed.message.id) ? prev : [...prev.slice(-80), confirmed.message]))
-    }
-    setDraft('')
+      setDraft('')
+    }}finally{sendLock.current=false;if(current())setSending(false)}
   }
 
   if (error) {
@@ -198,7 +205,10 @@ export default function BroadcastView({ id }: { id: string }) {
 
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
-          {data.access.allowed ? (
+          {!phase.canPreview ? (
+            <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-2xl bg-black p-6 text-center text-white"><p>{phase.label} — playback is not available.</p><Button variant="outline" onClick={()=>void load()}>Refresh status</Button></div>
+          ) : data.access.allowed && user ? (
+            data.delivery!=='SYNTHETIC' ? <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-2xl bg-black p-6 text-center text-white"><p>Real video playback is not yet implemented in this viewer.</p><Button variant="outline" onClick={()=>void load()}>Refresh status</Button></div> :
             isReplay && !replayReady ? (
               <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-2xl bg-black px-6 text-center">
                 <History className="h-10 w-10 text-white/60" aria-hidden />
@@ -221,14 +231,14 @@ export default function BroadcastView({ id }: { id: string }) {
               <PlayerSim title={b.title} orgName={b.event.org.name} offline={isReplay} className="aspect-video w-full" />
             ) : (
               <div className="flex aspect-video w-full items-center justify-center rounded-2xl bg-black text-white/70">
-                <p className="text-sm">Starting secure playback session…</p>
+                <Button disabled={starting} onClick={()=>void startPlayback()}>{starting?'Starting preview…':'Open simulated preview'}</Button>
               </div>
             )
           ) : (
             <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-2xl bg-black px-6 text-center">
               <Lock className="h-10 w-10 text-white/60" aria-hidden />
               <p className="max-w-md text-sm text-white/80">
-                {data.access.reason === 'sign_in_required'
+                {!user || data.access.reason === 'sign_in_required'
                   ? 'Sign in to watch this broadcast.'
                   : isReplay
                     ? `This replay requires ${data.replay.effectivePriceMinor ? `a viewing pass (${money(data.replay.effectivePriceMinor)}) or ` : ''}a ticket that includes online access.`
@@ -250,11 +260,11 @@ export default function BroadcastView({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-extrabold sm:text-2xl">{b.title}</h1>
               <span className="relative inline-flex">
-                <Badge variant={isReplay ? 'secondary' : 'destructive'} className="capitalize">{isReplay ? 'Replay' : 'Live'}</Badge>
-                {!isReplay && <span className="efx-badge-ping__ping" aria-hidden style={{ top: '-3px', right: '-3px', width: '8px', height: '8px' }} />}
+                <Badge variant={phase.isLive?'destructive':'secondary'} className="capitalize">{phase.label}</Badge>
+                {phase.isLive && <span className="efx-badge-ping__ping" aria-hidden style={{ top: '-3px', right: '-3px', width: '8px', height: '8px' }} />}
               </span>
               <Badge variant="outline" className="capitalize">{humanize(b.accessPolicy)}</Badge>
-              {!isReplay && viewers > 0 && (
+              {phase.isLive && playToken && viewers > 0 && (
                 <span className="relative inline-flex">
                   <Badge variant={viewers >= b.viewerCapacity ? 'destructive' : 'secondary'} className="gap-1">
                     <Users className="h-3 w-3" /> {viewers} watching · cap {b.viewerCapacity.toLocaleString()}
@@ -267,13 +277,13 @@ export default function BroadcastView({ id }: { id: string }) {
               {b.event.title} · {b.event.org.name}
               {isReplay && b.endedAt && <span> · recorded {dateLong(b.endedAt)}</span>}
               {isReplay && b.minutesUsed ? <span> · {Math.round(b.minutesUsed)} min</span> : ''}
-              {playExpiry && <span className="ml-1">· session renews automatically</span>}
+              {playExpiry && <span className="ml-1">· preview expires at {new Date(playExpiry).toLocaleTimeString()}</span>}
             </p>
             {b.description && <p className="mt-3 text-sm text-foreground/85">{b.description}</p>}
-            {data.delivery === 'SYNTHETIC' && (
+            {(data.delivery === 'SYNTHETIC'||data.delivery==='CLOUDFLARE_STREAM') && (
               <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 p-3 text-xs text-amber-800">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                {data.deliveryNote}
+                {data.delivery==='SYNTHETIC'?data.deliveryNote:'Real video playback is not implemented in this viewer.'}
               </p>
             )}
           </div>
@@ -320,7 +330,7 @@ export default function BroadcastView({ id }: { id: string }) {
             ) : (
               <>
                 <p id="typing-hint" className="h-4 text-[11px] text-muted-foreground" aria-live="polite" />
-                {user ? (
+                {user && data.access.allowed && playToken && phase.isLive ? (
                   <form
                     className="flex items-center gap-2"
                     onSubmit={(e) => {
@@ -340,7 +350,7 @@ export default function BroadcastView({ id }: { id: string }) {
                         maxLength={400}
                       />
                     </div>
-                    <Button type="submit" size="icon" className="shrink-0 rounded-full ievx-press" aria-label="Send chat message" disabled={!draft.trim()}>
+                    <Button type="submit" size="icon" className="shrink-0 rounded-full ievx-press" aria-label="Send chat message" disabled={sending||!draft.trim()}>
                       <Send className="h-4 w-4" />
                     </Button>
                   </form>
