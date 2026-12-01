@@ -114,10 +114,10 @@ async function request<T>(method: string, path: string, body?: unknown, options?
 
 export const api = {
   get: <T>(path: string, options?: { signal?: AbortSignal }) => request<T>('GET', path, undefined, options),
-  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
+  post: <T>(path: string, body?: unknown, options?:{signal?:AbortSignal}) => request<T>('POST', path, body ?? {},options),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
   delete: <T>(path: string) => request<T>('DELETE', path),
-  upload: <T>(path: string, formData: FormData) => request<T>('POST', path, undefined, { formData }),
+  upload: <T>(path: string, formData: FormData, options?:{signal?:AbortSignal}) => request<T>('POST', path, undefined, { formData,...options }),
 }
 
 export function qs(params: Record<string, string | number | boolean | undefined | null>): string {
