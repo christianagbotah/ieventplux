@@ -12,6 +12,7 @@ export type RootStackParamList = {
   Discover: undefined
   EventCompare: undefined
   EventRecommendations: undefined
+  EventPlanner: undefined
   Jobs: {id?:string}|undefined
   JobStudio: undefined
   LiveHub: undefined
