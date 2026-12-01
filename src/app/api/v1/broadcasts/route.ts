@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { handle, jsonOk, requireUser, readJson, errors, jsonList, pagination, sanitizeText } from '@/server/api'
 import { db } from '@/lib/db'
+import {canScheduleBroadcast,validCapacity,validPassPrice} from '@/server/broadcast-studio-policy'
 import { eventOrgAccess } from '@/server/permissions'
 import { getSession } from '@/server/auth'
 import { verifyPlayback, issuePlayback, startBroadcast, endBroadcast, rotateStreamKey } from '@/server/services/broadcasts'
@@ -49,29 +50,31 @@ export async function POST(req: NextRequest) {
   return handle(async () => {
     const user = await requireUser()
     const body = await readJson<Record<string, unknown>>(req)
+    if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh the studio.')
     const eventId = String(body.eventId ?? '')
     const access = await eventOrgAccess(user.id, eventId, 'broadcast:manage')
     if (!access.event) throw errors.notFound('Event not found.')
     if (!access.allowed) throw errors.forbidden('Broadcast management requires an organizer role.')
-    const title = sanitizeText(body.title, 140) || 'Live broadcast'
-    const accessPolicy = ['FREE', 'PAID', 'TICKET_HOLDERS', 'INVITED'].includes(String(body.accessPolicy)) ? String(body.accessPolicy) : 'FREE'
-    const priceMinor = accessPolicy === 'PAID' ? Math.max(100, Math.round(Number(body.priceMinor ?? 1000))) : null
-    // Optional replay override (PAID passes only): when omitted, replay access
-    // follows the same pass/ticket-benefit rules as the live room. 0 = free replay.
-    const replayPriceMinor =
-      accessPolicy === 'PAID' && body.replayPriceMinor !== undefined && body.replayPriceMinor !== null && body.replayPriceMinor !== ''
-        ? Math.max(0, Math.round(Number(body.replayPriceMinor)))
-        : null
+    if(access.membership?.orgStatus!=='ACTIVE'||!canScheduleBroadcast(access.event.status))throw errors.conflict('Select an active event that can be scheduled.')
+    const title=sanitizeText(body.title,140)
+    if(!title)throw errors.badRequest('Broadcast title is required.')
+    const accessPolicy=body.accessPolicy??'FREE'
+    if(typeof accessPolicy!=='string'||!['FREE','PAID','TICKET_HOLDERS','INVITED'].includes(accessPolicy))throw errors.badRequest('Select a valid access policy.')
+    const priceMinor=accessPolicy==='PAID'?body.priceMinor:null
+    const replayPriceMinor=accessPolicy==='PAID'?(body.replayPriceMinor??null):null
+    if(accessPolicy==='PAID'&&(!validPassPrice(priceMinor)||(replayPriceMinor!==null&&!validPassPrice(replayPriceMinor))))throw errors.badRequest('Paid pass and optional replay price must be at least ₵1.00, as whole minor units.')
+    const viewerCapacity=body.viewerCapacity??500
+    if(!validCapacity(viewerCapacity))throw errors.badRequest('Viewer capacity must be a whole number between 50 and 20,000.')
     const broadcast = await db.liveBroadcast.create({
       data: {
         eventId,
         title,
         description: sanitizeText(body.description, 500) || null,
         accessPolicy,
-        priceMinor,
-        replayPriceMinor,
+        priceMinor:priceMinor as number|null,
+        replayPriceMinor:replayPriceMinor as number|null,
         status: 'SCHEDULED',
-        viewerCapacity: Math.max(50, Math.min(20000, Number(body.viewerCapacity ?? 500))),
+        viewerCapacity:viewerCapacity as number,
         createdById: user.id,
       },
     })
