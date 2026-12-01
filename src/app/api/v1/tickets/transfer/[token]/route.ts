@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { handle, jsonOk, requireUser, errors, rateLimit } from '@/server/api'
+import { handle, jsonOk, requireUser, readJson, errors, rateLimit } from '@/server/api'
 import { db } from '@/lib/db'
 import {ticketCode} from '@/server/ids'
 
@@ -11,6 +11,8 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     await rateLimit(req, 'transfer', 10, 60_000)
     const { token } = await ctx.params
     const user = await requireUser()
+    const body=await readJson<{expectedUserId?:string}>(req)
+    if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.forbidden('Your account changed. Sign in again before claiming a ticket.')
     if(!/^[a-f0-9]{32}$/.test(token))throw errors.notFound('This transfer link is invalid.')
     const ticket = await db.ticket.findFirst({ where: { transferToken: token } })
     if (!ticket) throw errors.notFound('This transfer link is invalid.')

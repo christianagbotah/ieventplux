@@ -36,6 +36,8 @@ import {
   FlatList,
   Image,
   ScrollView,
+  Share,
+  TextInput,
   useWindowDimensions,
   Modal,
   Platform,
@@ -66,6 +68,7 @@ import {
   isTicketWalletScope,
 } from '../lib/ticket-wallet'
 import { theme } from '../theme'
+import {ticketClaimLink,ticketTransferTokenFromInput} from '../lib/ticket-transfer-link'
 import {appendTicketPage} from '../lib/ticket-page'
 import { PremiumBackdrop, TileGlyph, mobileDesign } from '../ui/PremiumUI'
 import { useSession } from '../store/session'
@@ -106,7 +109,7 @@ const ORDER_STATUS_COLORS: Record<string, string> = {
 export default function MyTicketsScreen(props:MyTicketsScreenProps){
  const {status,user}=useSession()
  const styles=useAdaptiveStyles(baseStyles)
- if(status!=='authenticated'||!user?.id)return <View style={styles.center}><Text style={styles.mutedCenter}>{status==='restoring'?'Restoring your session…':'Sign in to access your tickets.'}</Text>{status!=='restoring'?<Pressable style={styles.retryButton} onPress={()=>props.navigation.navigate('Login')} accessibilityRole="button"><Text style={styles.retryButtonText}>Sign in</Text></Pressable>:null}</View>
+ if(status!=='authenticated'||!user?.id)return <View style={styles.center}><Text style={styles.mutedCenter}>{status==='restoring'?'Restoring your session…':'Sign in to access your tickets.'}</Text>{status!=='restoring'?<Pressable style={styles.retryButton} onPress={()=>props.navigation.navigate('Login',{returnTo:'MyTickets'})} accessibilityRole="button"><Text style={styles.retryButtonText}>Sign in</Text></Pressable>:null}</View>
  return <AccountTicketWallet key={user.id} owner={user.id} {...props}/>
 }
 function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{owner:string}) {
@@ -122,6 +125,7 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
   const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[pageError,setPageError]=useState('')
   const [listBusy,setListBusy]=useState(false)
   const listLock=useRef(false)
+  const [claimOpen,setClaimOpen]=useState(false)
   const [qrTicketId, setQrTicketId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -274,6 +278,7 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
         </Pressable>
       </View>
 
+      {segment==='tickets'?<Pressable style={{marginHorizontal:12,marginVertical:6,minHeight:44,borderRadius:12,borderWidth:1,borderColor:theme.colors.border,justifyContent:'center',alignItems:'center'}} accessibilityRole="button" onPress={()=>setClaimOpen(true)}><Text style={styles.returnBannerAction}>Receive a transferred ticket</Text></Pressable>:null}
       {segment === 'tickets' ? (
         state.status === 'loading' ? (
           <View style={styles.center}>
@@ -343,6 +348,7 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
         />
       )}
 
+      {claimOpen?<TicketClaimModal owner={owner} onClose={()=>setClaimOpen(false)} onClaimed={()=>{setClaimOpen(false);void load()}}/>:null}
       <TicketQrModal key={qrTicketId??"closed"} owner={owner} ticketId={qrTicketId} onClose={() => setQrTicketId(null)} />
     </View>
   )
@@ -410,6 +416,40 @@ function OrderRow({ order }: { order: OrderSummary }) {
   )
 }
 
+/** The recipient controls when the invitation is consumed. */
+function TicketClaimModal({owner,onClose,onClaimed}:{owner:string;onClose:()=>void;onClaimed:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles),{user}=useSession()
+ const [input,setInput]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[done,setDone]=useState(false)
+ const active=useRef(false),lock=useRef(false)
+ useEffect(()=>{active.current=true;return()=>{active.current=false}},[])
+ const claim=async()=>{
+  if(lock.current||done)return
+  const scope=ticketWalletScope(owner),origin=absoluteUrl('/')??'',token=ticketTransferTokenFromInput(input,origin)
+  if(!token){setMessage('Paste the original iEventPlux invitation link or transfer code.');return}
+  if(!isTicketWalletScope(owner,scope))return
+  lock.current=true;setBusy(true);setMessage('')
+  try{
+   const result=await api.tickets.claim(token,owner)
+   if(!active.current||!isTicketWalletScope(owner,scope))return
+   if(result.claimed!==true||!result.ticketId)throw Error('The server did not confirm the claim.')
+   setInput('');setDone(true)
+  }catch(e){if(active.current&&isTicketWalletScope(owner,scope))setMessage(e instanceof Error?e.message:'Could not confirm the claim. Check your wallet before retrying.')}
+  finally{lock.current=false;if(active.current)setBusy(false)}
+ }
+ return <Modal visible transparent animationType="fade" onRequestClose={()=>{if(!busy)(done?onClaimed:onClose)()}}>
+  <View style={styles.modalBackdrop}><View style={styles.modalCard}><ScrollView style={{width:'100%'}} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalContent}>
+    <Text style={styles.modalTitle}>{done?'Ticket claimed':'Receive a ticket'}</Text>
+    {done?<><Text style={styles.modalNote}>Your ticket is now in your account.</Text><Pressable style={styles.modalClose} accessibilityRole="button" onPress={onClaimed}><Text style={styles.modalCloseText}>View my tickets</Text></Pressable></>:<>
+     <Text style={styles.modalNote}>You are claiming for {user?.displayName??'your account'}. Only accept a ticket intended for you.</Text>
+     <TextInput accessibilityLabel="Ticket transfer link or code" value={input} onChangeText={setInput} editable={!busy} placeholder="Paste invitation link or code" placeholderTextColor={theme.colors.textMuted} autoCapitalize="none" autoCorrect={false} maxLength={512} style={{width:'100%',minHeight:48,borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:theme.colors.text,marginTop:12}}/>
+     {message?<Text accessibilityRole="alert" style={styles.modalNote}>{message}</Text>:null}
+     <Pressable accessibilityRole="button" disabled={busy||!input.trim()} style={[styles.modalClose,{opacity:busy||!input.trim()?0.6:1}]} onPress={()=>void claim()}><Text style={styles.modalCloseText}>{busy?'Claiming…':'Confirm and claim ticket'}</Text></Pressable>
+     <Pressable accessibilityRole="button" disabled={busy} style={{minHeight:44,justifyContent:'center'}} onPress={onClose}><Text style={styles.returnBannerAction}>Cancel</Text></Pressable>
+    </>}
+  </ScrollView></View></View>
+ </Modal>
+}
+
 function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; onClose: () => void;owner:string }) {
  const styles=useAdaptiveStyles(baseStyles)
   const [detail, setDetail] = useState<TicketDetail | null>(null)
@@ -418,6 +458,27 @@ function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; o
   const qrSize=Math.min(240,Math.max(120,width-100))
   const [fromCacheAt, setFromCacheAt] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [shareConfirm,setShareConfirm]=useState(false),[shareBusy,setShareBusy]=useState(false),[shareLink,setShareLink]=useState(''),[shareMessage,setShareMessage]=useState('')
+  const shareLock=useRef(false),shareActive=useRef(false)
+  useEffect(()=>{shareActive.current=true;return()=>{shareActive.current=false}},[])
+  const createLink=async()=>{
+   if(shareLock.current||!ticketId||detail?.id!==ticketId||detail.status!=='VALID'||fromCacheAt)return
+   const scope=ticketWalletScope(owner)
+   if(!isTicketWalletScope(owner,scope))return
+   shareLock.current=true;setShareBusy(true);setShareMessage('');setShareLink('')
+   try{
+    const result=await api.tickets.transfer(ticketId,owner)
+    if(!shareActive.current||!isTicketWalletScope(owner,scope))return
+    const link=ticketClaimLink(absoluteUrl('/')??'',result.transferToken)
+    if(!link)throw Error('Secure transfer link unavailable.')
+    setShareLink(link);setShareConfirm(false)
+   }catch(e){if(shareActive.current&&isTicketWalletScope(owner,scope))setShareMessage(e instanceof Error?e.message:'Could not create transfer link.')}
+   finally{shareLock.current=false;if(shareActive.current)setShareBusy(false)}
+  }
+  const shareInvitation=async()=>{
+   if(!shareLink)return
+   try{await Share.share({message:shareLink})}catch{if(shareActive.current)setShareMessage('Sharing is unavailable. Select and copy the link instead.')}
+  }
 
   useEffect(() => {
     setPlain(false);setArtFailed(false)
@@ -463,7 +524,7 @@ function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; o
   const path=ticketArtworkPath(detail?.event.coverImageUrl),art=path?absoluteUrl(path):null
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible transparent animationType="fade" onRequestClose={()=>{if(!shareBusy)onClose()}}>
       <View style={styles.modalBackdrop}>
         <View style={[styles.modalCard,{maxHeight:height*.86}]}>
           <ScrollView style={{width:'100%'}} contentContainerStyle={styles.modalContent} showsVerticalScrollIndicator>
@@ -502,7 +563,15 @@ function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; o
                   the venue scanner verifies; status changes need a connection.
                 </Text>
               )}
-              <Pressable style={styles.modalClose} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close ticket QR">
+              {detail.status==='VALID'&&!fromCacheAt?<View style={{width:'100%',marginTop:12,gap:6}}>
+                {shareConfirm?<><Text style={styles.modalNote}>Anyone with this one-time link can claim your ticket. Once claimed, your old entry pass stops working. Creating a new link replaces the previous unused link.</Text>
+                 <Pressable style={styles.modalClose} disabled={shareBusy} accessibilityRole="button" onPress={()=>void createLink()}><Text style={styles.modalCloseText}>{shareBusy?'Creating link…':'Confirm and create link'}</Text></Pressable>
+                 <Pressable style={{minHeight:44,justifyContent:'center',alignItems:'center'}} disabled={shareBusy} accessibilityRole="button" onPress={()=>setShareConfirm(false)}><Text style={styles.returnBannerAction}>Cancel</Text></Pressable>
+                </>:<Pressable style={{minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:10,borderWidth:1,borderColor:theme.colors.border}} accessibilityRole="button" onPress={()=>setShareConfirm(true)}><Text style={styles.returnBannerAction}>{shareLink?'Create replacement link':'Transfer this ticket'}</Text></Pressable>}
+                {shareLink?<><Text selectable style={styles.modalPayload}>{shareLink}</Text><Pressable accessibilityRole="button" style={styles.modalClose} onPress={()=>void shareInvitation()}><Text style={styles.modalCloseText}>Share invitation</Text></Pressable></>:null}
+                {shareMessage?<Text accessibilityRole="alert" style={styles.modalNote}>{shareMessage}</Text>:null}
+              </View>:null}
+              <Pressable disabled={shareBusy} style={styles.modalClose} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close ticket QR">
                 <Text style={styles.modalCloseText}>Close</Text>
               </Pressable>
             </>

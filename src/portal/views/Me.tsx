@@ -16,6 +16,7 @@ import { navigate, type Route } from '../router'
 import { usePortal } from '../store'
 import { money, dateLong, relative, humanize, statusTone, initials, countdown } from '../format'
 import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../../../mobile/src/lib/ticket-artwork'
+import {ticketClaimLink} from '../../../mobile/src/lib/ticket-transfer-link'
 import {appendTicketPage} from '../../../mobile/src/lib/ticket-page'
 import { EmptyState } from '../components/EventCard'
 import PushDeviceManager from '../components/PushDeviceManager'
@@ -87,6 +88,8 @@ function AccountView({ route }: { route: Route }) {
   useEffect(()=>{active.current=true;return()=>{active.current=false}},[])
   const isCurrent=()=>Boolean(owner&&active.current&&usePortal.getState().user?.id===owner)
   const [transferUrl, setTransferUrl] = useState<string | null>(null)
+  const [transferBusy,setTransferBusy]=useState(false),[transferConfirm,setTransferConfirm]=useState(false)
+  const transferLock=useRef(false)
   const [copiedCode, setCopiedCode] = useState(false)
   const [profile, setProfile] = useState({ displayName: '', phone: '', city: '', bio: '' })
   const [prefs, setPrefs] = useState<Record<string, boolean>>({})
@@ -219,7 +222,7 @@ function AccountView({ route }: { route: Route }) {
       const detail = await api.get<{ ticket: TicketRow & { qrSvg: string; qrPayload: string } }>(`/tickets/${row.id}`)
       if(!isCurrent()||detail.ticket.id!==row.id)return
       setSelectedTicket({ row: detail.ticket, qrSvg: detail.ticket.qrSvg, qrPayload: detail.ticket.qrPayload, offlineCopy: false })
-      setTransferUrl(null)
+      setTransferUrl(null);setTransferConfirm(false)
       setCopiedCode(false)
       // Saved the moment it is seen — this exact QR stays scannable offline.
       cacheTicketDetail(owner,{ row: detail.ticket as unknown as CachedTicketRow, qrSvg: detail.ticket.qrSvg, qrPayload: detail.ticket.qrPayload })
@@ -228,7 +231,7 @@ function AccountView({ route }: { route: Route }) {
       const cached: CachedTicketDetail | null = err instanceof ApiClientError&&err.code==='NETWORK_ERROR'?readCachedTicketDetail(owner,row.id):null
       if (cached) {
         setSelectedTicket({ row: cached.row as TicketRow, qrSvg: cached.qrSvg, qrPayload: cached.qrPayload, offlineCopy: true, savedAt: cached.savedAt })
-        setTransferUrl(null)
+        setTransferUrl(null);setTransferConfirm(false)
         setCopiedCode(false)
         return
       }
@@ -237,15 +240,21 @@ function AccountView({ route }: { route: Route }) {
   }
 
   const createTransfer = async () => {
-    if (!selectedTicket) return
+    if(!owner||!isCurrent()||!selectedTicket||selectedTicket.offlineCopy||selectedTicket.row.status!=='VALID'||transferLock.current)return
+    const id=selectedTicket.row.id
+    transferLock.current=true;setTransferBusy(true);setTransferUrl(null)
     try {
-      const result = await api.post<{ transferToken: string; claimUrl: string }>(`/tickets/${selectedTicket.row.id}`, { action: 'transfer' })
-      setTransferUrl(`${window.location.origin}${result.claimUrl}`)
-      await navigator.clipboard.writeText(`${window.location.origin}${result.claimUrl}`).catch(() => {})
-      toast({ title: 'Transfer link ready', description: 'Copied to clipboard — the recipient claims it once.' })
+      const result = await api.post<{ transferToken: string }>(`/tickets/${encodeURIComponent(id)}`, { action: 'transfer',expectedUserId:owner })
+      if(!isCurrent())return
+      const link=ticketClaimLink(window.location.origin,result.transferToken)
+      if(!link)throw Error('Secure transfer link unavailable.')
+      setTransferUrl(link);setTransferConfirm(false)
+      let copied=false
+      try{await navigator.clipboard.writeText(link);copied=true}catch{/* manual copying is available */}
+      if(isCurrent())toast({ title:'Transfer link ready',description:copied?'Copied to clipboard. Share only with the intended recipient.':'Select and copy the link below. Share only with the intended recipient.' })
     } catch (err) {
-      toast({ description: err instanceof ApiClientError ? err.message : 'Could not create the transfer.', variant: 'destructive' })
-    }
+      if(isCurrent())toast({ description: err instanceof Error ? err.message : 'Could not create the transfer.', variant: 'destructive' })
+    }finally{transferLock.current=false;if(isCurrent())setTransferBusy(false)}
   }
 
   const acknowledgeNotification=async(id?:string)=>{
@@ -639,7 +648,7 @@ function AccountView({ route }: { route: Route }) {
       </Tabs>
 
       {/* Ticket QR dialog */}
-      <Dialog open={Boolean(selectedTicket)} onOpenChange={(open) => !open && setSelectedTicket(null)}>
+      <Dialog open={Boolean(selectedTicket)} onOpenChange={(open) => {if(!open&&!transferBusy){setSelectedTicket(null);setTransferUrl(null);setTransferConfirm(false)}}}>
         <DialogContent className="max-w-sm max-h-[85dvh] overflow-y-auto overflow-x-hidden">
           {selectedTicket && (
             <>
@@ -691,15 +700,21 @@ function AccountView({ route }: { route: Route }) {
                   <CalendarPlus className="h-4 w-4" aria-hidden /> Add to calendar
                 </a>
                 <Badge variant={selectedTicket.row.status === 'VALID' ? 'default' : 'secondary'} className="capitalize">{humanize(selectedTicket.row.status)}</Badge>
-                {selectedTicket.row.status === 'VALID' ? (
-                  <Button variant="outline" className="w-full rounded-full" onClick={() => void createTransfer()}>
-                    <Share2 className="mr-1.5 h-4 w-4" /> Transfer this ticket
+                {selectedTicket.row.status === 'VALID'&&!selectedTicket.offlineCopy ? (
+                  transferConfirm?<div className="w-full space-y-2 rounded-xl border p-3 text-left">
+                    <p className="text-sm font-semibold">Create a one-time transfer link?</p>
+                    <p className="text-xs text-muted-foreground">Anyone with the link can claim this ticket. Once claimed, you lose ownership and your old entry pass stops working. A new link replaces any previous unused link.</p>
+                    <Button className="w-full min-h-11" disabled={transferBusy} onClick={()=>void createTransfer()}>{transferBusy?'Creating link…':'Confirm and create link'}</Button>
+                    <Button variant="ghost" className="w-full" disabled={transferBusy} onClick={()=>setTransferConfirm(false)}>Cancel</Button>
+                  </div>:<Button variant="outline" className="w-full rounded-full" disabled={transferBusy} onClick={()=>setTransferConfirm(true)}>
+                    <Share2 className="mr-1.5 h-4 w-4" /> {transferUrl?'Create replacement link':'Transfer this ticket'}
                   </Button>
                 ) : null}
                 {transferUrl && (
                   <div className="w-full rounded-xl bg-secondary/60 p-3 text-left">
-                    <p className="text-xs font-semibold">One-time claim link (copied):</p>
-                    <p className="mt-1 break-all font-mono text-[11px] text-primary">{transferUrl}</p>
+                    <p className="text-xs font-semibold">One-time claim link:</p>
+                    <input aria-label="Transfer link" readOnly className="mt-1 w-full rounded-md border bg-background p-2 text-xs" value={transferUrl} onFocus={e=>e.currentTarget.select()}/>
+                    <Button variant="ghost" size="sm" onClick={async()=>{try{await navigator.clipboard.writeText(transferUrl);toast({title:'Link copied'})}catch{toast({description:'Select and copy the link manually.'})}}}>Copy link</Button>
                   </div>
                 )}
                 <p className="text-[11px] text-muted-foreground">The QR carries no personal data — only an opaque code with an HMAC signature.</p>
