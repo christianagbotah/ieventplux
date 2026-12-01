@@ -64,6 +64,21 @@ async function main() {
   }
 
   const pastor = await auth('pastor@lightworld.dev')
+  if(process.env.CI==='true'&&process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
+    const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'},select:{id:true}})
+    const get=async(owner:string,cookie?:string)=>{
+      const r=await fetch(base+'/me/sessions?expectedUserId='+encodeURIComponent(owner),{headers:cookie?{Cookie:cookie}:{}})
+      return {status:r.status,data:await r.json(),headers:r.headers}
+    }
+    assert((await get(ama.id)).status===401,'anonymous cannot view account sessions')
+    assert((await get(staff.id,attendee)).status===409,'stale account cannot view other account sessions')
+    const mine=await get(ama.id,attendee)
+    assert(mine.status===200&&mine.headers.get('cache-control')?.includes('no-store'),'own sessions are private and non-cacheable')
+    assert(mine.data.items.filter((row:{current:boolean})=>row.current).length===1&&mine.data.items[0]?.current===true,'current sign-in is identified and first')
+    assert(mine.data.items.every((row:object)=>Object.keys(row).sort().join(',')==='createdAt,current,device,expiresAt,lastSeenAt'),'session summaries never expose ids, raw agent, IP or credentials')
+    assert(mine.data.total===await db.session.count({where:{userId:ama.id,revokedAt:null,expiresAt:{gt:new Date()}}}),'session total is scoped to current account')
+  }
+
   if(process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
     const tier=await db.ticketType.findFirstOrThrow({where:{orgId:chapel.id},select:{id:true,eventId:true}})
     const ticket=await db.ticket.create({data:{ticketTypeId:tier.id,eventId:tier.eventId,userId:ama.id,code:'TKT-CI-'+randomUUID(),holderName:'Synthetic wallet holder',qrSecret:'synthetic-wallet-fixture'}})

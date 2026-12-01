@@ -19,6 +19,7 @@ import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../../../mobile/src/lib/tic
 import {ticketClaimLink} from '../../../mobile/src/lib/ticket-transfer-link'
 import {appendTicketPage} from '../../../mobile/src/lib/ticket-page'
 import { EmptyState } from '../components/EventCard'
+import AccountSessionOverview from '../components/AccountSessionOverview'
 import PushDeviceManager from '../components/PushDeviceManager'
 import { cacheTicketList, cacheTicketDetail, readCachedTicketList, readCachedTicketDetail, type CachedTicketDetail, type CachedTicketRow } from '../lib/ticket-cache'
 
@@ -628,6 +629,7 @@ function AccountView({ route }: { route: Route }) {
                 ))}
               </div>
               <PushDeviceManager key={user.id} userId={user.id}/>
+              <AccountSessionOverview key={'sessions:'+user.id} owner={user.id}/>
               <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
                 <p className="text-sm font-semibold text-amber-800">Security</p>
                 <p className="text-xs text-muted-foreground">Privileged actions (payouts, refunds) require a recent password confirmation.</p>

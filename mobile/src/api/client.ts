@@ -1082,6 +1082,7 @@ export const api = {
     getAttachment: (messageId:string,userId:string)=>request<DirectAttachment&{base64:string}>('GET','/direct-messages/attachments?encoding=base64&messageId='+encodeURIComponent(messageId)+'&expectedUserId='+encodeURIComponent(userId)),
     activity: (data:{id:string;expectedUserId:string;share:boolean;typing:boolean})=>request<{active:boolean;typing:boolean}>('POST','/direct-messages',{action:'activity',...data}),
   },
+  accountSessions:(owner:string)=>request<import('../lib/account-session').SessionOverview>('GET','/me/sessions?expectedUserId='+encodeURIComponent(owner)),
   notifications: {
     devices: (userId:string)=>request<{accountEnabled:boolean;deliveryEnabled:boolean;hasMore:boolean;items:PushDevice[]}>('GET','/notifications/devices/manage?expectedUserId='+encodeURIComponent(userId)),
     removeDevice: (userId:string,id:string)=>request<{ok:boolean}>('POST','/notifications/devices/manage',{expectedUserId:userId,id}),
