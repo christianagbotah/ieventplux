@@ -17,7 +17,7 @@ export async function getPurchaseRequest(id:string,userId:string){
  const row=await db.marketplacePurchaseRequest.findFirst({where:{id,OR:[{buyerId:userId},{store:{ownerId:userId}}]},select:{...requestSelect,buyerId:true,store:{select:{slug:true,name:true,ownerId:true}},stockHold:{select:{id:true,status:true,expiresAt:true,releasedAt:true,checkoutDraft:{select:checkoutDraftView}}}}})
  if(!row)throw errors.notFound('Purchase request not found.')
  const {buyerId,store,...request}=row
- return {request:{...request,store:{slug:store.slug,name:store.name}},seller:buyerId!==userId&&store.ownerId===userId,checkoutEnabled:false,paymentCollected:false}
+ return {request:{...request,store:{slug:store.slug,name:store.name}},seller:buyerId!==userId&&store.ownerId===userId,stockHoldEnabled:holdPilotEnabled(process.env),checkoutDraftEnabled:checkoutDraftEnabled(process.env),checkoutEnabled:false,paymentCollected:false}
 }
 
 export async function listPurchaseRequests(slug:string,userId:string){
