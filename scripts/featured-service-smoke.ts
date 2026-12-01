@@ -80,7 +80,8 @@ try{
  check(confirmed.status===200&&confirmed.data.item.status==='CONFIRMED'&&confirmed.cache?.includes('no-store'),'provider confirms exact private appointment')
  check((await req('PATCH',ap+'/'+appointmentId,admin,{action:'CANCEL'})).status===404,'unrelated administrator cannot cancel private appointment')
  check((await req('PATCH',ap+'/'+appointmentId+customerQuery,visitor,{action:'CANCEL'})).data.item?.status==='CANCELLED','customer cancels future appointment')
- const notifications=await req('GET','/notifications?pageSize=100',visitor)
+ const notifications=await req('GET','/notifications?pageSize=50&expectedUserId='+customer.id,visitor)
+ check(notifications.status===200&&Array.isArray(notifications.data.items),'customer notification list available')
  check(notifications.data.items.some((n:{type:string;link:string})=>n.type==='SERVICE_APPOINTMENT_UPDATE'&&n.link==='#/services/enquiries'),'service decision alert has internal workspace destination')
  console.log('SERVICE_ENQUIRY_APPOINTMENT_HTTP_LIFECYCLE_PASSED')
 
