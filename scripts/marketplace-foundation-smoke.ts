@@ -194,6 +194,11 @@ try{
  notificationLink='#/purchase-requests/'+submitted.data.request.id
  const exactPath='/marketplace/requests/'+submitted.data.request.id
  const buyerDetail=await send('GET',exactPath,stranger)
+ assert(typeof buyerDetail.data.stockHoldEnabled==='boolean'&&typeof buyerDetail.data.checkoutDraftEnabled==='boolean','detail exposes authoritative pilot capabilities')
+ assert((await send('GET',exactPath+'?expectedUserId=stale-account',stranger)).status===409,'stale account cannot open request details')
+ assert((await send('PATCH',exactPath+'?expectedUserId=stale-account',owner,{status:'ACKNOWLEDGED'})).status===409,'stale seller decision rejected')
+ assert((await send('POST',exactPath+'/hold?expectedUserId=stale-account',owner,{})).status===409,'stale stock hold rejected before pilot action')
+
  assert(buyerDetail.status===200&&buyerDetail.data.request.id===submitted.data.request.id&&buyerDetail.data.request.totalMinor===70000&&buyerDetail.data.request.items[0].quantity===2&&!buyerDetail.data.seller&&!buyerDetail.data.paymentCollected,'buyer opens exact immutable request details')
  const sellerDetail=await send('GET',exactPath,owner)
  assert(sellerDetail.status===200&&sellerDetail.data.seller,'store owner opens incoming request')

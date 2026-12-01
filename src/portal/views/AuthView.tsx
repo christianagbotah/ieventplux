@@ -12,6 +12,7 @@ import { api, ApiClientError } from '../api'
 import { navigate, useRoute } from '../router'
 import { usePortal, isPlatformStaff } from '../store'
 import { humanize } from '../format'
+import {purchaseRequestReturn} from '../lib/marketplace-requests'
 import {ticketClaimReturn} from '../../../mobile/src/lib/ticket-transfer-link'
 import {useShopCart,countCart,copyGuestCartToAccount} from '../lib/shop-cart'
 
@@ -23,12 +24,13 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
     ? proposedReturn : null
   const personalReturn=/^\/personal-meetings(?:\/personal-[0-9a-f-]{36}|\?invite=[A-Za-z0-9_-]{43})?$/.test(proposedReturn)?proposedReturn:null
   const claimReturn=ticketClaimReturn(proposedReturn)
+  const requestReturn=purchaseRequestReturn(proposedReturn)
   const verifyReturn = proposedReturn === '/verify-email'
   const cartReturn = proposedReturn === '/cart'
   const guestCount=countCart(useShopCart('guest'))
   const [copyGuest,setCopyGuest]=useState(false)
   const authDestination = (view: 'signin' | 'register') =>
-    '/' + view + (inviteReturn || personalReturn || claimReturn || verifyReturn || cartReturn ? '?continue=' + encodeURIComponent(inviteReturn || personalReturn || claimReturn || (cartReturn?'/cart':'/verify-email')) : '')
+    '/' + view + (inviteReturn || personalReturn || claimReturn || requestReturn || verifyReturn || cartReturn ? '?continue=' + encodeURIComponent(inviteReturn || personalReturn || claimReturn || requestReturn || (cartReturn?'/cart':'/verify-email')) : '')
   const { setUser, setMemberships } = usePortal()
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -87,6 +89,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
       return
     }
     if(personalReturn){navigate(personalReturn);return}
+    if(requestReturn){navigate(mode==='register'&&!me.user.emailVerifiedAt?'/verify-email?returnTo='+encodeURIComponent(requestReturn):requestReturn);return}
     if(claimReturn){navigate(mode==='register'&&!me.user.emailVerifiedAt?'/verify-email?returnTo='+encodeURIComponent(claimReturn):claimReturn);return}
     if(cartReturn&&mode==='signin'){navigate('/cart');return}
     if (verifyReturn || (mode === 'register' && !me.user.emailVerifiedAt)) {
