@@ -319,6 +319,39 @@ async function main() {
   )
   assert(!('media' in detail.event), 'event response omits raw internal media records')
 
+  if(process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
+    const fixture=await db.liveBroadcast.create({data:{eventId:broadcast.eventId,title:'Synthetic broadcast privacy QA',accessPolicy:'FREE',status:'LIVE',viewerCapacity:50,startedAt:new Date()}})
+    const path='/broadcasts/'+fixture.id
+    const call=async(endpoint:string,cookie?:string,input?:object)=>{
+      const r=await fetch(base+endpoint,{method:input?'POST':'GET',headers:{...(cookie?{Cookie:cookie}:{}),'Content-Type':'application/json'},body:input?JSON.stringify(input):undefined})
+      return {status:r.status,data:await r.json(),headers:r.headers}
+    }
+    try{
+      const meta=await call(path+'/detail')
+      assert(meta.status===200&&meta.data.access.allowed===false&&secretFields.every(k=>!(k in meta.data.broadcast)),'anonymous metadata is minimized and requires sign-in for viewing')
+      assert((await call(path+'/chat')).status===401,'anonymous broadcast chat denied')
+      const publicRows=await call('/broadcasts')
+      assert(publicRows.status===200&&publicRows.data.items.every((r:Record<string,unknown>)=>secretFields.every(k=>!(k in r))),'legacy broadcast catalogue never returns internal fields')
+      const played=await call(path+'/play',attendee,{})
+      assert(played.status===200&&played.headers.get('cache-control')?.includes('no-store')&&played.data.mode==='LIVE','eligible viewer receives private preview session')
+      const token=played.data.playbackToken
+      assert((await call(path+'/heartbeat',pastor,{token})).status===403,'another account cannot heartbeat viewer session')
+      assert((await call(path+'/heartbeat',attendee,{token})).status===200,'viewer may heartbeat own session')
+      await db.liveBroadcast.update({where:{id:fixture.id},data:{accessPolicy:'INVITED'}})
+      assert((await call(path+'/heartbeat',attendee,{token})).status===403,'heartbeat re-evaluates current viewing policy')
+      const privateEvent=await db.event.findFirstOrThrow({where:{visibility:'INVITE_ONLY',venueId:{not:null}},select:{id:true}})
+      await db.liveBroadcast.update({where:{id:fixture.id},data:{eventId:privateEvent.id,accessPolicy:'FREE'}})
+      assert((await call(path+'/detail')).status===404,'invitation-only broadcast metadata concealed from anonymous callers')
+      assert((await call(path+'/detail',attendee)).status===404,'unapproved account cannot read private broadcast')
+      assert((await call(path+'/chat',attendee)).status===404,'unapproved account cannot read private chat')
+      assert((await call(path+'/chat',attendee,{body:'Synthetic denied message'})).status===404,'unapproved account cannot post private chat')
+      assert((await call(path+'/play',attendee,{})).status===404,'unapproved account cannot open private playback')
+      assert((await call(path+'/heartbeat',attendee,{token})).status===403,'old session cannot heartbeat after private scope change')
+      assert((await call('/broadcasts?mine=1&orgId='+chapel.id,attendee)).status===403,'non-manager cannot enumerate organizer broadcasts')
+    }finally{await db.liveBroadcast.delete({where:{id:fixture.id}})}
+  }
+
+
   const inviteEvent = await db.event.findFirstOrThrow({
     where: { visibility: 'INVITE_ONLY', venueId: { not: null } },
     select: { id: true },
