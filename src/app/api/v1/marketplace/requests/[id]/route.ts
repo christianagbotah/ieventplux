@@ -5,7 +5,7 @@ import {decidePurchaseRequest,getPurchaseRequest} from '@/server/services/market
 type Context={params:Promise<{id:string}>}
 export async function GET(req:NextRequest,ctx:Context){
  return handle(async()=>{
-  const user=await requireUser()
+  const user=await requireUser();const expected=req.nextUrl.searchParams.get('expectedUserId');if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the request.')
   await rateLimit(req,'marketplace-request-detail',60,60000)
   const {id}=await ctx.params
   return jsonOk(await getPurchaseRequest(id,user.id),{headers:{'Cache-Control':'private, no-store'}})
@@ -13,7 +13,7 @@ export async function GET(req:NextRequest,ctx:Context){
 }
 export async function PATCH(req:NextRequest,ctx:Context){
  return handle(async()=>{
-  const user=await requireUser()
+  const user=await requireUser();const expected=req.nextUrl.searchParams.get('expectedUserId');if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the request.')
   await rateLimit(req,'marketplace-request-decision',30,60000)
   const {id}=await ctx.params
   try{return jsonOk(await decidePurchaseRequest(id,user.id,await readJson<unknown>(req)),{headers:{'Cache-Control':'private, no-store'}})}
