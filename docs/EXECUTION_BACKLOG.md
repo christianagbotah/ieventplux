@@ -307,3 +307,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 - [x] #219 visible persistent cart merged and verified web runtime a1ab7e1 deployed; checkout review and non-binding purchase requests available; native APK pending.
 - [ ] Cross-store buyer/seller activity, explicit request tracking and private bounded history API; CI and staging acceptance pending. Payment collection, confirmed order and delivery not enabled.
+
+- [ ] Compact native Shop & discover and personal meeting lobby: prioritize discovery/join, combine related navigation, collapse contact invitations, fix themed waiting-room and seller text; validate Android visual acceptance and publish combined QA APK.

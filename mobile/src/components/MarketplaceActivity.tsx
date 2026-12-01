@@ -5,7 +5,8 @@ import {Text,View,Pressable} from 'react-native'
 import {api,formatMinor} from '../api/client'
 import {purchaseTracking,type MarketplaceActivity as Activity} from '../lib/marketplace-requests'
 import {mobileDesign,PremiumButton} from '../ui/PremiumUI'
-export function MarketplaceActivity({userId,onOpen,initiallyExpanded=false}:{userId:string;onOpen:(slug:string,id:string)=>void;initiallyExpanded?:boolean}){
+import {CompactAction,CompactActionRow} from '../ui/CompactActions'
+export function MarketplaceActivity({userId,onOpen,onRequests,requestsLabel='My purchase requests',initiallyExpanded=false}:{userId:string;onOpen:(slug:string,id:string)=>void;onRequests?:()=>void;requestsLabel?:string;initiallyExpanded?:boolean}){
  const palette=useAdaptiveStyles({card:{backgroundColor:'#fff'},text:{color:mobileDesign.ink},muted:{color:mobileDesign.inkMuted},border:{borderColor:mobileDesign.border},accent:{color:mobileDesign.emerald}})
  const [role,setRole]=useState<'buyer'|'seller'>('buyer'),[expanded,setExpanded]=useState(initiallyExpanded)
  const [data,setData]=useState<Activity|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
@@ -15,8 +16,8 @@ export function MarketplaceActivity({userId,onOpen,initiallyExpanded=false}:{use
  const goPage=(next:string|null)=>{epoch.current++;setData(null);setPages(old=>next?[...old,next]:old.slice(0,-1))}
  const load=useCallback(async()=>{const seq=++epoch.current;setBusy(true);setError('');try{const result=await api.marketplace.purchaseActivity(role,cursor);if(seq===epoch.current){if(result.role!==role||result.checkoutEnabled!==false)throw Error('Activity changed. Refresh again.');setData(result)}}catch(e){if(seq===epoch.current){setData(null);setError(e instanceof Error?e.message:'Could not load purchase activity.')}}finally{if(seq===epoch.current)setBusy(false)}},[role,userId,cursor])
  useFocusEffect(useCallback(()=>{setData(null);if(!expanded)return;void load();const t=setInterval(()=>void load(),15000);return()=>{epoch.current++;clearInterval(t)}},[expanded,load]))
- return <View style={{backgroundColor:palette.card.backgroundColor,padding:10,borderRadius:10,borderWidth:1,borderColor:palette.border.borderColor,gap:6,marginBottom:10}}>
- <PremiumButton secondary label={expanded?'Hide purchase activity':'View purchase activity'} onPress={()=>setExpanded(v=>!v)}/>
+ return <View style={{backgroundColor:palette.card.backgroundColor,padding:expanded?8:0,borderRadius:10,gap:6,marginBottom:6}}>
+ <CompactActionRow>{onRequests?<CompactAction label={requestsLabel} onPress={onRequests}/>:null}<CompactAction label={expanded?'Hide purchase activity':'Purchase activity'} selected={expanded} onPress={()=>setExpanded(v=>!v)}/></CompactActionRow>
  {expanded?<><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><PremiumButton secondary={role!=='buyer'} label="My requests" onPress={()=>{if(role!=='buyer'){resetPage();setRole('buyer')}}}/><PremiumButton secondary={role!=='seller'} label="Incoming requests" onPress={()=>{if(role!=='seller'){resetPage();setRole('seller')}}}/></View>
  <Text style={{fontSize:12,color:palette.muted.color}}>Requests are not confirmed orders or payments.</Text>
  {error?<Text accessibilityRole="alert" style={palette.text}>{error}</Text>:null}{busy&&!data?<Text style={palette.muted}>Loading activity…</Text>:null}
