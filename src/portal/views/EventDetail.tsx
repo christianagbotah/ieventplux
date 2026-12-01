@@ -454,7 +454,7 @@ export default function EventDetail({ slug }: { slug: string }) {
                 <Badge variant="secondary" className="capitalize">{humanize(event.categorySlug)}</Badge>
                 <Badge variant="outline" className="gap-1 capitalize">{event.mode === 'VIRTUAL' ? <Monitor className="h-3 w-3" /> : <MapPin className="h-3 w-3" />}{humanize(event.mode)}</Badge>
               </div>
-              <h1 className="max-w-3xl text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{event.title}</h1>
+              <h1 className="max-w-3xl text-[1.625rem] font-bold leading-tight tracking-tight sm:text-3xl">{event.title}</h1>
               {event.summary && (
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">{event.summary}</p>
               )}
