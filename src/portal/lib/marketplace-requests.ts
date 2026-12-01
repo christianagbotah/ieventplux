@@ -82,3 +82,8 @@ export function requestDetailActionLabel(action:RequestDetailAction){
 export function requestDetailActionDescription(action:RequestDetailAction){
  return action==='RESERVE'?'Temporarily reserve the reviewed stock. No confirmed order or payment is created.':action==='RELEASE'?'Release the temporary reservation and close any associated checkout draft. No payment has been collected.':action==='PREPARE'?'Save a review of the reserved basket. No charge, delivery fee or confirmed order is created.':'Update this non-binding request. This does not confirm an order or collect payment.'
 }
+
+/** Exact local continuation only; a sign-in never grants request access. */
+export function purchaseRequestReturn(value:unknown):string|null{
+ return typeof value==='string'&&/^\/purchase-requests(?:\/[A-Za-z0-9_-]{1,100})?$/.test(value)?value:null
+}

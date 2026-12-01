@@ -54,3 +54,10 @@ test('detail controls use reviewed role, hold, expiry and server pilot gates',as
  expect(requestDetailActions({...held,seller:true})).toEqual(['RELEASE'])
  expect(requestDetailActions({...base,request:{...request,status:'WITHDRAWN'}})).toEqual([])
 })
+
+test('request continuations accept only exact internal list and detail paths',async()=>{
+ const {purchaseRequestReturn}=await import('./marketplace-requests')
+ expect(purchaseRequestReturn('/purchase-requests')).toBe('/purchase-requests')
+ expect(purchaseRequestReturn('/purchase-requests/request_1')).toBe('/purchase-requests/request_1')
+ for(const value of ['https://example.invalid/purchase-requests/id','//purchase-requests/id','/purchase-requests/../admin','/purchase-requests/a%2Fb','/purchase-requests/id?next=/admin','/purchase-requests/id/extra',null])expect(purchaseRequestReturn(value)).toBeNull()
+})

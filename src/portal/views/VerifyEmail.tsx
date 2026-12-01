@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import {SubmissionFeedback} from '@/components/ui/submission-feedback'
 import { api } from '../api'
 import {useRoute} from '../router'
+import {purchaseRequestReturn} from '../lib/marketplace-requests'
 import {ticketClaimReturn} from '../../../mobile/src/lib/ticket-transfer-link'
 import {shopVerificationReturn} from '../lib/shop-verification'
 import { usePortal, type SessionUser } from '../store'
@@ -17,8 +18,9 @@ function Verification() {
   const route = useRoute()
   const shopReturn = shopVerificationReturn(route.query.get('returnTo'))
   const claimReturn=ticketClaimReturn(route.query.get('returnTo'))
-  const returnHref = claimReturn?'#'+claimReturn:shopReturn ? '#'+shopReturn : '#/me?tab=profile'
-  const returnLabel = claimReturn?'Return to your ticket invitation':shopReturn ? 'Return to my shop' : 'Back to my account'
+  const requestReturn=purchaseRequestReturn(route.query.get('returnTo'))
+  const returnHref = requestReturn?'#'+requestReturn:claimReturn?'#'+claimReturn:shopReturn ? '#'+shopReturn : '#/me?tab=profile'
+  const returnLabel = requestReturn?'Return to purchase requests':claimReturn?'Return to your ticket invitation':shopReturn ? 'Return to my shop' : 'Back to my account'
   const [code, setCode] = useState('')
   const lock=useRef(false)
   const [busy, setBusy] = useState(false)
@@ -50,7 +52,7 @@ function Verification() {
       <h1 className="text-2xl font-bold">{user?.emailVerifiedAt ? 'Email verified' : 'Verify your email'}</h1>
       {!booted ? <p role="status">Checking your account…</p> : !user ? <>
         <p className="text-sm text-muted-foreground">Sign in to verify the email address associated with your account.</p>
-        <Button asChild><a href="#/signin?continue=%2Fverify-email">Sign in to verify</a></Button>
+        <Button asChild><a href={'#/signin?continue='+encodeURIComponent(requestReturn??claimReturn??'/verify-email')}>Sign in to verify</a></Button>
       </> : user.emailVerifiedAt ? <>
         <p className="break-all text-sm text-muted-foreground">{user.email} is verified.</p>
         <Button asChild><a href={returnHref}>{returnLabel}</a></Button>
