@@ -12,8 +12,12 @@
  * time it was saved.
  */
 
-const LIST_KEY = 'ievp.tickets.v1'
-const DETAIL_PREFIX = 'ievp.ticket.'
+const LEGACY_LIST_KEY = 'ievp.tickets.v1'
+const LEGACY_DETAIL_PREFIX = 'ievp.ticket.'
+const WALLET_PREFIX = 'ievp.wallet.v2.'
+const accountPrefix=(owner:string)=>WALLET_PREFIX+encodeURIComponent(owner)+'.'
+const listKey=(owner:string)=>accountPrefix(owner)+'list'
+const detailPrefix=(owner:string)=>accountPrefix(owner)+'detail.'
 const MAX_DETAILS = 30
 
 export interface CachedTicketRow {
@@ -58,23 +62,28 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
-export function cacheTicketList(rows: CachedTicketRow[]): void {
-  writeJson(LIST_KEY, { savedAt: new Date().toISOString(), rows })
+export function cacheTicketList(owner:string,rows: CachedTicketRow[]): void {
+  if(!owner)return
+  writeJson(listKey(owner), { savedAt: new Date().toISOString(), rows })
 }
 
-export function readCachedTicketList(): { savedAt: string; rows: CachedTicketRow[] } | null {
-  return readJson<{ savedAt: string; rows: CachedTicketRow[] }>(LIST_KEY)
+export function readCachedTicketList(owner:string): { savedAt: string; rows: CachedTicketRow[] } | null {
+  if(!owner)return null
+  const cached=readJson<{ savedAt: string; rows: CachedTicketRow[] }>(listKey(owner))
+  return cached&&Array.isArray(cached.rows)&&Number.isFinite(Date.parse(cached.savedAt))?cached:null
 }
 
-export function cacheTicketDetail(detail: Omit<CachedTicketDetail, 'savedAt'>): void {
+export function cacheTicketDetail(owner:string,detail: Omit<CachedTicketDetail, 'savedAt'>): void {
+  if(!owner)return
+  const prefix=detailPrefix(owner)
   const entry: CachedTicketDetail = { ...detail, savedAt: new Date().toISOString() }
-  writeJson(`${DETAIL_PREFIX}${detail.row.id}`, entry)
+  writeJson(`${prefix}${encodeURIComponent(detail.row.id)}`, entry)
   // Trim oldest beyond the cap so the wallet can never blow the quota.
   try {
     const keys: { key: string; savedAt: string }[] = []
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i)
-      if (k && k.startsWith(DETAIL_PREFIX)) {
+      if (k && k.startsWith(prefix)) {
         const v = readJson<CachedTicketDetail>(k)
         if (v) keys.push({ key: k, savedAt: v.savedAt })
       }
@@ -88,8 +97,10 @@ export function cacheTicketDetail(detail: Omit<CachedTicketDetail, 'savedAt'>): 
   }
 }
 
-export function readCachedTicketDetail(id: string): CachedTicketDetail | null {
-  return readJson<CachedTicketDetail>(`${DETAIL_PREFIX}${id}`)
+export function readCachedTicketDetail(owner:string,id: string): CachedTicketDetail | null {
+  if(!owner)return null
+  const cached=readJson<CachedTicketDetail>(detailPrefix(owner)+encodeURIComponent(id))
+  return cached?.row?.id===id&&Number.isFinite(Date.parse(cached.savedAt))?cached:null
 }
 
 export function clearTicketCache(): void {
@@ -97,7 +108,7 @@ export function clearTicketCache(): void {
     const stale: string[] = []
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i)
-      if (k && (k === LIST_KEY || k.startsWith(DETAIL_PREFIX))) stale.push(k)
+      if (k && (k === LEGACY_LIST_KEY || k.startsWith(LEGACY_DETAIL_PREFIX) || k.startsWith(WALLET_PREFIX))) stale.push(k)
     }
     for (const k of stale) window.localStorage.removeItem(k)
   } catch {
