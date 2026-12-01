@@ -15,7 +15,7 @@ export default function AccountSettingsScreen({navigation}:Props){
  const {preference,ready,setPreference}=useAppearance()
 
  return <ScrollView key={user?.id??'guest'} style={styles.screen} contentContainerStyle={styles.content}>
-  <View style={styles.intro}><TileGlyph kind="settings" size={42}/><View style={{flex:1}}><Text style={styles.title}>Your settings</Text><Text style={styles.copy}>Manage your profile and phone preferences.</Text></View></View>
+  <View style={styles.intro}><TileGlyph kind="settings" size={32}/><View style={{flex:1}}><Text style={styles.title}>Your settings</Text><Text style={styles.copy}>Profile, security and preferences.</Text></View></View>
   <SectionHeading title="Appearance"/>
   <View style={styles.card}>{(['system','light','dark'] as const).map(value=><Pressable key={value} accessibilityRole="radio" accessibilityState={{checked:preference===value,disabled:!ready}} disabled={!ready} style={styles.row} onPress={()=>setPreference(value)}><View style={styles.grow}><Text style={styles.rowTitle}>{value==='system'?'Follow device':value==='light'?'Light':'Dark'}</Text></View><Text style={styles.link}>{preference===value?'✓':'○'}</Text></Pressable>)}<Text style={[styles.copy,{paddingBottom:12}]}>Your preference is saved on this device. Camera and video surfaces keep a dark viewing background for visibility.</Text></View>
   {status==='authenticated'&&user?<><SectionHeading title="Account"/>
@@ -33,6 +33,6 @@ export default function AccountSettingsScreen({navigation}:Props){
  </ScrollView>
 }
 const baseStyles=StyleSheet.create({
- screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:14,paddingBottom:24,gap:10},center:{flex:1,backgroundColor:mobileDesign.canvas,padding:18,justifyContent:'center',gap:12},
- intro:{flexDirection:'row',alignItems:'center',gap:12,backgroundColor:mobileDesign.mintSoft,borderRadius:20,padding:14},title:{fontSize:20,fontWeight:'700',color:mobileDesign.ink},copy:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},card:{backgroundColor:'#fff',borderRadius:18,paddingHorizontal:12},row:{flexDirection:'row',alignItems:'center',gap:10,minHeight:60,paddingVertical:8},grow:{flex:1,minWidth:0},rowTitle:{fontSize:14,fontWeight:'700',color:mobileDesign.ink},link:{fontSize:22,color:mobileDesign.emerald},divider:{height:StyleSheet.hairlineWidth,backgroundColor:mobileDesign.border}
+ screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24,gap:8},center:{flex:1,backgroundColor:mobileDesign.canvas,padding:18,justifyContent:'center',gap:12},
+ intro:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:mobileDesign.mintSoft,borderRadius:12,padding:10},title:{fontSize:18,fontWeight:'700',color:mobileDesign.ink},copy:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},card:{backgroundColor:'#fff',borderRadius:18,paddingHorizontal:12},row:{flexDirection:'row',alignItems:'center',gap:8,minHeight:52,paddingVertical:6},grow:{flex:1,minWidth:0},rowTitle:{fontSize:14,fontWeight:'700',color:mobileDesign.ink},link:{fontSize:22,color:mobileDesign.emerald},divider:{height:StyleSheet.hairlineWidth,backgroundColor:mobileDesign.border}
 })
