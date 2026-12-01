@@ -12,7 +12,7 @@ test('live preview and full directory reserve equal text space at accessibility 
  for(const token of ['textSlot(2,17,fontScale)','textSlot(1,17,fontScale)','textSlot(1,18,fontScale)'])expect(discover).toContain(token)
  expect(live).toContain('textSlot(2,22,fontScale)')
  expect(live).toContain('textSlot(1,18,fontScale)')
- expect(live).toContain("b.status==='LIVE'")
+ expect(readFileSync(new URL("../lib/live-directory.ts",import.meta.url),"utf8")).toContain("b.status==='LIVE'")
  expect(web).toContain('h-12 line-clamp-2 break-words')
  expect(web).toContain('h-10 line-clamp-2 break-words')
  expect(web).toContain('mt-auto flex flex-wrap')
