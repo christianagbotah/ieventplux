@@ -62,7 +62,7 @@ function Concierge({owner,navigation}:{owner:string;navigation:Props['navigation
  }
  return <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
   <SectionHeading title="Event concierge" subtitle="Ask about public events. AI answers may be inaccurate; verify details before booking."/>
-  {available===null?<Text style={s.body}>Checking availability…</Text>:available===false?<View style={s.card}><Text style={s.heading}>AI chat and voice unavailable</Text><Text style={s.body}>The catalogue planner remains available without the model provider.</Text><PremiumButton label="Plan events" onPress={()=>navigation.navigate('EventPlanner')}/><PremiumButton secondary label="Check again" onPress={()=>void check()}/></View>:<>
+  {available===null?<Text style={s.body}>Checking availability…</Text>:available===false?<View style={s.card}><Text style={s.heading}>AI chat and voice unavailable</Text><Text style={s.body}>The catalogue planner remains available without the model provider.</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><PremiumButton label="Plan events" onPress={()=>navigation.navigate('EventPlanner')}/><PremiumButton secondary label="Check again" onPress={()=>void check()}/></View></View>:<>
   <View style={s.card}><Text style={s.body}>Messages and voice transcripts may be stored with your conversation. Only record when you choose to, and avoid sharing sensitive information. Voice replies currently display as text.</Text></View>
   {turns.map((turn,i)=><View key={i} style={s.card}><Text style={s.heading}>{turn.role==='user'?'You':'Concierge'}</Text><Text selectable style={s.body}>{turn.text}</Text></View>)}
   <View style={s.card}>
@@ -75,4 +75,4 @@ function Concierge({owner,navigation}:{owner:string;navigation:Props['navigation
   {!!error&&<Text accessibilityRole="alert" style={s.body}>{error}</Text>}
  </ScrollView>
 }
-const base=StyleSheet.create({screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:14,paddingBottom:24,gap:12},card:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,padding:14,gap:10},heading:{fontSize:15,fontWeight:'700',color:mobileDesign.ink},body:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},input:{minHeight:76,maxHeight:160,borderWidth:1,borderColor:mobileDesign.border,borderRadius:10,padding:10,color:mobileDesign.ink,fontSize:14,textAlignVertical:'top'}})
+const base=StyleSheet.create({screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24,gap:8},card:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,padding:10,gap:8},heading:{fontSize:15,fontWeight:'700',color:mobileDesign.ink},body:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},input:{minHeight:76,maxHeight:160,borderWidth:1,borderColor:mobileDesign.border,borderRadius:10,padding:10,color:mobileDesign.ink,fontSize:14,textAlignVertical:'top'}})
