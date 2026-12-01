@@ -6,6 +6,7 @@ import { formatMoney } from '@/server/money'
 import { PUBLIC_EVENT_WHERE, buildDiscoveryWhere } from '@/server/services/events'
 import { llmClient, llmReply, llmJson } from '@/server/ai/llm'
 import { membershipFor, orgCan } from '@/server/permissions'
+import {validatedCatalogueFilters,catalogueResultSummary} from '@/server/ai/catalogue-grounding'
 import { interpretCatalogueQuery } from '@/server/catalogue-search'
 
 /**
@@ -57,24 +58,24 @@ async function buildConciergeContext(): Promise<string> {
   const now = new Date()
   const [events, live, categories] = await Promise.all([
     db.event.findMany({
-      where: { visibility: 'PUBLIC', deletedAt: null, status: { in: ['PUBLISHED', 'LIVE', 'POSTPONED'] }, startsAt: { gte: now } },
+      where: { ...PUBLIC_EVENT_WHERE, status: { in: ['PUBLISHED', 'LIVE'] }, startsAt: { gte: now } },
       orderBy: { startsAt: 'asc' },
       take: 12,
-      select: { title: true, startsAt: true, city: true, mode: true, categorySlug: true, org: { select: { name: true } }, ticketTypes: { select: { name: true, priceMinor: true }, where: { active: true } } },
+      select: { title: true, startsAt: true, city: true, mode: true, categorySlug: true, org: { select: { name: true } }, ticketTypes: { select: { name: true, priceMinor: true,currency:true }, where: { active: true } } },
     }),
-    db.liveBroadcast.findMany({ where: { status: 'LIVE', event: { visibility: 'PUBLIC' } }, take: 4, select: { title: true, accessPolicy: true, event: { select: { title: true } } } }),
+    db.liveBroadcast.findMany({ where: { status: 'LIVE', event: {...PUBLIC_EVENT_WHERE,status:{in:['PUBLISHED','LIVE']} } }, take: 4, select: { title: true, accessPolicy: true, event: { select: { title: true } } } }),
     db.category.findMany({ where: { active: true }, take: 10, select: { name: true } }),
   ])
   const lines = events.map((e) => {
-    const prices = e.ticketTypes.map((t) => (t.priceMinor === 0 ? 'Free' : formatMoney(t.priceMinor))).slice(0, 3).join(', ')
+    const prices = e.ticketTypes.map((t) => (t.priceMinor === 0 ? 'Free' : formatMoney(t.priceMinor,t.currency))).slice(0, 3).join(', ')
     return `- "${e.title}" by ${e.org.name} — ${e.categorySlug}, ${e.city ?? 'online'}, ${e.mode.toLowerCase()}, ${e.startsAt.toUTCString()}${prices ? `, tickets: ${prices}` : ''}`
   })
-  const liveLines = live.map((b) => `- LIVE NOW: "${b.title}" (${b.accessPolicy === 'FREE' ? 'free stream' : b.accessPolicy === 'PAID' ? 'paid pass' : 'restricted access'}) for ${b.event.title}`)
+  const liveLines = live.map((b) => `- BROADCAST CATALOGUE (delivery not verified): "${b.title}" (${b.accessPolicy === 'FREE' ? 'free access' : b.accessPolicy === 'PAID' ? 'paid pass' : 'restricted access'}) for ${b.event.title}`)
   return [
     'You are the iEventPlux Concierge for events in Ghana (currency: Ghana cedis, ₵).',
     'Answer helpfully and concisely. Recommend only events listed below — never invent events, prices or availability.',
     'For anything outside this list (refunds, payouts, passwords), point the user to the relevant app section: My Tickets, Orders, or event support contact.',
-    liveLines.length ? `Live right now:\n${liveLines.join('\n')}` : '',
+    liveLines.length ? `Current broadcast listings (actual video delivery not verified):\n${liveLines.join('\n')}` : '',
     `Upcoming public events:\n${lines.join('\n')}`,
     `Categories: ${categories.map((c) => c.name).join(', ')}.`,
   ].filter(Boolean).join('\n\n')
@@ -138,9 +139,7 @@ async function runCatalogueSearch(query: string) {
     db.event.count({ where }),
   ])
   return {
-    summary: total > 0
-      ? 'Found ' + total + ' real public event' + (total === 1 ? '' : 's') + ' in the catalogue. AI interpretation is off; these are keyword and category matches.'
-      : 'No matching public events were found. Try a different city, date or keyword. AI interpretation is currently off.',
+    summary:catalogueResultSummary(total,'CATALOGUE'),
     filters, items, total, source: 'CATALOGUE' as const,
   }
 }
@@ -166,14 +165,9 @@ async function runSmartSearch(query: string) {
   ].join('\n')
 
   const parsed = await llmJson<ParsedFilters>(system, query)
-  const f = parsed.filters ?? {}
-
-  const mode = ['PHYSICAL', 'VIRTUAL', 'HYBRID'].includes(String(f.mode)) ? (String(f.mode) as 'PHYSICAL' | 'VIRTUAL' | 'HYBRID') : undefined
-  const price = ['FREE', 'PAID'].includes(String(f.price)) ? (String(f.price) as 'FREE' | 'PAID') : undefined
-  const when = ['TODAY', 'THIS_WEEK', 'THIS_WEEKEND'].includes(String(f.when)) ? (String(f.when) as 'TODAY' | 'THIS_WEEK' | 'THIS_WEEKEND') : undefined
-  const category = categories.some((c) => c.slug === f.category) ? String(f.category) : undefined
-  const city = typeof f.city === 'string' && f.city.trim() ? sanitizeText(f.city, 60) : undefined
-  const keywords = typeof f.keywords === 'string' && f.keywords.trim() ? sanitizeText(f.keywords, 60) : undefined
+  const filters=validatedCatalogueFilters(parsed?.filters,categories,cityRows.map(c=>c.city))
+  if(!filters)throw errors.unavailable('AI_BAD_RESPONSE','Search filters could not be validated against the public catalogue.')
+  const {category,city,mode,price,when,keywords}=filters
 
   const where = buildDiscoveryWhere({ q: keywords, category, city, mode, price, when }, now)
   const [items, total] = await Promise.all([
@@ -182,7 +176,7 @@ async function runSmartSearch(query: string) {
   ])
 
   return {
-    summary: typeof parsed.summary === 'string' ? parsed.summary.slice(0, 160) : 'Here is what I found.',
+    summary:catalogueResultSummary(total,'AI'),
     filters: {
       category: category ?? null,
       city: city ?? null,
@@ -202,16 +196,16 @@ async function runRecommendations(userId: string) {
   const now = new Date()
   const [myTickets, saves, follows] = await Promise.all([
     db.ticket.findMany({
-      where: { userId, status: { in: ['VALID', 'CHECKED_IN'] }, event: { deletedAt: null } },
+      where: { userId, status: { in: ['VALID', 'CHECKED_IN'] }, event: PUBLIC_EVENT_WHERE },
       select: { eventId: true, event: { select: { categorySlug: true, city: true, orgId: true, title: true } } },
       take: 60,
     }),
     db.eventInterest.findMany({
-      where: { userId, event: { deletedAt: null } },
+      where: { userId, event: PUBLIC_EVENT_WHERE },
       select: { eventId: true, event: { select: { categorySlug: true, city: true, orgId: true, title: true } } },
       take: 60,
     }),
-    db.follow.findMany({ where: { followerId: userId, orgId: { not: null } }, select: { orgId: true }, take: 60 }),
+    db.follow.findMany({ where: { followerId: userId, orgId: { not: null },org:{status:'ACTIVE',deletedAt:null} }, select: { orgId: true }, take: 60 }),
   ])
 
   const attendedIds = [...new Set([...myTickets, ...saves].map((t) => t.eventId))]
@@ -556,7 +550,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       await rateLimit(req, 'ai-recommend', 10, 60_000)
       const user = await requireUser()
       const result = await runRecommendations(user.id)
-      return jsonOk(result)
+      return jsonOk(result,{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (mode === 'studio') {
@@ -565,7 +559,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const orgId = String(body.orgId ?? '').trim()
       if (!orgId || orgId.length > 100) throw errors.badRequest('Choose the organization for your AI content.')
       const membership = await membershipFor(user.id, orgId)
-      if (!membership || !orgCan(membership.role, 'event:create')) throw errors.forbidden('AI content creation requires an accepted organizer event-manager role.')
+      if (!membership || membership.orgStatus!=='ACTIVE' || !orgCan(membership.role, 'event:create')) throw errors.forbidden('AI content creation requires an accepted organizer event-manager role.')
       const kind = String(body.kind ?? '')
       if (kind === 'poster') await rateLimit(req, `ai-studio-poster-${user.id}`, 3, 60 * 60_000)
       else await rateLimit(req, `ai-studio-text-${user.id}`, 15, 60_000)
@@ -581,11 +575,11 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const message = sanitizeText(body.message, 1000)
       if (message.length < 2) throw errors.badRequest('Message is required.')
       const conversationId = await ensureConversation(user.id, 'TEXT', body.conversationId)
-      const history = await db.aiMessage.findMany({ where: { conversationId }, orderBy: { createdAt: 'asc' }, take: 20 })
+      const history = await db.aiMessage.findMany({ where: { conversationId }, orderBy: [{createdAt:'desc'},{id:'desc'}], take: 20 })
       await db.aiMessage.create({ data: { conversationId, role: 'USER', text: message } })
-      const reply = await llmReply(system, [...history.map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: message }])
+      const reply = await llmReply(system, [...history.reverse().map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: message }])
       await db.aiMessage.create({ data: { conversationId, role: 'ASSISTANT', text: reply } })
-      return jsonOk({ conversationId, reply })
+      return jsonOk({ conversationId, reply },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (mode === 'voice') {
@@ -602,9 +596,9 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
         return jsonOk({ transcript: '', reply: '', audioBase64: null, note: 'No speech detected. Try speaking a bit longer.', conversationId: conversationIdField ? String(conversationIdField) : null })
       }
       const conversationId = await ensureConversation(user.id, 'VOICE', conversationIdField ? String(conversationIdField) : undefined)
-      const history = await db.aiMessage.findMany({ where: { conversationId }, orderBy: { createdAt: 'asc' }, take: 12 })
+      const history = await db.aiMessage.findMany({ where: { conversationId }, orderBy: [{createdAt:'desc'},{id:'desc'}], take: 12 })
       await db.aiMessage.create({ data: { conversationId, role: 'USER', text: transcript } })
-      const reply = await llmReply(system, [...history.map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: transcript }])
+      const reply = await llmReply(system, [...history.reverse().map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: transcript }])
       await db.aiMessage.create({ data: { conversationId, role: 'ASSISTANT', text: reply } })
       const audioBase64 = await ttsBase64(reply)
       return jsonOk({
