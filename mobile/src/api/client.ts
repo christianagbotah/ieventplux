@@ -1035,7 +1035,7 @@ export const api = {
       request<PaymentStatusResponse>('GET', `/payments/initiate?reference=${encodeURIComponent(reference)}`),
   },
   tickets: {
-    list: () => request<TicketsPage>('GET', '/tickets'),
+    list: (page=1) => request<TicketsPage>('GET', '/tickets?page='+page+'&pageSize=20'),
     get: (id: string) => request<{ ticket: TicketDetail }>('GET', `/tickets/${encodeURIComponent(id)}`),
   },
   checkin: {

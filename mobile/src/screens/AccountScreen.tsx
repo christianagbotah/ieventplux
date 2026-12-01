@@ -3,7 +3,6 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import { useState } from 'react'
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { absoluteUrl } from '../api/client'
-import { clearTicketWallet } from '../lib/ticket-wallet'
 import { useSession } from '../store/session'
 import { theme } from '../theme'
 import { LabelPill, PremiumBackdrop, SectionHeading, TileGlyph, mobileDesign } from '../ui/PremiumUI'
@@ -20,7 +19,6 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
     if (busy) return
     setBusy(true)
     try {
-      await clearTicketWallet()
       await signOut()
       navigation.reset({ index: 0, routes: [{ name: 'Discover' }] })
     } finally { setBusy(false) }

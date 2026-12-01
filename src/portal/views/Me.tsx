@@ -16,6 +16,7 @@ import { navigate, type Route } from '../router'
 import { usePortal } from '../store'
 import { money, dateLong, relative, humanize, statusTone, initials, countdown } from '../format'
 import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../../../mobile/src/lib/ticket-artwork'
+import {appendTicketPage} from '../../../mobile/src/lib/ticket-page'
 import { EmptyState } from '../components/EventCard'
 import PushDeviceManager from '../components/PushDeviceManager'
 import { cacheTicketList, cacheTicketDetail, readCachedTicketList, readCachedTicketDetail, type CachedTicketDetail, type CachedTicketRow } from '../lib/ticket-cache'
@@ -55,7 +56,11 @@ interface NotificationRow {
   createdAt: string
 }
 
-export default function Me({ route }: { route: Route }) {
+export default function Me(props:{route:Route}){
+ const owner=usePortal(state=>state.user?.id)
+ return <AccountView key={owner??'guest'} {...props}/>
+}
+function AccountView({ route }: { route: Route }) {
   const { user, memberships, unread, setUnread, booted, setUser } = usePortal()
   const { toast } = useToast()
   const [tab, setTab] = useState(route.query.get('tab') ?? 'tickets')
@@ -73,6 +78,12 @@ export default function Me({ route }: { route: Route }) {
   const notificationLoading = useRef(false)
   const [selectedTicket, setSelectedTicket] = useState<{ row: TicketRow; qrSvg: string; qrPayload: string; offlineCopy?: boolean; savedAt?: string } | null>(null)
   const [ticketsOffline, setTicketsOffline] = useState(false)
+  const [ticketPage,setTicketPage]=useState(1),[ticketHasMore,setTicketHasMore]=useState(false)
+  const [ticketBusy,setTicketBusy]=useState(false),[ticketError,setTicketError]=useState('')
+  const ticketLock=useRef(false),active=useRef(false)
+  const owner=user?.id
+  useEffect(()=>{active.current=true;return()=>{active.current=false}},[])
+  const isCurrent=()=>Boolean(owner&&active.current&&usePortal.getState().user?.id===owner)
   const [transferUrl, setTransferUrl] = useState<string | null>(null)
   const [copiedCode, setCopiedCode] = useState(false)
   const [profile, setProfile] = useState({ displayName: '', phone: '', city: '', bio: '' })
@@ -114,24 +125,36 @@ export default function Me({ route }: { route: Route }) {
   }, [user?.id, user?.displayName, user?.phone, user?.city, user?.bio, user?.notifPrefs, booted])
 
   const loadTickets = useCallback(async () => {
-    const data = await api.get<{ items: TicketRow[] }>('/tickets').catch(() => null)
-    if (data) {
-      setTickets(data.items)
-      setTicketsOffline(false)
-      // Persist the wallet list — the offline baseline for My Tickets.
-      cacheTicketList(data.items as unknown as CachedTicketRow[])
-      return
-    }
-    // Network failed: fall back honestly to the last saved wallet.
-    const cached = readCachedTicketList()
-    if (cached && cached.rows.length > 0) {
-      setTickets(cached.rows as unknown as TicketRow[])
-      setTicketsOffline(true)
-    } else {
-      setTickets([])
-      setTicketsOffline(false)
-    }
-  }, [])
+    if(!owner||ticketLock.current)return
+    ticketLock.current=true;setTicketBusy(true);setTicketError('')
+    const current=()=>active.current&&usePortal.getState().user?.id===owner
+    try{
+      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page=1&pageSize=20')
+      if(!current())return
+      setTickets(data.items);setTicketsOffline(false);setTicketPage(data.page);setTicketHasMore(data.hasMore)
+      cacheTicketList(owner,data.items as CachedTicketRow[])
+    }catch(err){
+      if(!current())return
+      // A rejected or expired session is not an offline ticket entitlement.
+      const cached=err instanceof ApiClientError&&err.code==='NETWORK_ERROR'?readCachedTicketList(owner):null
+      setTicketHasMore(false)
+      if(cached?.rows.length){setTickets(cached.rows as TicketRow[]);setTicketsOffline(true)}
+      else{setTickets([]);setTicketsOffline(false);setTicketError(err instanceof Error?err.message:'Could not load your tickets.')}
+    }finally{ticketLock.current=false;if(current())setTicketBusy(false)}
+  }, [owner])
+  const loadMoreTickets=async()=>{
+    if(!owner||ticketLock.current||!ticketHasMore||ticketsOffline||!tickets)return
+    ticketLock.current=true;setTicketBusy(true);setTicketError('')
+    try{
+      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page='+(ticketPage+1)+'&pageSize=20')
+      if(!isCurrent())return
+      if(data.page!==ticketPage+1)throw Error('Unexpected ticket page. Refresh to continue.')
+      const rows=appendTicketPage(tickets,data.items)
+      setTickets(rows);setTicketPage(data.page);setTicketHasMore(data.hasMore)
+      cacheTicketList(owner,rows as CachedTicketRow[])
+    }catch(err){if(isCurrent())setTicketError(err instanceof Error?err.message:'Could not load more tickets.')}
+    finally{ticketLock.current=false;if(isCurrent())setTicketBusy(false)}
+  }
 
   const loadOrders = useCallback(async () => {
     const data = await api.get<{ items: OrderRow[] }>('/orders').catch(() => ({ items: [] }))
@@ -189,23 +212,25 @@ export default function Me({ route }: { route: Route }) {
   }, [notificationUserId, tab, loadNotifications])
 
   const openTicket = async (row: TicketRow) => {
+    if(!owner||!isCurrent())return
     try {
       const detail = await api.get<{ ticket: TicketRow & { qrSvg: string; qrPayload: string } }>(`/tickets/${row.id}`)
+      if(!isCurrent()||detail.ticket.id!==row.id)return
       setSelectedTicket({ row: detail.ticket, qrSvg: detail.ticket.qrSvg, qrPayload: detail.ticket.qrPayload, offlineCopy: false })
       setTransferUrl(null)
       setCopiedCode(false)
       // Saved the moment it is seen — this exact QR stays scannable offline.
-      cacheTicketDetail({ row: detail.ticket as unknown as CachedTicketRow, qrSvg: detail.ticket.qrSvg, qrPayload: detail.ticket.qrPayload })
-    } catch {
-      // Offline (or the API died): serve the saved copy if this ticket was opened before.
-      const cached: CachedTicketDetail | null = readCachedTicketDetail(row.id)
+      cacheTicketDetail(owner,{ row: detail.ticket as unknown as CachedTicketRow, qrSvg: detail.ticket.qrSvg, qrPayload: detail.ticket.qrPayload })
+    } catch (err) {
+      if(!isCurrent())return
+      const cached: CachedTicketDetail | null = err instanceof ApiClientError&&err.code==='NETWORK_ERROR'?readCachedTicketDetail(owner,row.id):null
       if (cached) {
         setSelectedTicket({ row: cached.row as TicketRow, qrSvg: cached.qrSvg, qrPayload: cached.qrPayload, offlineCopy: true, savedAt: cached.savedAt })
         setTransferUrl(null)
         setCopiedCode(false)
         return
       }
-      toast({ description: 'Could not load the ticket — you are offline and this ticket has no saved copy yet. Open it once while connected to save it.', variant: 'destructive' })
+      toast({ description: err instanceof Error?err.message:'Could not load the ticket. Connect and retry.', variant: 'destructive' })
     }
   }
 
@@ -350,17 +375,18 @@ export default function Me({ route }: { route: Route }) {
         {/* Tickets */}
         <TabsContent value="tickets" className="space-y-3">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">Your QR tickets — every ticket you open stays scannable offline.</p>
-            <Button variant="outline" size="sm" className="rounded-full" onClick={() => void loadTickets()}><RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh</Button>
+            <p className="text-sm text-muted-foreground">Your QR tickets — saved copies may be available offline. Admission is verified at the venue.</p>
+            <Button variant="outline" size="sm" className="rounded-full" disabled={ticketBusy} onClick={() => void loadTickets()}><RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh</Button>
           </div>
           {ticketsOffline && (
             <p role="status" className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
               Offline — showing your saved tickets.
             </p>
           )}
+          {ticketError?<p role="alert" className="text-sm text-destructive">{ticketError}</p>:null}
           {tickets === null ? (
             Array.from({ length: 3 }).map((_, i) => <div key={i} className="ievx-skeleton h-24 rounded-2xl" />)
-          ) : tickets.length === 0 ? (
+          ) : tickets.length === 0 && ticketError ? <Button variant="outline" disabled={ticketBusy} onClick={()=>void loadTickets()}>Retry tickets</Button> : tickets.length === 0 ? (
             <EmptyState title="No tickets yet" description="Your purchases and RSVPs will appear here with their QR codes." action={<Button className="rounded-full" onClick={() => navigate('/')}>Discover events</Button>} />
           ) : (
             <>
@@ -384,7 +410,7 @@ export default function Me({ route }: { route: Route }) {
                       </span>
                     </button>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-primary/15 pt-3">
-                      <p className="text-xs text-muted-foreground">Tap the card for your QR — it stays scannable offline.</p>
+                      <p className="text-xs text-muted-foreground">Tap the card to open and save your QR. Admission remains subject to verification.</p>
                       <a
                         href={`/api/v1/events/${nextUp.event.id}/ics`}
                         download
@@ -425,6 +451,7 @@ export default function Me({ route }: { route: Route }) {
               )}
             </>
           )}
+          {ticketHasMore&&!ticketsOffline?<Button variant="outline" className="w-full min-h-11" disabled={ticketBusy} onClick={()=>void loadMoreTickets()}>{ticketBusy?'Loading…':ticketError?'Retry loading tickets':'Load more tickets'}</Button>:null}
         </TabsContent>
 
         {/* Orders */}
