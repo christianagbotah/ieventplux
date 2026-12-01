@@ -31,7 +31,7 @@ function Claim({token,booted}:{token:string;booted:boolean}){
   finally{lock.current=false}
  }
  const auth=(view:string)=>navigate('/'+view+'?continue='+encodeURIComponent('/claim/'+token))
- return <section className="mx-auto max-w-md px-4 py-12">
+ return <section className="mx-auto max-w-md px-3 py-4 sm:py-6">
   <div className="space-y-4 rounded-2xl border bg-card p-5 text-center shadow-sm sm:p-7">
    {state==='done'?<CheckCircle2 className="mx-auto size-12 text-emerald-600"/>:state==='claiming'?<Loader2 className="mx-auto size-12 animate-spin text-primary"/>:<Ticket className="mx-auto size-12 text-primary"/>}
    <h1 className="text-xl font-bold">{!valid?'Invalid transfer link':state==='done'?'Ticket claimed':state==='claiming'?'Claiming your ticket…':'Receive a ticket'}</h1>
