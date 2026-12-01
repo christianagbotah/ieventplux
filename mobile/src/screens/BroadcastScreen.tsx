@@ -1,3 +1,5 @@
+import {broadcastPhase,previewSessionAllowed} from '../lib/broadcast-viewer-state'
+import {useFocusEffect} from '@react-navigation/native'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Broadcast viewer — live + replay, entitlement-honest.
@@ -72,7 +74,11 @@ const ACCESS_COPY: Record<string, string> = {
   expired_or_revoked: 'Your viewing access is no longer active for this broadcast.',
 }
 
-export default function BroadcastScreen({ route, navigation }: BroadcastScreenProps) {
+export default function BroadcastScreen(props:BroadcastScreenProps){
+ const {user}=useSession()
+ return <Viewer key={(user?.id??'guest')+':'+props.route.params.broadcastId} {...props}/>
+}
+function Viewer({route,navigation}:BroadcastScreenProps){
  const styles=useAdaptiveStyles(baseStyles)
 
   const broadcastId = route.params.broadcastId
@@ -84,70 +90,72 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
   const [chatInput, setChatInput] = useState('')
   const [sending, setSending] = useState(false)
   const [chatError, setChatError] = useState<string | null>(null)
+  const active=useRef(false),playLock=useRef(false),sendLock=useRef(false),revision=useRef(0)
 
   const load = useCallback(async () => {
+    const rev=++revision.current
     setDetailState((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     try {
       const data = await api.broadcasts.detail(broadcastId)
-      setDetailState({ status: 'ready', data })
+      if(active.current&&rev===revision.current)setDetailState({ status: 'ready', data })
     } catch (err) {
-      setDetailState({
+      if(active.current&&rev===revision.current)setDetailState({
         status: 'error',
         message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Could not load the broadcast.',
       })
     }
   }, [broadcastId])
 
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  const refresh = useCallback(async () => {
-    setRefreshing(true)
-    try {
-      const data = await api.broadcasts.detail(broadcastId)
-      setDetailState({ status: 'ready', data })
-    } catch {
-      // Keep the current view on transient refresh failures.
-    } finally {
-      setRefreshing(false)
-    }
-  }, [broadcastId])
+  useFocusEffect(useCallback(()=>{
+    active.current=true;setPlayState({status:'idle'});setMessages([]);void load()
+    return()=>{active.current=false;revision.current++}
+  },[load]))
+  const refresh=useCallback(async()=>{
+    setPlayState({status:'idle'});setMessages([]);setRefreshing(true)
+    try{await load()}finally{if(active.current)setRefreshing(false)}
+  },[load])
 
   const isLive = detailState.status === 'ready' && detailState.data.broadcast.status === 'LIVE'
   const isReplayReady = detailState.status === 'ready' && detailState.data.replay.available
   const watching = playState.status === 'watching'
 
   const handlePlay = useCallback(async () => {
-    if (playState.status === 'requesting' || watching) return
+    if(!active.current||playLock.current||watching||detailState.status!=='ready'||!previewSessionAllowed(detailState.data.broadcast.status,detailState.data.replay.available,sessionStatus==='authenticated',detailState.data.access.allowed,detailState.data.delivery))return
+    playLock.current=true
+    const rev=revision.current
     setPlayState({ status: 'requesting' })
     try {
       const playback = await api.broadcasts.play(broadcastId)
+      if(!active.current||rev!==revision.current)return
+      if(playback.delivery!=='SYNTHETIC'||!playback.playbackToken||!Number.isFinite(Date.parse(playback.expiresAt))||Date.parse(playback.expiresAt)<=Date.now())throw Error('Preview session not confirmed.')
       setPlayState({ status: 'watching', playback })
     } catch (err) {
-      setPlayState({
+      if(active.current&&rev===revision.current)setPlayState({
         status: 'gate',
         code: err instanceof ApiClientError ? err.code : 'ERROR',
         message: err instanceof ApiClientError ? err.message : 'Could not start playback.',
       })
-    }
-  }, [broadcastId, watching, playState.status])
+    }finally{playLock.current=false}
+  }, [broadcastId, watching, detailState, sessionStatus])
 
   // Heartbeat while watching — the server revokes stale sessions and counts
   // heartbeat-fresh viewers against the live room's capacity.
   useEffect(() => {
     if (playState.status !== 'watching') return
     const token = playState.playback.playbackToken
+    let stopped=false,running=false
     const interval = setInterval(() => {
-      void api.broadcasts
+      if(stopped||running||!active.current)return
+      running=true;void api.broadcasts
         .heartbeat(broadcastId, token)
         .then(() => undefined)
         .catch(() => {
           // Session expired/revoked mid-watch — fall back to the detail state.
-          setPlayState({ status: 'idle' })
-        })
+          if(!stopped&&active.current)setPlayState({ status: 'gate',code:'EXPIRED',message:'Preview session ended. Refresh and try again.' })
+        }).finally(()=>{running=false})
     }, HEARTBEAT_MS)
-    return () => clearInterval(interval)
+    const expiry=setTimeout(()=>{if(active.current)setPlayState({status:'gate',code:'EXPIRED',message:'Preview session expired. Refresh and try again.'})},Math.max(0,Date.parse(playState.playback.expiresAt)-Date.now()))
+    return () => {stopped=true;clearInterval(interval);clearTimeout(expiry)}
   }, [playState, broadcastId])
 
   // Chat history: initial load + 5 s poll while the screen is open (the web
@@ -158,7 +166,7 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
     const seq = ++chatSeqRef.current
     try {
       const page = await api.broadcasts.chat(broadcastId)
-      if (seq !== chatSeqRef.current) return // a newer poll already landed
+      if (!active.current||seq !== chatSeqRef.current) return // a newer poll already landed
       setMessages(page.items)
       setChatError(null)
     } catch {
@@ -167,29 +175,31 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
   }, [broadcastId])
 
   useEffect(() => {
+    if(!watching){setMessages([]);return}
     void loadChat()
     const interval = setInterval(() => void loadChat(), CHAT_POLL_MS)
     return () => {
       clearInterval(interval)
       chatSeqRef.current += 1
     }
-  }, [loadChat])
+  }, [loadChat,watching])
 
   const handleSend = useCallback(async () => {
     const text = chatInput.trim()
-    if (!text || sending) return
-    setSending(true)
+    if (!text || sendLock.current || !watching || !active.current) return
+    sendLock.current=true;const rev=revision.current;setSending(true)
     try {
       const res = await api.broadcasts.chatSend(broadcastId, text)
+      if(!active.current||rev!==revision.current)return
       setChatInput('')
       setMessages((prev) => (prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message]))
       setChatError(null)
     } catch (err) {
-      setChatError(err instanceof ApiClientError ? err.message : 'Message could not be sent.')
+      if(active.current&&rev===revision.current)setChatError(err instanceof ApiClientError ? err.message : 'Message could not be sent.')
     } finally {
-      setSending(false)
+      sendLock.current=false;if(active.current)setSending(false)
     }
-  }, [broadcastId, chatInput, sending])
+  }, [broadcastId, chatInput, sending,watching])
 
   if (detailState.status === 'loading') {
     return (
@@ -216,7 +226,9 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
   }
 
   const { broadcast, access, replay, delivery, deliveryNote } = detailState.data
-  const canWatch = isLive || isReplayReady
+  const phase=broadcastPhase(broadcast.status,isReplayReady)
+  const canWatch=phase.canPreview
+  const canPreview=previewSessionAllowed(broadcast.status,isReplayReady,sessionStatus==='authenticated',access.allowed,delivery)
   const gateCopy =
     playState.status === 'gate'
       ? playState.message
@@ -231,7 +243,7 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
           <View style={styles.badgeRow}>
             <View style={[styles.badge, isLive ? styles.badgeLive : isReplayReady ? styles.badgeReplay : styles.badgeMuted]}>
               <Text style={[styles.badgeText, { color: '#ffffff' }]}>
-                {isLive ? 'LIVE' : isReplayReady ? 'REPLAY' : broadcast.status}
+                {phase.label.toUpperCase()}
               </Text>
             </View>
             <Text style={styles.viewerMeta}>
@@ -258,13 +270,13 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
         {/* Player surface */}
         {watching ? (
           <SimPlayer mode={playState.playback.mode} delivery={delivery} deliveryNote={deliveryNote} onLeave={() => setPlayState({ status: 'idle' })} />
-        ) : canWatch ? (
+        ) : canPreview ? (
           <View style={styles.playCard}>
             {playState.status === 'gate' && (
               <View style={styles.gateBox}>
                 <Text style={styles.gateTitle}>Can't start playback</Text>
                 <Text style={styles.gateBody}>{gateCopy}</Text>
-                {(playState.code === 'ROOM_FULL' || playState.code === 'CONFLICT') && (
+                {(playState.code === 'ROOM_FULL' || playState.code === 'CONFLICT' || playState.code==='EXPIRED') && (
                   <Pressable style={styles.primaryButton} onPress={() => void handlePlay()} accessibilityRole="button" accessibilityLabel="Try again">
                     <Text style={styles.primaryButtonText}>Try again</Text>
                   </Pressable>
@@ -298,12 +310,11 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
         ) : (
           <View style={styles.playCard}>
             <Text style={styles.playTitle}>
-              {broadcast.status === 'ENDED' ? 'Replay not available yet' : 'Not live yet'}
+              {canWatch?(delivery!=='SYNTHETIC'?'Video playback unavailable':sessionStatus!=='authenticated'?'Sign in required':'Access required'):broadcast.status==='ENDED'?'Replay not available yet':phase.label}
             </Text>
             <Text style={styles.playBody}>
-              {broadcast.status === 'ENDED'
-                ? 'The recording is still processing. Check back later.'
-                : 'This broadcast has not started. Pull to refresh once it goes live.'}
+              {canWatch?(delivery!=='SYNTHETIC'?'Real video playback is not implemented in this viewer.':sessionStatus!=='authenticated'?'Sign in to request a preview.':'Viewing access is required.'):broadcast.status==='ENDED'?'The recording is still processing. Check back later.':'Playback is not available. Pull to refresh.'}
+            {sessionStatus==='anonymous'&&<Pressable accessibilityRole="button" style={styles.primaryButton} onPress={()=>navigation.navigate('Login')}><Text style={styles.primaryButtonText}>Sign in</Text></Pressable>}
             </Text>
           </View>
         )}
@@ -316,7 +327,7 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
               {sessionStatus === 'anonymous' && access.reason === 'sign_in_required'
                 ? 'Sign in to watch. '
                 : ''}
-              {gateCopy} You can still try — the server has the final say on entitlements, passes and tickets.
+              {gateCopy}
             </Text>
             <Pressable
               style={styles.secondaryButton}
@@ -330,7 +341,7 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
         )}
 
         {/* Delivery honesty label */}
-        <Text style={styles.deliveryNote}>{deliveryNote}</Text>
+        <Text style={styles.deliveryNote}>{delivery==='SYNTHETIC'?deliveryNote:'Real video playback is not implemented in this viewer.'}</Text>
 
         {/* Chat / transcript */}
         <View style={styles.chatCard}>
@@ -356,7 +367,7 @@ export default function BroadcastScreen({ route, navigation }: BroadcastScreenPr
               </View>
             )}
           />
-          {isLive && sessionStatus === 'authenticated' && (
+          {isLive && watching && sessionStatus === 'authenticated' && (
             <View style={styles.chatInputRow}>
               <TextInput
                 style={styles.chatInput}
