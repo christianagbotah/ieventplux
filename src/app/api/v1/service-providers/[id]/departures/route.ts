@@ -6,9 +6,11 @@ import {parseDeparture,planDeparture,departureInventoryScopes,DEPARTURE_INVENTOR
 type Context={params:Promise<{id:string}>}
 export const dynamic='force-dynamic'
 const select={id:true,routeId:true,vehicleId:true,departureAt:true,arrivalAt:true,allocatedSeats:true,state:true,route:{select:{label:true}},vehicle:{select:{label:true,passengerSeats:true}}} as const
-export async function GET(_req:NextRequest,ctx:Context){
+export async function GET(req:NextRequest,ctx:Context){
  return handle(async()=>{
   const user=await requireUser(),{id}=await ctx.params
+  const expected=req.nextUrl.searchParams.get('expectedUserId')
+  if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh departure inventory.')
   if(!await db.serviceProviderProfile.findFirst({where:{id,ownerId:user.id},select:{id:true}}))throw errors.notFound('Provider unavailable.')
   const scopes=departureInventoryScopes(id,new Date())
   const [upcoming,history]=await db.$transaction([
@@ -22,6 +24,8 @@ export async function GET(_req:NextRequest,ctx:Context){
 export async function POST(req:NextRequest,ctx:Context){
  return handle(async()=>{
   const user=await requireUser(),{id}=await ctx.params
+  const expected=req.nextUrl.searchParams.get('expectedUserId')
+  if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh departure inventory.')
   await rateLimit(req,'transport-departure-create',10,60000)
   let input
   try{input=parseDeparture(await readJson(req),new Date())}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Invalid departure.')}
@@ -35,14 +39,14 @@ export async function POST(req:NextRequest,ctx:Context){
    try{slot=planDeparture(input,route,vehicle,new Date())}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Invalid allocation.')}
    const prior=await tx.transportDepartureDraft.findUnique({where:{routeId_vehicleId_departureAt:{routeId:route.id,vehicleId:vehicle.id,departureAt:slot.departureAt}},select})
    if(prior){
-    if(prior.state==='DRAFT'&&prior.allocatedSeats===input.allocatedSeats)return jsonOk({item:prior,replayed:true,bookingEnabled:false})
+    if(prior.state==='DRAFT'&&prior.allocatedSeats===input.allocatedSeats)return jsonOk({item:prior,replayed:true,bookingEnabled:false,dispatchEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
     throw errors.conflict('Departure slot already used.')
    }
    if(await tx.transportDepartureDraft.findFirst({where:{vehicleId:vehicle.id,state:'DRAFT',departureAt:{lt:slot.arrivalAt},arrivalAt:{gt:slot.departureAt}},select:{id:true}}))throw errors.conflict('Vehicle already allocated during this journey.')
    if(await tx.transportDepartureDraft.count({where:{route:{providerId:id},state:'DRAFT',departureAt:{gte:new Date()}}})>=DEPARTURE_INVENTORY_LIMIT)throw errors.conflict('Pilot departure limit reached.')
    const item=await tx.transportDepartureDraft.create({data:{routeId:route.id,vehicleId:vehicle.id,...slot,allocatedSeats:input.allocatedSeats},select})
    await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'transport-owner',action:'transport-departure.create',entityType:'TransportDepartureDraft',entityId:item.id,after:JSON.stringify({allocatedSeats:item.allocatedSeats,state:item.state})}})
-   return jsonOk({item,bookingEnabled:false,dispatchEnabled:false},{status:201})
+   return jsonOk({item,bookingEnabled:false,dispatchEnabled:false},{status:201,headers:{'Cache-Control':'private, no-store'}})
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&['P2002','P2034'].includes(String(e.code)))throw errors.conflict('Allocation changed; refresh and retry.');throw e}
  })
 }
