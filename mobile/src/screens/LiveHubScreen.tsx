@@ -1,33 +1,40 @@
 import {textSlot} from '../lib/card-slots'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native premium live hub. Only actual server-verified LIVE broadcasts appear. */
-import {useCallback,useEffect,useState} from 'react'
+import {useCallback,useRef,useState} from 'react'
+import {useFocusEffect} from '@react-navigation/native'
+import {liveDirectory,broadcastAccessLabel,type DirectoryBroadcast} from '../lib/live-directory'
 import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,View,useWindowDimensions} from 'react-native'
-import {absoluteUrl,api,type DiscoveryHome} from '../api/client'
+import {absoluteUrl,api,formatMinor} from '../api/client'
 import {theme} from '../theme'
 import {PremiumBackdrop,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import type {LiveHubScreenProps} from '../navigation'
 
-type LiveEvent=DiscoveryHome['liveNow'][number]
+type LiveEvent=DirectoryBroadcast
 export default function LiveHubScreen({navigation}:LiveHubScreenProps){
  const styles=useAdaptiveStyles(baseStyles),{fontScale}=useWindowDimensions()
   const [events,setEvents]=useState<LiveEvent[]>([])
+  const [replays,setReplays]=useState<LiveEvent[]>([])
+  const controller=useRef<AbortController|null>(null)
   const [busy,setBusy]=useState(true)
   const [refreshing,setRefreshing]=useState(false)
   const [error,setError]=useState('')
   const refresh=useCallback(async()=>{
+    controller.current?.abort()
+    const c=new AbortController();controller.current=c
     try{
-      const home=await api.discovery.home()
-      setEvents(home.liveNow.filter(row=>row.broadcasts.some(b=>b.status==='LIVE')))
-      setError('')
-    }catch{setError('Live broadcasts could not be refreshed. Check your connection.')}
-    finally{setBusy(false);setRefreshing(false)}
+      const directory=liveDirectory(await api.discovery.live(c.signal))
+      if(c.signal.aborted)return
+      setEvents(directory.live);setReplays(directory.replays);setError('')
+    }catch{if(!c.signal.aborted){setEvents([]);setReplays([]);setError('Live broadcasts could not be refreshed. Check your connection.')}}
+    finally{if(!c.signal.aborted){setBusy(false);setRefreshing(false)}}
   },[])
-  useEffect(()=>{void refresh()},[refresh])
-  const openLive=(event:LiveEvent)=>{
-    const broadcast=event.broadcasts.find(b=>b.status==='LIVE')
-    if(broadcast)navigation.navigate('Broadcast',{broadcastId:broadcast.id})
-  }
+  useFocusEffect(useCallback(()=>{
+    setBusy(true);void refresh()
+    const timer=setInterval(()=>void refresh(),60000)
+    return()=>{clearInterval(timer);controller.current?.abort()}
+  },[refresh]))
+  const openLive=(event:LiveEvent)=>navigation.navigate('Broadcast',{broadcastId:event.id})
   return <FlatList style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
     data={events} keyExtractor={item=>item.id}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);void refresh()}} tintColor={theme.colors.primary}/>}
@@ -42,7 +49,7 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
         </View>
       </View>
       <Pressable accessibilityRole="button" style={styles.card} onPress={()=>navigation.navigate('PersonalMeetings')}><View style={styles.cardBody}><Text style={styles.cardTitle}>Group meetings</Text><Text style={styles.cardMeta}>Host your own room or discover public voice and video meetings.</Text></View></Pressable>
-      <SectionHeading eyebrow="HAPPENING AT THIS MOMENT" title="Live experiences" subtitle="Join verified live broadcasts as they happen"/>
+      <SectionHeading eyebrow="HAPPENING AT THIS MOMENT" title="Live experiences" subtitle="Join available live broadcasts as they happen"/>
       {busy?<ActivityIndicator style={styles.loader} color={theme.colors.primary}/>:null}
       {error?<View style={styles.errorBox}><Text style={styles.error} accessibilityRole="alert">{error}</Text><Pressable style={styles.retry} accessibilityRole="button" onPress={()=>void refresh()}><Text style={styles.retryText}>Try again</Text></Pressable></View>:null}
     </View>}
@@ -52,15 +59,16 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
       <Text style={styles.emptyBody}>When organizers start genuine broadcasts, they’ll appear here. Explore upcoming events and join their communities in the meantime.</Text>
       <Pressable style={styles.cta} accessibilityRole="button" onPress={()=>navigation.navigate('Discover')}><Text style={styles.ctaText}>Explore upcoming events  →</Text></Pressable>
     </View>:null}
+    ListFooterComponent={replays.length>0?<View><SectionHeading title="Replays & recordings" subtitle="Access is checked before playback"/>{replays.map(item=><Pressable key={item.id} accessibilityRole="button" accessibilityLabel={'Open replay '+item.title} onPress={()=>openLive(item)} style={styles.card}><View style={styles.cardBody}><Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text><Text style={styles.cardMeta}>{item.event.org.name}</Text><Text style={styles.cardMeta}>{broadcastAccessLabel(item,formatMinor)} · Replay</Text><Text style={styles.action}>View recording ›</Text></View></Pressable>)}</View>:null}
     renderItem={({item})=><Pressable accessibilityRole="button" accessibilityLabel={'Watch live broadcast: '+item.title} onPress={()=>openLive(item)} style={({pressed})=>[styles.card,pressed&&{opacity:.82}]}>
       <View style={styles.imageWrap}>
-        {item.coverImageUrl&&absoluteUrl(item.coverImageUrl)?<Image source={{uri:absoluteUrl(item.coverImageUrl)!}} style={styles.image} resizeMode="cover" accessibilityLabel={item.title+' broadcast cover'}/>:
+        {item.event.coverImageUrl&&absoluteUrl(item.event.coverImageUrl)?<Image source={{uri:absoluteUrl(item.event.coverImageUrl)!}} style={styles.image} resizeMode="cover" accessibilityLabel={item.title+' broadcast cover'}/>:
           <View style={styles.fallback}><PremiumBackdrop mode="ocean"/><Text style={styles.fallbackMark}>iEventPlux</Text><Text style={styles.fallbackTitle}>LIVE EXPERIENCE</Text></View>}
         <View style={styles.liveBadge}><Text style={styles.liveBadgeText}>●  LIVE NOW</Text></View>
       </View>
       <View style={styles.cardBody}>
         <Text style={[styles.cardTitle,{height:textSlot(2,22,fontScale)}]} numberOfLines={2} ellipsizeMode="tail">{item.title}</Text>
-        <Text style={[styles.cardMeta,{height:textSlot(1,18,fontScale)}]} numberOfLines={1}>{item.org.name}  ·  {item.mode==='HYBRID'?'Hybrid experience':'Online broadcast'}</Text>
+        <Text style={[styles.cardMeta,{height:textSlot(1,18,fontScale)}]} numberOfLines={1}>{item.event.org.name}  ·  {broadcastAccessLabel(item,formatMinor)}</Text>
         <View style={styles.actionRow}><Text style={styles.action}>Watch the live experience</Text><View style={styles.actionIcon}><Text style={styles.actionIconText}>↗</Text></View></View>
       </View>
     </Pressable>}

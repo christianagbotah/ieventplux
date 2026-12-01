@@ -35,9 +35,9 @@ test('event details retain original server-mediated orders and 48px quantity con
   expect(detail).toContain('qtyButton:{width:48,height:48')
   expect(detail).toContain('formatMinor(estimatedMinor,currency)')
 })
-test('live hub only displays server-reported active broadcasts',()=>{
+test('live hub uses the state-filtered public broadcast directory',()=>{
   const live=screen('LiveHubScreen')
-  expect(live).toContain("row.broadcasts.some(b=>b.status==='LIVE')")
-  expect(live).toContain("event.broadcasts.find(b=>b.status==='LIVE')")
-  expect(live).toContain('absoluteUrl(item.coverImageUrl)')
+  expect(live).toContain("liveDirectory(await api.discovery.live(c.signal))")
+  expect(live).toContain("broadcastId:event.id")
+  expect(live).toContain('absoluteUrl(item.event.coverImageUrl)')
 })

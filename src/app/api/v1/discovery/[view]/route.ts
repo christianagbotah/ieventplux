@@ -96,18 +96,28 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ view: strin
     }
 
     if (view === 'live') {
-      const broadcasts = await db.liveBroadcast.findMany({
-        where: { status: 'LIVE', event: { visibility: 'PUBLIC', deletedAt: null } },
-        include: { event: { select: { id: true, slug: true, title: true, coverImageUrl: true, org: { select: { name: true, slug: true } }, startsAt: true } } },
-        orderBy: { startedAt: 'desc' },
-        take: 20,
-      })
-      const replays = await db.liveBroadcast.findMany({
-        where: { status: 'ENDED', recordingStatus: 'AVAILABLE', event: { visibility: 'PUBLIC', deletedAt: null } },
-        include: { event: { select: { id: true, slug: true, title: true, coverImageUrl: true, org: { select: { name: true } } } } },
-        take: 12,
-      })
-      return jsonOk({ live: broadcasts, replays })
+      // Public directory is a catalogue, never a playback or ingest response.
+      const select = {
+        id: true, title: true, accessPolicy: true, priceMinor: true,
+        replayPriceMinor: true, currency: true, status: true,
+        recordingStatus: true, startedAt: true, endedAt: true,
+        minutesUsed: true, viewerCapacity: true,
+        event: { select: { id: true, slug: true, title: true, coverImageUrl: true,
+          org: { select: { name: true, slug: true } }, startsAt: true } },
+      } as const
+      const visibleEvent = { visibility: 'PUBLIC', deletedAt: null,
+        org: { status: 'ACTIVE', deletedAt: null } }
+      const [live, replays] = await Promise.all([
+        db.liveBroadcast.findMany({
+          where: { status: 'LIVE', event: { ...visibleEvent, status: { in: ['PUBLISHED', 'LIVE'] } } },
+          select, orderBy: [{ startedAt: 'desc' }, { id: 'asc' }], take: 20,
+        }),
+        db.liveBroadcast.findMany({
+          where: { status: 'ENDED', recordingStatus: 'AVAILABLE', event: { ...visibleEvent, status: { in: ['PUBLISHED', 'LIVE', 'ENDED'] } } },
+          select, orderBy: [{ endedAt: 'desc' }, { id: 'asc' }], take: 12,
+        }),
+      ])
+      return jsonOk({ live, replays }, { headers: { 'Cache-Control': 'no-store' } })
     }
 
     if (view === 'reels') {
