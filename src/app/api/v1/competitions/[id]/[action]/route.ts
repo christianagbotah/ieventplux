@@ -26,14 +26,15 @@ export async function POST(req: NextRequest, ctx: Context) {
     await requireCommunityAccess(contest.eventId)
 
     if (action === 'vote') {
-      const body = await readJson<{ categoryId?: unknown; nomineeId?: unknown }>(req)
+      const body = await readJson<{ categoryId?: unknown; nomineeId?: unknown;expectedUserId?:unknown }>(req)
+      if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Review the ballot again.')
       const categoryId = typeof body.categoryId === 'string' ? body.categoryId : ''
       const nomineeId = typeof body.nomineeId === 'string' ? body.nomineeId : ''
       if (!categoryId || !nomineeId) throw errors.badRequest('Select a nominee and award category.')
       const result = await castCompetitionVote({
         competitionId: id, categoryId, nomineeId, userId: user.id,
       })
-      return jsonOk(result, { status: 201 })
+      return jsonOk(result, { status: 201,headers:{'Cache-Control':'private, no-store'} })
     }
 
     const access = await eventOrgAccess(user.id, contest.eventId, 'event:edit')

@@ -117,8 +117,11 @@ try {
     categoryId: categoryA.id, nomineeId: categoryB.nominees[0].id,
   })).status === 400, 'cross-category nominee substitution rejected')
 
+  const fanAccount=await db.user.findUniqueOrThrow({where:{email:'ama@example.dev'},select:{id:true}})
+  assert((await call('GET','/events/'+eventId+'/competitions?expectedUserId='+organizer.id,fanA)).status===409,'stale account ballot snapshot rejected')
+  assert((await call('POST','/competitions/'+id+'/vote',fanA,{categoryId:categoryA.id,nomineeId:categoryA.nominees[0].id,expectedUserId:organizer.id})).status===409,'stale account vote rejected before mutation')
   const a = await call('POST', '/competitions/' + id + '/vote', fanA, {
-    categoryId: categoryA.id, nomineeId: categoryA.nominees[0].id,
+    categoryId: categoryA.id, nomineeId: categoryA.nominees[0].id,expectedUserId:fanAccount.id,
   })
   assert(a.status === 201 && a.data.accepted, 'supporter A free ballot accepted')
   assert((await call('POST', '/competitions/' + id + '/vote', fanA, {

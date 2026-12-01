@@ -953,13 +953,13 @@ export const api = {
     saveDraft:(eventId:string,id:string|null,body:import('../lib/awards-form').AwardPayload)=>request<{competition:{id:string;status:string}}>(id?'PATCH':'POST',id?'/competitions/'+encodeURIComponent(id):'/events/'+encodeURIComponent(eventId)+'/competitions',body),
     removeDraft:(id:string)=>request<{removed:boolean}>('DELETE','/competitions/'+encodeURIComponent(id)),
     setStatus:(id:string,action:'open'|'close')=>request<unknown>('POST','/competitions/'+encodeURIComponent(id)+'/'+action,{}),
-    list: (eventId: string) => request<{ competitions: EventCompetitionView[]; canManage: boolean; paidVotingEnabled: false }>(
-      'GET', '/events/' + encodeURIComponent(eventId) + '/competitions',
+    list: (eventId: string,expectedUserId?:string) => request<{ competitions: EventCompetitionView[]; canManage: boolean; paidVotingEnabled: false }>(
+      'GET', '/events/' + encodeURIComponent(eventId) + '/competitions'+(expectedUserId?'?expectedUserId='+encodeURIComponent(expectedUserId):''),
     ),
-    vote: (competitionId: string, categoryId: string, nomineeId: string) =>
-      request<{ accepted: true; categoryId: string; nomineeId: string }>(
+    vote: (competitionId: string, categoryId: string, nomineeId: string,expectedUserId:string) =>
+      request<{ accepted: true; competitionId:string;categoryId: string; nomineeId: string }>(
         'POST', '/competitions/' + encodeURIComponent(competitionId) + '/vote',
-        { categoryId, nomineeId },
+        { categoryId, nomineeId,expectedUserId },
       ),
   },
   community: {
