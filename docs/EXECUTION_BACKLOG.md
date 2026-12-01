@@ -1,3 +1,6 @@
+## 2026-12-01 — owner native account and quote alignment
+- [ ] Center service quote label horizontally and vertically; remove fixed text height. Move email verification into profile card, retain unverified action, use accessible icon-only profile editing and inline organization count badge with singular/plural label. 251 native UI/library tests passed (0 failures); branch CI, signed QA APK and physical-device acceptance pending.
+
 # Active execution checkpoint — 2026-11-30
 This dated checkpoint supersedes stale delivery-status descriptions below without erasing historical evidence. The private operational backlog tracks the complete 18-module task matrix. Engineering, staging release, device acceptance and provider certification are separate gates.
 

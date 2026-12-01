@@ -2,6 +2,7 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Premium, native account hub with clear web-only advanced handoffs. */
 import { useState } from 'react'
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
 import { absoluteUrl } from '../api/client'
 import { useSession } from '../store/session'
 import { theme } from '../theme'
@@ -34,18 +35,21 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
         <View style={styles.identityCopy}>
           <Text style={styles.name} numberOfLines={2}>{user?.displayName || 'iEventPlux member'}</Text>
           <Text style={styles.email} numberOfLines={1}>{user?.email || 'Signed-in member'}</Text>
+          {user&&(user.emailVerifiedAt
+            ? <View style={styles.verifiedBadge}><Text style={styles.verifiedText}>✓ Email verified</Text></View>
+            : <Pressable accessibilityRole="button" accessibilityLabel="Verify email address" accessibilityHint="Required to publish stores and access account features" onPress={()=>navigation.navigate('VerifyEmail')} style={styles.verifyAction}><View style={styles.pendingBadge}><Text style={styles.pendingText}>Verify email ›</Text></View></Pressable>)}
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Edit profile and branding" onPress={()=>navigation.navigate('EditProfile')} style={({pressed})=>[styles.editIcon,pressed&&{opacity:.7}]}>
+          <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><Path d="M12 20H4v-4L16 4l4 4L8 20M14 6l4 4"/></Svg>
+        </Pressable>
       </View>
-      <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('EditProfile')} style={{marginTop:10,alignSelf:'flex-start',paddingHorizontal:12,borderWidth:1,borderColor:'#ffffff70',borderRadius:22,minHeight:44,justifyContent:'center',alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'700'}}>Edit profile & branding</Text></Pressable>
       <View style={styles.profileDivider}/>
       <View style={styles.profileBottom}>
-        <View><Text style={styles.metricValue}>{memberships.length.toLocaleString('en-US')}</Text><Text style={styles.metricCaption}>organizations</Text></View>
-
+        <View style={styles.metricRow}><View style={styles.metricBadge}><Text style={styles.metricValue}>{memberships.length.toLocaleString('en-US')}</Text></View><Text style={styles.metricCaption}>{memberships.length===1?'Organization':'Organizations'}</Text></View>
       </View>
     </View>
 
     <View style={styles.quickGrid}><QuickTile kind="event" title="Create & manage" detail="Events, organizations and stores" onPress={()=>navigation.navigate('CreateHub')}/><QuickTile kind="store" title="Seller Studio" detail="My stores and inventory" onPress={()=>navigation.navigate('SellerStudio')}/></View>
-    {user&&<View style={[styles.menu,{padding:14,marginBottom:20,gap:10}]}><Text style={styles.rowTitle}>{user.emailVerifiedAt?'✓ Email verified':'Verify your email'}</Text>{!user.emailVerifiedAt?<><Text style={styles.rowDetail}>Verify your email to publish stores and access account features.</Text><Pressable accessibilityRole="button" onPress={()=>navigation.navigate('VerifyEmail')} style={{minHeight:44,justifyContent:'center'}}><Text style={styles.rowTitle}>Verify email address ›</Text></Pressable></>:null}</View>}
     <SectionHeading title="Your account"/>
     <View style={styles.quickGrid}>
       <QuickTile kind="ticket" title="My tickets" detail="Passes & QR codes" onPress={()=>navigation.navigate('MyTickets')}/>
@@ -103,14 +107,19 @@ const baseStyles=StyleSheet.create({
   profileTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
   kicker:{fontSize:10,letterSpacing:1.25,fontWeight:'900',color:'#c4f2e0'},
   profileSpark:{color:'#f3dab1',fontWeight:'900',fontSize:10,letterSpacing:.5},
-  identity:{flexDirection:'row',alignItems:'center',gap:8},identityCopy:{flex:1},
+  identity:{flexDirection:'row',alignItems:'center',gap:8},identityCopy:{flex:1,minWidth:0},
   avatar:{width:56,height:56,borderRadius:18,backgroundColor:'#d6f9e9',borderWidth:3,borderColor:'#ffffff99',alignItems:'center',justifyContent:'center',overflow:'hidden'},
   avatarImage:{width:'100%',height:'100%'},initials:{fontSize:22,fontWeight:'700',color:mobileDesign.emerald},
   greeting:{fontSize:10,fontWeight:'900',letterSpacing:1,color:'#b7e4da'},name:{color:'#fff',fontSize:20,fontWeight:'700',letterSpacing:-.9,marginTop:4},
   email:{color:'#dfedea',fontSize:12,marginTop:5},
   profileDivider:{height:1,backgroundColor:'#ffffff35',marginVertical:8},
-  profileBottom:{flexDirection:'row',alignItems:'center',gap:17},metricValue:{fontSize:18,fontWeight:'700',color:'#fff'},
-  metricCaption:{fontSize:10,marginTop:2,fontWeight:'700',color:'#c7e3dc'},metricDivider:{height:34,width:1,backgroundColor:'#ffffff36'},
+  profileBottom:{flexDirection:'row',alignItems:'center',gap:8},metricRow:{flexDirection:'row',alignItems:'center',gap:8,flexShrink:1},
+  metricBadge:{backgroundColor:'#c4f2e0',borderRadius:9,minWidth:28,paddingHorizontal:8,paddingVertical:4,alignItems:'center',justifyContent:'center'},metricValue:{fontSize:13,fontWeight:'800',color:'#10463b'},
+  metricCaption:{fontSize:12,fontWeight:'700',color:'#c7e3dc',flexShrink:1},
+  editIcon:{width:44,height:44,alignSelf:'flex-start',borderRadius:14,backgroundColor:'#ffffff1b',alignItems:'center',justifyContent:'center'},
+  verifiedBadge:{alignSelf:'flex-start',marginTop:5,paddingHorizontal:7,paddingVertical:3,borderRadius:10,backgroundColor:'#185247'},
+  verifiedText:{color:'#c4f2e0',fontSize:11,fontWeight:'700'},
+  verifyAction:{alignSelf:'flex-start',minHeight:44,justifyContent:'center'},pendingBadge:{backgroundColor:'#554126',borderRadius:10,paddingHorizontal:7,paddingVertical:3},pendingText:{color:'#ffe2a9',fontSize:11,fontWeight:'700'},metricDivider:{height:34,width:1,backgroundColor:'#ffffff36'},
   brandPromise:{flex:1},profileArrow:{backgroundColor:'#ffffff1b',width:36,height:36,borderRadius:13,alignItems:'center',justifyContent:'center'},
   profileArrowText:{fontSize:19,color:'#e1f8ec'},
   quickGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8,marginBottom:16},
