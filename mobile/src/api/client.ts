@@ -783,10 +783,10 @@ export const api = {
   },
 
   driverAssignments:{
-    list:()=>request<{items:DriverAssignment[]}>('GET','/transport-driver-assignments'),
+    list:(owner?:string)=>request<{items:DriverAssignment[]}>('GET','/transport-driver-assignments'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
     invite:(providerId:string,vehicleId:string)=>request<{token:string;item:{expiresAt:string}}>('POST','/service-providers/'+encodeURIComponent(providerId)+'/vehicles/'+encodeURIComponent(vehicleId)+'/driver-invitation',{}),
-    accept:(token:string)=>request<{item:{id:string;state:string}}>('POST','/transport-driver-assignments',{token,consent:true}),
-    end:(id:string)=>request<{state:string}>('PATCH','/transport-driver-assignments/'+encodeURIComponent(id),{action:'END'}),
+    accept:(token:string,owner:string)=>request<{item:{id:string;state:string}}>('POST','/transport-driver-assignments?expectedUserId='+encodeURIComponent(owner),{token,consent:true}),
+    end:(id:string,owner:string)=>request<{id:string;state:string}>('PATCH','/transport-driver-assignments/'+encodeURIComponent(id)+'?expectedUserId='+encodeURIComponent(owner),{action:'END'}),
   },
   transportFleet:{
     list:(id:string)=>request<{items:FleetVehicle[];classes:FleetClass[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/vehicles'),

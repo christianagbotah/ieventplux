@@ -6,6 +6,8 @@ type Context={params:Promise<{id:string}>}
 export async function PATCH(req:NextRequest,ctx:Context){
  return handle(async()=>{
   const user=await requireUser(),{id}=await ctx.params
+  const expected=req.nextUrl.searchParams.get('expectedUserId')
+  if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the private roster.')
   await rateLimit(req,'driver-assignment-end',20,60000)
   const raw=await readJson(req)
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==1||(raw as {action?:unknown}).action!=='END')throw errors.badRequest('Only ending an assignment is supported.')
@@ -16,7 +18,7 @@ export async function PATCH(req:NextRequest,ctx:Context){
     await tx.transportDriverAssignment.update({where:{id},data:{state:'ENDED',endedAt:new Date()}})
     await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'assignment-participant',action:'transport-driver.end',entityType:'TransportVehicle',entityId:row.vehicleId,after:JSON.stringify({assignmentId:id})}})
    }
-   return jsonOk({id,state:'ENDED',dispatchEnabled:false})
+   return jsonOk({id,state:'ENDED',dispatchEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&e.code==='P2034')throw errors.conflict('Assignment changed; refresh and retry.');throw e}
  })
 }
