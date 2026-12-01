@@ -1,4 +1,5 @@
 'use client'
+import {selectWorkspaceOrg} from '../lib/workspace-org-selection'
 import {OrganizationSettlementSettings} from '../components/OrganizationSettlementSettings'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -124,7 +125,8 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
   }, [route, memberships, setActiveOrg])
 
   if (!user || memberships.length === 0) return null
-  const activeOrg = memberships.find((m) => m.orgId === activeOrgId) ?? memberships[0]
+  const activeOrg = selectWorkspaceOrg(memberships,activeOrgId,route.query.get('orgId'))
+  if(!activeOrg)return <div className="mx-auto max-w-md p-6"><EmptyState title="Organization unavailable" description="This signed-in account cannot open the requested organization. Choose an organization you have access to."/><Button className="mt-3" onClick={()=>navigate('/organizer',{replace:true})}>Choose organization</Button></div>
   const canManageEvents = ['OWNER', 'ADMIN', 'EVENT_MANAGER'].includes(activeOrg.role)
   const canViewReports = ['OWNER', 'ADMIN', 'FINANCE', 'ANALYST'].includes(activeOrg.role)
   const canViewGrowth = [...['OWNER', 'ADMIN', 'FINANCE', 'ANALYST'], 'EVENT_MANAGER'].includes(activeOrg.role)
@@ -166,7 +168,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
         {(!sidebarCollapsed || sidebarOpen) && (
           <div className="mt-3 px-1">
             <p className="ievx-workspace-eyebrow mb-1.5">Active organization</p>
-            <Select value={activeOrg.orgId} onValueChange={(v) => { setActiveOrg(v); setSidebarOpen(false) }}>
+            <Select value={activeOrg.orgId} onValueChange={(v) => { setActiveOrg(v); setSidebarOpen(false); navigate('/organizer?tab='+encodeURIComponent(section)+'&orgId='+encodeURIComponent(v),{replace:true}) }}>
               <SelectTrigger className="min-h-10 w-full rounded-lg text-xs" aria-label="Active organization"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {memberships.map((m) => (
@@ -187,7 +189,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
             else window.scrollTo(0, 0)
             setSection(key)
             setSidebarOpen(false)
-            navigate(`/organizer?tab=${key}`, { replace: true })
+            navigate(`/organizer?tab=${key}&orgId=${encodeURIComponent(activeOrg.orgId)}`, { replace: true })
           }}
         />
         {(!sidebarCollapsed || sidebarOpen) && (
