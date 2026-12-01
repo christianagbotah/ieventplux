@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useConfirm } from '@/components/ui/confirm-dialog-provider'
+import {operationalReadAllowed} from '@/server/admin-operational-policy'
 import { moderationStatus } from '@/server/moderation-decision-policy'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -71,7 +72,8 @@ export default function AdminConsole({ route }: { route: Route }) {
   const contentRef = useRef<HTMLDivElement>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const rawTab = route.query.get('tab') ?? 'overview'
-  const section = SECTIONS.some((s) => s.key === rawTab) ? rawTab : 'overview'
+  const allowedSections=SECTIONS.filter(s=>operationalReadAllowed(user?.role??'USER',s.key)&&(!['jobs','providers','taxonomy'].includes(s.key)||user?.role==='SUPER_ADMIN')&&(!['payments','refunds','payouts','fees'].includes(s.key)||['FINANCE_ADMIN','SUPER_ADMIN'].includes(user?.role??''))&&(s.key!=='moderation'||['MODERATOR','SUPER_ADMIN'].includes(user?.role??'')))
+  const section = allowedSections.some((s) => s.key === rawTab) ? rawTab : 'overview'
 
   useEffect(() => {
     if (window.innerWidth >= 768) contentRef.current?.scrollTo(0, 0)
@@ -99,7 +101,7 @@ export default function AdminConsole({ route }: { route: Route }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {SECTIONS.map((entry) => (
+            {allowedSections.map((entry) => (
               <SelectItem key={entry.key} value={entry.key}>{entry.label}</SelectItem>
             ))}
           </SelectContent>
@@ -116,7 +118,7 @@ export default function AdminConsole({ route }: { route: Route }) {
         </div>
         <WorkspaceNavigation
           title="Platform navigation"
-          items={SECTIONS}
+          items={allowedSections}
           active={section}
           onSelect={goSection}
           collapsed={sidebarCollapsed}
@@ -137,7 +139,7 @@ export default function AdminConsole({ route }: { route: Route }) {
             <ShieldCheck className="size-4 text-primary" aria-hidden /> Restricted workspace
           </span>
         </div>
-          <div key={section} className="ievx-view-enter">
+          <div key={user.id+':'+section} className="ievx-view-enter">
             {section === 'overview' && <Overview />}
             {section === 'orgs' && <Orgs />}
             {section === 'events' && <EventsAdmin />}
@@ -1120,11 +1122,24 @@ function Integrations() {
   )
 }
 
+function useOperationalPage<T>(path:string,page:number):[T|null,()=>void,boolean]{
+ const owner=usePortal(s=>s.user?.id),[data,setData]=useState<T|null>(null),[loading,setLoading]=useState(true),[revision,bump]=useState(0)
+ useEffect(()=>{let active=true;const c=new AbortController();setLoading(true);setData(null)
+ if(owner)void api.get<T>(path+'?page='+page+'&pageSize=50&expectedUserId='+encodeURIComponent(owner),{signal:c.signal}).then(result=>{if(active&&usePortal.getState().user?.id===owner)setData(result)}).catch(()=>{}).finally(()=>{if(active)setLoading(false)})
+ else setLoading(false)
+ return()=>{active=false;c.abort()}},[path,page,owner,revision])
+ return [data,()=>bump(v=>v+1),loading]
+}
+function LogPager({page,hasMore,change,refresh}:{page:number;hasMore:boolean;change:(p:number)=>void;refresh:()=>void}){
+ return <div className="flex flex-wrap items-center gap-2 py-2"><Button variant="outline" size="sm" disabled={page===1} onClick={()=>change(page-1)}>Previous</Button><span className="text-sm text-muted-foreground">Page {page}</span><Button variant="outline" size="sm" disabled={!hasMore||page>=10000} onClick={()=>change(page+1)}>Next</Button><Button variant="outline" size="sm" onClick={refresh}>Refresh</Button></div>
+}
+
 function SmsLog() {
-  const [data, , loading] = useAdmin<{ items: { id: string; channel: string; target: string; status: string; provider: string; purpose: string; segmentsCount?: number | null; createdAt: string; failureReason?: string | null }[]; mode: string }>('/admin/sms')
+  const [page,setPage]=useState(1)
+  const [data,reload,loading] = useOperationalPage<{ items: { id: string; channel: string; status: string; provider: string; purpose: string; segmentsCount?: number | null; createdAt: string; }[]; mode: string;page:number;hasMore:boolean }>('/admin/sms',page)
 
   if (loading) return <AdminLoader label="Loading SMS log…" />
-  if (!data) return <EmptyState title="SMS log unavailable" />
+  if (!data) return <Button variant="outline" onClick={reload}>Retry message log</Button>
   return (
     <div className="space-y-3">
       <Badge variant={data.mode === 'real' ? 'default' : 'secondary'}>
@@ -1140,15 +1155,15 @@ function SmsLog() {
       <div className="overflow-x-auto rounded-2xl border border-border/70">
         <table className="w-full min-w-[560px] text-sm">
           <thead className="bg-secondary/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <tr><th className="p-3">Channel</th><th className="p-3">Target</th><th className="p-3">Purpose</th><th className="p-3">Status</th><th className="p-3">Provider</th><th className="p-3">Segments</th><th className="p-3">When</th></tr>
+            <tr><th className="p-3">Channel</th><th className="p-3">Purpose</th><th className="p-3">Status</th><th className="p-3">Provider</th><th className="p-3">Segments</th><th className="p-3">When</th></tr>
           </thead>
           <tbody>
             {data.items.map((m) => (
               <tr key={m.id} className="border-t border-border/50 hover:bg-secondary/30">
                 <td className="p-3 text-xs"><Badge variant="outline" className="text-[10px]">{m.channel}</Badge></td>
-                <td className="p-3 font-mono text-xs">{m.target}</td>
+
                 <td className="p-3 text-xs capitalize">{humanize(m.purpose)}</td>
-                <td className="p-3"><Badge variant={statusTone(m.status) === 'success' ? 'default' : 'secondary'} className="capitalize text-[10px]">{humanize(m.status)}</Badge>{m.failureReason && <p className="text-[10px] text-destructive">{m.failureReason}</p>}</td>
+                <td className="p-3"><Badge variant={statusTone(m.status) === 'success' ? 'default' : 'secondary'} className="capitalize text-[10px]">{humanize(m.status)}</Badge></td>
                 <td className="p-3 text-xs">{m.provider}</td>
                 <td className="p-3 text-xs">{m.segmentsCount ?? '—'}</td>
                 <td className="p-3 text-xs text-muted-foreground">{relative(m.createdAt)}</td>
@@ -1157,18 +1172,20 @@ function SmsLog() {
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-muted-foreground">SMS provider acceptance is not handset delivery. SMTP server acceptance marks an email Sent; inbox delivery cannot be inferred. This log includes both channels and authorized provider tests.</p>
+      <LogPager page={page} hasMore={data.hasMore} change={setPage} refresh={reload}/><p className="text-[11px] text-muted-foreground">Message content and recipient addresses are not displayed in this operational summary. SMS provider acceptance is not handset delivery. SMTP server acceptance marks an email Sent; inbox delivery cannot be inferred. This log includes both channels and authorized provider tests.</p>
     </div>
   )
 }
 
 function AuditLog() {
-  const [data, , loading] = useAdmin<{ items: { id: string; actorLabel: string; action: string; entityType: string; entityId: string; createdAt: string }[] }>('/admin/audit')
+  const [page,setPage]=useState(1)
+  const [data,reload,loading] = useOperationalPage<{ items: { id: string; actorLabel: string; action: string; entityType: string; entityId: string; createdAt: string }[];page:number;hasMore:boolean }>('/admin/audit',page)
 
   if (loading) return <AdminLoader label="Loading audit trail…" />
-  if (!data) return <EmptyState title="Audit log unavailable" />
+  if (!data) return <Button variant="outline" onClick={reload}>Retry audit log</Button>
   return (
     <div className="space-y-1.5">
+      <p className="text-sm text-muted-foreground">Read-only audit summary. Raw evidence and private request details are excluded.</p>
       {data.items.map((a) => (
         <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-secondary/40 px-3 py-2 text-xs">
           <Badge variant="outline" className="text-[9px]">{a.action}</Badge>
@@ -1177,6 +1194,7 @@ function AuditLog() {
           <span className="ml-auto text-muted-foreground">{relative(a.createdAt)}</span>
         </div>
       ))}
+      <LogPager page={page} hasMore={data.hasMore} change={setPage} refresh={reload}/>
     </div>
   )
 }

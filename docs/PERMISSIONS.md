@@ -163,3 +163,6 @@ The permission matrix is not just documented — it is enforced at concrete guar
 | Org finance/ledger views | `org:view_finance` | ANALYST read-only included; CHECKIN_STAFF excluded |
 
 Any new endpoint that touches org-scoped data must resolve membership through one of these helpers — that is the review checklist item for future pull requests.
+
+### Operational log access
+Audit, platform message delivery, outbox, integration and operational-health reads are restricted to SUPER_ADMIN. Log lists return explicit summaries only; no raw message body, recipient address, provider failure text, outbox payload, audit before/after or IP fields. Message and audit summaries have bounded pages. Server-side records are retained under existing policy; this change does not establish an evidence retention or appeals policy.

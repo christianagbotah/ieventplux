@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
+import {operationalReadAllowed,auditSummarySelect,deliverySummarySelect,outboxSummarySelect,adminLogPage} from '@/server/admin-operational-policy'
 import { moderationActions, moderationStatus } from '@/server/moderation-decision-policy'
 import { handle, jsonOk, requireUser, readJson, errors, rateLimit, sanitizeText, jsonList, pagination } from '@/server/api'
 import { db } from '@/lib/db'
@@ -24,7 +25,10 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
     const [root] = sections
     const user = await requireUser()
     if (!platformCan(user.role, 'admin:console')) throw errors.forbidden('Platform administration access required.')
+    if(!operationalReadAllowed(user.role,root))throw errors.forbidden('Super administrator role required for operational data.')
     const url = new URL(req.url)
+    const expected=url.searchParams.get('expectedUserId')
+    if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the administration workspace.')
 
     if (root === 'overview') {
       const [users, orgs, events, orders, tickets, broadcasts, payouts, refundCases, reports, smsPending, exceptions, revenue, fees] = await Promise.all([
@@ -160,19 +164,23 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       const { smsSimulatorActive, resolveHubtelCreds } = await import('@/server/hubtel/credentials')
       const creds = await resolveHubtelCreds()
       const configured = Boolean(creds.sms.clientId && creds.sms.clientSecret && creds.sms.senderId)
-      const items = await db.messageDelivery.findMany({ orderBy: { createdAt: 'desc' }, take: 100 })
-      return jsonOk({ items, mode: smsSimulatorActive(creds) ? 'simulated' : configured ? 'real' : 'unavailable' })
+      const page=adminLogPage(url.searchParams)
+      if(!page)throw errors.badRequest('Invalid log page.')
+      const rows=await db.messageDelivery.findMany({select:deliverySummarySelect,orderBy:[{createdAt:'desc'},{id:'desc'}],skip:page.offset,take:page.pageSize+1})
+      return jsonOk({ items:rows.slice(0,page.pageSize),page:page.page,pageSize:page.pageSize,hasMore:rows.length>page.pageSize,mode: smsSimulatorActive(creds) ? 'simulated' : configured ? 'real' : 'unavailable' },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (root === 'audit') {
-      const items = await db.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 150 })
-      return jsonOk({ items })
+      const page=adminLogPage(url.searchParams)
+      if(!page)throw errors.badRequest('Invalid audit page.')
+      const rows=await db.auditLog.findMany({select:auditSummarySelect,orderBy:[{createdAt:'desc'},{id:'desc'}],skip:page.offset,take:page.pageSize+1})
+      return jsonOk({items:rows.slice(0,page.pageSize),page:page.page,pageSize:page.pageSize,hasMore:rows.length>page.pageSize},{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (root === 'integrations') {
       const integrations = await integrationStatuses()
       const validation = resolvedProviderValidation(envValidation(), integrations)
-      return jsonOk({ integrations, validation })
+      return jsonOk({ integrations, validation },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (root === 'smtp') {
@@ -196,13 +204,13 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       // Masked credential view + last connection probe (secrets never leave the server).
       const { resolveHubtelCreds, hubtelCredentialsView, readLastProbe } = await import('@/server/hubtel/credentials')
       const creds = await resolveHubtelCreds()
-      return jsonOk({ credentials: hubtelCredentialsView(creds), lastProbe: await readLastProbe() })
+      return jsonOk({ credentials: hubtelCredentialsView(creds), lastProbe: await readLastProbe() },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (root === 'outbox') {
-      const items = await db.outboxJob.findMany({ orderBy: [{ status: 'asc' }, { runAt: 'asc' }], take: 100 })
+      const items = await db.outboxJob.findMany({select:outboxSummarySelect, orderBy: [{ status: 'asc' }, { runAt: 'asc' }], take: 100 })
       const byStatus = await db.outboxJob.groupBy({ by: ['status'], _count: true })
-      return jsonOk({ items, byStatus })
+      return jsonOk({ items, byStatus },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (root === 'settings') {

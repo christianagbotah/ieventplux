@@ -7,7 +7,7 @@ if(!['localhost','127.0.0.1'].includes(url.hostname)||url.port!=='5432'||url.pat
 const users:string[]=[],reports:string[]=[],comments:string[]=[]
 const key=()=>randomBytes(24).toString('hex')
 function check(v:unknown,label:string){if(!v)throw Error(label);console.log('PASS '+label)}
-async function actor(role:'USER'|'MODERATOR'|'FINANCE_ADMIN'='USER'){
+async function actor(role:'USER'|'MODERATOR'|'FINANCE_ADMIN'|'SUPER_ADMIN'='USER'){
  const u=await db.user.create({data:{email:key()+'@example.invalid',displayName:'Synthetic review fixture',passwordHash:'synthetic',role}})
  users.push(u.id)
  const token=key()
@@ -31,6 +31,26 @@ async function main(){
    return {status:r.status,data:await r.json(),headers:r.headers}
   }
   const decide=(user:typeof customer,id:string,action:string,note='Synthetic independent review.',expectedUserId=user.id)=>call(user,'/'+id+'/action',{action,note,expectedUserId})
+  const superAdmin=await actor('SUPER_ADMIN')
+  const operational=async(user:typeof customer,section:string,query='')=>{
+   const r=await fetch('http://127.0.0.1:3000/api/v1/admin/'+section+query,{headers:{Cookie:user.cookie,'x-forwarded-for':'192.0.2.103'}})
+   return {status:r.status,data:await r.json(),headers:r.headers}
+  }
+  for(const section of ['audit','sms','outbox','ops','hubtel','integrations']){
+   check((await operational(moderator,section)).status===403&&(await operational(finance,section)).status===403,'restricted operational section '+section)
+  }
+  check((await operational(superAdmin,'audit','?expectedUserId='+moderator.id)).status===409,'stale operational account rejected')
+  check((await operational(superAdmin,'audit','?pageSize=101')).status===400,'invalid audit page rejected')
+  for(const [section,fields] of [
+   ['audit',['id','actorLabel','action','entityType','entityId','createdAt']],
+   ['sms',['id','channel','status','provider','purpose','segmentsCount','createdAt']],
+   ['outbox',['id','type','status','runAt','attempts','maxAttempts','createdAt','completedAt']]
+  ] as const){
+   const result=await operational(superAdmin,section,section==='outbox'?'':'?page=1&pageSize=2')
+   check(result.status===200&&result.headers.get('cache-control')?.includes('no-store'),'private operational '+section+' summary')
+   check(result.data.items.every((row:object)=>Object.keys(row).sort().join(',')===[...fields].sort().join(',')),'reviewed fields only for '+section)
+   if(section!=='outbox')check(result.data.page===1&&result.data.items.length<=2&&typeof result.data.hasMore==='boolean','bounded '+section+' pagination')
+  }
   const commentId=await comment(),id=await report(customer.id,'COMMENT',commentId)
   check((await call(null)).status===401,'anonymous moderation queue denied')
   check((await call(customer)).status===403&&(await call(finance)).status===403,'ordinary and finance accounts cannot review moderation')
