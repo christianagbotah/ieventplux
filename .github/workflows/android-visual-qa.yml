@@ -138,7 +138,19 @@ jobs:
           python3 scripts/android-visual-smoke.py
           grep -F 'GET /api/v1/discovery/home' android-visual-qa/fixture.log
           grep -F 'GET /api/v1/events/visual-event' android-visual-qa/fixture.log
-          test "$(find android-visual-qa -name '*.png' | wc -l)" -eq 33
+          # Require exact expected evidence, not a count inflated by failure diagnostics.
+          for tag in 320dp-normal 390dp-normal 390dp-large-text; do
+            for frame in discover login event tickets storefront camera-preview create register validation-dialog verify-email; do
+              test -s "android-visual-qa/$tag-$frame.png"
+              test -s "android-visual-qa/$tag-$frame.xml"
+            done
+          done
+          for tag in 360dp-normal 430dp-normal 768dp-tablet; do
+            for frame in discover shop create meeting-guest-gate; do
+              test -s "android-visual-qa/$tag-$frame.png"
+              test -s "android-visual-qa/$tag-$frame.xml"
+            done
+          done
           for frame in 390dp-dark-discover 390dp-dark-create 390dp-dark-shop; do test -s "android-visual-qa/$frame.png"; done
 
       - name: Upload synthetic native screenshots and accessibility trees

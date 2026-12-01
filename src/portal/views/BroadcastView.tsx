@@ -195,7 +195,7 @@ function Viewer({id}:{id:string}){
 
   if (!data) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-8 space-y-4">
+      <div className="mx-auto max-w-5xl px-3 py-3 space-y-3 sm:px-5">
         <div className="ievx-skeleton h-[60vh] rounded-2xl" />
       </div>
     )
@@ -204,7 +204,7 @@ function Viewer({id}:{id:string}){
   const b = data.broadcast
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="mx-auto max-w-6xl px-3 py-3 sm:px-5">
       <Button variant="ghost" size="sm" className="mb-4 -ml-2 rounded-full text-muted-foreground" onClick={() => navigate('/live')}>
         <ChevronLeft className="h-4 w-4" /> Live Now
       </Button>

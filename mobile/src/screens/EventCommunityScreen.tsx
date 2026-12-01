@@ -256,8 +256,8 @@ export default function EventCommunityScreen({ route }: EventCommunityScreenProp
 }
 
 const baseStyles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:18,gap:17,paddingBottom:45},
-  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:29,padding:23,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.18,shadowRadius:19,shadowOffset:{width:0,height:11},elevation:5},
+  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,gap:8,paddingBottom:32},
+  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:14,padding:12,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.18,shadowRadius:19,shadowOffset:{width:0,height:11},elevation:5},
   heroTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},heroSymbol:{fontSize:25,color:mobileDesign.gold,fontWeight:'900'},
   eyebrow:{color:'#cbf9e6',letterSpacing:1.25,fontSize:10,fontWeight:'900'},
   title:{color:'#fff',fontSize:29,lineHeight:37,letterSpacing:-.9,fontWeight:'900',marginTop:20},

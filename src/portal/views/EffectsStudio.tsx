@@ -80,7 +80,7 @@ export default function EffectsStudio() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
+    <div className="mx-auto max-w-7xl px-3 py-3 sm:px-5">
       <div className="mb-8 flex flex-wrap items-center gap-4">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-md"><Sparkles className="h-6 w-6" aria-hidden /></span>
         <div className="min-w-0">

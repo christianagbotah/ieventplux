@@ -40,9 +40,22 @@ def find(root, label, contains=False):
 
 def wait(label, timeout=45, contains=False):
     deadline=time.monotonic()+timeout
+    recovered=False
     while time.monotonic()<deadline:
         try:
-            node=find(tree(),label,contains)
+            root=tree()
+            if find(root,"Pixel Launcher isn't responding") is not None:
+                if recovered:
+                    raise AssertionError("Emulator launcher ANR repeated during wait")
+                close=find(root,"Close app")
+                if close is None:
+                    raise AssertionError("Launcher ANR missing dismiss action")
+                capture_launcher_anr(root)
+                tap(close)
+                shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
+                recovered=True
+                continue
+            node=find(root,label,contains)
             if node is not None:
                 return node
         except (ET.ParseError,subprocess.SubprocessError):
@@ -84,7 +97,30 @@ def scroll_until(label,w,h,up=False):
 
 def launch():
     shell("am","force-stop",PACKAGE)
-    shell("monkey","-p",PACKAGE,"-c","android.intent.category.LAUNCHER","1")
+    # Explicit activity launch avoids monkey's extra launcher navigation.
+    shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
+    # A known emulator infrastructure ANR can obscure the app even after its
+    # API requests succeed. Dismiss only the system launcher dialog, once.
+    # Application ANRs, missing controls and geometry failures remain fatal.
+    for attempt in range(2):
+        root=tree()
+        dialog=find(root,"Pixel Launcher isn't responding")
+        if dialog is None:
+            return
+        if attempt:
+            raise AssertionError("Emulator launcher ANR persisted")
+        close=find(root,"Close app")
+        if close is None:
+            raise AssertionError("Launcher ANR cannot be dismissed safely")
+        capture_launcher_anr(root)
+        tap(close)
+        shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
+        time.sleep(2)
+
+def capture_launcher_anr(root):
+    (OUT/"launcher-anr.xml").write_bytes(ET.tostring(root,encoding="utf-8"))
+    (OUT/"launcher-anr.png").write_bytes(adb("exec-out","screencap","-p"))
+    print("ANDROID_INFRASTRUCTURE_LAUNCHER_ANR",flush=True)
 
 def scenario(tag,width,height,font_scale):
     shell("wm","size",f"{width}x{height}")
@@ -166,7 +202,7 @@ def scenario(tag,width,height,font_scale):
     create=wait("Create")
     within(create,width,height)
     tap(create)
-    wait("Make something happen.",contains=True)
+    wait("What would you like to create?",contains=True)
     event_tile=scroll_until("Create an event",width,height)
     within(event_tile,width,height)
     capture(tag+"-create",width,height)
@@ -199,6 +235,27 @@ def scenario(tag,width,height,font_scale):
     wait("Welcome back")
     print("ANDROID_VISUAL_SMOKE_PASS",tag,flush=True)
 
+def additional_viewport_scenario(tag,width,height):
+    # Guest surface evidence only. Do not claim authenticated route acceptance.
+    shell("wm","size",f"{width}x{height}")
+    shell("wm","density","320")
+    shell("settings","put","system","font_scale","1.0")
+    launch()
+    within(wait("Search events"),width,height)
+    within(wait("Create"),width,height)
+    capture(tag+"-discover",width,height)
+    tap(wait("Shop"))
+    store=scroll_until("Explore Visual QA Boutique storefront",width,height)
+    within(store,width,height)
+    capture(tag+"-shop",width,height)
+    tap(wait("Create"))
+    wait("What would you like to create?",contains=True)
+    capture(tag+"-create",width,height)
+    shell("am","start","-W","-a","android.intent.action.VIEW","-d","ieventpluxvisualqa://personal-meetings","-p",PACKAGE)
+    within(wait("Sign in to host or join a meeting"),width,height)
+    capture(tag+"-meeting-guest-gate",width,height)
+    print("ANDROID_ADDITIONAL_VIEWPORT_PASS",tag,flush=True)
+
 def assert_surface_color(rgb,width,height):
     # Actual framebuffer, not a string assertion. Android screencap uses
     # RGBA_8888/RGBX_8888 with 12- or 16-byte header on the API 35 fixture.
@@ -226,7 +283,7 @@ def dark_appearance_scenario():
     assert_surface_color(bytes.fromhex("101a23"),width,height)
     capture("390dp-dark-discover",width,height)
     tap(wait("Create"))
-    wait("Make something happen.",contains=True)
+    wait("What would you like to create?",contains=True)
     assert_surface_color(bytes.fromhex("101a23"),width,height)
     capture("390dp-dark-create",width,height)
     # Verify the same global selection in another route, including two-column cards.
@@ -243,7 +300,7 @@ def dark_appearance_scenario():
     wait("Switch to dark theme")
     assert_surface_color(bytes.fromhex("f5f7fa"),width,height)
     tap(wait("Create"))
-    wait("Make something happen.",contains=True)
+    wait("What would you like to create?",contains=True)
     assert_surface_color(bytes.fromhex("f5f7fa"),width,height)
     tap(wait("Switch to dark theme"))
     wait("Switch to light theme")
@@ -266,6 +323,9 @@ if __name__=="__main__":
         scenario("320dp-normal",640,1440,1.0)
         scenario("390dp-normal",780,1688,1.0)
         scenario("390dp-large-text",780,1688,1.5)
+        additional_viewport_scenario("360dp-normal",720,1600)
+        additional_viewport_scenario("430dp-normal",860,1864)
+        additional_viewport_scenario("768dp-tablet",1536,2048)
         dark_appearance_scenario()
     except Exception:
         try:

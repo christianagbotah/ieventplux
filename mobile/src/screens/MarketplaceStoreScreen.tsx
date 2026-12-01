@@ -301,7 +301,7 @@ const baseStyles=StyleSheet.create({
   cartRemove:{minHeight:44,justifyContent:'center',paddingHorizontal:8},
   priceBackdrop:{flex:1,justifyContent:"center",padding:20,backgroundColor:"rgba(9,21,33,.70)"},priceDialog:{backgroundColor:"#fff",borderRadius:14,padding:14,gap:8},priceInput:{borderWidth:1,borderColor:mobileDesign.border,borderRadius:9,padding:8,fontSize:15,minHeight:44,color:mobileDesign.ink},
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24,gap:10},loader:{margin:22},
-  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:20,overflow:'hidden',padding:13,minHeight:158,gap:7,
+  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:14,overflow:'hidden',padding:10,minHeight:120,gap:5,
     shadowColor:mobileDesign.forestDeep,shadowOpacity:.04,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
   cover:{...StyleSheet.absoluteFillObject,width:'100%',height:'100%'},coverShade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(6,23,34,.48)'},
   heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{color:'#e1f7e8',fontSize:10,fontWeight:'900',letterSpacing:1.1},heroMark:{fontSize:17,color:mobileDesign.gold},

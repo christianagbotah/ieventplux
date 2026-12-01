@@ -37,7 +37,7 @@ async function main(){
    assert(toolbar&&toolbar.height<80,'Meeting toolbar unexpectedly enlarged')
   }
   await framePage.close()
-  for(const [width,height] of [[320,740],[390,844],[768,1024],[1440,1000]]){
+  for(const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024],[1440,1000]]){
    const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce',deviceScaleFactor:1})
    await page.route('**/api/v1/discovery/products',route=>route.fulfill({json:{items:[{storeSlug:'qa-store',storeName:'QA Store',product:{id:'p1',name:'QA Bag',images:[],variants:[{priceMinor:4500,currency:'GHS',active:true}]}},{storeSlug:'qa-store',storeName:'Longer independent store title',product:{id:'p2',name:'Professional International Conference Equipment and Accessories',images:[],variants:[{priceMinor:7000,currency:'GHS',active:true}]}}]}}))
    await page.route('**/api/v1/service-providers/discover?*',route=>route.fulfill({json:{items:[{id:'s1',displayName:'QA Cleaning',category:'CLEANING',community:'Accra'},{id:'s2',displayName:'Professional Conference Event Equipment and Production Services',category:'EVENT_EQUIPMENT',community:'Kumasi Metropolitan Community'}],categories:[]}}))
@@ -202,6 +202,42 @@ async function main(){
   }
   console.log('WEB_COMMERCE_RESPONSIVE_PASS')
   console.log('SHARED_PAGE_SHELL_BROWSER_PASS')
+  // Read-only seeded-owner route matrix. Screen-specific headings prevent a
+  // redirect or a generic error page from being mistaken for a valid route.
+  const routeChecks=[
+   ['create','Create & manage'],['messages','Messages'],
+   ['cart',/^My cart/],['jobs','Jobs & opportunities'],
+   ['job-studio','Vacancy studio'],['services/charters','Plan a group journey'],
+   ['services/drivers','Driver assignments'],['services/enquiries','Service enquiries'],
+   ['personal-meetings','Meet on your terms.'],['verify-email',/^(Email verified|Verify your email)$/]
+  ]
+  for(const [width,height,theme] of [[360,800,'light'],[430,932,'dark'],[768,1024,'light'],[1440,1000,'dark']]){
+   await page.setViewportSize({width,height})
+   await page.goto(base+'/#/create',{waitUntil:'domcontentloaded'})
+   await page.getByRole('heading',{name:'Create & manage',exact:true}).waitFor()
+   const currentlyDark=await page.evaluate(()=>document.documentElement.classList.contains('dark'))
+   if(currentlyDark!==(theme==='dark')){
+    await page.getByRole('button',{name:theme==='dark'?'Switch to dark theme':'Switch to light theme'}).click()
+   }
+   for(const [route,heading] of routeChecks){
+    await page.goto(base+'/#/'+route,{waitUntil:'domcontentloaded'})
+    const title=page.locator('#main').getByRole('heading',{name:heading,exact:true}).first()
+    await title.waitFor({state:'visible',timeout:45000})
+    assert(await page.evaluate(()=>location.hash.slice(1))==='/'+route,'Unexpected route redirect '+route)
+    await page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark,theme==='dark')
+    await verifyShell(page,width,route)
+    // Capture the actual page and accessibility tree for later human review.
+    const evidence=path.join(output,'route-'+route.replace(/[^a-z]/g,'-')+'-'+width+'-'+theme)
+    await page.screenshot({path:evidence+'.png',fullPage:true,animations:'disabled'})
+    fs.writeFileSync(evidence+'.aria.txt',await page.locator('#main').ariaSnapshot())
+    console.log('PASS route layout evidence',route,width,theme)
+   }
+  }
+  // Restore the light theme so the existing owner/guest tests stay stable.
+  if(await page.evaluate(()=>document.documentElement.classList.contains('dark'))){
+   await page.getByRole('button',{name:'Switch to light theme'}).click()
+  }
+
   // Synthetic profile in the disposable CI database, never a live user.
   const createdOrg=await page.request.post(base+'/api/v1/orgs',{data:{name:'Visual QA organizer',orgType:'INDIVIDUAL',tagline:'Initial profile'}})
   assert(createdOrg.ok(),'Synthetic organizer created')

@@ -230,8 +230,8 @@ export default function EventNetworkScreen({ route }: EventNetworkScreenProps) {
 }
 
 const baseStyles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:18,gap:17,paddingBottom:45},
-  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:29,padding:24,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.18,shadowRadius:18,shadowOffset:{width:0,height:10},elevation:5},
+  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,gap:8,paddingBottom:32},
+  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:14,padding:12,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.18,shadowRadius:18,shadowOffset:{width:0,height:10},elevation:5},
   heroTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},heroSymbol:{fontSize:25,color:mobileDesign.gold},
   eyebrow:{color:'#c5f5e4',fontSize:10,fontWeight:'900',letterSpacing:1.15},
   title:{color:'#fff',fontSize:29,lineHeight:37,letterSpacing:-1,fontWeight:'900',marginTop:21},

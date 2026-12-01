@@ -183,7 +183,7 @@ export default function OrderView({ reference }: { reference: string }) {
 
   if (!data) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-10 space-y-4">
+      <div className="mx-auto max-w-3xl px-3 py-4 space-y-3 sm:px-5">
         <div className="ievx-skeleton h-24 rounded-2xl" />
         <div className="ievx-skeleton h-64 rounded-2xl" />
       </div>
@@ -200,7 +200,7 @@ export default function OrderView({ reference }: { reference: string }) {
   const canRequestRefund = canRequestFullRefund({buyer:isBuyer,eventEnded,status:order.status,kind:order.kind,totalMinor:order.totalMinor,ticketStatuses:order.tickets.map(t=>t.status),caseStatuses:order.refundCases.map(c=>c.status)})
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
+    <div className="mx-auto max-w-3xl px-3 py-3 sm:px-5">
       <Button variant="ghost" size="sm" className="mb-4 -ml-2 rounded-full text-muted-foreground" onClick={() => navigate('/me?tab=orders')}>
         <ChevronLeft className="h-4 w-4" /> My orders
       </Button>

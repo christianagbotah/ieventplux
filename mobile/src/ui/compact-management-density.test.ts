@@ -5,10 +5,10 @@ test('management workspace groups actions and reduces unnecessary media height',
  expect(read('EventManagement')).toContain('height:112,borderRadius:10')
  expect(read('EventManagement')).toContain('<View style={compactActions}><PremiumButton label="Change event cover"')
  expect(read('SellerPaymentSettings')).toContain('minWidth:96,minHeight:44')
- expect(read('OrganizerProfileEditor')).toContain('height:56,width:56')
+ expect(read('OrganizerProfileEditor')).toContain('height:44,width:44')
 })
 test('check-in keeps camera usable and manual entry controls touch friendly',()=>{
  expect(read('Checkin')).toContain('cameraWrap:{height:280')
- expect(read('Checkin')).toContain('minHeight:150')
+ expect(read('Checkin')).toMatch(/setupHero:\{[^}]*minHeight:100(?:,|\})/)
  expect(read('Checkin')).toContain('minHeight:44,color:mobileDesign.ink')
 })

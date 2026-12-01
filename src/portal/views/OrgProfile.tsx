@@ -119,7 +119,7 @@ function ProfileView({slug}:{slug:string}){
 
   if (!data) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-10">
+      <div className="mx-auto max-w-7xl px-3 py-3 sm:px-5">
         <div className="ievx-skeleton h-48 rounded-2xl" />
         <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 4 }).map((_, i) => <EventCardSkeleton key={i} />)}

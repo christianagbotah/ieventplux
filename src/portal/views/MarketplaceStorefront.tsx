@@ -296,7 +296,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
  </div>
  const shownProducts=data.products.filter(p=>!productId||(p.id===productId&&p.status==='ACTIVE'))
  return <div className="space-y-0 px-4 pb-16 pt-4 sm:px-6 sm:pt-6">
-  <div className="relative h-36 overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-950 via-emerald-800 to-slate-900 sm:h-52">
+  <div className="relative h-28 overflow-hidden rounded-xl bg-gradient-to-br from-emerald-950 via-emerald-800 to-slate-900 sm:h-52">
     {data.store.coverUrl&&<img src={data.store.coverUrl} alt="" className="h-full w-full object-cover"/>}
     {data.canManage&&data.store.status!=='SUSPENDED'&&<><input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e=>{void uploadBrand(e.target.files?.[0],'cover');e.target.value=''}}/><Button type="button" variant="secondary" size="sm" className="absolute right-3 top-3 min-h-11 gap-1 shadow" disabled={!!branding||busy} onClick={()=>coverInput.current?.click()}>{branding==='cover'?<Loader2 className="size-4 animate-spin"/>:<Camera className="size-4"/>} Edit banner</Button></>}
     <button type="button" onClick={()=>navigate('/shop')} className="absolute left-3 top-3 flex min-h-11 items-center gap-1.5 rounded-full bg-black/45 px-3 py-2 text-sm font-semibold text-white backdrop-blur-sm"><ArrowLeft className="size-4"/>Marketplace</button>
