@@ -354,11 +354,11 @@ function AccountView({ route }: { route: Route }) {
     `efx-underline-slide-nav__link flex-none rounded-none border-0 bg-transparent shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-transparent${active ? ' efx-underline-slide-nav__link--active' : ''}`
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
+    <div className="mx-auto max-w-5xl px-3 py-3 sm:px-5 sm:py-5">
       {/* Two-column mobile identity header. Keep email and actions on their own
           full-width rows instead of squeezing the name into a sliver. */}
-      {user.bannerUrl?<img src={user.bannerUrl} alt="Your profile banner" className="mb-4 h-32 w-full rounded-2xl object-cover sm:h-48"/>:null}
-      <header className="mb-5 grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-3 gap-y-3 sm:mb-6 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:gap-x-4">
+      {user.bannerUrl?<img src={user.bannerUrl} alt="Your profile banner" className="mb-2 h-24 w-full rounded-xl object-cover sm:h-36"/>:null}
+      <header className="mb-3 grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:mb-4 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:gap-x-4">
         {user.avatarUrl?<img src={user.avatarUrl} alt="Your profile picture" className="size-14 rounded-2xl object-cover sm:size-16"/>:<span className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-lg font-extrabold text-primary sm:size-16" aria-hidden="true">{initials(user.displayName)}</span>}
         <h1 className="min-w-0 text-xl font-extrabold leading-tight tracking-tight [overflow-wrap:break-word] sm:text-2xl">{user.displayName}</h1>
         <div className="col-span-2 min-w-0 space-y-0.5 sm:col-span-1 sm:col-start-2 sm:row-start-2">
@@ -374,7 +374,7 @@ function AccountView({ route }: { route: Route }) {
           </Button>
         )}
       </header>
-      <div className="mb-4"><Button variant="outline" className="min-h-11" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="mr-2 size-4"/>My purchase requests</Button><p className="mt-1 text-xs text-muted-foreground">Track marketplace requests separately from ticket orders.</p></div>
+      <div className="mb-2"><Button variant="ghost" size="sm" className="min-h-11" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="mr-2 size-4"/>My purchase requests</Button></div>
 
       <Tabs value={tab} onValueChange={(next) => {
         setTab(next)
@@ -382,7 +382,7 @@ function AccountView({ route }: { route: Route }) {
       }}>
         <TabsList
           className="efx-underline-slide-nav h-auto w-full rounded-none border-0 bg-transparent"
-          style={{ maxWidth: '100%', margin: 0, justifyContent: 'flex-start', flexWrap: 'wrap', gap: '0.4rem 1.4rem', paddingBottom: '0.75rem' }}
+          style={{ maxWidth: '100%', margin: 0, justifyContent: 'flex-start', flexWrap: 'wrap', gap: '0.25rem 0.6rem', paddingBottom: '0.5rem' }}
         >
           <TabsTrigger value="tickets" aria-current={tab === 'tickets' ? 'true' : undefined} className={navTrigger(tab === 'tickets')}><Ticket className="h-4 w-4" /> Tickets</TabsTrigger>
           <TabsTrigger value="orders" aria-current={tab === 'orders' ? 'true' : undefined} className={navTrigger(tab === 'orders')}><ShoppingBag className="h-4 w-4" /> Orders</TabsTrigger>
@@ -590,8 +590,8 @@ function AccountView({ route }: { route: Route }) {
         <TabsContent value="profile">
           <Card className="rounded-2xl">
             <CardHeader><CardTitle className="text-base">Profile & preferences</CardTitle></CardHeader>
-            <CardContent className="space-y-5">
-              <div className="grid gap-4 rounded-xl border p-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="profileAvatar">Profile picture</Label><Input id="profileAvatar" type="file" accept="image/jpeg,image/png,image/webp" disabled={brandingBusy||savingProfile} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadBranding(file,'avatar')}}/></div><div className="space-y-2"><Label htmlFor="profileBanner">Profile banner</Label><Input id="profileBanner" type="file" accept="image/jpeg,image/png,image/webp" disabled={brandingBusy||savingProfile} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadBranding(file,'banner')}}/></div><p className="text-xs text-muted-foreground sm:col-span-2">{brandingBusy?'Uploading image…':'JPG, PNG or WebP up to 5 MB. Choose images suitable for public display.'}</p></div>
+            <CardContent className="space-y-3">
+              <div className="grid gap-2 rounded-xl border p-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="profileAvatar">Profile picture</Label><Input id="profileAvatar" type="file" accept="image/jpeg,image/png,image/webp" disabled={brandingBusy||savingProfile} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadBranding(file,'avatar')}}/></div><div className="space-y-2"><Label htmlFor="profileBanner">Profile banner</Label><Input id="profileBanner" type="file" accept="image/jpeg,image/png,image/webp" disabled={brandingBusy||savingProfile} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void uploadBranding(file,'banner')}}/></div><p className="text-xs text-muted-foreground sm:col-span-2">{brandingBusy?'Uploading image…':'JPG, PNG or WebP up to 5 MB. Choose images suitable for public display.'}</p></div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="displayName">Display name</Label>

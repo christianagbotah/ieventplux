@@ -423,16 +423,16 @@ export default function EventDetail({ slug }: { slug: string }) {
   const canBook = !data.canManage && !data.isEventHost && ['PUBLISHED', 'LIVE'].includes(event.status) && checkoutAvailable && !requiresInvitation
 
   return (
-    <div className="pb-36 md:pb-12">
+    <div className="pb-36 lg:pb-12">
       <div className="mx-auto max-w-5xl px-4 pt-4">
-        <Button variant="ghost" size="sm" className="mb-4 -ml-2 rounded-full text-muted-foreground" onClick={() => navigate('/')}>
+        <Button variant="ghost" size="sm" className="mb-2 -ml-2 rounded-lg text-muted-foreground" onClick={() => navigate('/')}>
           <ChevronLeft className="h-4 w-4" /> All events
         </Button>
       </div>
 
       <div className="relative">
         <figure className="relative mx-4 overflow-hidden rounded-2xl sm:mx-6 lg:mx-8">
-          <div className="relative aspect-[16/9] w-full overflow-hidden sm:aspect-auto sm:h-72 md:h-[380px]">
+          <div className="relative aspect-[16/9] w-full overflow-hidden sm:aspect-auto sm:h-56 lg:h-[320px]">
             {event.coverImageUrl ? (
               <img src={event.coverImageUrl} alt={`${event.title} artwork`} className="h-full w-full object-cover" />
             ) : (
@@ -447,14 +447,14 @@ export default function EventDetail({ slug }: { slug: string }) {
         </figure>
 
         {/* relative + z-10 keeps the title above the ken-burns image's compositing layer */}
-        <div className="relative z-10 mx-auto mt-4 max-w-5xl px-4 sm:-mt-16">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="relative z-10 mx-auto mt-3 max-w-5xl px-4 sm:-mt-12">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <Badge variant="secondary" className="capitalize">{humanize(event.categorySlug)}</Badge>
                 <Badge variant="outline" className="gap-1 capitalize">{event.mode === 'VIRTUAL' ? <Monitor className="h-3 w-3" /> : <MapPin className="h-3 w-3" />}{humanize(event.mode)}</Badge>
               </div>
-              <h1 className="max-w-3xl text-[1.625rem] font-bold leading-tight tracking-tight sm:text-4xl">{event.title}</h1>
+              <h1 className="max-w-3xl text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{event.title}</h1>
               {event.summary && (
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">{event.summary}</p>
               )}
@@ -470,7 +470,7 @@ export default function EventDetail({ slug }: { slug: string }) {
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="Event actions">
               <Button variant="outline" size="icon" className="rounded-full" aria-label={mine.saved ? 'Remove from saved' : 'Save event'} onClick={() => void toggleInterest('SAVE')}>
                 <Bookmark className={`h-4 w-4 ${mine.saved ? 'fill-primary text-primary' : ''}`} />
               </Button>
@@ -504,7 +504,7 @@ export default function EventDetail({ slug }: { slug: string }) {
             </div>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8">
+          <div className="mt-4 grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-6">
             {/* Left column */}
             <div className="order-2 min-w-0 space-y-5 lg:order-1">
               {['LIVE', 'PUBLISHED', 'ENDED'].includes(event.status) && user && (
