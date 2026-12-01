@@ -1,4 +1,5 @@
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
+import {subscribeTransportInventory} from '../lib/transport-inventory-signal'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native'
 import {useSession} from '../store/session'
@@ -17,8 +18,8 @@ function Workspace({providerId,owner}:{providerId:string;owner:string}){
  const [ready,setReady]=useState(false),[error,setError]=useState('')
  const [prompt,setPrompt]=useState<ActionPrompt|null>(null)
  const current=()=>active.current
- const load=useCallback(async()=>{const rev=++revision.current;try{const [r,v,d]=await Promise.all([api.transportRoutes.list(providerId),api.transportFleet.list(providerId),api.transportDepartures.list(providerId,owner)]);if(!current()||rev!==revision.current)return false;setRoutes(r.items.filter(x=>x.state==='DRAFT'));setVehicles(v.items.filter(x=>x.state==='DRAFT'&&x.passengerSeats>0));setRows(d.items);setReady(true);setError('');return true}catch(e){if(current()&&rev===revision.current){setRoutes([]);setVehicles([]);setRows([]);setReady(false);setError(e instanceof Error?e.message:'Allocation unavailable.')}return false}},[providerId,owner])
- useEffect(()=>{active.current=true;void load();return()=>{active.current=false;revision.current++}},[load])
+ const load=useCallback(async()=>{const rev=++revision.current;try{const [r,v,d]=await Promise.all([api.transportRoutes.list(providerId,owner),api.transportFleet.list(providerId,owner),api.transportDepartures.list(providerId,owner)]);if(!current()||rev!==revision.current)return false;const nextRoutes=r.items.filter(x=>x.state==='DRAFT'),nextVehicles=v.items.filter(x=>x.state==='DRAFT'&&x.passengerSeats>0);setRoutes(nextRoutes);setVehicles(nextVehicles);setRoute(id=>nextRoutes.some(r=>r.id===id)?id:'');setVehicle(id=>nextVehicles.some(v=>v.id===id)?id:'');setRows(d.items);setReady(true);setError('');return true}catch(e){if(current()&&rev===revision.current){setRoutes([]);setVehicles([]);setRows([]);setReady(false);setError(e instanceof Error?e.message:'Allocation unavailable.')}return false}},[providerId,owner])
+ useEffect(()=>{active.current=true;void load();const stop=subscribeTransportInventory(owner,providerId,()=>{setReady(false);void load()});return()=>{active.current=false;revision.current++;stop()}},[load,owner,providerId])
  const vehicle=vehicles.find(v=>v.id===vehicleId),route=routes.find(r=>r.id===routeId),preview=departurePreview(date,seats,route,vehicle),valid=ready&&!!preview.slot
  async function performSave(){if(!current()||lock.current||!valid||!preview.slot||!route||!vehicle)return;lock.current=true;setBusy(true);setError('');setNotice('');try{
 
