@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { handle, jsonOk, jsonList, pagination, errors } from '@/server/api'
 import { db } from '@/lib/db'
 import { PUBLIC_EVENT_WHERE, sponsoredEvents, buildDiscoveryWhere } from '@/server/services/events'
+import {publicReelWhere,lovedReels} from '@/server/reel-reaction-policy'
 import {publicNextEvent} from '@/server/reel-next-event-policy'
 import { parseCompareIds } from '@/server/public-event-compare'
 
@@ -122,9 +123,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ view: strin
     }
 
     if (view === 'reels') {
-      // Short-clip feed from public events (synthetic dev media; see docs/PROVIDER_CAPABILITIES.md).
+      const owner=url.searchParams.get('expectedUserId')
+      const viewer=owner===null?null:await (await import('@/server/api')).requireUser()
+      if(viewer&&viewer.id!==owner)throw errors.conflict('Your account changed. Refresh Reels.')
       const clips = await db.mediaAsset.findMany({
-        where: { kind: 'CLIP', status: 'READY', org: { status: 'ACTIVE', deletedAt: null }, event: { visibility: 'PUBLIC', deletedAt: null, status: { in: ['PUBLISHED', 'LIVE', 'ENDED'] }, org: { status: 'ACTIVE', deletedAt: null } } },
+        where: publicReelWhere,
         include: {
           event: { select: { id: true, slug: true, title: true, startsAt: true, org: { select: { name: true, slug: true } }, ticketTypes: { select: { priceMinor: true }, where: { active: true } } } },
           linksTo: { select: { id:true,slug:true,title:true,orgId:true,visibility:true,status:true,deletedAt:true,startsAt:true,org:{select:{status:true,deletedAt:true}} } },
@@ -133,13 +136,14 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ view: strin
         orderBy: [{createdAt:'desc'},{id:'desc'}],
         take: 30,
       })
+      const loved=lovedReels(viewer?await db.reaction.findMany({where:{targetType:'MEDIA',targetId:{in:clips.map(c=>c.id)},userId:viewer.id,kind:'HEART'},select:{targetId:true,kind:true}}):[])
       return jsonOk({
         clips: clips.map((c) => ({
           id: c.id, url: c.url, posterUrl: c.posterUrl ?? c.url, caption: c.caption, durationSec: c.durationSec,
           event: c.event, nextEvent: publicNextEvent(c.linksTo,c.orgId,c.eventId??'',now),
-          org: c.org, views: c.views,
+          org: c.org, views: c.views,myReaction:loved.has(c.id),
         })),
-      },{headers:{'Cache-Control':'no-store'}})
+      },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (view === 'categories') {
