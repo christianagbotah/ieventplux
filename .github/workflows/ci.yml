@@ -357,6 +357,11 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/org-event-access-smoke.ts
 
+      - name: Ticket transfer ownership and admission concurrency
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/ticket-transfer-smoke.ts
+
       - name: Public event discovery rank and currency privacy regression
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
