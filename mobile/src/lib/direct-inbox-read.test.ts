@@ -1,7 +1,8 @@
 import {test,expect} from 'bun:test'
 import {inboxReadPath,shouldClearDirectRead,inboxRefreshPage} from './direct-inbox-read'
 test('all account-scoped reads encode the expected current account',()=>{
- for(const query of [{page:'3'},{id:'thread',before:'cursor'},{contacts:'1',q:'A & B'}]){
+ const queries:Record<string,string>[]=[{page:'3'},{id:'thread',before:'cursor'},{contacts:'1',q:'A & B'}]
+ for(const query of queries){
   const path=inboxReadPath('account?x=1',query)
   const params=new URLSearchParams(path.split('?')[1])
   expect(params.get('expectedUserId')).toBe('account?x=1')
