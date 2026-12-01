@@ -5,6 +5,7 @@ import {useCallback,useMemo,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
 import {ActivityIndicator,FlatList,Image,Linking,Pressable,RefreshControl,StyleSheet,Text,View} from 'react-native'
 import {absoluteUrl,api,formatDate,type Membership,type OrganizerEventCard} from '../api/client'
+import {organizerWebLinks} from '../lib/organizer-web-path'
 import {canManageNativeEvent} from '../lib/organizer-event-form'
 import {useSession} from '../store/session'
 import {theme} from '../theme'
@@ -101,6 +102,11 @@ export default function OrganizerStudioScreen({navigation}:OrganizerStudioScreen
       </View>
       {canEdit?<Pressable style={styles.create} accessibilityRole="button" onPress={()=>navigation.navigate('EventEditor',{orgId:orgId!})}><Text style={styles.createText}>＋  Create an event draft</Text></Pressable>:<Text style={styles.permissionNote}>Your {selected?.role.replaceAll('_',' ').toLowerCase()} membership can view its events. Editing requires an organizer or event manager role.</Text>}
       {selected&&['OWNER','ADMIN'].includes(selected.role)?<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('OrganizerProfileEditor',{orgId:selected.orgId,slug:selected.orgSlug})}><Text style={styles.secondaryText}>Edit organization profile & branding</Text></Pressable>:null}
+      {selected&&organizerWebLinks(selected.orgId,selected.role).length>0&&<View style={{gap:6}}>
+        <Text style={styles.sectionLabel}>BUSINESS TOOLS · WEB PORTAL</Text>
+        <Text style={styles.permissionNote}>These advanced tools open the secure web workspace for {selected.orgName}. You may need to sign in there.</Text>
+        <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{organizerWebLinks(selected.orgId,selected.role).map(link=><Pressable key={link.key} accessibilityRole="button" accessibilityLabel={link.label+' (opens web portal)'} onPress={()=>void openWeb(link.path)} style={styles.secondaryAction}><Text style={styles.secondaryText}>{link.label} ↗</Text></Pressable>)}</View>
+      </View>}
       <Text style={styles.sectionLabel}>MANAGE EVENTS</Text>
       {listError?<View style={styles.alert}><Text style={styles.error} accessibilityRole="alert">{listError}</Text><Pressable accessibilityRole="button" onPress={()=>void load(1,true)} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable></View>:null}
       {loading?<ActivityIndicator color={theme.colors.primary} style={styles.loader}/>:null}
@@ -129,7 +135,7 @@ export default function OrganizerStudioScreen({navigation}:OrganizerStudioScreen
           onPress={()=>navigation.navigate('EventDetail',{eventId:item.id})}><Text style={styles.actionSecondaryText}>Preview event</Text></Pressable>
       </View>
     </View>}
-    ListFooterComponent={hasMore?<Pressable accessibilityRole="button" disabled={loadingMore} onPress={()=>void load(page+1,false)} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore?'Loading…':'Load more events'}</Text></Pressable>:selected?<Pressable accessibilityRole="button" onPress={()=>void openWeb('/organizer')} style={styles.fullStudio}><Text style={styles.fullStudioText}>Advanced ticketing, lineup, team & payouts  ↗</Text></Pressable>:null}
+    ListFooterComponent={hasMore?<Pressable accessibilityRole="button" disabled={loadingMore} onPress={()=>void load(page+1,false)} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore?'Loading…':'Load more events'}</Text></Pressable>:null}
   />
 }
 const baseStyles=StyleSheet.create({

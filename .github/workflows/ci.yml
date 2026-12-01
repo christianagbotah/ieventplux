@@ -149,7 +149,7 @@ jobs:
         run: bun test src/portal/lib/admission-operations.test.ts
 
       - name: Organizer event control center filters, publication safety and public links
-        run: bun test src/portal/lib/organizer-event-view.test.ts
+        run: bun test src/portal/lib/organizer-event-view.test.ts src/portal/lib/workspace-org-selection.test.ts
 
       - name: Event ticket-selection capacity, pricing and currency safety
         run: bun test src/portal/lib/ticket-selection.test.ts src/portal/lib/finance-status.test.ts src/portal/lib/refund-feedback.test.ts

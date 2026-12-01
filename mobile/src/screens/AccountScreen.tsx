@@ -1,7 +1,7 @@
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Premium, native account hub with clear web-only advanced handoffs. */
 import { useState } from 'react'
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { absoluteUrl } from '../api/client'
 import { clearTicketWallet } from '../lib/ticket-wallet'
 import { useSession } from '../store/session'
@@ -14,13 +14,8 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
  const styles=useAdaptiveStyles(baseStyles)
   const { user, memberships, signOut } = useSession()
   const [busy, setBusy] = useState(false)
-  const [linkError, setLinkError] = useState('')
   const initials = (user?.displayName || user?.email || 'U').trim().split(/\s+/).slice(0, 2).map(s => s[0]?.toUpperCase()).join('')
   const avatarUrl = user?.avatarUrl ? absoluteUrl(user.avatarUrl) : null
-  const openPortal = async (path: string) => {
-    try { setLinkError(''); await Linking.openURL('https://ieventplux.lightworldtech.com/#' + path) }
-    catch { setLinkError('Unable to open the web portal on this device.') }
-  }
   const logout = async () => {
     if (busy) return
     setBusy(true)
@@ -69,14 +64,13 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
       <SectionHeading title="Settings & tools"/>
       <View style={styles.menu}>
         <MenuRow kind="store" title="My purchase requests" detail="Track requests and seller updates" onPress={()=>navigation.navigate('PurchaseRequests')}/><View style={styles.menuDivider}/>
-        <MenuRow kind="store" title="Advanced organizer tools" detail="Tickets, lineup, team & financial settings" web onPress={()=>void openPortal('/organizer')}/>
+        <MenuRow kind="store" title="Organization tools" detail="Choose an organization for finance, team & settings" onPress={()=>navigation.navigate('OrganizerStudio')}/>
         <View style={styles.menuDivider}/>
         <MenuRow kind="settings" title="Edit profile" detail="Photo, banner and personal information" onPress={()=>navigation.navigate('EditProfile')}/>
         <View style={styles.menuDivider}/><MenuRow kind="settings" title="Account settings" detail="Phone notifications and registered devices" onPress={()=>navigation.navigate('AccountSettings')}/>
       </View>
     </View>
 
-    {linkError ? <Text accessibilityRole="alert" style={styles.error}>{linkError}</Text> : null}
     <Pressable style={({pressed})=>[styles.signOut,pressed&&{opacity:.7}]} disabled={busy} accessibilityRole="button" accessibilityLabel="Sign out of iEventPlux" onPress={()=>void logout()}>
       {busy ? <ActivityIndicator color={theme.colors.danger}/> : <Text style={styles.signOutText}>Sign out</Text>}
     </Pressable>
