@@ -98,6 +98,7 @@ async function main() {
     const guest = await connect(cookie)
     let publicSocket:Socket|undefined
     let ownSocket:Socket|undefined
+    let broadcastSocket:Socket|undefined
     try {
       assertVerdict(await roomVerdict(guest,'event:'+fixture.id),'denied','unapproved invite-only room denied')
       const rsvp=await db.rsvp.create({data:{eventId:fixture.id,userId:admin.id,name:'CI synthetic',status:'APPROVED'}})
@@ -106,6 +107,24 @@ async function main() {
       await db.rsvp.update({where:{id:rsvp.id},data:{status:'DECLINED'}})
       await revoked
       console.log('PASS revoked invitation disconnects existing event socket')
+      const privateBroadcast=await db.liveBroadcast.create({data:{eventId:fixture.id,title:'Synthetic private realtime broadcast',status:'LIVE',accessPolicy:'FREE',startedAt:new Date()}})
+      await db.playbackSession.create({data:{broadcastId:privateBroadcast.id,userId:admin.id,tokenHash:createHash('sha256').update('synthetic-realtime-'+privateBroadcast.id).digest('hex'),expiresAt:new Date(Date.now()+600000)}})
+      broadcastSocket=await connect(cookie)
+      assertVerdict(await roomVerdict(broadcastSocket,'broadcast:'+privateBroadcast.id),'denied','old playback cannot bypass private event admission')
+      await db.rsvp.update({where:{id:rsvp.id},data:{status:'APPROVED'}})
+      assertVerdict(await roomVerdict(broadcastSocket,'broadcast:'+privateBroadcast.id),'joined','current private admission and fresh playback allow room')
+      const viewingRevoked=expectEvicted(broadcastSocket)
+      await db.liveBroadcast.update({where:{id:privateBroadcast.id},data:{accessPolicy:'INVITED'}})
+      await viewingRevoked
+      console.log('PASS changed viewing policy evicts already joined broadcast socket')
+      await db.liveBroadcast.update({where:{id:privateBroadcast.id},data:{accessPolicy:'FREE'}})
+      broadcastSocket=await connect(cookie)
+      assertVerdict(await roomVerdict(broadcastSocket,'broadcast:'+privateBroadcast.id),'joined','restored viewing policy permits fresh authorization')
+      const invitationRevoked=expectEvicted(broadcastSocket)
+      await db.rsvp.update({where:{id:rsvp.id},data:{status:'DECLINED'}})
+      await invitationRevoked
+      console.log('PASS withdrawn private admission evicts already joined broadcast socket')
+
       await db.event.update({where:{id:fixture.id},data:{visibility:'PUBLIC'}})
       publicSocket=await connect()
       assertVerdict(await roomVerdict(publicSocket,'event:'+fixture.id),'joined','published public fixture allows anonymous socket')
@@ -126,6 +145,7 @@ async function main() {
       guest.disconnect()
       publicSocket?.disconnect()
       ownSocket?.disconnect()
+      broadcastSocket?.disconnect()
       await db.event.delete({where:{id:fixture.id}})
     }
   }
