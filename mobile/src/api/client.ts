@@ -894,7 +894,8 @@ export const api = {
     withdraw: (id:string)=>request<{item:OwnedJob}>('PATCH','/job-listings/'+encodeURIComponent(id),{action:'WITHDRAW'}),
   },
   organizer: {
-    creatorReview:(orgId:string,owner:string)=>request<import('../lib/creator-review').CreatorReview>('GET','/orgs/'+encodeURIComponent(orgId)+'/clips?expectedUserId='+encodeURIComponent(owner)),
+    creatorReview:(orgId:string,owner:string,signal?:AbortSignal)=>request<import('../lib/creator-review').CreatorReview>('GET','/orgs/'+encodeURIComponent(orgId)+'/clips?expectedUserId='+encodeURIComponent(owner),undefined,signal),
+    submitCreatorClip:(form:FormData,signal?:AbortSignal)=>request<unknown>('POST','/uploads',form,signal),
     agenda:(id:string)=>request<{items:(EventAgendaItem&{sortOrder:number})[]}>('GET','/events/'+encodeURIComponent(id)+'/agenda'),
     saveAgenda:(id:string,itemId:string|null,body:unknown)=>request<unknown>(itemId?'PATCH':'POST','/events/'+encodeURIComponent(id)+'/agenda'+(itemId?'/'+encodeURIComponent(itemId):''),body),
     removeAgenda:(id:string,itemId:string)=>request<unknown>('DELETE','/events/'+encodeURIComponent(id)+'/agenda/'+encodeURIComponent(itemId)),
