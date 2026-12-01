@@ -28,6 +28,7 @@ import {
   Linking,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   useWindowDimensions,
   Text,
@@ -49,6 +50,7 @@ import { EventProgrammeSections } from '../components/EventProgrammeSections'
 import { EventDemandCard } from '../components/EventDemandCard'
 import {EventLiveEngagement} from '../components/EventLiveEngagement'
 import { eventTimeLabel } from '../lib/event-programme'
+import {publicEventLinks} from '../lib/event-sharing'
 import type { EventDetailScreenProps } from '../navigation'
 
 type DetailState =
@@ -79,7 +81,7 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
     } catch (err) {
       setState({
         status: 'error',
-        message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Could not load this event.',
+        message: err instanceof ApiClientError ? err.message : 'Could not load this event. Check your connection and try again.',
       })
     }
   }, [eventId])
@@ -176,6 +178,21 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
   }
 
   const { event, stats, canManage } = state.data
+  const publicLinks=publicEventLinks(event)
+  const sharePublicEvent=async()=>{
+    if(!publicLinks)return
+    const url=absoluteUrl(publicLinks.share)
+    if(!url||!url.startsWith('https://')){setAlert({kind:'error',message:'A secure public event link is unavailable.'});return}
+    try{await Share.share({message:event.title+' · '+url})}
+    catch{setAlert({kind:'error',message:'Unable to open sharing. Try again.'})}
+  }
+  const downloadCalendar=async()=>{
+    if(!publicLinks)return
+    const url=absoluteUrl(publicLinks.calendar)
+    if(!url||!url.startsWith('https://')){setAlert({kind:'error',message:'A secure calendar file link is unavailable.'});return}
+    try{await Linking.openURL(url)}
+    catch{setAlert({kind:'error',message:'Could not open the calendar download.'})}
+  }
   const currency = event.ticketTypes.find((tt) => tt.priceMinor > 0)?.currency ?? 'GHS'
 
   return (
@@ -208,6 +225,10 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
         {event.description ? <Text style={styles.description}>{event.description}</Text> : null}
       </View>
 
+      {publicLinks?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10}}>
+        <Pressable accessibilityRole="button" style={styles.publicAction} onPress={()=>void sharePublicEvent()}><Text style={styles.publicActionText}>Share event</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Download calendar file" style={styles.publicAction} onPress={()=>void downloadCalendar()}><Text style={styles.publicActionText}>Calendar (.ics)</Text></Pressable>
+      </View>:null}
       <EventProgrammeSections event={event} onOpenProgramme={path => void openProgramme(path)} />
 
       <View style={styles.engageSection}>
@@ -350,6 +371,7 @@ const baseStyles=StyleSheet.create({
   modeBadge:{backgroundColor:'#eff2f8',borderRadius:12,paddingHorizontal:12,paddingVertical:8},
   modeBadgeText:{fontSize:11,fontWeight:'700',color:mobileDesign.inkMuted,letterSpacing:.3},
   title:{marginTop:6,fontSize:22,lineHeight:28,fontWeight:'700',color:mobileDesign.ink,letterSpacing:-1},
+  publicAction:{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:'#fff'},publicActionText:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},
   eventOrganizer:{marginTop:7,fontSize:13,color:mobileDesign.inkMuted,lineHeight:19},organizerName:{fontWeight:'700',color:mobileDesign.emerald},
   infoCard:{marginTop:10,backgroundColor:'#fff',borderRadius:12,paddingHorizontal:10,paddingVertical:6,borderWidth:1,borderColor:mobileDesign.border,
     shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:13,shadowOffset:{width:0,height:7},elevation:2},
