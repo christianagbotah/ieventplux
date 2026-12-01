@@ -281,6 +281,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={styles.categoryRow}>
             <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventCompare')}><Text style={styles.quickText}>Compare events</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventPlanner')}><Text style={styles.quickText}>Plan events</Text></Pressable>
             {[{ slug: 'all', name: 'For you' },{slug:'__browse_all',name:'All events'}, ...state.home.categories].map((option) => (
               <Pressable
                 key={option.slug}
