@@ -7,6 +7,7 @@ import { PUBLIC_EVENT_WHERE, buildDiscoveryWhere } from '@/server/services/event
 import { llmClient, llmReply, llmJson } from '@/server/ai/llm'
 import { membershipFor, orgCan } from '@/server/permissions'
 import {rankRecommendations,type RecommendationSignals} from '@/server/ai/recommendation-policy'
+import {validVoiceFile} from '@/portal/lib/concierge-voice-policy'
 import {plannerTicketEstimate,plannerCost,ghanaPlannerWindow} from '@/server/ai/planner-pricing'
 import {validatedCatalogueFilters,catalogueResultSummary} from '@/server/ai/catalogue-grounding'
 import { interpretCatalogueQuery } from '@/server/catalogue-search'
@@ -486,8 +487,9 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (mode === 'chat') {
       await rateLimit(req, 'ai-chat', 20, 60_000)
-      const body = (await req.json().catch(() => ({}))) as { message?: string; conversationId?: string }
-      const message = sanitizeText(body.message, 1000)
+      const body = (await req.json().catch(() => ({}))) as { message?: string; conversationId?: string;expectedUserId?:string }
+      if(body?.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Reopen the concierge.')
+      const message = sanitizeText(body?.message, 1000)
       if (message.length < 2) throw errors.badRequest('Message is required.')
       const conversationId = await ensureConversation(user.id, 'TEXT', body.conversationId)
       const history = await db.aiMessage.findMany({ where: { conversationId }, orderBy: [{createdAt:'desc'},{id:'desc'}], take: 20 })
@@ -501,14 +503,16 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       await rateLimit(req, 'ai-voice', 12, 60_000)
       const form = await req.formData().catch(() => null)
       if (!form) throw errors.badRequest('Multipart form with an audio field is required.')
+      const expected=form.get('expectedUserId')
+      if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Reopen the concierge.')
       const audio = form.get('audio')
       const conversationIdField = form.get('conversationId')
       if (!(audio instanceof File)) throw errors.badRequest('An audio file is required.')
-      if (audio.size > 8 * 1024 * 1024) throw errors.badRequest('Audio too large (max 8MB).')
+      if(!validVoiceFile(audio.type,audio.size))throw errors.badRequest('Choose supported audio up to 8MB.')
 
-      const transcript = await transcribe(await audio.arrayBuffer())
+      const transcript = (await transcribe(await audio.arrayBuffer())).slice(0,2000)
       if (!transcript) {
-        return jsonOk({ transcript: '', reply: '', audioBase64: null, note: 'No speech detected. Try speaking a bit longer.', conversationId: conversationIdField ? String(conversationIdField) : null })
+        return jsonOk({ transcript: '', reply: '', audioBase64: null, note: 'No speech detected. Try speaking a bit longer.', conversationId: null },{headers:{'Cache-Control':'private, no-store'}})
       }
       const conversationId = await ensureConversation(user.id, 'VOICE', conversationIdField ? String(conversationIdField) : undefined)
       const history = await db.aiMessage.findMany({ where: { conversationId }, orderBy: [{createdAt:'desc'},{id:'desc'}], take: 12 })
@@ -523,7 +527,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
         audioMime: audioBase64 ? 'audio/wav' : null,
         conversationId,
         ttsNote: audioBase64 ? null : 'Voice synthesis unavailable for this reply — showing text only.',
-      })
+      },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     throw errors.notFound('Unknown AI mode.')
