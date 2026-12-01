@@ -70,7 +70,7 @@ export default function CreateOrg() {
     return null
   }
   return (
-    <div className="mx-auto max-w-4xl px-3 py-6 sm:px-6 sm:py-9">
+    <div className="mx-auto max-w-4xl px-3 py-3 sm:px-5 sm:py-5">
       <header className="ievx-form-surface relative overflow-hidden px-5 py-6 sm:px-7 sm:py-7">
         <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-primary/5" />
         <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.15em] text-primary">Organizer onboarding</p>

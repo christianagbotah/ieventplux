@@ -140,7 +140,7 @@ function Feed({owner}:{owner?:string}){
   return (
     <div ref={containerRef} className="ievx-reel-snap ievx-scrollbar mx-auto h-[calc(100vh-4rem-4rem)] max-w-md snap-y overflow-y-auto md:h-[calc(100vh-4rem)]" role="feed" aria-label="Event clips feed">
       {clips.map((c, i) => (
-        <article key={c.id} data-reel-index={i} className="relative mb-3 h-[calc(100vh-9rem)] snap-start overflow-hidden rounded-3xl bg-black md:h-[calc(100vh-6.5rem)]">
+        <article key={c.id} data-reel-index={i} className="relative mb-3 h-[calc(100dvh-9rem)] snap-start overflow-hidden rounded-2xl bg-black lg:h-[calc(100dvh-6.5rem)]">
           <div className="absolute inset-0 overflow-hidden">
             <ReelPlayableMedia src={c.url} posterUrl={c.posterUrl} title={c.event.title}
               active={i===active} pageVisible={pageVisible&&!refreshing} />

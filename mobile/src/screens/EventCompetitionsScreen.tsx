@@ -156,8 +156,8 @@ function Ballot({route,navigation}:EventCompetitionsScreenProps){
   </View>
 }
 const baseStyles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:18,paddingBottom:42,gap:17},
-  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:29,padding:24,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.18,shadowRadius:18,shadowOffset:{width:0,height:10},elevation:4},
+  screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,gap:8,paddingBottom:32},
+  hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:14,padding:12,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.18,shadowRadius:18,shadowOffset:{width:0,height:10},elevation:4},
   heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},eyebrow:{color:'#cff8e8',fontSize:10,fontWeight:'900',letterSpacing:1},
   heroEdition:{color:mobileDesign.gold,fontSize:9,fontWeight:'900',letterSpacing:1},title:{fontSize:29,lineHeight:37,letterSpacing:-.9,color:'#fff',fontWeight:'900',marginTop:21},
   accent:{color:'#cff8df'},heroText:{fontSize:14,color:'#fff',fontWeight:'800',marginTop:13},heroNote:{color:'#daf4e9',fontSize:13,lineHeight:21,marginTop:9},

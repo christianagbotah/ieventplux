@@ -103,10 +103,10 @@ export default function CreateOrganizerScreen({navigation}:CreateOrganizerScreen
   </KeyboardAvoidingView><ActionDialog prompt={prompt} busy={saving} onDismiss={()=>setPrompt(null)}/></>
 }
 const baseStyles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:theme.colors.bg},content:{padding:16,gap:14,paddingBottom:36},
-  hero:{backgroundColor:mobileDesign.forestDeep,padding:25,borderRadius:27,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.17,shadowRadius:16,shadowOffset:{width:0,height:9},elevation:4},kicker:{color:'#b8ead4',fontSize:10,fontWeight:'900',letterSpacing:1.1},
-  heroTitle:{fontSize:30,lineHeight:37,color:'#fff',fontWeight:'900',marginTop:9},heroBody:{color:'#ddf4ec',fontSize:12,lineHeight:20,marginTop:8},
-  panel:{backgroundColor:'#fff',borderRadius:23,padding:16,borderWidth:1,borderColor:theme.colors.border,gap:13},
+  screen:{flex:1,backgroundColor:theme.colors.bg},content:{padding:12,gap:8,paddingBottom:36},
+  hero:{backgroundColor:mobileDesign.forestDeep,padding:12,borderRadius:14,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.17,shadowRadius:16,shadowOffset:{width:0,height:9},elevation:4},kicker:{color:'#b8ead4',fontSize:10,fontWeight:'900',letterSpacing:1.1},
+  heroTitle:{fontSize:24,lineHeight:30,color:'#fff',fontWeight:'900',marginTop:9},heroBody:{color:'#ddf4ec',fontSize:12,lineHeight:20,marginTop:8},
+  panel:{backgroundColor:'#fff',borderRadius:12,padding:10,borderWidth:1,borderColor:theme.colors.border,gap:8},
   section:{fontSize:17,fontWeight:'900',color:theme.colors.text},title:{fontSize:19,fontWeight:'900',color:theme.colors.text},description:{fontSize:12,lineHeight:19,color:theme.colors.textMuted},
   choices:{gap:9},choice:{borderWidth:1,borderColor:theme.colors.border,backgroundColor:theme.colors.bg,borderRadius:13,padding:13,gap:4},
   choiceActive:{borderColor:theme.colors.primary,backgroundColor:theme.web.tealSoft},choiceTitle:{fontSize:14,color:theme.colors.text,fontWeight:'800'},

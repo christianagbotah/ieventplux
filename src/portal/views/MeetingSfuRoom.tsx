@@ -60,7 +60,7 @@ function SfuHostParticipants({ meetingId,personalUserId }: { meetingId: string;p
     <div className="mt-2 max-h-56 space-y-2 overflow-y-auto">
       <label className="block text-xs">Search participant
         <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={70}
-          className="mt-1 h-9 w-full rounded-md border bg-background px-3" placeholder="Name or account..." />
+          className="mt-1 min-h-11 w-full rounded-md border bg-background px-3" placeholder="Name or account..." />
       </label>
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {people.map((person) => <div key={person.identity} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border px-2 py-1.5">
