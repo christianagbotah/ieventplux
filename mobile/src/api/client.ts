@@ -1084,9 +1084,9 @@ export const api = {
   notifications: {
     devices: (userId:string)=>request<{accountEnabled:boolean;deliveryEnabled:boolean;hasMore:boolean;items:PushDevice[]}>('GET','/notifications/devices/manage?expectedUserId='+encodeURIComponent(userId)),
     removeDevice: (userId:string,id:string)=>request<{ok:boolean}>('POST','/notifications/devices/manage',{expectedUserId:userId,id}),
-    list: (before?:string|null) => request<NotificationsResponse>('GET','/notifications?pageSize=20'+(before?'&before='+encodeURIComponent(before):'')),
-    mark: (id:string) => request<{ok:boolean}>('POST','/notifications',{id}),
-    markAll: () => request<{ok:boolean}>('POST','/notifications',{all:true}),
+    list: (before?:string|null,expectedUserId?:string) => request<NotificationsResponse>('GET','/notifications?pageSize=20'+(before?'&before='+encodeURIComponent(before):'')+(expectedUserId?'&expectedUserId='+encodeURIComponent(expectedUserId):'')),
+    mark: (id:string,expectedUserId:string) => request<{ok:boolean;unread:number}>('POST','/notifications',{id,expectedUserId}),
+    markAll: (expectedUserId:string) => request<{ok:boolean;unread:number}>('POST','/notifications',{all:true,expectedUserId}),
     registerDevice: (data:{installationKey:string;providerToken:string;platform:'ANDROID'|'IOS';permissionGranted:true;expectedUserId:string;enableAccountPush?:boolean},signal?:AbortSignal) =>
       request<{registered:boolean;deliveryEnabled:boolean;leaseUntil?:string|null}>('POST','/notifications/devices',data,signal),
     revokeDevice: (installationKey:string,expectedUserId:string,signal?:AbortSignal) =>

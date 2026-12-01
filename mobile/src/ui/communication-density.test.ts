@@ -10,7 +10,7 @@ test('chat settings are collapsible without removing safety, consent or report c
 })
 test('notification styling preserves real acknowledgement and navigation',()=>{
  const s=read('screens/NotificationsScreen.tsx')
- for(const text of ['TileGlyph','unread:{backgroundColor:mobileDesign.mintSoft}','api.notifications.mark(row.id)','api.notifications.markAll()','if(!result.ok)','alertDestination(row?.link)','subscribeActivity','FeedbackDialog',"returnTo:'Notifications'"])expect(s).toContain(text)
+ for(const text of ['TileGlyph','unread:{backgroundColor:mobileDesign.mintSoft}','api.notifications.mark(row.id,user.id)','api.notifications.markAll(user.id)','if(!result.ok)','alertDestination(row?.link)','subscribeActivity','FeedbackDialog',"returnTo:'Notifications'"])expect(s).toContain(text)
 })
 test('sign-in returns to communication inboxes and call invite controls retain safety and 44dp targets',()=>{
  const login=read('screens/LoginScreen.tsx'),calls=read('components/DirectCallControls.tsx')

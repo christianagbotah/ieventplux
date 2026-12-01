@@ -10,8 +10,10 @@ const privateHeaders = { 'Cache-Control': 'private, no-store' }
 export async function GET(req: NextRequest) {
   return handle(async () => {
     const session = await getSession()
-    if (!session) return jsonOk({ items: [], unread: 0, hasMore: false }, { headers: privateHeaders })
     const params = req.nextUrl.searchParams
+    const expectedUserId=params.get('expectedUserId')
+    if(expectedUserId!==null&&session?.user.id!==expectedUserId)throw errors.conflict('Your account changed. Refresh notifications.')
+    if (!session) return jsonOk({ items: [], unread: 0, hasMore: false }, { headers: privateHeaders })
     const page = Number(params.get('page') ?? '1')
     const pageSize = Number(params.get('pageSize') ?? '20')
     if (!Number.isSafeInteger(page) || page < 1 || page > 10000 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) throw errors.badRequest('Invalid notification page.')
@@ -22,6 +24,7 @@ export async function GET(req: NextRequest) {
     if (before && !anchor) throw errors.badRequest('Invalid notification cursor.')
     const items = await db.notification.findMany({
       where: { userId, ...(anchor ? { OR: [{ createdAt: { lt: anchor.createdAt } }, { createdAt: anchor.createdAt, id: { lt: anchor.id } }] } : {}) },
+      select:{id:true,type:true,title:true,body:true,link:true,createdAt:true,readAt:true},
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: before ? 0 : (page - 1) * pageSize,
       take: pageSize + 1,
@@ -34,17 +37,17 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   return handle(async () => {
     const user = await requireUser()
-    const body = await readJson<{ all?: boolean; id?: string }>(req)
-    if (body.all) {
+    const body = await readJson<{ all?: boolean; id?: string;expectedUserId?:string }>(req)
+    if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh notifications.')
+    if(body.all===true&&body.id===undefined){
       await db.notification.updateMany({ where: { userId: user.id, readAt: null }, data: { readAt: new Date() } })
-      await publishNotificationRead(user.id)
-      return jsonOk({ ok: true }, { headers: privateHeaders })
-    }
-    if (body.id) {
-      await db.notification.updateMany({ where: { id: String(body.id), userId: user.id, readAt: null }, data: { readAt: new Date() } })
-      await publishNotificationRead(user.id)
-      return jsonOk({ ok: true }, { headers: privateHeaders })
-    }
-    throw errors.badRequest('Specify a notification id or all=true.')
+    }else if(body.all===undefined&&typeof body.id==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(body.id)){
+      const own=await db.notification.findFirst({where:{id:body.id,userId:user.id},select:{id:true}})
+      if(!own)throw errors.notFound('Notification not found in your inbox.')
+      await db.notification.updateMany({ where: { id: own.id, userId: user.id, readAt: null }, data: { readAt: new Date() } })
+    }else throw errors.badRequest('Specify one notification id or all=true.')
+    const unread=await db.notification.count({where:{userId:user.id,readAt:null}})
+    await publishNotificationRead(user.id)
+    return jsonOk({ok:true,unread},{headers:privateHeaders})
   })
 }
