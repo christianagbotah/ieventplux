@@ -6,22 +6,24 @@ import { Button } from '@/components/ui/button'
 import { api, ApiClientError } from '../api'
 import { usePortal } from '../store'
 import { navigate } from '../router'
+import {MAX_VOICE_BYTES,MAX_VOICE_DURATION_MS,voiceFileExtension,validVoiceFile,voiceTurnCurrent} from '../lib/concierge-voice-policy'
 
 interface Turn {
   role: 'user' | 'assistant'
   text: string
 }
 
-/**
- * Real-time voice conversation assistant (ASR → LLM → TTS through the backend).
- * Push-to-talk starts a turn; after the reply plays, listening auto-resumes so
- * the conversation flows hands-free. Barge-in: speaking again while audio plays stops playback.
- */
-export function VoiceAssistant() {
-  const { assistantOpen, setAssistantOpen, user } = usePortal()
+// Explicit, bounded push-to-talk only. A reply never starts another recording.
+export function VoiceAssistant(){
+ const owner=usePortal(s=>s.user?.id)
+ return owner?<Concierge key={owner} owner={owner}/>:null
+}
+function Concierge({owner}:{owner:string}){
+  const {assistantOpen,setAssistantOpen,user}=usePortal()
   const [turns, setTurns] = useState<Turn[]>([])
   const [listening, setListening] = useState(false)
   const [processing, setProcessing] = useState(false)
+  const [requesting,setRequesting]=useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [micDenied, setMicDenied] = useState(false)
@@ -37,124 +39,121 @@ export function VoiceAssistant() {
       .catch(() => { if (live) setAiAvailable(false) })
     return () => { live = false }
   }, [])
-  const conversationIdRef = useRef<string | null>(null)
-  const recorderRef = useRef<MediaRecorder | null>(null)
-  const chunksRef = useRef<Blob[]>([])
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
-
-  const stopAudio = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause()
-      audioRef.current.currentTime = 0
-    }
+  const conversationIdRef=useRef<string|null>(null)
+  const recorderRef=useRef<MediaRecorder|null>(null)
+  const streamRef=useRef<MediaStream|null>(null)
+  const audioRef=useRef<HTMLAudioElement|null>(null)
+  const scrollRef=useRef<HTMLDivElement>(null)
+  const revision=useRef(0),lock=useRef(false),permissionLock=useRef(false)
+  const controller=useRef<AbortController|null>(null)
+  const timer=useRef<ReturnType<typeof setTimeout>|null>(null)
+  const current=(rev:number)=>voiceTurnCurrent(rev,revision.current,usePortal.getState().assistantOpen,!document.hidden,owner,usePortal.getState().user?.id)
+  const releaseTracks=useCallback(()=>{
+    if(timer.current!==null){clearTimeout(timer.current);timer.current=null}
+    streamRef.current?.getTracks().forEach(t=>t.stop());streamRef.current=null
+  },[])
+  const stopAudio=useCallback(()=>{
+    const audio=audioRef.current
+    if(audio){audio.onended=null;audio.onerror=null;audio.pause();audio.removeAttribute('src');audio.load();audioRef.current=null}
     setSpeaking(false)
-  }, [])
-
-  const sendAudio = useCallback(
-    async (blob: Blob) => {
-      if (!user) {
-        setError('Sign in to talk with the concierge.')
-        return
+  },[])
+  const cancel=useCallback(()=>{
+    revision.current++;controller.current?.abort();controller.current=null;lock.current=false
+    const recorder=recorderRef.current;recorderRef.current=null
+    if(recorder){recorder.onstop=null;recorder.ondataavailable=null;recorder.onerror=null;if(recorder.state!=='inactive')try{recorder.stop()}catch{}}
+    releaseTracks();stopAudio();setListening(false);setProcessing(false);setRequesting(false)
+  },[releaseTracks,stopAudio])
+  useEffect(()=>{
+    if(!assistantOpen||aiAvailable!==true)cancel()
+  },[assistantOpen,aiAvailable,cancel])
+  useEffect(()=>{
+    const hidden=()=>{if(document.hidden)cancel()}
+    document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',cancel)
+    return()=>{cancel();document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',cancel)}
+  },[cancel])
+  const runTurn=async<T,>(send:(signal:AbortSignal)=>Promise<T>,apply:(result:T)=>void)=>{
+    if(lock.current||aiAvailable!==true||!current(revision.current))return
+    const rev=revision.current,request=new AbortController()
+    lock.current=true;controller.current=request;setProcessing(true);setError(null)
+    const timeout=window.setTimeout(()=>request.abort(),45000)
+    try{const result=await send(request.signal);if(current(rev)&&!request.signal.aborted)apply(result)}
+    catch(err){if(current(rev))setError(request.signal.aborted?'Request stopped or timed out. The server may already have received it.':err instanceof ApiClientError?err.message:'The concierge is unavailable.')}
+    finally{clearTimeout(timeout);if(controller.current===request){controller.current=null;lock.current=false;if(current(rev))setProcessing(false)}}
+  }
+  const sendAudio=(blob:Blob)=>{
+    if(!validVoiceFile(blob.type,blob.size)){setError('No supported audio recorded. Try a short recording or type instead.');return}
+    const form=new FormData()
+    form.append('audio',blob,'turn.'+voiceFileExtension(blob.type))
+    form.append('expectedUserId',owner)
+    if(conversationIdRef.current)form.append('conversationId',conversationIdRef.current)
+    const rev=revision.current
+    void runTurn(signal=>api.upload<{transcript:string;reply:string;audioBase64:string|null;audioMime:string|null;conversationId:string|null;note?:string;ttsNote?:string}>('/ai/voice',form,{signal}),result=>{
+      conversationIdRef.current=result.conversationId
+      const next:Turn[]=[]
+      if(result.transcript)next.push({role:'user',text:result.transcript})
+      if(result.reply)next.push({role:'assistant',text:result.reply})
+      setTurns(prev=>[...prev,...next])
+      if(result.note||result.ttsNote)setError(result.note||result.ttsNote||null)
+      if(result.audioBase64&&result.audioMime==='audio/wav'&&result.audioBase64.length<=12*1024*1024){
+        stopAudio()
+        const audio=new Audio('data:audio/wav;base64,'+result.audioBase64);audioRef.current=audio;setSpeaking(true)
+        const ended=()=>{if(current(rev)&&audioRef.current===audio)stopAudio()}
+        audio.onended=ended;audio.onerror=ended
+        void audio.play().catch(ended)
       }
-      setProcessing(true)
-      setError(null)
-      try {
-        const form = new FormData()
-        form.append('audio', blob, 'turn.webm')
-        if (conversationIdRef.current) form.append('conversationId', conversationIdRef.current)
-        const result = await api.post<{ transcript: string; reply: string; audioBase64: string | null; audioMime: string | null; conversationId: string | null; note?: string }>('/ai/voice', form)
-        conversationIdRef.current = result.conversationId
-        const next: Turn[] = []
-        if (result.transcript) next.push({ role: 'user', text: result.transcript })
-        if (result.reply) next.push({ role: 'assistant', text: result.reply })
-        setTurns((prev) => [...prev, ...next])
-        if (result.note) setError(result.note)
-        if (result.audioBase64) {
-          const audio = new Audio(`data:${result.audioMime ?? 'audio/mpeg'};base64,${result.audioBase64}`)
-          audioRef.current = audio
-          setSpeaking(true)
-          audio.onended = () => {
-            setSpeaking(false)
-            // Hands-free continuation: resume listening after the reply.
-            setListening(true)
-          }
-          void audio.play().catch(() => setSpeaking(false))
-        } else {
-          setListening(true)
-        }
-      } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'The concierge is unavailable right now.')
-      } finally {
-        setProcessing(false)
+    })
+  }
+  const startListening=async()=>{
+    if(permissionLock.current||lock.current||recorderRef.current||aiAvailable!==true||!current(revision.current))return
+    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){setError('Audio recording is unsupported in this browser. Type instead.');return}
+    stopAudio();setError(null);permissionLock.current=true;setRequesting(true)
+    const rev=revision.current
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true})
+      if(!current(rev)){stream.getTracks().forEach(t=>t.stop());return}
+      streamRef.current=stream
+      const supported=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(type=>MediaRecorder.isTypeSupported(type))
+      if(!supported)throw Error('Supported audio recording format unavailable.')
+      const recorder=new MediaRecorder(stream,{mimeType:supported})
+      recorderRef.current=recorder
+      const chunks:Blob[]=[];let bytes=0,discard=false
+      recorder.ondataavailable=e=>{
+        if(!current(rev)||discard)return
+        bytes+=e.data.size
+        if(bytes>MAX_VOICE_BYTES){discard=true;chunks.length=0;if(recorder.state!=='inactive')recorder.stop();return}
+        if(e.data.size)chunks.push(e.data)
       }
-    },
-    [user]
-  )
-
-  const startListening = useCallback(async () => {
-    stopAudio()
-    setError(null)
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      setMicDenied(false)
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : ''
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
-      chunksRef.current = []
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data)
+      recorder.onstop=()=>{
+        if(recorderRef.current===recorder){recorderRef.current=null;releaseTracks()}
+        if(!current(rev))return
+        setListening(false)
+        if(discard){setError('Recording exceeded the audio size limit. Please try again.');return}
+        sendAudio(new Blob(chunks,{type:recorder.mimeType}))
       }
-      recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop())
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
-        if (blob.size > 2000) void sendAudio(blob)
-        else setListening(true) // too short — keep listening
-      }
-      recorder.start(250)
-      recorderRef.current = recorder
-      setListening(true)
-    } catch {
-      setMicDenied(true)
-      setError('Microphone permission denied. You can still type to the concierge.')
-    }
-  }, [sendAudio, stopAudio])
-
-  const stopListening = useCallback((submit = true) => {
-    const recorder = recorderRef.current
-    if (recorder && recorder.state !== 'inactive') {
-      if (!submit) recorder.onstop = () => recorder.stream.getTracks().forEach((t) => t.stop())
-      recorder.stop()
-    }
+      recorder.onerror=()=>{if(current(rev)){cancel();setError('Recording failed. Try again or type instead.')}}
+      recorder.start(250);setMicDenied(false);setListening(true)
+      timer.current=setTimeout(()=>{if(recorderRef.current===recorder&&recorder.state!=='inactive')recorder.stop()},MAX_VOICE_DURATION_MS)
+    }catch(err){releaseTracks();recorderRef.current=null;if(current(rev)){setMicDenied(err instanceof DOMException&&err.name==='NotAllowedError');setError('Microphone or recording unavailable. You can still type.')}}
+    finally{permissionLock.current=false;if(current(rev))setRequesting(false)}
+  }
+  const stopListening=()=>{
+    const recorder=recorderRef.current
+    if(recorder&&recorder.state!=='inactive')recorder.stop()
     setListening(false)
-  }, [])
-
-  const sendText = useCallback(
-    async (text: string) => {
-      if (!text.trim() || !user) {
-        if (!user) setError('Sign in to chat with the concierge.')
-        return
-      }
-      setProcessing(true)
-      setError(null)
-      setTurns((prev) => [...prev, { role: 'user', text }])
-      try {
-        const result = await api.post<{ reply: string; conversationId: string }>('/ai/chat', { message: text, conversationId: conversationIdRef.current })
-        conversationIdRef.current = result.conversationId
-        setTurns((prev) => [...prev, { role: 'assistant', text: result.reply }])
-      } catch (err) {
-        setError(err instanceof ApiClientError ? err.message : 'The concierge is unavailable right now.')
-      } finally {
-        setProcessing(false)
-      }
-    },
-    [user]
-  )
+  }
+  const sendText=(text:string)=>{
+    if(!text.trim()||recorderRef.current||permissionLock.current||lock.current||!current(revision.current))return
+    stopAudio();setTextDraft('')
+    void runTurn(signal=>api.post<{reply:string;conversationId:string}>('/ai/chat',{message:text,expectedUserId:owner,conversationId:conversationIdRef.current},{signal}),result=>{
+      conversationIdRef.current=result.conversationId
+      setTurns(prev=>[...prev,{role:'user',text},{role:'assistant',text:result.reply}])
+    })
+  }
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
   }, [turns, error])
 
-  useEffect(() => () => stopAudio(), [stopAudio])
 
   // Mobile ergonomics (verified live at 390px): the floating button sat in the
   // same bottom-right band where form inputs place their right edge — a corner
@@ -226,10 +225,10 @@ export function VoiceAssistant() {
             <Sparkles className="h-4 w-4" aria-hidden />
             <div>
               <p className="text-sm font-semibold leading-none">iEventPlux Concierge</p>
-              <p className="text-[11px] opacity-80">Real-time voice · knows today&apos;s events</p>
+              <p className="text-[11px] opacity-80">Push-to-talk · public event catalogue</p>
             </div>
           </div>
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-primary-foreground hover:bg-white/15" aria-label="Close concierge" onClick={() => { stopListening(false); stopAudio(); setAssistantOpen(false) }}>
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-primary-foreground hover:bg-white/15" aria-label="Close concierge" onClick={() => { cancel();setAssistantOpen(false) }}>
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -251,7 +250,8 @@ export function VoiceAssistant() {
               {turn.text}
             </div>
           ))}
-          {processing && <div className="text-xs text-muted-foreground">Listening back to you… thinking…</div>}
+          {processing && <div className="text-xs text-muted-foreground">Processing your request…</div>}
+          {requesting&&<p className="text-xs text-muted-foreground">Waiting for microphone permission…</p>}
           {speaking && (
             <div className="flex items-center gap-2 text-xs text-primary">
               <Volume2 className="h-4 w-4 animate-pulse" aria-hidden /> Speaking reply…
@@ -267,8 +267,8 @@ export function VoiceAssistant() {
               variant={listening ? 'destructive' : 'default'}
               className="h-11 w-11 shrink-0 rounded-full ievx-press"
               aria-label={listening ? 'Stop recording and send' : 'Start voice conversation'}
-              disabled={processing && !listening}
-              onClick={() => (listening ? stopListening(true) : void startListening())}
+              disabled={requesting||processing}
+              onClick={() => (listening ? stopListening() : void startListening())}
             >
               {listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
             </Button>
@@ -279,7 +279,7 @@ export function VoiceAssistant() {
               e.preventDefault()
               if (textDraft.trim()) {
                 void sendText(textDraft)
-                setTextDraft('')
+
               }
             }}
           >
@@ -290,11 +290,13 @@ export function VoiceAssistant() {
               aria-label="Message the concierge"
               className="h-11 w-full rounded-full border border-border bg-background px-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
-            <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-full ievx-press" aria-label="Send message" disabled={!textDraft.trim()}>
+            <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-full ievx-press" aria-label="Send message" disabled={!textDraft.trim()||processing||listening||requesting}>
               <Send className="h-4 w-4" />
             </Button>
           </form>
         </div>
+        {(listening||requesting||processing||speaking)&&<div className="flex justify-center pb-2"><Button size="sm" variant="outline" onClick={cancel}>Stop / cancel</Button></div>}
+        <p className="px-3 pb-3 text-[11px] text-muted-foreground">Recording starts only when you tap the microphone, lasts at most 30 seconds, and is sent for processing when stopped. Messages and transcripts may be stored with your conversation. Cancel stops local recording or waiting; it cannot recall data already sent.</p>
         {listening && (
           <div className="flex items-center justify-center gap-1 bg-primary/5 py-1.5" aria-hidden>
             {[0, 1, 2, 3, 4, 5, 6].map((i) => (

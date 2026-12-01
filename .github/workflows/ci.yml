@@ -390,7 +390,7 @@ jobs:
         run: bun run scripts/catalogue-availability-smoke.ts
 
       - name: AI catalogue grounding policy
-        run: bun test src/server/ai/catalogue-grounding.test.ts
+        run: bun test src/server/ai/catalogue-grounding.test.ts src/portal/lib/concierge-voice-policy.test.ts
 
       - name: Following timeline HTTP privacy and follow/unfollow regression (dev seed only)
         run: bun run scripts/following-feed-smoke.ts
