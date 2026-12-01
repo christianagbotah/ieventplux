@@ -1,7 +1,12 @@
 name: Preserve verified runtime candidate
 
-# Manual promotion of previously tested public CI artifacts, not a deployment.
+# Durable promotion of verified CI artifacts, not a deployment.
+# Automatic promotion is restricted to successful same-repository main pushes.
 on:
+  workflow_run:
+    workflows: ["Source-light release artifact (CI pilot)"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       run_id:
@@ -18,16 +23,22 @@ permissions:
   contents: write
 
 concurrency:
-  group: runtime-candidate-release-${{ inputs.source_sha }}
+  group: runtime-candidate-release-${{ inputs.source_sha || github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
   preserve:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SOURCE_SHA: ${{ inputs.source_sha }}
-      ARTIFACT_RUN_ID: ${{ inputs.run_id }}
+      SOURCE_SHA: ${{ inputs.source_sha || github.event.workflow_run.head_sha }}
+      ARTIFACT_RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +59,9 @@ jobs:
             .status == "completed" and .conclusion == "success" and
             .path == ".github/workflows/release-artifact.yml"
           ' "$RUNNER_TEMP/run.json" >/dev/null
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            jq -e '.event == "push" and .head_branch == "main"' "$RUNNER_TEMP/run.json" >/dev/null
+          fi
           gh api "repos/$GITHUB_REPOSITORY/commits/$SOURCE_SHA" --jq .sha | grep -Fx "$SOURCE_SHA"
       - name: Download and independently verify every runtime component
         shell: bash
