@@ -1,3 +1,16 @@
+# Active execution checkpoint — 2026-12-01
+
+## 2026-12-01 — Consolidated UX delivery evidence
+
+- [x] Source refinement coverage: 81/81 native/web routes; PRs 320–327 and their integrated revision `dbf46836f597cfdfea93c3d2ae2a9d5013001f15`.
+- [x] Main [CI](https://github.com/christianagbotah/ieventplux/actions/runs/46751802548) and [runtime artifact build](https://github.com/christianagbotah/ieventplux/actions/runs/46751802530) passed. Exact web, worker and realtime packages checksum-verified and activated; read-only production smoke passed (health, database, public discovery, OpenAPI, production payment simulator denied). No schema migration or real payment activation.
+- [x] Matching [Android QA APK](https://github.com/christianagbotah/ieventplux/releases/tag/android-qa-dbf4683) published by [run 46753328617](https://github.com/christianagbotah/ieventplux/actions/runs/46753328617); live update endpoint advertises the same revision. This is a test-signed QA build, not a Google Play release.
+- [ ] Per-route representative visual and interaction evidence, physical Android/iOS device acceptance, accessibility, camera/mic/call/push verification, and signed store release certification remain open. Source coverage and combined delivery do not certify individual routes or the full commercial launch.
+- [ ] Runtime retention reconciliation: previous active service versions preserved for rollback; validate exact active/rollback manifest and recoverability before any destructive cleanup.
+
+
+Continue unresolved financial, identity, marketplace and device acceptance gates in the module order. The historical checkpoints below are retained.
+
 # Active execution checkpoint — 2026-11-30
 This dated checkpoint supersedes stale delivery-status descriptions below without erasing historical evidence. The private operational backlog tracks the complete 18-module task matrix. Engineering, staging release, device acceptance and provider certification are separate gates.
 
