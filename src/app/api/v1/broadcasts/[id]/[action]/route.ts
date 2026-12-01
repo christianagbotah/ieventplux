@@ -94,6 +94,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     const { id, action } = await ctx.params
     const user = await requireUser()
     const body = await readJson<Record<string, unknown>>(req).catch(() => ({}) as Record<string, unknown>)
+    if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh the studio.')
 
     if (action === 'play') {
       await rateLimit(req, 'playback', 30, 60_000)
@@ -138,25 +139,25 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const result = await startBroadcast(id, user.id)
       const { audit } = await import('@/server/audit')
       await audit({ actorUserId: user.id, actorLabel: user.email, action: 'broadcast.start', entityType: 'LiveBroadcast', entityId: id })
-      return jsonOk({ ...result, simulated: env.videoProvider === 'simulator', note: env.videoProvider === 'simulator' ? 'Synthetic delivery active (no Cloudflare Stream credentials). Entitlements fully enforced.' : undefined })
+      return jsonOk({ ...result, simulated: env.videoProvider === 'simulator', note:'Simulated session started. No real video is being delivered.' },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'end') {
       await requireBroadcastManage(id, user.id)
-      const result = await endBroadcast(id)
+      const result = await endBroadcast(id,user.id)
       const { audit } = await import('@/server/audit')
       await audit({ actorUserId: user.id, actorLabel: user.email, action: 'broadcast.end', entityType: 'LiveBroadcast', entityId: id })
-      return jsonOk({ ...result, note: 'Broadcast ended. The replay is available immediately for entitled viewers.' })
+      return jsonOk({ ...result, note: 'Simulated session ended. Synthetic replay only.' },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'rotate-key') {
       await requireBroadcastManage(id, user.id)
       const broadcast = await db.liveBroadcast.findUnique({ where: { id } })
       if (!broadcast) throw errors.notFound('Broadcast not found.')
-      const rotated = await rotateStreamKey(id)
+      const rotated = await rotateStreamKey(id,user.id)
       const { audit } = await import('@/server/audit')
       await audit({ actorUserId: user.id, actorLabel: user.email, action: 'broadcast.rotate_key', entityType: 'LiveBroadcast', entityId: id })
-      return jsonOk({ ingestUrl: rotated.ingestUrl, streamKey: rotated.streamKey, note: 'Previous key revoked. Update OBS/vMix before your next broadcast.' })
+      return jsonOk({...rotated,note:'Previous simulated key replaced. No real ingest connection.'},{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'chat-moderate') {

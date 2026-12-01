@@ -3,6 +3,9 @@ import { errors } from '../api'
 import { playbackToken, streamKey } from '../ids'
 import { sha256 } from '../auth'
 import { env } from '../env'
+import {Prisma} from '@prisma/client'
+import {orgCan} from '../permissions'
+import {canStartBroadcast} from '../broadcast-studio-policy'
 import {requireReadableBroadcast,currentViewerAccess} from '../broadcast-read-access'
 import {liveOrReplay} from '../broadcast-read-policy'
 
@@ -126,63 +129,57 @@ export async function resolveEntitlement(broadcast: { id: string; eventId: strin
   return null
 }
 
-export async function rotateStreamKey(broadcastId: string) {
-  const key = streamKey()
-  const ingestUrl =
-    env.videoProvider === 'cloudflare-stream'
-      ? `rtmp://live.cloudflare.com:443/live/${env.cfStream.accountId}` // verify input URI against current CF docs at integration time
-      : `rtmp://simulated.local:1935/live`
-  await db.liveBroadcast.update({
-    where: { id: broadcastId },
-    data: { ingestUrl, streamKeyId: `key-${Date.now()}`, streamKeyHash: sha256(key) },
-  })
-  return { ingestUrl, streamKey: key } // returned once to the organizer, never to attendees
+// The real provider lifecycle is not implemented. Never issue pretend live
+// ingest credentials or claim a provider recording exists.
+function simulatorOnly(){if(env.videoProvider!=='simulator')throw errors.unavailable('VIDEO_DELIVERY_UNAVAILABLE','Real streaming lifecycle is not verified yet.')}
+async function studioTransaction<T>(fn:(tx:Prisma.TransactionClient)=>Promise<T>){
+ try{return await db.$transaction(fn,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}
+ catch(e){if(e&&typeof e==='object'&&'code'in e&&String(e.code)==='P2034')throw errors.conflict('Broadcast changed. Refresh the studio.');throw e}
 }
-
-export async function startBroadcast(broadcastId: string, userId: string) {
-  const broadcast = await db.liveBroadcast.findUnique({ where: { id: broadcastId }, include: { event: true } })
-  if (!broadcast) throw errors.notFound('Broadcast not found.')
-  if (broadcast.status === 'LIVE') throw errors.conflict('Already live.')
-  const result = await rotateStreamKey(broadcastId)
-  await db.liveBroadcast.update({ where: { id: broadcastId }, data: { status: 'LIVE', startedAt: new Date() } })
-  await db.event.update({ where: { id: broadcast.eventId }, data: { status: 'LIVE' } })
-  // Notify entitled/following users.
-  const followers = await db.follow.findMany({ where: { orgId: broadcast.event.orgId }, select: { followerId: true } })
-  const { notifyUser } = await import('./notify')
-  for (const f of followers.slice(0, 500)) {
-    await notifyUser({
-      userId: f.followerId,
-      type: 'LIVE_STARTED',
-      title: `${broadcast.event.title} is live now`,
-      body: 'The broadcast has started. Join the stream.',
-      link: `#/broadcast/${broadcast.id}`,
-    }).catch(() => {})
-  }
-  return { ingestUrl: result.ingestUrl, streamKey: result.streamKey, simulated: env.videoProvider === 'simulator' }
+async function studioRow(tx:Prisma.TransactionClient,broadcastId:string,userId:string){
+ const row=await tx.liveBroadcast.findUnique({where:{id:broadcastId},include:{event:{include:{org:{select:{status:true,deletedAt:true}}}}}})
+ if(!row||row.event.deletedAt||row.event.org.deletedAt)throw errors.notFound('Broadcast not found.')
+ const member=await tx.membership.findFirst({where:{orgId:row.event.orgId,userId,acceptedAt:{not:null}},select:{role:true}})
+ if(!member||!orgCan(member.role,'broadcast:manage'))throw errors.forbidden('Broadcast management requires an accepted organizer role.')
+ return row
 }
-
-export async function endBroadcast(broadcastId: string) {
-  const broadcast = await db.liveBroadcast.findUnique({ where: { id: broadcastId } })
-  if (!broadcast || broadcast.status !== 'LIVE') throw errors.conflict('Broadcast is not live.')
-  const endedAt = new Date()
-  const minutes = broadcast.startedAt ? Math.max(1, Math.round((endedAt.getTime() - broadcast.startedAt.getTime()) / 60000)) : 0
-  await db.liveBroadcast.update({
-    where: { id: broadcastId },
-    data: {
-      status: 'ENDED',
-      endedAt,
-      minutesUsed: minutes,
-      recordingStatus: 'AVAILABLE',
-      // Under the simulator the "recording" is the labelled synthetic renderer;
-      // with Cloudflare Stream configured this is where the direct-upload/DVR
-      // integration would persist the real HLS replay URL (external blocker:
-      // CF credentials — see docs/PROVIDER_CAPABILITIES.md).
-      recordingUrl: env.videoProvider === 'simulator' ? `simulated://replay/${broadcastId}` : broadcast.recordingUrl,
-    },
-  })
-  await db.event.update({ where: { id: broadcast.eventId }, data: { status: 'ENDED' } })
-  await db.playbackSession.updateMany({ where: { broadcastId, revokedAt: null }, data: { revokedAt: endedAt } })
-  return { minutes }
+export async function rotateStreamKey(broadcastId:string,userId:string){
+ simulatorOnly()
+ return studioTransaction(async tx=>{
+  const row=await studioRow(tx,broadcastId,userId)
+  if(row.status!=='LIVE'||row.event.org.status!=='ACTIVE'||!['PUBLISHED','LIVE'].includes(row.event.status))throw errors.conflict('Only an active simulated broadcast can rotate its test key.')
+  const key=streamKey(),ingestUrl='rtmp://simulated.local:1935/live'
+  const result=await tx.liveBroadcast.updateMany({where:{id:row.id,status:'LIVE'},data:{ingestUrl,streamKeyId:'key-'+Date.now(),streamKeyHash:sha256(key)}})
+  if(result.count!==1)throw errors.conflict('Broadcast changed.')
+  return {id:row.id,status:'LIVE',simulated:true,ingestUrl,streamKey:key}
+ })
+}
+export async function startBroadcast(broadcastId:string,userId:string){
+ simulatorOnly()
+ return studioTransaction(async tx=>{
+  const row=await studioRow(tx,broadcastId,userId)
+  if(row.event.org.status!=='ACTIVE'||!canStartBroadcast(row.event.status,row.status,env.videoProvider))throw errors.conflict('Only scheduled broadcasts on published active events can start a simulated session.')
+  const key=streamKey(),ingestUrl='rtmp://simulated.local:1935/live'
+  const result=await tx.liveBroadcast.updateMany({where:{id:row.id,status:'SCHEDULED'},data:{status:'LIVE',startedAt:new Date(),ingestUrl,streamKeyId:'key-'+Date.now(),streamKeyHash:sha256(key)}})
+  if(result.count!==1)throw errors.conflict('Broadcast changed.')
+  // No public fanout for synthetic media. Starting a test preview is not
+  // evidence that the event itself is live or that a stream is delivered.
+  return {id:row.id,status:'LIVE',ingestUrl,streamKey:key,simulated:true}
+ })
+}
+export async function endBroadcast(broadcastId:string,userId:string){
+ simulatorOnly()
+ return studioTransaction(async tx=>{
+  const row=await studioRow(tx,broadcastId,userId)
+  if(row.status!=='LIVE')throw errors.conflict('Broadcast is not live.')
+  const endedAt=new Date()
+  const minutes=row.startedAt?Math.max(1,Math.round((endedAt.getTime()-row.startedAt.getTime())/60000)):0
+  const result=await tx.liveBroadcast.updateMany({where:{id:row.id,status:'LIVE'},data:{status:'ENDED',endedAt,minutesUsed:minutes,recordingStatus:'AVAILABLE',recordingUrl:'simulated://replay/'+row.id,streamKeyHash:null,streamKeyId:null,ingestUrl:null}})
+  if(result.count!==1)throw errors.conflict('Broadcast changed.')
+  await tx.playbackSession.updateMany({where:{broadcastId,revokedAt:null},data:{revokedAt:endedAt}})
+  // Ending this broadcast must not cancel an in-person event or another stream.
+  return {id:row.id,status:'ENDED',minutes,recordingStatus:'AVAILABLE',simulated:true}
+ })
 }
 
 // ── Chat moderation ──────────────────────────────────────────────────────────

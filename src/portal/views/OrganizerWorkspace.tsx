@@ -1,4 +1,6 @@
 'use client'
+import {useConfirm} from '@/components/ui/confirm-dialog-provider'
+import {cediPrice,validCapacity,studioAck,canScheduleBroadcast} from '@/server/broadcast-studio-policy'
 import {selectWorkspaceOrg} from '../lib/workspace-org-selection'
 import {OrganizationSettlementSettings} from '../components/OrganizationSettlementSettings'
 
@@ -133,7 +135,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
   const visibleNav = NAV.filter((item) => {
     if (['insights', 'finance'].includes(item.key) && !canViewReports) return false
     if (item.key === 'growth' && !canViewGrowth) return false
-    if (['meetings', 'creator-media'].includes(item.key) && !canManageEvents) return false
+    if (['studio','meetings', 'creator-media'].includes(item.key) && !canManageEvents) return false
     return true
   })
 
@@ -249,7 +251,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
           {section === 'events' && <EventsManager orgId={activeOrg.orgId} role={activeOrg.role} autoNew={route.query.get('new') === '1'} />}
           {section === 'orders' && <OrdersView orgId={activeOrg.orgId} initialEventId={route.query.get('eventId') ?? ''} />}
           {section === 'attendees' && <AttendeesView orgId={activeOrg.orgId} initialEventId={route.query.get('eventId') ?? ''} />}
-          {section === 'studio' && <StudioView orgId={activeOrg.orgId} />}
+          {section === 'studio' && (canManageEvents?<StudioView key={user.id+':'+activeOrg.orgId} orgId={activeOrg.orgId} owner={user.id}/>:<RoleRestricted/>)}
           {section === 'creator-media' && (canManageEvents ? <CreatorClipsStudio orgId={activeOrg.orgId} /> : <RoleRestricted />)}
           {section === 'meetings' && (canManageEvents ? <GroupMeetingsManager orgId={activeOrg.orgId} /> : <RoleRestricted />)}
           {section === 'live' && <LiveRoomView orgId={activeOrg.orgId} />}
@@ -2400,115 +2402,112 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
 
 // ── Streaming studio ────────────────────────────────────────────────────────
 
-function StudioView({ orgId }: { orgId: string }) {
+function StudioView({orgId,owner}:{orgId:string;owner:string}) {
   const { toast } = useToast()
   const [broadcasts, setBroadcasts] = useState<{ id: string; title: string; status: string; accessPolicy: string; accessLabel?: string; event: { title: string } }[] | null>(null)
   const [events, setEvents] = useState<OrgEvent[]>([])
   const [newB, setNewB] = useState({ eventId: '', title: '', accessPolicy: 'FREE', price: '50.00', replayPrice: '', capacity: '500' })
-  const [ingest, setIngest] = useState<{ url: string; key: string } | null>(null)
+  const [ingest, setIngest] = useState<{id:string;url: string; key: string } | null>(null)
+  const confirm=useConfirm(),active=useRef(false),lock=useRef(false),cameraRevision=useRef(0),loadRevision=useRef(0),cameraLock=useRef(false)
+  const [busy,setBusy]=useState(false),[cameraBusy,setCameraBusy]=useState(false),[error,setError]=useState('')
+  const current=()=>active.current&&usePortal.getState().user?.id===owner
   const [cameraOn, setCameraOn] = useState(false)
   const [health, setHealth] = useState<{ resolution?: string; fps?: number; label?: string } | null>(null)
   const [moderatingId, setModeratingId] = useState<string | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
 
-  const load = useCallback(async () => {
-    const data = await api.get<{ items: { id: string; title: string; status: string; accessPolicy: string; event: { title: string } }[] }>(`/broadcasts?mine=1&orgId=${orgId}`).catch(() => ({ items: [] }))
-    setBroadcasts(data.items)
-    const evts = await api.get<{ items: OrgEvent[] }>(`/events?mine=1&orgId=${orgId}&pageSize=50`).catch(() => ({ items: [] }))
-    setEvents(evts.items)
-  }, [orgId])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  const startCamera = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 960, height: 540 }, audio: true })
-      streamRef.current = stream
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        await videoRef.current.play()
-        const track = stream.getVideoTracks()[0]
-        const settings = track.getSettings()
-        setHealth({ resolution: `${settings.width}×${settings.height}`, fps: settings.frameRate, label: track.label.slice(0, 40) })
-      }
+  const load=useCallback(async()=>{
+    const rev=++loadRevision.current
+    try{
+      const [data,evts]=await Promise.all([
+        api.get<{items:NonNullable<typeof broadcasts>}>(`/broadcasts?mine=1&orgId=${encodeURIComponent(orgId)}`),
+        api.get<{items:OrgEvent[]}>(`/events?mine=1&orgId=${encodeURIComponent(orgId)}&pageSize=50`)
+      ])
+      if(!current()||rev!==loadRevision.current)return false
+      setBroadcasts(data.items);setEvents(evts.items.filter(e=>canScheduleBroadcast(e.status)));setError('');return true
+    }catch(e){if(current()&&rev===loadRevision.current){setBroadcasts([]);setEvents([]);setError(e instanceof Error?e.message:'Studio unavailable.')}return false}
+  },[orgId,owner])
+  const releaseCamera=()=>{cameraRevision.current++;streamRef.current?.getTracks().forEach(t=>t.stop());streamRef.current=null;if(videoRef.current)videoRef.current.srcObject=null}
+  const stopCamera=()=>{releaseCamera();setCameraOn(false);setHealth(null)}
+  useEffect(()=>{
+    active.current=true;void load()
+    const hide=()=>{if(document.hidden){stopCamera();setIngest(null)}}
+    const leave=()=>{releaseCamera();setIngest(null)}
+    document.addEventListener('visibilitychange',hide);window.addEventListener('pagehide',leave)
+    return()=>{active.current=false;loadRevision.current++;releaseCamera();document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',leave)}
+  },[load])
+  const startCamera=async()=>{
+    if(cameraLock.current||!current()||document.hidden)return
+    cameraLock.current=true;setCameraBusy(true);const rev=++cameraRevision.current
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:{width:960,height:540},audio:false})
+      if(!current()||document.hidden||rev!==cameraRevision.current){stream.getTracks().forEach(t=>t.stop());return}
+      streamRef.current=stream
+      if(!videoRef.current)throw Error('Camera preview unavailable.')
+      videoRef.current.srcObject=stream;await videoRef.current.play()
+      if(!current()||rev!==cameraRevision.current||document.hidden){releaseCamera();return}
+      const track=stream.getVideoTracks()[0];if(!track)throw Error('No camera track.')
+      const settings=track.getSettings()
+      setHealth({resolution:settings.width&&settings.height?settings.width+'×'+settings.height:'Unknown resolution',fps:settings.frameRate,label:track.label.slice(0,40)})
       setCameraOn(true)
-    } catch {
-      toast({ title: 'Camera unavailable', description: 'Permission denied or no camera — OBS/vMix ingest still works.', variant: 'destructive' })
-    }
+    }catch(e){releaseCamera();if(current()){setCameraOn(false);setHealth(null);toast({title:'Camera preview unavailable',description:e instanceof Error?e.message:'Camera permission denied.',variant:'destructive'})}}
+    finally{cameraLock.current=false;if(current())setCameraBusy(false)}
   }
-
-  const stopCamera = () => {
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    streamRef.current = null
-    setCameraOn(false)
-    setHealth(null)
+  const paid=newB.accessPolicy==='PAID',price=paid?cediPrice(newB.price):null,replayPrice=paid&&newB.replayPrice.trim()?cediPrice(newB.replayPrice):null
+  const capacity=/^\d{2,5}$/.test(newB.capacity)?Number(newB.capacity):NaN
+  const validSchedule=!!newB.title.trim()&&events.some(e=>e.id===newB.eventId)&&validCapacity(capacity)&&(!paid||(price!==null&&(!newB.replayPrice.trim()||replayPrice!==null)))
+  const run=async(fn:()=>Promise<void>)=>{
+    if(lock.current||!current())return
+    lock.current=true;setBusy(true);setError('')
+    try{await fn()}catch(e){if(current())setError(e instanceof Error?e.message:'Studio action failed.')}finally{lock.current=false;if(current())setBusy(false)}
   }
-
-  const createBroadcast = async () => {
-    if (!newB.eventId || !newB.title.trim()) return
-    try {
-      await api.post('/broadcasts', {
-        eventId: newB.eventId,
-        title: newB.title,
-        accessPolicy: newB.accessPolicy,
-        priceMinor: newB.accessPolicy === 'PAID' ? moneyFromCedis(Number(newB.price)) : undefined,
-        replayPriceMinor:
-          newB.accessPolicy === 'PAID' && newB.replayPrice.trim() !== '' ? moneyFromCedis(Number(newB.replayPrice)) : undefined,
-        viewerCapacity: Math.max(50, Math.min(20000, Math.round(Number(newB.capacity) || 500))),
-      })
-      toast({ title: 'Broadcast scheduled' })
-      await load()
-    } catch (err) {
-      toast({ title: 'Could not schedule', description: err instanceof ApiClientError ? err.message : undefined, variant: 'destructive' })
-    }
-  }
-
-  const goLive = async (id: string) => {
-    try {
-      const result = await api.post<{ ingestUrl: string; streamKey: string; simulated: boolean; note?: string }>(`/broadcasts/${id}/start`)
-      setIngest({ url: result.ingestUrl, key: result.streamKey })
-      toast({ title: 'You are LIVE', description: result.note ?? 'Ingest key issued — it is never shown to attendees.' })
-      await load()
-    } catch (err) {
-      toast({ title: 'Could not go live', description: err instanceof ApiClientError ? err.message : undefined, variant: 'destructive' })
-    }
-  }
-
-  const endLive = async (id: string) => {
-    await api.post(`/broadcasts/${id}/end`).catch(() => {})
-    toast({ title: 'Broadcast ended', description: 'The replay is available immediately for entitled viewers.' })
-    setModeratingId((m) => (m === id ? null : m))
-    await load()
-  }
-
-  const rotateKey = async (id: string) => {
-    const result = await api.post<{ ingestUrl: string; streamKey: string; note: string }>(`/broadcasts/${id}/rotate-key`).catch(() => null)
-    if (result) {
-      setIngest({ url: result.ingestUrl, key: result.streamKey })
-      toast({ title: 'Stream key rotated', description: result.note })
-    }
-  }
+  const createBroadcast=()=>run(async()=>{
+    if(!validSchedule)return
+    const result=await api.post<{broadcast:{id:string;eventId:string;status:string}}>('/broadcasts',{expectedUserId:owner,eventId:newB.eventId,title:newB.title,accessPolicy:newB.accessPolicy,priceMinor:price??undefined,replayPriceMinor:replayPrice??undefined,viewerCapacity:capacity})
+    if(!result.broadcast.id||result.broadcast.eventId!==newB.eventId||result.broadcast.status!=='SCHEDULED')throw Error('Schedule not confirmed. Refresh the studio.')
+    if(current()){setNewB(b=>({...b,title:''}));toast({title:'Broadcast scheduled',description:'No actual video or payment has been started.'});await load()}
+  })
+  const goLive=(id:string)=>run(async()=>{
+    if(!broadcasts?.some(b=>b.id===id&&b.status==='SCHEDULED'))return
+    if(!await confirm({title:'Start simulated session?',description:'This is a test broadcast preview, not a real public video transmission. No actual stream will be delivered.',confirmLabel:'Start preview'})||!current())return
+    const result=await api.post<{id:string;status:string;simulated:boolean;ingestUrl:string;streamKey:string}>(`/broadcasts/${id}/start`,{expectedUserId:owner})
+    if(!studioAck(result,id,'LIVE')||!result.ingestUrl||!result.streamKey)throw Error('Session start not confirmed.')
+    if(current()){setIngest(document.hidden?null:{id,url:result.ingestUrl,key:result.streamKey});toast({title:'Simulated session started'});await load()}
+  })
+  const endLive=(id:string)=>run(async()=>{
+    if(!broadcasts?.some(b=>b.id===id&&b.status==='LIVE'))return
+    if(!await confirm({title:'End simulated session?',description:'The viewing sessions will expire and the simulated replay will become available. This does not end the event itself.',confirmLabel:'End session',tone:'warning'})||!current())return
+    const result=await api.post<unknown>(`/broadcasts/${id}/end`,{expectedUserId:owner})
+    if(!studioAck(result,id,'ENDED'))throw Error('End not confirmed. Refresh the studio.')
+    if(current()){setIngest(v=>v?.id===id?null:v);setModeratingId(v=>v===id?null:v);toast({title:'Simulated session ended',description:'Synthetic replay only.'});await load()}
+  })
+  const rotateKey=(id:string)=>run(async()=>{
+    if(!broadcasts?.some(b=>b.id===id&&b.status==='LIVE'))return
+    if(!await confirm({title:'Replace simulated key?',description:'The previous test key will be replaced. Real video ingest is not available.',confirmLabel:'Replace test key',tone:'warning'})||!current())return
+    const result=await api.post<{id:string;status:string;simulated:boolean;ingestUrl:string;streamKey:string}>(`/broadcasts/${id}/rotate-key`,{expectedUserId:owner})
+    if(!studioAck(result,id,'LIVE')||!result.ingestUrl||!result.streamKey)throw Error('Key replacement not confirmed.')
+    if(current()){setIngest(document.hidden?null:{id,url:result.ingestUrl,key:result.streamKey});toast({title:'Simulated key replaced'})}
+  })
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="efx-animated-gradient-text iefx-page-title font-extrabold">Streaming Studio</h1>
-        <p className="text-sm text-muted-foreground">Phone camera or OBS/vMix ingest · entitlement-protected playback.</p>
+        <p className="text-sm text-muted-foreground">Local camera preview and simulated broadcast scheduling. Real video delivery remains unavailable.</p>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={busy} onClick={()=>void load()}>Refresh studio</Button>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}</div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="rounded-2xl">
-          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Camera className="h-4 w-4 text-primary" /> Phone camera broadcast</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Camera className="h-4 w-4 text-primary" /> Local camera preview</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div className="overflow-hidden rounded-xl bg-black">
               <video ref={videoRef} className="aspect-video w-full object-cover" muted playsInline aria-label="Camera preview" />
             </div>
             <div className="flex gap-2">
               {!cameraOn ? (
-                <Button className="rounded-full ievx-press" onClick={() => void startCamera()}><Camera className="mr-1.5 h-4 w-4" /> Open camera</Button>
+                <Button className="rounded-full ievx-press" disabled={cameraBusy} onClick={() => void startCamera()}><Camera className="mr-1.5 h-4 w-4" /> Open camera</Button>
               ) : (
                 <Button variant="destructive" className="rounded-full" onClick={stopCamera}><Square className="mr-1.5 h-4 w-4" /> Stop camera</Button>
               )}
@@ -2516,32 +2515,31 @@ function StudioView({ orgId }: { orgId: string }) {
             {health && (
               <div className="rounded-xl bg-secondary/60 p-3 text-xs text-muted-foreground">
                 <p className="font-semibold text-foreground">Input health</p>
-                <p>{health.label} · {health.resolution} @ {Math.round(health.fps ?? 0)}fps · connection OK</p>
+                <p>{health.label} · {health.resolution} @ {Math.round(health.fps ?? 0)}fps · local preview</p>
               </div>
             )}
             <p className="text-[11px] text-muted-foreground">
-              Camera publishing requires the native mobile app with RTMP integration for live relay — the web studio verifies input health
-              and manages entitlements. Web preview alone is not a live uplink (documented honestly in the handoff).
+              This camera preview stays on this device. Microphone access is not requested. Neither browser nor native video publishing is verified yet.
             </p>
           </CardContent>
         </Card>
 
         <Card className="rounded-2xl">
-          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><KeyRound className="h-4 w-4 text-primary" /> External encoder (OBS / vMix)</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><KeyRound className="h-4 w-4 text-primary" /> Simulated encoder settings</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {ingest ? (
               <div className="space-y-2 rounded-xl bg-secondary/60 p-3 text-sm">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Private ingest — never share with attendees</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Private test settings — do not share</p>
                 <p className="break-all"><span className="text-muted-foreground">URL:</span> <span className="font-mono text-xs">{ingest.url}</span></p>
                 <p className="break-all"><span className="text-muted-foreground">Key:</span> <span className="font-mono text-xs">{ingest.key}</span></p>
-                <p className="text-[11px] text-amber-700">Synthetic ingest (no Cloudflare Stream credentials configured). Rotate keys anytime; old keys are revoked.</p>
+                <p className="text-[11px] text-amber-700">Simulated test key only. It cannot connect to a real encoder.</p><Button variant="outline" size="sm" onClick={()=>setIngest(null)}>Hide test key</Button>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">Go live on a broadcast below to receive your private ingest URL and key.</p>
+              <p className="text-sm text-muted-foreground">Start a simulated session below to receive test settings.</p>
             )}
             <div className="rounded-xl border border-border/60 p-3 text-xs text-muted-foreground">
               <p className="font-semibold text-foreground">Usage policy</p>
-              <p>Free viewer streams still carry delivery costs — minutes count against your plan allowance. Quotas and alerts are enforced on the backend.</p>
+              <p>No real video transmission, plan consumption or paid viewing is certified by this simulator.</p>
             </div>
           </CardContent>
         </Card>
@@ -2568,10 +2566,10 @@ function StudioView({ orgId }: { orgId: string }) {
             <Input value={newB.replayPrice} onChange={(e) => setNewB((s) => ({ ...s, replayPrice: e.target.value }))} placeholder="Replay ₵" inputMode="decimal" aria-label="Replay price (blank = same as pass)" />
           )}
           <Input value={newB.capacity} onChange={(e) => setNewB((s) => ({ ...s, capacity: e.target.value }))} placeholder="500" inputMode="numeric" aria-label="Viewer capacity (50–20000)" className="md:col-span-2" />
-          <Button className="rounded-full" disabled={!newB.eventId || !newB.title.trim()} onClick={() => void createBroadcast()}>Schedule</Button>
+          <Button className="rounded-full" disabled={busy||!validSchedule} onClick={() => void createBroadcast()}>Schedule</Button>
         </CardContent>
         <p className="px-6 pb-4 text-[11px] text-muted-foreground">
-          Capacity enforces distinct live viewers (heartbeat-fresh sessions); replays are on-demand and uncapped. A blank replay price means the replay follows the same pass/ticket rules as the live room.
+          Enter whole capacity 50–20,000. Paid metadata starts at ₵1.00; blank replay price uses the pass price. Actual payment and streaming remain gated. Capacity under concurrent load is not yet certified.
         </p>
       </Card>
 
@@ -2585,18 +2583,18 @@ function StudioView({ orgId }: { orgId: string }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate font-semibold">{b.title}</p>
-                    <Badge variant={b.status === 'LIVE' ? 'destructive' : 'secondary'} className="capitalize text-[10px]">{humanize(b.status)}</Badge>
+                    <Badge variant={b.status === 'LIVE' ? 'destructive' : 'secondary'} className="capitalize text-[10px]">{b.status==='LIVE'?'Simulated session':humanize(b.status)}</Badge>
                     <Badge variant="outline" className="text-[10px] capitalize">{humanize(b.accessPolicy)}</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">{b.event.title}</p>
                 </div>
                 <div className="flex gap-1.5">
-                  {b.status === 'SCHEDULED' && <Button size="sm" className="rounded-full ievx-press" onClick={() => void goLive(b.id)}><Play className="mr-1 h-3.5 w-3.5" /> Go live</Button>}
+                  {b.status === 'SCHEDULED' && <Button size="sm" className="rounded-full ievx-press" disabled={busy} onClick={() => void goLive(b.id)}><Play className="mr-1 h-3.5 w-3.5" /> Start preview</Button>}
                   {b.status === 'LIVE' && (
                     <>
                       <Button size="sm" variant="outline" className="rounded-full" onClick={() => setModeratingId((m) => (m === b.id ? null : b.id))}><MessageSquare className="mr-1 h-3.5 w-3.5" /> Chat</Button>
-                      <Button size="sm" variant="outline" className="rounded-full" onClick={() => void rotateKey(b.id)}><KeyRound className="mr-1 h-3.5 w-3.5" /> Rotate key</Button>
-                      <Button size="sm" variant="destructive" className="rounded-full" onClick={() => void endLive(b.id)}><Square className="mr-1 h-3.5 w-3.5" /> End</Button>
+                      <Button size="sm" variant="outline" className="rounded-full" disabled={busy} onClick={() => void rotateKey(b.id)}><KeyRound className="mr-1 h-3.5 w-3.5" /> Replace key</Button>
+                      <Button size="sm" variant="destructive" className="rounded-full" disabled={busy} onClick={() => void endLive(b.id)}><Square className="mr-1 h-3.5 w-3.5" /> End</Button>
                     </>
                   )}
                   <Button size="sm" variant="outline" className="rounded-full" onClick={() => navigate(`/broadcast/${b.id}`)}>Preview</Button>
