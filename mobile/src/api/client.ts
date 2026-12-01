@@ -843,6 +843,7 @@ export const api = {
     logout: () => request<{ ok: boolean }>('POST', '/auth/logout'),
   },
   discovery: {
+    plan:(input:import('../lib/native-planner').PlannerInput,signal?:AbortSignal)=>request<import('../lib/native-planner').PlannerResult>('POST','/ai/planner',input,signal),
     compare: (ids:string[],signal?:AbortSignal)=>request<{items:NativeCompareEvent[]}>('GET','/discovery/compare?ids='+encodeURIComponent(ids.join(',')),undefined,signal),
     compareSearch: (q:string,signal?:AbortSignal)=>request<{items:DiscoveryEventCard[];total:number}>('GET','/events?'+new URLSearchParams({q,pageSize:'24'}).toString(),undefined,signal),
     live: (signal?:AbortSignal) => request<{live:import('../lib/live-directory').DirectoryBroadcast[];replays:import('../lib/live-directory').DirectoryBroadcast[]}>('GET','/discovery/live',undefined,signal),

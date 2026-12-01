@@ -60,6 +60,7 @@ import CreatorReviewScreen from './src/screens/CreatorReviewScreen'
 import OrganizerStudioScreen from './src/screens/OrganizerStudioScreen'
 import CreateOrganizerScreen from './src/screens/CreateOrganizerScreen'
 import EventEditorScreen from './src/screens/EventEditorScreen'
+import EventPlannerScreen from './src/screens/EventPlannerScreen'
 import EventCompareScreen from './src/screens/EventCompareScreen'
 import EventDetailScreen from './src/screens/EventDetailScreen'
 import MyTicketsScreen from './src/screens/MyTicketsScreen'
@@ -145,6 +146,7 @@ const AdaptiveMyTickets=withDarkSurface(MyTicketsScreen)
 
 const AdaptivePersonalMeetings=withDarkSurface(PersonalMeetingsScreen)
 const AdaptiveMeetingAccess=withDarkSurface(MeetingAccessScreen)
+const AdaptiveEventPlanner=withDarkSurface(EventPlannerScreen)
 const AdaptiveEventCompare=withDarkSurface(EventCompareScreen)
 const AdaptiveEventDetail=withDarkSurface(EventDetailScreen)
 const AdaptiveCreatorReview=withDarkSurface(CreatorReviewScreen)
@@ -234,6 +236,7 @@ function AppRoutes() {
       <Stack.Screen name="OrganizerStudio" component={AdaptiveOrganizerStudio} options={{ title: 'Organizer Studio' }} />
       <Stack.Screen name="CreateOrganizer" component={AdaptiveCreateOrganizer} options={{ title: 'Create organizer profile' }} />
       <Stack.Screen name="EventEditor" component={AdaptiveEventEditor} options={{ title: 'Event editor' }} />
+      <Stack.Screen name="EventPlanner" component={AdaptiveEventPlanner} options={{title:"Plan events"}}/>
       <Stack.Screen name="EventCompare" component={AdaptiveEventCompare} options={{title:"Compare events"}}/>
       <Stack.Screen name="EventDetail" component={AdaptiveEventDetail} options={{ title: 'Event' }} />
       <Stack.Screen name="MyTickets" component={AdaptiveMyTickets} options={{ title: 'My tickets' }} />

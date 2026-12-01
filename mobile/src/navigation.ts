@@ -11,6 +11,7 @@ export type RootStackParamList = {
   PersonalMeetings: {meetingId?:string}|undefined
   Discover: undefined
   EventCompare: undefined
+  EventPlanner: undefined
   Jobs: {id?:string}|undefined
   JobStudio: undefined
   LiveHub: undefined
