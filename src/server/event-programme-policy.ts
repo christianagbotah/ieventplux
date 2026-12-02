@@ -1,3 +1,4 @@
+import {speakerPortfolioPayload} from './speaker-portfolio-policy'
 /** Event lineup and souvenir catalog rules. All public-facing programme details
  * come from organizer-provided facts. No speakers, appearances, products or
  * merchandise availability may be inferred by a generative model. */
@@ -34,8 +35,10 @@ export function contributorPayload(input: Record<string, unknown>) {
   if (photoUrl && !/^\/uploads\/[a-f\d-]+\.(jpg|png|webp)$|^https:\/\/[a-z\d.-]+(?:\/[^\s]*)?$/i.test(photoUrl)) {
     throw errors.badRequest('Provide an uploaded image or a secure HTTPS image URL.')
   }
+  let portfolio
+  try{portfolio=speakerPortfolioPayload(input)}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Invalid speaker profile.')}
   return {
-    name, role, topic: sanitizeText(input.topic, 240) || null,
+    ...portfolio, name, role, topic: sanitizeText(input.topic, 240) || null,
     bio: sanitizeText(input.bio, 1600) || null, photoUrl,
     startsAt, endsAt,
     sortOrder: input.sortOrder === undefined ? 0 : whole(input.sortOrder, 'Display order', 0, 1000),
