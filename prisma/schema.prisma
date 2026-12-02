@@ -426,6 +426,17 @@ model EventContributor {
   role        String   @default("GUEST_SPEAKER") // ARTIST|HEADLINER|MAIN_SPEAKER|ASSISTANT_SPEAKER|GUEST_SPEAKER|PANELIST|MC|DJ|HOST|SPECIAL_GUEST
   topic       String?
   bio         String?
+  professionalTitle String?
+  affiliation String?
+  websiteUrl String?
+  portfolioUrl String?
+  linkedinUrl String?
+  facebookUrl String?
+  instagramUrl String?
+  youtubeUrl String?
+  contactEmail String?
+  contactPhone String?
+  contactConsent Boolean @default(false)
   photoUrl    String?
   startsAt    DateTime?
   endsAt      DateTime?
