@@ -1,3 +1,4 @@
+import type {RecipientReview} from '../sandbox-recipient-review'
 import {validateSandboxNotificationAmount} from '../paystack-amount-evidence'
 import {bindSandboxTransaction} from './sandbox-transaction-binding'
 import {db} from '@/lib/db'
@@ -7,7 +8,7 @@ import {verifyPaystackWebhook,parseSandboxChargeNotification} from '../platform-
 import type {Purchase} from '../platform-payment-routing'
 /** No network calls or public endpoint. Test-only durable preparation.
  * Caller must be an authorized server-side certification workflow. */
-export async function prepareSandboxAttempt(intentId:string,email:string){
+export async function prepareSandboxAttempt(intentId:string,email:string,mode:'INITIALIZE'|'RECONCILE'='INITIALIZE'){
  const record=await db.platformPaymentIntent.findUniqueOrThrow({where:{id:intentId}})
  if(record.status!=='PLANNED'||record.currency!=='GHS')throw new Error('Planned Ghana intent required.')
  const kind=record.beneficiaryKind
@@ -18,7 +19,15 @@ export async function prepareSandboxAttempt(intentId:string,email:string){
  // Namespace test references so test notifications cannot target legacy real payments.
  if(!snapshot.reference.startsWith('TEST-'))throw new Error('Sandbox reference prefix required.')
  let recipient:Parameters<typeof buildSandboxCheckout>[2]
- if(kind&&record.beneficiaryId){
+ let recipientReview:RecipientReview|null=null
+ // Historical verification uses the immutable attempted recipient, not current
+ // eligibility. The existing checkout request hash is checked by reconciliation.
+ const historical=mode==='RECONCILE'?await db.platformSandboxAttempt.findUnique({where:{intentId:record.id},include:{checkout:{select:{status:true}}}}):null
+ if(mode==='RECONCILE'){
+  if(!historical?.checkout||!['INITIALIZING','REDIRECTED','UNKNOWN'].includes(historical.checkout.status))throw new Error('Initialized sandbox attempt required.')
+  if(kind&&record.beneficiaryId&&historical.recipientCode)recipient={kind,id:record.beneficiaryId,code:historical.recipientCode,environment:'test',state:'SANDBOX_VERIFIED'}
+  if(Boolean(kind)!==Boolean(recipient)||(!kind&&historical.recipientCode))throw new Error('Historical recipient binding missing.')
+ }else if(kind&&record.beneficiaryId){
   const id=record.beneficiaryId
   const claim=await db.sandboxSettlementClaim.findUnique({where:{beneficiaryKind_beneficiaryId:{beneficiaryKind:kind,beneficiaryId:id}}})
   const onboarding=kind==='STORE'?await db.marketplaceSettlementOnboarding.findUnique({where:{storeId:id},include:{store:{select:{status:true,deletedAt:true,country:true,ownerId:true}}}}):await db.organizationSettlementOnboarding.findUnique({where:{orgId:id},include:{org:{select:{status:true,deletedAt:true,country:true,ownerId:true,verifiedAt:true,verification:{select:{status:true}}}}}})
@@ -26,13 +35,17 @@ export async function prepareSandboxAttempt(intentId:string,email:string){
   if('store' in onboarding){
    if(onboarding.store.deletedAt||onboarding.store.status!=='ACTIVE'||onboarding.store.country!=='GH'||onboarding.requestedBy!==onboarding.store.ownerId)throw new Error('Store not eligible.')
   }else if(onboarding.org.deletedAt||onboarding.org.status!=='ACTIVE'||onboarding.org.country!=='GH'||!onboarding.org.verifiedAt||onboarding.org.verification?.status!=='APPROVED'||onboarding.requestedBy!==onboarding.org.ownerId)throw new Error('Organization not eligible.')
+  const preference=kind==='STORE'?await db.marketplacePaymentPreference.findUnique({where:{storeId:id}}):null
+  if(kind==='STORE'&&(!preference||!['BANK','MOMO'].includes(preference.destination)||(!preference.mobileMoney&&!preference.card)))throw new Error('Eligible electronic settlement preference required.')
+  if(!onboarding.bankName||!onboarding.maskedAccount||!onboarding.reviewedBy||!onboarding.reviewedAt||onboarding.reviewedBy===onboarding.requestedBy)throw new Error('Independent recipient review required.')
+  recipientReview={kind,id,code:claim.code,destination:preference?.destination==='MOMO'?'MOMO':'BANK',bankName:onboarding.bankName,maskedAccount:onboarding.maskedAccount,reviewedBy:onboarding.reviewedBy,reviewedAt:onboarding.reviewedAt.toISOString(),requestedBy:onboarding.requestedBy,updatedAt:onboarding.updatedAt.toISOString()}
   recipient={kind,id,code:claim.code,environment:'test',state:'SANDBOX_VERIFIED'}
  }
  const plan=buildSandboxCheckout(snapshot,email,recipient)
  const expected={intentId:record.id,reference:plan.reference,expectedAmountMinor:plan.amount,currency:plan.currency,recipientCode:plan.subaccount??null}
- const attempt=await db.platformSandboxAttempt.upsert({where:{intentId:record.id},create:expected,update:{}})
+ const attempt=historical??await db.platformSandboxAttempt.upsert({where:{intentId:record.id},create:expected,update:{}})
  if(attempt.reference!==expected.reference||attempt.expectedAmountMinor!==expected.expectedAmountMinor||attempt.currency!==expected.currency||attempt.recipientCode!==expected.recipientCode)throw new Error('Existing attempt mapping mismatch.')
- return {attemptId:attempt.id,status:attempt.status,plan,executionEnabled:false as const}
+ return {attemptId:attempt.id,status:attempt.status,plan,recipientReview,executionEnabled:false as const}
 }
 /** Record only a correctly signed notification, never payment success.
  * Independent provider verification and allocation evidence remain required. */
