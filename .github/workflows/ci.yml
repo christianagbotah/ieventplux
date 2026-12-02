@@ -99,13 +99,13 @@ jobs:
         run: bun test src/server/competition-policy.test.ts
 
       - name: Marketplace seller/product/stock validation and security tests
-        run: bun test src/server/marketplace-payment-plan-policy.test.ts src/server/marketplace-checkout-draft-policy.test.ts src/server/organization-settlement-policy.test.ts src/server/platform-payment-intent.test.ts src/server/platform-payment-routing.test.ts src/server/marketplace-paystack-sandbox.test.ts src/lib/marketplace-payment-preferences.test.ts src/server/marketplace-settlement-policy.test.ts src/server/marketplace-policy.test.ts src/server/marketplace-request-policy.test.ts src/portal/lib/marketplace-requests.test.ts mobile/src/lib/marketplace-requests.test.ts
+        run: bun test src/server/marketplace-payment-plan-policy.test.ts src/server/marketplace-checkout-draft-policy.test.ts src/server/organization-settlement-policy.test.ts src/server/platform-payment-intent.test.ts src/server/platform-payment-routing.test.ts src/server/marketplace-paystack-sandbox.test.ts src/server/sandbox-recipient-review.test.ts src/lib/marketplace-payment-preferences.test.ts src/server/marketplace-settlement-policy.test.ts src/server/marketplace-policy.test.ts src/server/marketplace-request-policy.test.ts src/portal/lib/marketplace-requests.test.ts mobile/src/lib/marketplace-requests.test.ts
 
       - name: Shared provider directory privacy and availability policy
         run: bun test src/server/service-directory-policy.test.ts src/server/service-provider-enrollment.test.ts src/server/service-provider-lifecycle.test.ts src/server/service-enquiry-policy.test.ts src/server/service-appointment-policy.test.ts src/server/provider-location-credential-policy.test.ts src/server/service-area-catalogue-policy.test.ts src/server/provider-credential-intake-policy.test.ts src/server/transport-fleet-policy.test.ts src/server/transport-driver-policy.test.ts src/server/transport-charter-policy.test.ts src/server/transport-route-policy.test.ts src/server/transport-departure-policy.test.ts
 
       - name: Platform Paystack sandbox checkout and verification contracts
-        run: bun test src/server/souvenir-request-policy.test.ts src/server/ticket-payment-intent.test.ts src/server/payment-certification-policy.test.ts src/server/platform-paystack-transport.test.ts src/server/paystack-sandbox-ingress.test.ts src/server/paystack-amount-evidence.test.ts src/server/paystack-settlement-membership.test.ts src/server/platform-paystack-webhook.test.ts src/server/platform-paystack-adapter.test.ts
+        run: bun test src/server/souvenir-request-policy.test.ts src/server/ticket-payment-intent.test.ts src/server/payment-certification-policy.test.ts src/server/platform-paystack-transport.test.ts src/server/paystack-sandbox-ingress.test.ts src/server/paystack-amount-evidence.test.ts src/server/paystack-settlement-membership.test.ts src/server/paystack-refund-observation.test.ts src/server/platform-paystack-webhook.test.ts src/server/platform-paystack-adapter.test.ts
 
       - name: Shared marketplace basket quote pricing, stock, permissions and web/native parity
         run: bun test src/server/marketplace-checkout-review.test.ts src/server/marketplace-quote-policy.test.ts src/server/marketplace-quote-surface.test.ts src/portal/lib/marketplace-basket.test.ts mobile/src/lib/marketplace-basket.test.ts
@@ -117,7 +117,7 @@ jobs:
         run: bun test mobile/src/lib/creator-review.test.ts src/portal/lib/creator-web-parity.test.ts
 
       - name: Global public event comparison link and safety rules
-        run: bun test src/server/public-event-compare.test.ts src/server/public-discovery-visibility.test.ts src/server/reel-next-event-policy.test.ts src/server/reel-reaction-policy.test.ts src/server/broadcast-read-policy.test.ts src/server/broadcast-studio-policy.test.ts src/server/ticket-transfer-integrity.test.ts
+        run: bun test src/server/public-event-compare.test.ts src/server/public-discovery-visibility.test.ts src/server/reel-next-event-policy.test.ts src/server/reel-reaction-policy.test.ts src/server/broadcast-read-policy.test.ts src/server/broadcast-studio-policy.test.ts src/server/cloudflare-stream-readiness.test.ts src/server/ticket-transfer-integrity.test.ts
 
       - name: Reviewed job publication policy
         run: bun test src/server/job-listing-policy.test.ts src/server/job-search-policy.test.ts src/server/promotion-billing-policy.test.ts src/server/featured-service-policy.test.ts

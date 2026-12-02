@@ -1,3 +1,5 @@
+import {assertFreshRecipientReview} from '../sandbox-recipient-review'
+import {verifySandboxSubaccount} from '../marketplace-paystack-sandbox'
 import {bindSandboxTransaction} from './sandbox-transaction-binding'
 import {createHash} from 'node:crypto'
 import {db} from '@/lib/db'
@@ -7,7 +9,16 @@ import {initializeTestCheckout,verifyTestCollection,sandboxTransportKey} from '.
  * Never retry an ambiguous initialization automatically. */
 export async function initializePreparedSandboxCheckout(intentId:string,email:string){
  const key=sandboxTransportKey(process.env)
- const {attemptId,plan}=await prepareSandboxAttempt(intentId,email)
+ const {attemptId,plan,recipientReview}=await prepareSandboxAttempt(intentId,email)
+ // Verify before claiming or making a new provider initialization request.
+ // A failed GET has no uncertain collection side effect.
+ if(plan.subaccount){
+  if(!recipientReview||recipientReview.code!==plan.subaccount)throw new Error('Verified recipient required.')
+  const observed=await verifySandboxSubaccount(recipientReview.code,recipientReview.destination)
+  const fresh=await prepareSandboxAttempt(intentId,email)
+  if(fresh.attemptId!==attemptId||JSON.stringify(fresh.plan)!==JSON.stringify(plan))throw new Error('Payment plan changed.')
+  assertFreshRecipientReview(recipientReview,observed,fresh.recipientReview)
+ }
  const requestHash=createHash('sha256').update(JSON.stringify(plan)).digest('hex')
  try{await db.platformSandboxCheckout.create({data:{attemptId,requestHash,status:'INITIALIZING'}})}
  catch(e){
@@ -29,7 +40,7 @@ export async function initializePreparedSandboxCheckout(intentId:string,email:st
  * credits ledgers, enables plans, advertises, or claims settlement. */
 export async function reconcilePreparedSandboxCollection(intentId:string,email:string){
  const key=sandboxTransportKey(process.env)
- const {attemptId,plan}=await prepareSandboxAttempt(intentId,email)
+ const {attemptId,plan}=await prepareSandboxAttempt(intentId,email,'RECONCILE')
  const checkout=await db.platformSandboxCheckout.findUnique({where:{attemptId}})
  if(!checkout||checkout.requestHash!==createHash('sha256').update(JSON.stringify(plan)).digest('hex'))throw new Error('Matching initialized request required.')
  const verified=await verifyTestCollection(plan,key)

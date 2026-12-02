@@ -1,5 +1,10 @@
+## 2026-12-02 — Verified no-custody delivery and certification consolidation
+- [x] Exact production revision 1d3adcd1150de42bbd20bd9222e2506dd4e9f319: fresh recipient check, Hubtel SMS safeguards and legacy custody restrictions. All five runtime packages matched durable release digests; health/smoke passed; four owner UAT flags preserved. No schema change.
+- [ ] Consolidate PRs 333 and 336 on current main; add read-only test refund observation, preserve historical reconciliation and explicit non-settlement/fulfillment guards. CI and deployment pending.
+- [ ] External: actual Paystack split receipt/allocation, provider bank settlement and refund/dispute evidence, test webhook authentication and approved merchant agreement; dedicated Stream account permission and real lifecycle; authorized Hubtel merchant/sender and physical SMS delivery; AI provider acceptance. Smile ID deferred. No live activation without evidence.
+
 ## 2026-12-02 — Mandatory direct settlement
-- [ ] Merge and deploy no-custody guards for legacy ticket collection and payout creation/approval/submission; retain historical reconciliation and development tests. Paystack is required for all eight third-party payment purposes. Hubtel is restricted to platform revenue and SMS.
+- [x] Merged and deployed revision 1d3adcd (CI 46898879514, runtime 46898879316, preservation 46899181536); all five services and production smoke passed. No-custody guards for legacy ticket collection and payout creation/approval/submission; retain historical reconciliation and development tests. Paystack is required for all eight third-party payment purposes. Hubtel is restricted to platform revenue and SMS.
 - [ ] Complete direct split checkout and allocation/settlement/refund certification for event tickets, souvenirs, goods, services, digital products, paid access, voting and fundraising. Seller bank subaccounts and provider merchant approval required. Never substitute a platform wallet or manual redistribution.
 - [ ] Update all organizer, seller, finance and mobile interfaces to explain provider settlement, remove legacy withdraw actions from production, and display independently verified settlement states.
 
