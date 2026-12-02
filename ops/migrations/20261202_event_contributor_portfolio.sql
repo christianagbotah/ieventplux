@@ -1,0 +1,11 @@
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "professionalTitle" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "affiliation" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "websiteUrl" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "portfolioUrl" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "linkedinUrl" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "facebookUrl" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "instagramUrl" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "youtubeUrl" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "contactEmail" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "contactPhone" TEXT;
+ALTER TABLE "EventContributor" ADD COLUMN IF NOT EXISTS "contactConsent" BOOLEAN NOT NULL DEFAULT false;
