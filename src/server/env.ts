@@ -205,11 +205,11 @@ export async function integrationStatuses(): Promise<IntegrationStatus[]> {
       name: 'Cloudflare Stream (live video)',
       stage: 'externally-blocked',
       configured: videoConfigured,
-      mode: env.videoProvider === 'simulator' ? 'simulated' : 'real',
+      mode: env.videoProvider === 'simulator' ? 'simulated' : 'unavailable',
       detail:
         env.videoProvider === 'simulator'
           ? 'No CF_STREAM credentials — entitlement-gated synthetic playback is used and labelled. Ingest keys are generated but not live.'
-          : 'Credentials present — adapter active; requires sandbox verification of ingest/playback before live events.',
+          : 'Stream credentials present, but real lifecycle is disabled until provider permissions, ingest, signed playback and recording are verified.',
     },
     {
       key: 'smtp-email',
