@@ -31,5 +31,12 @@ export function parseSandboxChargeNotification(raw:Uint8Array){
  const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw))
  const d=body?.data
  if(body?.event!=='charge.success'||d?.domain!=='test'||d?.status!=='success'||typeof d.reference!=='string'||! /^[A-Za-z0-9.=-]{1,100}$/.test(d.reference)||d.currency!=='GHS'||!Number.isSafeInteger(d.amount)||d.amount<=0||d.amount>100_000_000||!Number.isSafeInteger(d.id)||d.id<=0)throw new Error('Unsupported or invalid sandbox notification.')
- return {reference:d.reference,amountMinor:d.amount,currency:'GHS' as const,providerTransactionId:String(d.id),dedupKey:createHash('sha256').update('PAYSTACK:test:charge.success:'+String(d.id)+':'+d.reference).digest('hex')}
+ const optionalMinor=(value:unknown):number|null=>{
+  if(value===undefined||value===null)return null
+  if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0||value>100_000_000)throw new Error('Invalid notification amount evidence.')
+  return value
+ }
+ const requestedMinor=optionalMinor(d.requested_amount),feeMinor=optionalMinor(d.fees)
+ if(requestedMinor===0||(feeMinor!==null&&feeMinor>d.amount))throw new Error('Invalid notification fee evidence.')
+ return {reference:d.reference,amountMinor:d.amount,requestedMinor,feeMinor,currency:'GHS' as const,providerTransactionId:String(d.id),dedupKey:createHash('sha256').update('PAYSTACK:test:charge.success:'+String(d.id)+':'+d.reference).digest('hex')}
 }

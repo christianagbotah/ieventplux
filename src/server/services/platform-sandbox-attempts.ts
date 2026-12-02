@@ -1,3 +1,4 @@
+import {validateSandboxNotificationAmount} from '../paystack-amount-evidence'
 import {bindSandboxTransaction} from './sandbox-transaction-binding'
 import {db} from '@/lib/db'
 import {buildSandboxCheckout} from '../platform-paystack-adapter'
@@ -47,7 +48,8 @@ export async function storeAuthenticatedSandboxNotification(event:ReturnType<typ
  return db.$transaction(async tx=>{
   const attempt=await tx.platformSandboxAttempt.findUnique({where:{reference:event.reference},include:{checkout:{select:{status:true}}}})
   if(!attempt)return {status:'IGNORED' as const,fulfillmentEnabled:false as const}
-  if(!attempt.checkout||!['INITIALIZING','REDIRECTED','UNKNOWN'].includes(attempt.checkout.status)||attempt.expectedAmountMinor!==event.amountMinor||attempt.currency!==event.currency)throw new Error('Notification does not match initialized attempt.')
+  if(!attempt.checkout||!['INITIALIZING','REDIRECTED','UNKNOWN'].includes(attempt.checkout.status)||attempt.currency!==event.currency)throw new Error('Notification does not match initialized attempt.')
+  validateSandboxNotificationAmount(event,attempt.expectedAmountMinor)
   await bindSandboxTransaction(tx,attempt.id,event.providerTransactionId,true)
   await tx.platformSandboxNotification.upsert({where:{dedupKey:event.dedupKey},create:{dedupKey:event.dedupKey,attemptId:attempt.id,providerTransactionId:event.providerTransactionId},update:{}})
   return {status:'NOTIFICATION_RECEIVED' as const,fulfillmentEnabled:false as const}

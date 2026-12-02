@@ -35,9 +35,15 @@ export async function reconcilePreparedSandboxCollection(intentId:string,email:s
  const verified=await verifyTestCollection(plan,key)
  return db.$transaction(async tx=>{
   await bindSandboxTransaction(tx,attemptId,verified.providerTransactionId)
-  const data={attemptId,providerTransactionId:verified.providerTransactionId,amountMinor:verified.amountMinor,currency:verified.currency,recipientCode:plan.subaccount??null,allocation:verified.allocation}
+  const data={attemptId,providerTransactionId:verified.providerTransactionId,amountMinor:verified.amountMinor,chargedMinor:verified.chargedMinor,feeMinor:verified.feeMinor,customerFeeMinor:verified.customerFeeMinor,currency:verified.currency,recipientCode:plan.subaccount??null,allocation:verified.allocation}
   const existing=await tx.platformSandboxCollectionEvidence.upsert({where:{attemptId},create:data,update:{}})
   if(existing.providerTransactionId!==data.providerTransactionId||existing.amountMinor!==data.amountMinor||existing.currency!==data.currency||existing.recipientCode!==data.recipientCode||existing.allocation!==data.allocation)throw new Error('Conflicting collection evidence.')
-  return {attemptId,collection:verified.collection,allocation:verified.allocation,fulfillmentEnabled:false as const}
+  // The attempt transaction lock serializes receipt binding and fee evidence.
+  // Only a fresh independent verification may fill an entirely unknown legacy receipt.
+  if(existing.chargedMinor===null&&existing.feeMinor===null&&existing.customerFeeMinor===null){
+   const filled=await tx.platformSandboxCollectionEvidence.updateMany({where:{attemptId,chargedMinor:null,feeMinor:null,customerFeeMinor:null},data:{chargedMinor:data.chargedMinor,feeMinor:data.feeMinor,customerFeeMinor:data.customerFeeMinor}})
+   if(filled.count!==1)throw new Error('Collection fee evidence changed; review required.')
+  }else if(existing.chargedMinor!==data.chargedMinor||existing.feeMinor!==data.feeMinor||existing.customerFeeMinor!==data.customerFeeMinor)throw new Error('Collection fee evidence requires review.')
+  return {attemptId,collection:verified.collection,allocation:verified.allocation,requestedMinor:verified.requestedMinor,chargedMinor:verified.chargedMinor,feeMinor:verified.feeMinor,customerFeeMinor:verified.customerFeeMinor,netAfterFeeMinor:verified.netAfterFeeMinor,fulfillmentEnabled:false as const}
  })
 }
