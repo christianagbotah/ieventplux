@@ -26,3 +26,10 @@ test('split creation requires matching mode and beneficiary; verification never 
  expect(split.beneficiary).toEqual({kind:'STORE',id:'store-1'})
  expect(split.reference.startsWith('TEST-STORE-')).toBe(true)
 })
+
+test('read-only observation actions require exactly the relevant numeric identifier',()=>{
+ const base={caseId:'12345678-1234-4123-8123-123456789abc',confirmTestOnly:true,mode:'DIRECT'}
+ expect(parseCertificationAction({...base,action:'OBSERVE_REFUND',refundId:'123'})).toMatchObject({action:'OBSERVE_REFUND',refundId:'123'})
+ expect(parseCertificationAction({...base,action:'OBSERVE_SETTLEMENT',settlementId:'123'})).toMatchObject({action:'OBSERVE_SETTLEMENT',settlementId:'123'})
+ for(const x of [{action:'OBSERVE_REFUND'},{action:'OBSERVE_REFUND',refundId:'../123'},{action:'OBSERVE_REFUND',refundId:'123',settlementId:'456'},{action:'VERIFY',refundId:'123'},{action:'OBSERVE_SETTLEMENT',settlementId:'0'}])expect(()=>parseCertificationAction({...base,...x})).toThrow()
+})

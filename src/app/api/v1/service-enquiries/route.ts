@@ -4,8 +4,7 @@ import {publishNotification} from '@/server/services/notify'
 import {db} from '@/lib/db'
 import {handle,jsonOk,requireUser,readJson,rateLimit,errors} from '@/server/api'
 import {parseEnquiry} from '@/server/service-enquiry-policy'
-import {SERVICE_CATEGORIES} from '@/server/service-directory-policy'
-import {eligibleProvider} from '@/server/service-provider-lifecycle'
+import {canEnquireProvider} from '@/server/service-enquiry-options'
 export const dynamic='force-dynamic'
 const select={id:true,providerId:true,customerId:true,description:true,community:true,status:true,quoteMinor:true,quoteNote:true,quoteExpiresAt:true,createdAt:true,provider:{select:{displayName:true,category:true}},customer:{select:{displayName:true}}} as const
 export async function GET(req:NextRequest){
@@ -31,7 +30,7 @@ export async function POST(req:NextRequest){
    const customer=await tx.user.findUnique({where:{id:user.id},select:{status:true,deletedAt:true,emailVerifiedAt:true}})
    if(customer?.status!=='ACTIVE'||customer.deletedAt||!customer.emailVerifiedAt)throw errors.forbidden('Active verified account required.')
    const p=await tx.serviceProviderProfile.findUnique({where:{id:input.providerId},include:{owner:{select:{status:true,deletedAt:true,emailVerifiedAt:true}}}})
-   if(!p||p.ownerId===user.id||!p.published||!eligibleProvider(p,new Date())||!SERVICE_CATEGORIES.some(c=>c.id===p.category&&!c.regulated)||p.owner.status!=='ACTIVE'||p.owner.deletedAt||!p.owner.emailVerifiedAt)throw errors.notFound('Provider unavailable.')
+   if(!p||!canEnquireProvider(p,user.id,new Date()))throw errors.notFound('Provider unavailable.')
    const blocked=await tx.userBlock.findFirst({where:{OR:[{blockerId:user.id,blockedId:p.ownerId},{blockerId:p.ownerId,blockedId:user.id}]}})
    if(blocked)throw errors.notFound('Provider unavailable.')
    const key={providerId:p.id,customerId:user.id,requestKey:input.requestKey}

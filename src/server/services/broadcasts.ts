@@ -23,6 +23,7 @@ const PLAYBACK_TTL_MS = 10 * 60 * 1000
 const ACTIVE_VIEWER_WINDOW_MS = 2 * 60 * 1000
 
 export async function issuePlayback(params: { broadcastId: string; userId: string; ip?: string | null }) {
+  if(env.videoProvider!=='simulator')throw errors.unavailable('VIDEO_DELIVERY_UNAVAILABLE','Real streaming lifecycle is not verified yet.')
   const context=await requireReadableBroadcast(params.broadcastId,params.userId)
   if(!await currentViewerAccess(context.row,params.userId))throw errors.forbidden('Viewing access is required.')
   const broadcast = await db.liveBroadcast.findUnique({ where: { id: params.broadcastId }, include: { event: true } })
@@ -91,11 +92,8 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
     playbackToken: token,
     expiresAt: session.expiresAt.toISOString(),
     mode: isReplay ? ('REPLAY' as const) : ('LIVE' as const),
-    delivery: env.videoProvider === 'simulator' ? ('SYNTHETIC' as const) : ('CLOUDFLARE_STREAM' as const),
-    deliveryNote:
-      env.videoProvider === 'simulator'
-        ? 'Synthetic stream — Cloudflare Stream credentials are not configured; entitlement and session enforcement are fully active.'
-        : 'Cloudflare Stream playback.',
+    delivery: 'SYNTHETIC' as const,
+    deliveryNote: 'Synthetic stream — Cloudflare Stream credentials are not configured; entitlement and session enforcement are fully active.',
   }
 }
 

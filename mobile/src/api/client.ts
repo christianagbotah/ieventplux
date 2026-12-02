@@ -749,6 +749,7 @@ export type SouvenirRequestItem={id:string;productName:string;productSku:string;
 export type ServiceProviderCategory={id:string;division:string;regulated:boolean}
 export type PublicServiceProvider={id:string;displayName:string;category:string;community:string;availability:string;lastConfirmedAt:string|null}
 export type OwnedServiceProvider={id:string;displayName:string;category:string;community:string;reviewStatus:string;published:boolean;availabilityState:string;availableUntil:string|null}
+export type ServiceEnquiryOption={id:string;category:string;displayName:string;community:string;availability:'AVAILABLE'|'UNCONFIRMED'}
 export type ServiceEnquiry={id:string;providerId:string;description:string;community:string;status:string;quoteMinor:number|null;quoteNote:string|null;quoteExpiresAt:string|null;role:'CUSTOMER'|'PROVIDER';provider:{displayName:string;category:string};customer:{displayName:string}}
 export type ServiceAppointment={id:string;enquiryId:string;startsAt:string;endsAt:string;status:string;role:'CUSTOMER'|'PROVIDER';provider:{displayName:string};customer:{displayName:string}}
 export type ServiceArea={id:string;name:string;region:string}
@@ -823,6 +824,7 @@ export const api = {
     decide:(id:string,action:string,owner?:string)=>request<{item:{id:string;status:string}}>('PATCH','/service-appointments/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action}),
   },
   serviceEnquiries:{
+    options:(id:string,owner:string)=>request<{items:ServiceEnquiryOption[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/enquiry-options?expectedUserId='+encodeURIComponent(owner)),
     list:(owner?:string)=>request<{items:ServiceEnquiry[]}>('GET','/service-enquiries'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
     create:(body:{providerId:string;requestKey:string;description:string;community:string},owner?:string)=>request<{id:string;status:string}>('POST','/service-enquiries'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
     decide:(id:string,body:{action:string;quoteMinor?:number;quoteNote?:string},owner?:string)=>request<{item:{id:string;status:string}}>('PATCH','/service-enquiries/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),

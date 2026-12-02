@@ -183,10 +183,10 @@ export async function integrationStatuses(): Promise<IntegrationStatus[]> {
       name: 'Hubtel Send Money (payouts)',
       stage: 'externally-blocked',
       configured: view.sendMoney.configured,
-      mode: view.sendMoney.configured ? 'real' : 'unavailable',
+      mode: 'unavailable',
       detail: view.sendMoney.configured
-        ? `Adapter configured (credentials source: ${view.sendMoney.source}); provider submission requires sandbox verification before live payouts.`
-        : 'Credentials + merchant agreement required. Payout requests/approvals/journals work; provider submission is blocked and clearly labelled.',
+        ? 'Legacy credentials configured; platform-held third-party payout dispatch remains disabled by direct-settlement policy.'
+        : 'Historical payouts only. Seller proceeds must settle directly through the payment provider; platform payout dispatch is disabled.',
     },
     {
       key: 'hubtel-sms',
@@ -205,11 +205,11 @@ export async function integrationStatuses(): Promise<IntegrationStatus[]> {
       name: 'Cloudflare Stream (live video)',
       stage: 'externally-blocked',
       configured: videoConfigured,
-      mode: env.videoProvider === 'simulator' ? 'simulated' : 'real',
+      mode: env.videoProvider === 'simulator' ? 'simulated' : 'unavailable',
       detail:
         env.videoProvider === 'simulator'
           ? 'No CF_STREAM credentials — entitlement-gated synthetic playback is used and labelled. Ingest keys are generated but not live.'
-          : 'Credentials present — adapter active; requires sandbox verification of ingest/playback before live events.',
+          : 'Stream credentials present, but real lifecycle is disabled until provider permissions, ingest, signed playback and recording are verified.',
     },
     {
       key: 'smtp-email',
