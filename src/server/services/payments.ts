@@ -1,3 +1,4 @@
+import {legacyOrderCollectionAllowed,DIRECT_SETTLEMENT_REQUIRED} from '../platform-payment-routing'
 import { db } from '../../lib/db'
 import { confirmedAmountMatches } from '../hubtel/security-policy'
 import { env } from '../env'
@@ -15,6 +16,7 @@ import {isQaFinancialRecord,isQaFixtureId,QA_MONEY_BLOCKED} from '../qa-fixture-
 /** Reserve one provider attempt before leaving the database. An ambiguous
  * provider outcome or abandoned browser is not permission to charge again. */
 export async function prepareOrderPayment(orderRef:string,userId:string,provider:'HUBTEL'|'SIMULATOR'){
+ if(!legacyOrderCollectionAllowed(process.env.NODE_ENV,provider))throw errors.unavailable('DIRECT_SETTLEMENT_REQUIRED',DIRECT_SETTLEMENT_REQUIRED)
  return db.$transaction(async tx=>{
   const locks=await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Order" WHERE "reference"=${orderRef} FOR UPDATE`
   if(!locks.length)throw errors.notFound('Order not found.')
@@ -43,7 +45,7 @@ export async function initiatePaymentForOrder(orderRef:string,userId:string){
  const {resolveHubtelCreds,paymentsSimulatorActive}=await import('../hubtel/credentials')
  const creds=await resolveHubtelCreds()
  const provider=paymentsSimulatorActive(creds)?'SIMULATOR':'HUBTEL'
- if(provider==='HUBTEL'&&(!creds.checkout.clientId||!creds.checkout.clientSecret))throw errors.unavailable('CHECKOUT_UNAVAILABLE','Checkout is unavailable.')
+ if(!legacyOrderCollectionAllowed(process.env.NODE_ENV,provider))throw errors.unavailable('DIRECT_SETTLEMENT_REQUIRED',DIRECT_SETTLEMENT_REQUIRED)
  const {order,attempt,existing}=await prepareOrderPayment(orderRef,userId,provider)
  if(existing)return {attemptId:attempt.id,checkoutUrl:attempt.checkoutUrl!,provider:attempt.provider,existing:true}
  const reference=attempt.reference

@@ -24,3 +24,19 @@ export function planPlatformPayment(input:Purchase):PaymentRoutingPlan{
  if(typeof commission!=='number'||!Number.isSafeInteger(commission)||commission<0||commission>input.totalMinor||(thirdParty&&input.totalMinor>0&&commission===input.totalMinor))throw new Error('Invalid configured commission.')
  return {purpose:input.purpose,reference:input.reference,currency:input.currency,totalMinor:input.totalMinor,platformGrossMinor:commission,beneficiaryGrossMinor:input.totalMinor-commission,beneficiary:thirdParty?{...input.beneficiary!}:null,route:input.totalMinor===0?'FREE':platform?'PLATFORM_DIRECT':'PROVIDER_SPLIT',requiresProviderCertification:input.totalMinor>0,executionEnabled:false}
 }
+
+/** A routing decision never authorizes execution. The production split
+ * lifecycle (recipient verification, collection, allocation and refund
+ * certification) is deliberately not enabled yet. */
+export function requiredCollectionProvider(purpose:Purchase['purpose']):'PAYSTACK'|'PLATFORM_DIRECT'{
+ if(THIRD_PARTY_PURPOSES.some(p=>p===purpose))return 'PAYSTACK'
+ if(PLATFORM_PURPOSES.some(p=>p===purpose))return 'PLATFORM_DIRECT'
+ throw new Error('Unknown payment purpose.')
+}
+export const DIRECT_SETTLEMENT_REQUIRED='Third-party payments must settle directly through the certified payment provider. Checkout is not available yet.'
+export const DIRECT_PAYOUT_DISABLED='Seller proceeds settle directly through the payment provider. Platform-held payouts are not supported.'
+export function legacyOrderCollectionAllowed(nodeEnv:string|undefined,provider:string){
+ // The legacy simulator is exclusively for isolated non-production regression.
+ return nodeEnv!=='production'&&provider==='SIMULATOR'
+}
+export function legacySellerPayoutAllowed(nodeEnv:string|undefined){return nodeEnv!=='production'}

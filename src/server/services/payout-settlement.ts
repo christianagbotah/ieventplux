@@ -1,3 +1,4 @@
+import {legacySellerPayoutAllowed,DIRECT_PAYOUT_DISABLED} from '../platform-payment-routing'
 import {db} from '../../lib/db'
 import type {Prisma} from '@prisma/client'
 import {errors} from '../api'
@@ -39,6 +40,7 @@ async function available(tx:Prisma.TransactionClient,orgId:string,excludePayoutI
 }
 
 export async function requestPayout(params:{orgId:string;requestedBy:string;amountMinor:number;destination:{momoNumber:string;recipientName:string}}){
+ if(!legacySellerPayoutAllowed(process.env.NODE_ENV))throw errors.unavailable('DIRECT_SETTLEMENT_REQUIRED',DIRECT_PAYOUT_DISABLED)
  if(isQaFixtureId(params.orgId)||isQaFixtureId(params.requestedBy))throw errors.forbidden(QA_MONEY_BLOCKED)
  if(!positiveMinor(params.amountMinor))throw errors.badRequest('Payout amount must be a positive integer in minor units.')
  const momoNumber=params.destination.momoNumber.trim(),recipientName=params.destination.recipientName.trim()
@@ -54,6 +56,7 @@ export async function requestPayout(params:{orgId:string;requestedBy:string;amou
 }
 
 export async function approvePayout(payoutId:string,approverId:string){
+ if(!legacySellerPayoutAllowed(process.env.NODE_ENV))throw errors.unavailable('DIRECT_SETTLEMENT_REQUIRED',DIRECT_PAYOUT_DISABLED)
  return db.$transaction(async tx=>{
   const seed=await tx.payout.findUnique({where:{id:payoutId}})
   if(!seed)throw errors.notFound('Payout not found.')
@@ -73,6 +76,7 @@ export async function approvePayout(payoutId:string,approverId:string){
  * transfer merely because credentials have been supplied. The existing
  * development simulator remains available without external money movement. */
 export async function submitPayout(payoutId:string){
+ if(!legacySellerPayoutAllowed(process.env.NODE_ENV))throw errors.unavailable('DIRECT_SETTLEMENT_REQUIRED',DIRECT_PAYOUT_DISABLED)
  const {resolveSimulatorModes}=await import('../hubtel/credentials')
  const simulator=process.env.NODE_ENV!=='production'&&(await resolveSimulatorModes()).paymentsSimulator
  return db.$transaction(async tx=>{
