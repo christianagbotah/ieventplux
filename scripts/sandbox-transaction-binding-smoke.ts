@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto'
 import { db } from '../src/lib/db'
 import { paymentIntentSnapshot } from '../src/server/platform-payment-intent'
 import { bindSandboxTransaction } from '../src/server/services/sandbox-transaction-binding'
+import { storeAuthenticatedSandboxNotification } from '../src/server/services/platform-sandbox-attempts'
+import { parseSandboxChargeNotification } from '../src/server/platform-paystack-webhook'
 
 const url = new URL(process.env.DATABASE_URL ?? 'postgresql://invalid/invalid')
 if (process.env.CI !== 'true' || process.env.IEVENTPLUX_ISOLATED_DB_TEST !== 'yes' ||
@@ -65,9 +67,31 @@ try {
   await bind(c, oldId)
   check((await db.platformSandboxAttempt.findUniqueOrThrow({ where: { id: c } })).providerTransactionId === oldId, 'legacy evidence owner can bind its original identity')
   check(await rejects(bind(d, 'invalid')), 'invalid provider identity rejected')
+  // Signed notification shape tested in the signature suites; exercise only
+  // the authenticated internal storage boundary here, never the provider.
+  const e = await createAttempt(5)
+  const f = await createAttempt(6)
+  const ref = (await db.platformSandboxAttempt.findUniqueOrThrow({where:{id:e}})).reference
+  const foreignRef = (await db.platformSandboxAttempt.findUniqueOrThrow({where:{id:f}})).reference
+  for(const attemptId of [e,f])await db.platformSandboxCheckout.create({data:{attemptId,requestHash:'synthetic-ci',status:'REDIRECTED'}})
+  const eventId=Date.now()*100+7
+  const notice=(reference:string,amount:number,requested_amount:number,fees:number)=>parseSandboxChargeNotification(Buffer.from(JSON.stringify({event:'charge.success',data:{id:eventId,domain:'test',status:'success',reference,amount,requested_amount,fees,currency:'GHS'}})))
+  const receipt=notice(ref,102,100,2)
+  check(await rejects(storeAuthenticatedSandboxNotification(notice(ref,102,100,1))), 'unexplained fee-inclusive notification rejected before binding')
+  check((await db.platformSandboxAttempt.findUniqueOrThrow({where:{id:e}})).providerTransactionId===null,'invalid fee evidence makes no identity change')
+  const accepted=await storeAuthenticatedSandboxNotification(receipt)
+  check(accepted.status==='NOTIFICATION_RECEIVED'&&!accepted.fulfillmentEnabled,'fee-inclusive signed hint records notification only')
+  await storeAuthenticatedSandboxNotification(receipt)
+  check(await db.platformSandboxNotification.count({where:{attemptId:e}})===1,'fee-inclusive notification replay deduplicates')
+  check(await db.platformSandboxCollectionEvidence.count({where:{attemptId:e}})===0,'notification cannot create verified collection evidence')
+  check(await rejects(storeAuthenticatedSandboxNotification(notice(foreignRef,102,100,2))),'same provider transaction cannot bind another reference')
+  check((await db.platformSandboxAttempt.findUniqueOrThrow({where:{id:f}})).providerTransactionId===null,'second reference remains unbound')
+  const legacy=await db.platformSandboxCollectionEvidence.findUniqueOrThrow({where:{attemptId:c}})
+  check(legacy.chargedMinor===null&&legacy.feeMinor===null&&legacy.customerFeeMinor===null,'legacy fee fields remain unknown until independent verification')
   console.log('SANDBOX_TRANSACTION_BINDING_SMOKE_PASS')
 } finally {
   await db.platformSandboxNotification.deleteMany({ where: { attemptId: { in: attemptIds } } })
+  await db.platformSandboxCheckout.deleteMany({ where: { attemptId: { in: attemptIds } } })
   await db.platformSandboxCollectionEvidence.deleteMany({ where: { attemptId: { in: attemptIds } } })
   await db.platformSandboxAttempt.deleteMany({ where: { id: { in: attemptIds } } })
   await db.platformPaymentIntent.deleteMany({ where: { id: { in: intentIds } } })

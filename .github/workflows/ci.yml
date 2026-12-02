@@ -214,7 +214,9 @@ jobs:
       - name: Sandbox payment identity concurrency (no provider calls)
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
-        run: bun run scripts/sandbox-transaction-binding-smoke.ts
+        run: |
+          bash scripts/verify-paystack-fee-evidence-migration.sh
+          bun run scripts/sandbox-transaction-binding-smoke.ts
 
       - name: Rehearse simulated pilot fixture load and verify financial isolation
         env:
