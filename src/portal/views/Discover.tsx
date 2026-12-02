@@ -23,7 +23,6 @@ import { usePortal } from '../store'
 import { countryLabel } from '../lib/global-locations'
 import { HeroSpotlight } from '../components/HeroSpotlight'
 import { DiscoverActivity } from '../components/DiscoverActivity'
-import {eventSectionLayout} from '../../../mobile/src/lib/event-section-layout'
 import { useToast } from '@/hooks/use-toast'
 import { comparePath, parseCompareIds } from '@/server/public-event-compare'
 
@@ -745,13 +744,13 @@ export default function Discover({ route }: { route: Route }) {
               </div>
             )}
             {loading && !items?.length ? (
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="ievx-discovery-grid">
                 {Array.from({ length: 8 }).map((_, i) => <EventCardSkeleton key={i} />)}
               </div>
             ) : items && items.length > 0 ? (
               <>
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {items.map((event, i) => <EventCard key={event.id} event={event} index={i} responsiveLandscape compare={comparison(event)} />)}
+                <div className="ievx-discovery-grid">
+                  {items.map((event, i) => <EventCard key={event.id} event={event} index={i} compare={comparison(event)} />)}
                 </div>
                 {items.length < total && (
                   <div className="mt-7 text-center">
@@ -786,7 +785,7 @@ export default function Discover({ route }: { route: Route }) {
                     See all
                   </button>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="ievx-discovery-grid">
                   {home.liveNow.map((event, i) => <EventCard key={event.id} event={event} index={i} />)}
                 </div>
               </section>
@@ -830,7 +829,7 @@ export default function Discover({ route }: { route: Route }) {
                   <Button variant="outline" className="rounded-full" onClick={() => setHomeRetry((value) => value + 1)}>Try again</Button>
                 </div>
               ) : home === null ? (
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="ievx-discovery-grid">
                   {Array.from({ length: 8 }).map((_, i) => <EventCardSkeleton key={i} />)}
                 </div>
               ) : home.upcoming.length > 0 ? (
@@ -947,8 +946,6 @@ export default function Discover({ route }: { route: Route }) {
 }
 
 function EventPreviewSection({events,comparison}:{events:EventCardData[];comparison:(event:EventCardData)=>{selected:boolean;onToggle:()=>void}}){
- const layout=eventSectionLayout(events.length)
- if(layout==='empty')return null
- if(layout==='landscape')return <div className="grid gap-3 sm:grid-cols-2">{events.map((event,i)=><EventCard key={event.id} event={event} index={i} responsiveLandscape compare={comparison(event)}/>)}</div>
- return <div className="flex snap-x gap-3 overflow-x-auto pb-2">{events.map((event,i)=><div key={event.id} className="w-44 shrink-0 snap-start sm:w-60"><EventCard event={event} index={i} teaser compare={comparison(event)}/></div>)}</div>
+ if(!events.length)return null
+ return <div className="ievx-discovery-grid">{events.map((event,i)=><EventCard key={event.id} event={event} index={i} compare={comparison(event)}/>)}</div>
 }

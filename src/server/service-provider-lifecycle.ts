@@ -10,8 +10,7 @@ export function reviewProvider(p:ProviderState,raw:unknown){
  const x=raw as Record<string,unknown>
  if(Object.keys(x).length!==3||!['decision','reason','attested'].every(k=>Object.prototype.hasOwnProperty.call(x,k))||x.attested!==true||typeof x.reason!=='string'||x.reason.trim().length<10||x.reason.length>500)throw new Error('Review and reason required')
  const cat=SERVICE_CATEGORIES.find(c=>c.id===p.category)
- if(!cat||p.country!=='GH')throw new Error('Unsupported pilot category')
- if(x.decision==='APPROVE'&&p.reviewStatus==='PENDING'&&!cat.regulated)return {reviewStatus:'APPROVED',jurisdictionApproved:true,published:false,...inactive}
+ if(x.decision==='APPROVE'&&p.reviewStatus==='PENDING'&&p.country==='GH'&&cat&&!cat.regulated)return {reviewStatus:'APPROVED',jurisdictionApproved:true,published:false,...inactive}
  if(x.decision==='REJECT'&&p.reviewStatus==='PENDING')return {reviewStatus:'REJECTED',jurisdictionApproved:false,published:false,...inactive}
  if(x.decision==='SUSPEND'&&p.reviewStatus==='APPROVED')return {reviewStatus:'SUSPENDED',jurisdictionApproved:false,published:false,...inactive}
  throw new Error('Review is unavailable; regulated categories require credential certification')

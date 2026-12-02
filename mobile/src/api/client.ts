@@ -748,7 +748,7 @@ export type DirectDetail={conversation:DirectConversation;items:DirectMessage[];
 export type SouvenirRequestItem={id:string;productName:string;productSku:string;quantity:number;totalMinor:number;status:string}
 export type ServiceProviderCategory={id:string;division:string;regulated:boolean}
 export type PublicServiceProvider={id:string;displayName:string;category:string;community:string;availability:string;lastConfirmedAt:string|null}
-export type OwnedServiceProvider={id:string;displayName:string;category:string;community:string;reviewStatus:string;published:boolean;availabilityState:string;availableUntil:string|null}
+export type OwnedServiceProvider={id:string;displayName:string;category:string;country:string;community:string;reviewStatus:string;published:boolean;availabilityState:string;availableUntil:string|null}
 export type ServiceEnquiryOption={id:string;category:string;displayName:string;community:string;availability:'AVAILABLE'|'UNCONFIRMED'}
 export type ServiceEnquiry={id:string;providerId:string;description:string;community:string;status:string;quoteMinor:number|null;quoteNote:string|null;quoteExpiresAt:string|null;role:'CUSTOMER'|'PROVIDER';provider:{displayName:string;category:string};customer:{displayName:string}}
 export type ServiceAppointment={id:string;enquiryId:string;startsAt:string;endsAt:string;status:string;role:'CUSTOMER'|'PROVIDER';provider:{displayName:string};customer:{displayName:string}}
@@ -833,7 +833,7 @@ export const api = {
     featured:()=>request<{items:PublicServiceProvider[]}>('GET','/discovery/featured-services'),
     discover:(category:string,community:string)=>request<{items:PublicServiceProvider[];categories:ServiceProviderCategory[]}>('GET','/service-providers/discover?country=GH&category='+encodeURIComponent(category)+'&community='+encodeURIComponent(community)),
     mine:()=>request<{items:OwnedServiceProvider[]}>('GET','/service-providers'),
-    enroll:(body:{category:string;country:string;community:string;displayName:string;serviceDescription:string})=>request<{item:OwnedServiceProvider}>('POST','/service-providers',body),
+    enroll:(body:{category:string;country:string;community:string;displayName:string;serviceDescription:string;otherCategory?:string})=>request<{item:OwnedServiceProvider}>('POST','/service-providers',body),
     action:(id:string,action:string)=>request<{item:OwnedServiceProvider}>('PATCH','/service-providers/'+encodeURIComponent(id),{action}),
   },
   souvenirs: {

@@ -1,3 +1,7 @@
+## 2026-12-02 — Service category/country choices and mobile web discovery
+- [ ] Other category with separate custom text, normalization of known categories, private classification queue for unknown labels, ISO country selector searchable on web and native; outside Ghana remains private until jurisdiction enabled. Additive replacement of obsolete Ghana-only DB check; verify private-state invariant and backup before migration.
+- [ ] Discover grid parity: two columns at ordinary phone widths, three/four on wider screens; aligned artwork, title, metadata and price. Verify responsive visual acceptance, full CI, deploy and matching APK.
+
 ## 2026-12-02 — Owner service enquiry feedback
 - [ ] Web and native quotation selector: fetch only approved published enquiry-eligible services belonging to selected provider; service choice is an authoritative provider profile ID, separate from work description. Shared server eligibility at submission; private no-store endpoint; no arbitrary text or guessed services. No payment/booking behavior change or schema migration. Focused tests, full CI, runtime and matching APK deployment pending.
 

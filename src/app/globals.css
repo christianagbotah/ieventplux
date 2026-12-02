@@ -1657,3 +1657,29 @@ body {
 .ievx-marketplace-quick-actions > [data-slot="button"] { min-height:44px; height:auto; min-width:0; padding:4px; font-size:.75rem; line-height:1.25; white-space:normal; }
 @media(max-width:359px){.ievx-marketplace-quick-actions > [data-slot="button"] svg {display:none}}
 @media(min-width:640px){.ievx-marketplace-toolbar {padding:14px;gap:8px}.ievx-marketplace-quick-actions {grid-template-columns:repeat(3,minmax(0,1fr));max-width:26rem}}
+
+/* Native-style Discover catalogue: two compact cards on ordinary phones,
+   one only on exceptionally narrow screens; desktop keeps a wider grid. */
+.ievx-discovery-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:stretch;min-width:0}
+@media(min-width:320px){.ievx-discovery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:680px){.ievx-discovery-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}
+@media(min-width:1000px){.ievx-discovery-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
+.ievx-discovery-grid > *{min-width:0;height:100%}
+.ievx-discovery-grid .ievx-event-card {display:flex;flex-direction:column;min-width:0}
+.ievx-discovery-grid .ievx-event-art {aspect-ratio:16/10;flex-shrink:0}
+.ievx-discovery-grid .ievx-event-copy {padding:.75rem;gap:.35rem;flex:1;min-width:0}
+.ievx-discovery-grid .ievx-event-copy > div:first-child {font-size:.75rem;line-height:1.1rem;min-height:2.2rem;max-height:2.2rem;overflow:hidden;align-content:flex-start;gap:.2rem .4rem}
+.ievx-discovery-grid h3 {font-size:.9rem;line-height:1.25rem;height:2.5rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;flex-shrink:0}
+.ievx-discovery-grid .ievx-event-copy > p {font-size:.75rem;line-height:1rem;min-height:1rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ievx-discovery-grid .ievx-event-footer {margin-top:auto;min-height:2.5rem;padding-top:.4rem;gap:.25rem;align-content:center}
+.ievx-discovery-grid .ievx-event-footer > span {font-size:.75rem;overflow-wrap:anywhere}
+.ievx-discovery-grid .ievx-event-footer [data-slot="badge"] {max-width:100%;min-width:0;font-size:.65rem;padding-inline:.3rem}
+@media(max-width:639px){
+ .ievx-public .ievx-discovery-grid .ievx-event-card {border-radius:12px;gap:0}
+ .ievx-public .ievx-discovery-grid .ievx-event-copy {padding:.5rem;gap:.3rem}
+ .ievx-public .ievx-discovery-grid .ievx-event-art > div.absolute {left:4px;top:4px;max-width:calc(100% - 44px);gap:2px}
+ .ievx-public .ievx-discovery-grid .ievx-event-art > div.absolute span {font-size:.6rem;padding:2px 4px}
+ .ievx-public .ievx-discovery-grid .ievx-event-art > button {right:3px;top:3px;min-width:36px;min-height:36px;padding:4px;gap:0;font-size:0;justify-content:center}
+ .ievx-public .ievx-discovery-grid .ievx-event-art > button svg {width:16px;height:16px}
+ .ievx-public .ievx-discovery-grid h3 {font-size:.875rem;line-height:1.2rem;height:2.4rem}
+}
