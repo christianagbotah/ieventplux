@@ -240,5 +240,7 @@ export async function applyProviderOutcome(params: {
 
 export async function paymentsConfigured(): Promise<boolean> {
   const { resolveSimulatorModes } = await import('../hubtel/credentials')
-  return !(await resolveSimulatorModes()).paymentsSimulator
+  // This is the legacy ticket collection route, not subscription availability.
+  // Never advertise a real third-party checkout through the custody path.
+  return process.env.NODE_ENV!=='production' && !(await resolveSimulatorModes()).paymentsSimulator
 }

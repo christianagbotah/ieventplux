@@ -15,3 +15,9 @@ Before checkout activation:
 - Certify sandbox success, failure, replay, refund, chargeback, stock reservation, multi-store delivery, mobile UX and seller KYC before live enablement. No live keys or payment routes in this change.
 - Store creation currently supports Ghana only, since catalogue prices and settlement policy are Ghana-specific. Extend country, currency, taxes and provider eligibility together.
 - Public listing image uploads use existing persistent media path; images are reencoded and metadata removed. Add per-store storage quota and orphan garbage collection before broad rollout.
+
+## 2026-12-02 — Mandatory non-custodial routing
+
+Owner decision: all third-party collections require provider-managed direct settlement. Paystack is the preferred provider for all eight third-party purposes; no Hubtel collection-then-transfer fallback. Hubtel is limited to platform-owned revenue and SMS, subject to its own certification. No production legacy ticket checkout, organizer payout request, approval or submission. Existing records and reconciliation are retained; do not erase historic liabilities. Free ticket flows and isolated development simulator remain independent. This is an enforceable fail-closed policy, not a claim of live split availability.
+
+Remaining execution gates: verified seller mapping for each beneficiary category, approved marketplace merchant agreement, exact split plan, immutable attempt binding, independent collection and allocation verification, provider-managed settlement evidence, refunds/disputes and reconciliation. No live keys or forced fallback.

@@ -1,3 +1,8 @@
+## 2026-12-02 — Mandatory direct settlement
+- [ ] Merge and deploy no-custody guards for legacy ticket collection and payout creation/approval/submission; retain historical reconciliation and development tests. Paystack is required for all eight third-party payment purposes. Hubtel is restricted to platform revenue and SMS.
+- [ ] Complete direct split checkout and allocation/settlement/refund certification for event tickets, souvenirs, goods, services, digital products, paid access, voting and fundraising. Seller bank subaccounts and provider merchant approval required. Never substitute a platform wallet or manual redistribution.
+- [ ] Update all organizer, seller, finance and mobile interfaces to explain provider settlement, remove legacy withdraw actions from production, and display independently verified settlement states.
+
 ## 2026-12-02 — External integration continuation
 - [ ] Hubtel SMS: adapt Variety Groceries gateway acceptance and redirect safety; exact delivery states, validated identity and recipient, no silent truncation or raw provider error exposure. Full CI and deployment pending; real approved sender and handset acceptance still required.
 - [ ] Port fee-aware Hubtel hosted checkout: pure initiation and collection evidence policy now checks session/reference identity, immutable amount, exact fee arithmetic and verified Ghana merchant binding. Read-only status transport now targets the documented merchant account endpoint. Durable merchant-attempt binding, provider execution routing, refund coverage, full CI and merchant UAT remain open; no live activation.

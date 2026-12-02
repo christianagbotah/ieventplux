@@ -17,3 +17,19 @@ test('reject missing rates, wrong recipients, fractional money and disguised pla
  expect(()=>planPlatformPayment({...base,totalMinor:100.5,purpose:'SUBSCRIPTION'})).toThrow()
  expect(()=>planPlatformPayment({...base,purpose:'STORE_BOOST',beneficiary:{kind:'STORE',id:'store'}})).toThrow()
 })
+
+import {requiredCollectionProvider,legacyOrderCollectionAllowed,legacySellerPayoutAllowed} from './platform-payment-routing'
+test('every third-party category requires Paystack direct settlement',()=>{
+ for(const purpose of THIRD_PARTY_PURPOSES)expect(requiredCollectionProvider(purpose)).toBe('PAYSTACK')
+ for(const purpose of PLATFORM_PURPOSES)expect(requiredCollectionProvider(purpose)).toBe('PLATFORM_DIRECT')
+})
+test('legacy collections cannot be enabled by credentials or provider selection',()=>{
+ for(const env of ['production','development','test',undefined]){
+  expect(legacyOrderCollectionAllowed(env,'HUBTEL')).toBe(false)
+  expect(legacyOrderCollectionAllowed(env,'PAYSTACK')).toBe(false)
+ }
+ expect(legacyOrderCollectionAllowed('production','SIMULATOR')).toBe(false)
+ expect(legacyOrderCollectionAllowed('test','SIMULATOR')).toBe(true)
+ expect(legacySellerPayoutAllowed('production')).toBe(false)
+ expect(legacySellerPayoutAllowed('test')).toBe(true)
+})
