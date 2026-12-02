@@ -21,7 +21,7 @@ import { api, ApiClientError } from '../api'
 import { navigate, type Route } from '../router'
 import { usePortal, isPlatformStaff } from '../store'
 import { money, relative, humanize, statusTone } from '../format'
-import {isSimulatorPayout,payoutActionFeedback,refundProgress} from '../lib/finance-status'
+import {isSimulatorPayout,refundProgress} from '../lib/finance-status'
 import { refundActionFeedback } from '../lib/refund-feedback'
 import { EmptyState } from '../components/EventCard'
 import { VerificationDocuments } from '../components/VerificationDocuments'
@@ -45,7 +45,7 @@ const SECTIONS = [
   { key: 'moderation', group: 'Management', label: 'Moderation', icon: Flag },
   { key: 'payments', group: 'Finance', label: 'Payments', icon: Wallet },
   { key: 'refunds', group: 'Finance', label: 'Refunds', icon: RotateCw },
-  { key: 'payouts', group: 'Finance', label: 'Payouts', icon: Landmark },
+  { key: 'payouts', group: 'Finance', label: 'Historical payouts', icon: Landmark },
   { key: 'fees', group: 'Finance', label: 'Fees & Plans', icon: Percent },
   { key: 'integrations', group: 'System', label: 'Integrations', icon: Plug },
   { key: 'sms', group: 'System', label: 'Message Log', icon: Bell },
@@ -845,25 +845,14 @@ function Refunds() {
 }
 
 function Payouts() {
-  const { toast } = useToast()
-  const [data, reload, loading] = useAdmin<{ items: { id: string; amountMinor: number; status: string; createdAt: string; org: { name: string }; failureReason?: string | null; providerRef?: string | null }[] }>('/admin/payouts')
-
-  const act = async (id: string, op: string) => {
-    try {
-      const result = await api.post<{ submitted?: boolean; approved?:boolean;paid?:boolean;failed?:boolean;error?: string }>(`/admin/payouts/${id}/${op}`)
-      toast(payoutActionFeedback(op,result))
-      reload()
-    } catch (err) {
-      toast({ description: err instanceof ApiClientError ? err.message : 'Action failed.', variant: 'destructive' })
-    }
-  }
+  const [data, , loading] = useAdmin<{ items: { id: string; amountMinor: number; status: string; createdAt: string; org: { name: string }; failureReason?: string | null; providerRef?: string | null }[] }>('/admin/payouts')
 
   if (loading) return <AdminLoader label="Loading payouts…" />
   if (!data) return <EmptyState title="Payouts unavailable" description="Finance administrator role required." />
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        Live transfers are disabled until independent provider settlement certification. Approval reserves a request; it does not dispatch money. Simulator outcomes are separate from actual provider settlement. Never retry an unresolved transfer automatically.
+        Historical payout records only. New third-party sales must settle directly through Paystack; Lightworld does not hold or redistribute seller proceeds. Resolve any historical liabilities through independent finance review. No payout approval, submission or simulator settlement action is offered here.
       </p>
       {data.items.length === 0 && <EmptyState title="No payouts" />}
       {data.items.map((p) => (
@@ -878,15 +867,7 @@ function Payouts() {
               {p.failureReason && <p className="mt-1 max-w-md text-[11px] text-amber-700">{p.failureReason}</p>}
             </div>
             <div className="flex gap-1.5">
-              {p.status === 'REQUESTED' && <Button size="sm" className="rounded-full" onClick={() => void act(p.id, 'approve')}>Approve</Button>}
-              {p.status === 'APPROVED' && <Button size="sm" variant="outline" className="rounded-full" onClick={() => void act(p.id, 'submit')}>Check submission readiness</Button>}
-              {p.status === 'SUBMITTED' && !isSimulatorPayout(p.id,p.providerRef) && <span className="text-xs text-muted-foreground">Awaiting provider settlement evidence</span>}
-              {p.status === 'SUBMITTED' && isSimulatorPayout(p.id,p.providerRef) && (
-                <>
-                  <Button size="sm" className="rounded-full" onClick={() => void act(p.id, 'paid')}>Record simulator success</Button>
-                  <Button size="sm" variant="outline" className="rounded-full text-destructive" onClick={() => void act(p.id, 'fail')}>Record simulator failure</Button>
-                </>
-              )}
+              {isSimulatorPayout(p.id,p.providerRef) ? <span className="text-xs text-muted-foreground">Historical simulation · no real funds</span> : <span className="text-xs text-muted-foreground">Read-only historical record</span>}
             </div>
           </CardContent>
         </Card>
@@ -1016,7 +997,7 @@ function HubtelConnection() {
     <Card className="rounded-2xl">
       <CardHeader className="pb-2">
         <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
-          <span className="flex items-center gap-2"><CreditCard className="h-4 w-4 text-primary" /> Hubtel checkout & payouts</span>
+          <span className="flex items-center gap-2"><CreditCard className="h-4 w-4 text-primary" /> Hubtel platform collections</span>
           <Badge variant={c.paymentsMode === 'UNAVAILABLE' ? 'destructive' : 'secondary'}>
             {c.paymentsMode === 'REAL' ? 'Credentials configured · verification pending' : c.paymentsMode === 'SIMULATOR' ? 'Development simulator' : 'Checkout unavailable'}
           </Badge>
@@ -1024,7 +1005,7 @@ function HubtelConnection() {
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-xs text-muted-foreground">
-          Legacy shared Hubtel credentials populate Checkout, Send Money and SMS. To configure **only SMS** without changing checkout, use the dedicated SMS card above. Keys are stored server-side and shown masked only. Configured credentials do not prove real charges or payouts work: complete the provider tests in GO_LIVE.md before accepting customer money.
+          Legacy shared configuration remains for compatibility. Use the dedicated SMS card for SMS-only configuration. Hubtel checkout is restricted to platform-owned revenue; third-party payments must use certified direct Paystack settlement. Seller payout dispatch is disabled. Provider certification is required before real collections.
           Saved keys take effect immediately (no redeploy). Checkout base: <code className="rounded bg-secondary/60 px-1">{c.checkout.base}</code> (source: {c.checkout.source}).
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -1038,7 +1019,7 @@ function HubtelConnection() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="hubtel-account">Merchant account number {c.sendMoney.accountIdMasked && <span className="text-xs text-muted-foreground">(saved: {c.sendMoney.accountIdMasked})</span>}</Label>
-            <Input id="hubtel-account" value={form.accountId} onChange={(e) => setForm((f) => ({ ...f, accountId: e.target.value }))} placeholder="Required for Send Money payouts" autoComplete="off" />
+            <Input id="hubtel-account" value={form.accountId} onChange={(e) => setForm((f) => ({ ...f, accountId: e.target.value }))} placeholder="Legacy merchant reference (payout dispatch disabled)" autoComplete="off" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="hubtel-sender">Approved SMS sender ID {c.sms.senderIdMasked && <span className="text-xs text-muted-foreground">(saved: {c.sms.senderIdMasked})</span>}</Label>
@@ -1058,7 +1039,7 @@ function HubtelConnection() {
             {busy === 'probe' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
             Test connection
           </Button>
-          <p className="text-[11px] text-muted-foreground">Test performs one real GHS 1.00 checkout initiate (unpaid test sessions expire — nothing is charged).</p>
+          <p className="text-[11px] text-muted-foreground">This diagnostic creates an unpaid platform-owned checkout session for ₵1.00; it is not proof of settlement. No seller collection or payout is initiated.</p>
         </div>
         {data.lastProbe && (
           <div className={`rounded-xl border px-3 py-2.5 text-xs ${data.lastProbe.ok ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-800' : 'border-amber-500/30 bg-amber-500/5 text-amber-800'}`}>

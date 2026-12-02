@@ -21,7 +21,7 @@ import { personFormError, souvenirFormError, souvenirPriceMinor, programmePdfErr
 
 type Contributor = {
   id: string; name: string; role: string; topic?: string | null; bio?: string | null; photoUrl?: string | null;
-  startsAt?: string | null; endsAt?: string | null; sortOrder: number; published: boolean
+  startsAt?: string | null; endsAt?: string | null; sortOrder: number; published: boolean; contactConsent?:boolean; professionalTitle?:string|null; affiliation?:string|null; websiteUrl?:string|null; portfolioUrl?:string|null; linkedinUrl?:string|null; facebookUrl?:string|null; instagramUrl?:string|null; youtubeUrl?:string|null; contactEmail?:string|null; contactPhone?:string|null
 }
 type Souvenir = {
   id: string; name: string; sku: string; variantLabel?: string | null; priceMinor: number; stockTotal: number;
@@ -35,7 +35,7 @@ const ROLES = [
   ['SPECIAL_GUEST', 'Special guest'], ['PANELIST', 'Panelist'], ['MC', 'Master of ceremonies'],
   ['DJ', 'DJ'], ['HOST', 'Host / presenter'],
 ] as const
-const blankPerson = { name: '', role: 'GUEST_SPEAKER', topic: '', bio: '', photoUrl: '', startsAt: '', endsAt: '', sortOrder: '0', published: true }
+const blankPerson = { professionalTitle: '', affiliation: '', websiteUrl: '', portfolioUrl: '', linkedinUrl: '', facebookUrl: '', instagramUrl: '', youtubeUrl: '', contactEmail: '', contactPhone: '', contactConsent:false, name: '', role: 'GUEST_SPEAKER', topic: '', bio: '', photoUrl: '', startsAt: '', endsAt: '', sortOrder: '0', published: true }
 const blankProduct = { name: '', sku: '', variantLabel: '', description: '', price: '', stockTotal: '10', imageUrl: '', sortOrder: '0', active: true }
 function localDate(value: string | null | undefined): string {
   if (!value) return ''
@@ -138,7 +138,7 @@ export function EventOperationsEditor({ eventId }: { eventId: string }) {
     setPersonError('')
     setPersonEdit(entry.id)
     personFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    setPerson({ ...blankPerson, name: entry.name, role: entry.role, topic: entry.topic ?? '', bio: entry.bio ?? '', photoUrl: entry.photoUrl ?? '', startsAt: localDate(entry.startsAt), endsAt: localDate(entry.endsAt), sortOrder: String(entry.sortOrder), published: entry.published })
+    setPerson({ ...blankPerson, professionalTitle: entry.professionalTitle ?? '', affiliation: entry.affiliation ?? '', websiteUrl: entry.websiteUrl ?? '', portfolioUrl: entry.portfolioUrl ?? '', linkedinUrl: entry.linkedinUrl ?? '', facebookUrl: entry.facebookUrl ?? '', instagramUrl: entry.instagramUrl ?? '', youtubeUrl: entry.youtubeUrl ?? '', contactEmail: entry.contactEmail ?? '', contactPhone: entry.contactPhone ?? '', contactConsent:entry.contactConsent===true, name: entry.name, role: entry.role, topic: entry.topic ?? '', bio: entry.bio ?? '', photoUrl: entry.photoUrl ?? '', startsAt: localDate(entry.startsAt), endsAt: localDate(entry.endsAt), sortOrder: String(entry.sortOrder), published: entry.published })
   }
   const startProductEdit = (entry: Souvenir) => {
     setProductError('')
@@ -260,6 +260,15 @@ export function EventOperationsEditor({ eventId }: { eventId: string }) {
                 onChange={(e) => changePerson('bio', e.target.value)} placeholder="Verified biography or a short introduction" />
               <FieldHelp>{person.bio.length.toLocaleString()} / 1,600 characters</FieldHelp>
             </div>
+<div className="min-w-0 space-y-1.5"><Label htmlFor="lineup-professionalTitle">Professional title (optional)</Label><Input id="lineup-professionalTitle" maxLength={160} value={person.professionalTitle} onChange={e=>changePerson('professionalTitle',e.target.value)} /></div>
+<div className="min-w-0 space-y-1.5"><Label htmlFor="lineup-affiliation">Organization / affiliation (optional)</Label><Input id="lineup-affiliation" maxLength={160} value={person.affiliation} onChange={e=>changePerson('affiliation',e.target.value)} /></div>
+<div className="min-w-0 space-y-1.5"><Label htmlFor="lineup-websiteUrl">Website (optional)</Label><Input id="lineup-websiteUrl" maxLength={500} value={person.websiteUrl} onChange={e=>changePerson('websiteUrl',e.target.value)} /></div>
+<div className="min-w-0 space-y-1.5"><Label htmlFor="lineup-portfolioUrl">Portfolio (optional)</Label><Input id="lineup-portfolioUrl" maxLength={500} value={person.portfolioUrl} onChange={e=>changePerson('portfolioUrl',e.target.value)} /></div>
+<div className="min-w-0 space-y-1.5"><Label htmlFor="lineup-linkedinUrl">LinkedIn (optional)</Label><Input id="lineup-linkedinUrl" maxLength={500} value={person.linkedinUrl} onChange={e=>changePerson('linkedinUrl',e.target.value)} /></div>
+<div className="min-w-0 space-y-1.5"><Label htmlFor="lineup-facebookUrl">Facebook (optional)</Label><Input id="lineup-facebookUrl" maxLength={500} value={person.facebookUrl} onChange={e=>changePerson('facebookUrl',e.target.value)} /></div>
+<div className="min-w-0 space-y-1.5"><Label htmlFor="lineup-instagramUrl">Instagram (optional)</Label><Input id="lineup-instagramUrl" maxLength={500} value={person.instagramUrl} onChange={e=>changePerson('instagramUrl',e.target.value)} /></div>
+<div className="min-w-0 space-y-1.5"><Label htmlFor="lineup-youtubeUrl">YouTube (optional)</Label><Input id="lineup-youtubeUrl" maxLength={500} value={person.youtubeUrl} onChange={e=>changePerson('youtubeUrl',e.target.value)} /></div>
+<div className="space-y-2 rounded-xl border p-3 sm:col-span-2"><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={person.contactConsent} onChange={e=>{changePerson('contactConsent',e.target.checked);if(!e.target.checked){changePerson('contactEmail','');changePerson('contactPhone','')}}}/> The speaker agrees to publish their direct contact details.</label>{person.contactConsent&&<div className="grid gap-2 sm:grid-cols-2"><div><Label htmlFor="lineup-contactEmail">Public email (optional)</Label><Input id="lineup-contactEmail" type="email" maxLength={254} value={person.contactEmail} onChange={e=>changePerson('contactEmail',e.target.value)}/></div><div><Label htmlFor="lineup-contactPhone">Public phone (optional)</Label><Input id="lineup-contactPhone" type="tel" maxLength={30} value={person.contactPhone} onChange={e=>changePerson('contactPhone',e.target.value)}/></div></div>}</div>
             <div className="min-w-0 space-y-1.5"><Label htmlFor="lineup-start">Scheduled start (optional)</Label>
               <Input id="lineup-start" type="datetime-local" value={person.startsAt} onChange={(e) => changePerson('startsAt', e.target.value)} />
             </div>

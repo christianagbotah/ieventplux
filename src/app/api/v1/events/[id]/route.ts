@@ -1,3 +1,4 @@
+import {publicSpeaker} from '@/server/speaker-portfolio-policy'
 import { NextRequest } from 'next/server'
 import { handle, jsonOk, requireUser, readJson, errors, sanitizeText, parseTags } from '@/server/api'
 import { db } from '@/lib/db'
@@ -99,7 +100,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         venueId: redactVenue ? null : event.venueId,
         directionsUrl: redactVenue ? null : event.directionsUrl,
         agenda: redactVenue ? [] : event.agenda,
-        contributors: redactVenue ? [] : event.contributors,
+        contributors: redactVenue ? [] : event.contributors.map(publicSpeaker),
         updates: redactVenue ? [] : event.updates,
         series: redactVenue ? null : event.series,
         seriesId: redactVenue ? null : event.seriesId,

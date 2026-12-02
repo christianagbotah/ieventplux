@@ -284,6 +284,17 @@ export interface Venue {
 /** Public event programme fields delivered by GET /events/{id}; only published
  * lineup, active souvenirs and approved-visible documents arrive from the API. */
 export interface EventContributor {
+  contactConsent?:boolean
+  professionalTitle?:string|null
+  affiliation?:string|null
+  websiteUrl?:string|null
+  portfolioUrl?:string|null
+  linkedinUrl?:string|null
+  facebookUrl?:string|null
+  instagramUrl?:string|null
+  youtubeUrl?:string|null
+  contactEmail?:string|null
+  contactPhone?:string|null
   id: string
   name: string
   role: string

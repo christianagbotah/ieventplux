@@ -1,3 +1,5 @@
+import {observeTestRefund} from '@/server/paystack-refund-observation'
+import {observeTestSettlementMembership} from '@/server/paystack-settlement-membership'
 import {NextRequest} from 'next/server'
 import {db} from '@/lib/db'
 import {handle,jsonOk,requirePlatformRole,requireElevated,rateLimit,readJson,errors} from '@/server/api'
@@ -48,6 +50,20 @@ export async function POST(req:NextRequest){
   }else intent=await db.platformPaymentIntent.findUnique({where:{purpose_sourceId:{purpose,sourceId:direct.sourceId}}})
   const identity=input.mode==='DIRECT'?direct:splitCertificationIdentity(user.id,input.caseId,input.mode,intent?.beneficiaryId??'')
   if(!intent||intent.reference!==identity.reference||intent.pricingVersion!==identity.pricingVersion||intent.totalMinor!==identity.totalMinor||intent.route!==(input.mode==='DIRECT'?'PLATFORM_DIRECT':'PROVIDER_SPLIT')||(input.mode!=='DIRECT'&&(intent.beneficiaryKind!==input.mode||!intent.beneficiaryId||intent.platformGrossMinor!==SPLIT_CERTIFICATION_COMMISSION_MINOR)))throw errors.notFound('Certification case not found.')
+  if(input.action==='OBSERVE_SETTLEMENT'||input.action==='OBSERVE_REFUND'){
+   const receipt=await db.platformSandboxCollectionEvidence.findFirst({where:{attempt:{intentId:intent.id,reference:intent.reference}},select:{providerTransactionId:true,amountMinor:true,chargedMinor:true,feeMinor:true,customerFeeMinor:true,currency:true,recipientCode:true,attempt:{select:{providerTransactionId:true,expectedAmountMinor:true,currency:true,recipientCode:true,checkout:{select:{status:true}}}}}})
+   if(!receipt||receipt.chargedMinor===null||receipt.feeMinor===null||receipt.customerFeeMinor===null||receipt.amountMinor!==intent.totalMinor||receipt.attempt.expectedAmountMinor!==intent.totalMinor||receipt.providerTransactionId!==receipt.attempt.providerTransactionId||receipt.currency!==intent.currency||receipt.attempt.currency!==intent.currency||receipt.recipientCode!==receipt.attempt.recipientCode||Boolean(receipt.recipientCode)!==(intent.route==='PROVIDER_SPLIT')||!receipt.attempt.checkout||!['INITIALIZING','REDIRECTED','UNKNOWN'].includes(receipt.attempt.checkout.status))throw errors.conflict('Independently verify the original test collection before inspecting a settlement batch.')
+   if(input.action==='OBSERVE_REFUND'){
+    let refund
+    try{refund=await observeTestRefund(input.refundId!,{reference:intent.reference,providerTransactionId:receipt.providerTransactionId,amountMinor:receipt.amountMinor,chargedMinor:receipt.chargedMinor,feeMinor:receipt.feeMinor,customerFeeMinor:receipt.customerFeeMinor,currency:receipt.currency},sandboxTransportKey(process.env))}catch{throw errors.conflict('Test refund not verified. Check provider access and refund ID; no financial state changed.')}
+    await db.auditLog.create({data:{actorUserId:user.id,actorLabel:'finance-admin',action:'payment.certification.refund_observation',entityType:'PlatformPaymentIntent',entityId:intent.id,after:JSON.stringify({environment:'test',reference:intent.reference,...refund})}})
+    return jsonOk({reference:intent.reference,refundObservation:refund,liveEnabled:false})
+   }
+   let observation
+   try{observation=await observeTestSettlementMembership(input.settlementId!,{reference:intent.reference,providerTransactionId:receipt.providerTransactionId,amountMinor:receipt.amountMinor,chargedMinor:receipt.chargedMinor,feeMinor:receipt.feeMinor,customerFeeMinor:receipt.customerFeeMinor,currency:receipt.currency,recipientCode:receipt.recipientCode},sandboxTransportKey(process.env))}catch{throw errors.conflict('Test settlement membership not verified. Check provider access and settlement ID; no financial state was changed.')}
+   await db.auditLog.create({data:{actorUserId:user.id,actorLabel:'finance-admin',action:'payment.certification.settlement_membership',entityType:'PlatformPaymentIntent',entityId:intent.id,after:JSON.stringify({environment:'test',reference:intent.reference,...observation})}})
+   return jsonOk({reference:intent.reference,settlementObservation:observation,liveEnabled:false})
+  }
   await db.auditLog.create({data:{actorUserId:user.id,actorLabel:'finance-admin',action:'payment.certification.'+input.action.toLowerCase(),entityType:'PlatformPaymentIntent',entityId:intent.id,after:JSON.stringify({environment:'test',reference:intent.reference,mode:input.mode})}})
   try{
    const result=input.action==='INITIALIZE'?await initializePreparedSandboxCheckout(intent.id,account.email):await reconcilePreparedSandboxCollection(intent.id,account.email)

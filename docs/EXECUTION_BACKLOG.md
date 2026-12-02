@@ -1,6 +1,15 @@
 ## 2026-12-02 — Owner service enquiry feedback
 - [ ] Web and native quotation selector: fetch only approved published enquiry-eligible services belonging to selected provider; service choice is an authoritative provider profile ID, separate from work description. Shared server eligibility at submission; private no-store endpoint; no arbitrary text or guessed services. No payment/booking behavior change or schema migration. Focused tests, full CI, runtime and matching APK deployment pending.
 
+## 2026-12-02 — Consolidated release continuation
+- [x] Speaker portfolio revision 9d448d0 deployed across all five services; 11 additive fields verified, public QA Learning Hub showcase published with four fictional contributors and agenda entries, zero ticket types. Exact PR tree verified in CI; main push KYC test encountered ECONNRESET and was rerun without changing the test. Matching Android APK awaits main CI.
+- [ ] Consolidate PR 337 (service catalogue picker) and PR 336 (test settlement/refund inspection, historical payout admin, Stream readiness) over deployed speaker revision. Preserve all previous test coverage and provider execution gates.
+- [ ] Exact merged CI, durable runtime preservation, deployment and public/native acceptance. Actual third-party split settlement, provider refunds, Stream lifecycle and SMS delivery remain externally uncertified.
+
+## 2026-12-02 — Speaker and resource-person portfolio
+- [x] Source: additive contributor fields, secure HTTPS links, explicit contact consent, public View details, web/native organizer editing, four fictional portraits and a separately scoped QA showcase fixture.
+- [ ] Full CI, disposable database fixture rehearsal, release artifact verification, additive migration deployment, QA event activation and web/native visual acceptance. No real identity or financial activity in fixture.
+
 ## 2026-12-02 — Mandatory direct settlement
 - [ ] Merge and deploy no-custody guards for legacy ticket collection and payout creation/approval/submission; retain historical reconciliation and development tests. Paystack is required for all eight third-party payment purposes. Hubtel is restricted to platform revenue and SMS.
 - [ ] Complete direct split checkout and allocation/settlement/refund certification for event tickets, souvenirs, goods, services, digital products, paid access, voting and fundraising. Seller bank subaccounts and provider merchant approval required. Never substitute a platform wallet or manual redistribution.
