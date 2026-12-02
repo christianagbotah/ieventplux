@@ -14,7 +14,7 @@ export async function GET(req:NextRequest,ctx:{params:Promise<{id:string}>}){
   const now=new Date()
   const anchor=await db.serviceProviderProfile.findUnique({where:{id},include:{owner}})
   if(!anchor||!canEnquireProvider(anchor,user.id,now))throw errors.notFound('Provider unavailable.')
-  if(await db.userBlock.findFirst({where:{OR:[{blockerId:user.id,blockedId:anchor.ownerId},{blockerId:anchor.ownerId,blockedId:user.id}]},select:{id:true}}))throw errors.notFound('Provider unavailable.')
+  if(await db.userBlock.findFirst({where:{OR:[{blockerId:user.id,blockedId:anchor.ownerId},{blockerId:anchor.ownerId,blockedId:user.id}]},select:{blockerId:true}}))throw errors.notFound('Provider unavailable.')
   const profiles=await db.serviceProviderProfile.findMany({where:{ownerId:anchor.ownerId,country:'GH',published:true,reviewStatus:'APPROVED',jurisdictionApproved:true},include:{owner},orderBy:[{category:'asc'},{id:'asc'}],take:30})
   return jsonOk({items:enquiryOptions(anchor,profiles,user.id,now),bookingEnabled:false,paymentEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
  })
