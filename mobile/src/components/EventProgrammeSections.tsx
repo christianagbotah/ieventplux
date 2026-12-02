@@ -1,11 +1,12 @@
+import {SvgUri} from 'react-native-svg'
 /**
  * Native representation of the exact public event-detail sections on web.
  * The API already removes unpublished performers, archived souvenirs and
  * private invitation-only programme PDFs from responses without permission.
  * Do not invent missing material or unhide server-redacted venue data.
  */
-import type { ReactNode } from 'react'
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {useState,type ReactNode} from 'react'
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { absoluteUrl, formatMinor, type EventDetail } from '../api/client'
 import { availableSouvenirStock, eventTimeLabel, personRoleLabel, programmeDocumentPath, sortedAgenda, isPhotoGalleryUrl } from '../lib/event-programme'
 import { theme } from '../theme'
@@ -26,6 +27,7 @@ function Section({ title, subtitle, count, children }: {
 
 function CoverThumb({ url, title }: { url?: string | null; title: string }) {
   const source = url ? absoluteUrl(url) : null
+  if(source&&url&&/^\/images\/qa-speakers\/speaker-[1-4]\.svg$/.test(url))return <View style={styles.thumb}><SvgUri uri={source} width="100%" height="100%" /></View>
   return source ? <Image source={{uri:source}} style={styles.thumb} accessibilityLabel={`${title} photo`} /> :
     <View style={[styles.thumb,styles.thumbPlaceholder]}><Text numberOfLines={2} style={styles.thumbInitial}>{title.slice(0,2).toUpperCase()}</Text></View>
 }
@@ -34,6 +36,7 @@ export function EventProgrammeSections({ event, onOpenProgramme }: {
   event: EventDetail
   onOpenProgramme: (path: string) => void
 }) {
+  const [expanded,setExpanded]=useState<string|null>(null)
   const lineup = event.contributors ?? []
   const agenda = sortedAgenda(event.agenda ?? [])
   const programmes = event.programmes ?? []
@@ -58,7 +61,7 @@ export function EventProgrammeSections({ event, onOpenProgramme }: {
       </ScrollView>
     </Section> : null}
 
-    {lineup.length ? <Section title="Artists, invited guests & speakers"
+    {lineup.length ? <Section title="Speakers, resource persons & special guests"
       subtitle="Meet the people appearing at this event, their roles and topics." count={lineup.length}>
       {lineup.map(person => <View key={person.id} style={styles.profile}>
         <View style={styles.profileHeader}>
@@ -70,7 +73,9 @@ export function EventProgrammeSections({ event, onOpenProgramme }: {
         </View>
         {person.topic ? <Text style={styles.topic}>Topic / appearance: {person.topic}</Text> : null}
         {person.startsAt ? <Text style={styles.secondary}>Scheduled: {eventTimeLabel(person.startsAt,event.timezone)}</Text> : null}
-        {person.bio ? <Text style={styles.body}>{person.bio}</Text> : null}
+        {person.professionalTitle||person.affiliation?<Text style={styles.topic}>{[person.professionalTitle,person.affiliation].filter(Boolean).join(' · ')}</Text>:null}
+        <Pressable accessibilityRole="button" accessibilityState={{expanded:expanded===person.id}} onPress={()=>setExpanded(expanded===person.id?null:person.id)} style={{borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,minHeight:44}}><Text style={styles.role}>{expanded===person.id?'Hide details':'View details'}</Text></Pressable>
+        {expanded===person.id&&<View style={{gap:8}}><Text style={styles.body}>{person.bio||'Biography not yet provided.'}</Text>{([['Website',person.websiteUrl],['Portfolio',person.portfolioUrl],['LinkedIn',person.linkedinUrl],['Facebook',person.facebookUrl],['Instagram',person.instagramUrl],['YouTube',person.youtubeUrl],['Email',person.contactEmail?'mailto:'+person.contactEmail:null],['Phone',person.contactPhone?'tel:'+person.contactPhone.replace(/[^+0-9]/g,''):null]] as const).filter(([label,url])=>url&&(label==='Email'||label==='Phone'||url.startsWith('https://'))).map(([label,url])=><Pressable key={label} accessibilityRole="link" onPress={()=>void Linking.openURL(url!).catch(()=>Alert.alert('Unable to open link','Check your device or try again.'))}><Text style={styles.role}>{label}{label==='Email'?' · '+person.contactEmail:label==='Phone'?' · '+person.contactPhone:''}</Text></Pressable>)}</View>}
       </View>)}
     </Section> : null}
 

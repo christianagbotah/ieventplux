@@ -73,7 +73,7 @@ interface EventDetailPayload {
     refundPolicy?: string | null
     directionsUrl?: string | null
     agenda: { id: string; title: string; startsAt: string; endsAt?: string | null; speaker?: string | null; description?: string | null }[]
-    contributors?: { id: string; name: string; role: string; topic?: string | null; bio?: string | null; photoUrl?: string | null; startsAt?: string | null }[]
+    contributors?: { id: string; name: string; role: string; topic?: string | null; bio?: string | null; photoUrl?: string | null; startsAt?: string | null; professionalTitle?:string|null; affiliation?:string|null; websiteUrl?:string|null; portfolioUrl?:string|null; linkedinUrl?:string|null; facebookUrl?:string|null; instagramUrl?:string|null; youtubeUrl?:string|null; contactEmail?:string|null; contactPhone?:string|null }[]
     programmes?: { id: string; title: string; downloadUrl: string }[]
     souvenirs?: { id: string; name: string; variantLabel?: string | null; sku: string; priceMinor: number; imageUrl?: string | null; description?: string | null; available: number; onlineOrderingEnabled: boolean }[]
     ticketTypes: TicketType[]
@@ -606,7 +606,7 @@ export default function EventDetail({ slug }: { slug: string }) {
                 <Card className="rounded-2xl" id="lineup">
                   <CardHeader className="pb-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <CardTitle className="flex items-center gap-2 text-base"><Mic2 className="size-4 text-primary" /> Artists, invited guests &amp; speakers</CardTitle>
+                      <CardTitle className="flex items-center gap-2 text-base"><Mic2 className="size-4 text-primary" /> Speakers, resource persons &amp; special guests</CardTitle>
                       <Badge variant="secondary">{event.contributors.length} listed</Badge>
                     </div>
                     <p className="text-sm leading-relaxed text-muted-foreground">Meet the people appearing at this event and explore their roles, topics and scheduled appearances.</p>
@@ -619,9 +619,9 @@ export default function EventDetail({ slug }: { slug: string }) {
                           <h3 className="text-sm font-bold leading-snug [overflow-wrap:break-word]">{person.name}</h3>
                           <p className="mt-1 text-sm font-medium text-primary">{({ HEADLINER: 'Headline artist', ARTIST: 'Performer', MAIN_SPEAKER: 'Main speaker', ASSISTANT_SPEAKER: 'Assistant speaker', GUEST_SPEAKER: 'Invited speaker', SPECIAL_GUEST: 'Special guest', PANELIST: 'Panelist', MC: 'Master of ceremonies', DJ: 'DJ', HOST: 'Host' } as Record<string, string>)[person.role] ?? humanize(person.role)}</p>
                         </div>
-                        {person.topic && <p className="col-span-2 text-sm font-semibold">Topic / appearance: {person.topic}</p>}
+                        {(person.professionalTitle||person.affiliation)&&<p className="col-span-2 text-sm font-semibold">{[person.professionalTitle,person.affiliation].filter(Boolean).join(" · ")}</p>}{person.topic && <p className="col-span-2 text-sm text-muted-foreground line-clamp-2">{person.topic}</p>}
                         {person.startsAt && <p className="col-span-2 flex items-start gap-1.5 text-sm text-muted-foreground"><CalendarDays className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden /> Scheduled: {dateLong(person.startsAt, event.timezone)}</p>}
-                        {person.bio && <p className="col-span-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{person.bio}</p>}
+                        <details className="col-span-2 mt-auto"><summary className="cursor-pointer rounded-md border px-3 py-2 text-center text-sm font-semibold text-primary">View details</summary><div className="space-y-2 pt-3"><p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{person.bio||'Biography not yet provided.'}</p>{([['Website',person.websiteUrl],['Portfolio',person.portfolioUrl],['LinkedIn',person.linkedinUrl],['Facebook',person.facebookUrl],['Instagram',person.instagramUrl],['YouTube',person.youtubeUrl]] as const).filter(([,url])=>url&&url.startsWith('https://')).map(([label,url])=><a key={label} href={url!} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 break-all text-sm text-primary underline">{label}<ExternalLink className="size-3" aria-hidden /></a>)}{person.contactEmail&&<a className="block break-all text-sm text-primary underline" href={'mailto:'+person.contactEmail}>{person.contactEmail}</a>}{person.contactPhone&&<a className="block text-sm text-primary underline" href={'tel:'+person.contactPhone.replace(/[^+0-9]/g,'')}>{person.contactPhone}</a>}</div></details>
                       </article>
                     ))}
                   </CardContent>

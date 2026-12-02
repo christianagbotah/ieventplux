@@ -1,3 +1,4 @@
+import {publicSpeaker} from '@/server/speaker-portfolio-policy'
 import { NextRequest } from 'next/server'
 import { handle, jsonOk, requireUser, readJson, errors, rateLimit } from '@/server/api'
 import { eventOrgAccess } from '@/server/permissions'
@@ -15,7 +16,7 @@ export async function GET(_req: NextRequest, ctx: Context) {
       where: { eventId: id, ...(member ? {} : { published: true }) },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], take: 150,
     })
-    return jsonOk({ items: entries }, { headers: { 'Cache-Control': 'private, no-store' } })
+    return jsonOk({ items: member ? entries : entries.map(publicSpeaker) }, { headers: { 'Cache-Control': 'private, no-store' } })
   })
 }
 
