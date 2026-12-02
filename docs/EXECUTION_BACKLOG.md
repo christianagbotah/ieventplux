@@ -1,6 +1,6 @@
 ## 2026-12-02 — External integration continuation
 - [ ] Hubtel SMS: adapt Variety Groceries gateway acceptance and redirect safety; exact delivery states, validated identity and recipient, no silent truncation or raw provider error exposure. Full CI and deployment pending; real approved sender and handset acceptance still required.
-- [ ] Port fee-aware Hubtel hosted checkout and independent status evidence with merchant binding; do not activate uncertified real collections.
+- [ ] Port fee-aware Hubtel hosted checkout: pure initiation and collection evidence policy now checks session/reference identity, immutable amount, exact fee arithmetic and verified Ghana merchant binding. Provider transport, integration routing, refund coverage, CI and provider UAT remain open; no live activation.
 - [ ] Cloudflare: reuse iSusuPro's private configuration and independent-read design. DNS permissions do not establish account-level Stream capability; real stream lifecycle and signed playback remain required.
 - [ ] AI provider configuration and genuine text/voice acceptance.
 - Smile ID deferred by owner; manual identity review remains.
