@@ -1,3 +1,7 @@
+## 2026-12-02 — Speaker and resource-person portfolio
+- [x] Source: additive contributor fields, secure HTTPS links, explicit contact consent, public View details, web/native organizer editing, four fictional portraits and a separately scoped QA showcase fixture.
+- [ ] Full CI, disposable database fixture rehearsal, release artifact verification, additive migration deployment, QA event activation and web/native visual acceptance. No real identity or financial activity in fixture.
+
 ## 2026-12-02 — Mandatory direct settlement
 - [ ] Merge and deploy no-custody guards for legacy ticket collection and payout creation/approval/submission; retain historical reconciliation and development tests. Paystack is required for all eight third-party payment purposes. Hubtel is restricted to platform revenue and SMS.
 - [ ] Complete direct split checkout and allocation/settlement/refund certification for event tickets, souvenirs, goods, services, digital products, paid access, voting and fundraising. Seller bank subaccounts and provider merchant approval required. Never substitute a platform wallet or manual redistribution.
