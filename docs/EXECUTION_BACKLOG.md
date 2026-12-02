@@ -1,3 +1,6 @@
+## 2026-12-02 — Owner service enquiry feedback
+- [ ] Web and native quotation selector: fetch only approved published enquiry-eligible services belonging to selected provider; service choice is an authoritative provider profile ID, separate from work description. Shared server eligibility at submission; private no-store endpoint; no arbitrary text or guessed services. No payment/booking behavior change or schema migration. Focused tests, full CI, runtime and matching APK deployment pending.
+
 ## 2026-12-02 — Mandatory direct settlement
 - [ ] Merge and deploy no-custody guards for legacy ticket collection and payout creation/approval/submission; retain historical reconciliation and development tests. Paystack is required for all eight third-party payment purposes. Hubtel is restricted to platform revenue and SMS.
 - [ ] Complete direct split checkout and allocation/settlement/refund certification for event tickets, souvenirs, goods, services, digital products, paid access, voting and fundraising. Seller bank subaccounts and provider merchant approval required. Never substitute a platform wallet or manual redistribution.
