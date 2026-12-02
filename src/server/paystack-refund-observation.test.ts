@@ -17,7 +17,7 @@ test('mismatched identity, environment, amount or processed evidence fails close
  for(const patch of [{id:457},{transaction:124},{domain:'live'},{currency:'NGN'},{amount:103,deducted_amount:103},{amount:0},{deducted_amount:101},{refunded_at:null},{status:'unknown'}])await expect(observeTestRefund('456',receipt,'sk_test_synthetic',fake(patch))).rejects.toThrow()
 })
 test('live key and invalid ID rejected before transport',async()=>{
- let calls=0;const never=(()=>{calls++;throw new Error('Unexpected request')}) as typeof fetch
+ let calls=0;const never=((_url:string,_init:RequestInit)=>{calls++;return Promise.reject(new Error('Unexpected request'))}) as typeof fetch
  await expect(observeTestRefund('../456',receipt,'sk_test_synthetic',never)).rejects.toThrow()
  await expect(observeTestRefund('456',receipt,'sk_live_synthetic',never)).rejects.toThrow()
  expect(calls).toBe(0)

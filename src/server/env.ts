@@ -183,10 +183,10 @@ export async function integrationStatuses(): Promise<IntegrationStatus[]> {
       name: 'Hubtel Send Money (payouts)',
       stage: 'externally-blocked',
       configured: view.sendMoney.configured,
-      mode: view.sendMoney.configured ? 'real' : 'unavailable',
+      mode: 'unavailable',
       detail: view.sendMoney.configured
-        ? `Adapter configured (credentials source: ${view.sendMoney.source}); provider submission requires sandbox verification before live payouts.`
-        : 'Credentials + merchant agreement required. Payout requests/approvals/journals work; provider submission is blocked and clearly labelled.',
+        ? 'Legacy credentials configured; platform-held third-party payout dispatch remains disabled by direct-settlement policy.'
+        : 'Historical payouts only. Seller proceeds must settle directly through the payment provider; platform payout dispatch is disabled.',
     },
     {
       key: 'hubtel-sms',
