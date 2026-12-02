@@ -1,3 +1,4 @@
+import {SvgUri} from 'react-native-svg'
 /**
  * Native representation of the exact public event-detail sections on web.
  * The API already removes unpublished performers, archived souvenirs and
@@ -26,6 +27,7 @@ function Section({ title, subtitle, count, children }: {
 
 function CoverThumb({ url, title }: { url?: string | null; title: string }) {
   const source = url ? absoluteUrl(url) : null
+  if(source&&url&&/^\/images\/qa-speakers\/speaker-[1-4]\.svg$/.test(url))return <View style={styles.thumb}><SvgUri uri={source} width="100%" height="100%" /></View>
   return source ? <Image source={{uri:source}} style={styles.thumb} accessibilityLabel={`${title} photo`} /> :
     <View style={[styles.thumb,styles.thumbPlaceholder]}><Text numberOfLines={2} style={styles.thumbInitial}>{title.slice(0,2).toUpperCase()}</Text></View>
 }
