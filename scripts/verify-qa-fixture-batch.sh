@@ -41,11 +41,11 @@ echo QA_CLEANUP_ROLLBACK_VERIFIED
 # Independently scoped fictional speaker event, after the existing batch checks.
 { printf 'SET ROLE ieventplux_app;\n'; cat ops/qa/speaker-showcase.sql; } | psql -Xq -v ON_ERROR_STOP=1 -v qa_org_id=qa27-org-events -d "$fixture_url"
 psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url" <<'SQL'
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT count(*) FROM "EventContributor" WHERE "eventId"='qa-speaker-showcase-20261202' AND published AND bio IS NOT NULL AND "professionalTitle" IS NOT NULL AND "photoUrl" IS NOT NULL)<>4 THEN RAISE EXCEPTION 'QA speaker details missing'; END IF;
  IF (SELECT count(*) FROM "EventContributor" WHERE "eventId"='qa-speaker-showcase-20261202' AND "contactConsent" AND "contactEmail" IS NOT NULL)<>1 THEN RAISE EXCEPTION 'QA consent mismatch'; END IF;
  IF EXISTS(SELECT 1 FROM "TicketType" WHERE "eventId"='qa-speaker-showcase-20261202') THEN RAISE EXCEPTION 'QA showcase must not sell tickets'; END IF;
-END $;
+END $$;
 SQL
 echo QA_SPEAKER_SHOWCASE_PASS
 
