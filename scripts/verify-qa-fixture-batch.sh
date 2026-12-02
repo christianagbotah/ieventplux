@@ -49,3 +49,27 @@ END $$;
 SQL
 echo QA_SPEAKER_SHOWCASE_PASS
 
+
+# Rehearse expansion from the previous Ghana-only database constraint.
+{ printf 'SET ROLE ieventplux_app;\nBEGIN;\n'; cat <<'SQL'
+DO $old$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='"ServiceProviderProfile"'::regclass AND conname='ServiceProviderProfile_country_check') THEN ALTER TABLE "ServiceProviderProfile" ADD CONSTRAINT "ServiceProviderProfile_country_check" CHECK ("country"='GH'); END IF; END $old$;
+SQL
+cat ops/migrations/20261202_service_registration_choices.sql
+cat <<'SQL'
+DO $check$ DECLARE owner_id text; BEGIN
+ SELECT "ownerId" INTO owner_id FROM "ServiceProviderProfile" WHERE id LIKE 'qa27-%' LIMIT 1;
+ IF owner_id IS NULL THEN RAISE EXCEPTION 'Missing synthetic provider'; END IF;
+ INSERT INTO "ServiceProviderProfile"(id,"ownerId",category,country,community,"displayName","serviceDescription","updatedAt") VALUES ('service-choice-ci',owner_id,'OTHER:dispatch rider','NG','Demo area','Demo business','Fictional delivery service',now());
+ BEGIN
+  UPDATE "ServiceProviderProfile" SET "reviewStatus"='APPROVED',"jurisdictionApproved"=true,"published"=true WHERE id='service-choice-ci';
+  RAISE EXCEPTION 'Unclassified or nonpilot listing escaped guard';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  UPDATE "ServiceProviderProfile" SET country='ZZ' WHERE id='service-choice-ci';
+  RAISE EXCEPTION 'Invalid country escaped guard';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+END $check$;
+ROLLBACK;
+SQL
+} | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
+echo SERVICE_REGISTRATION_CHOICES_REHEARSAL_PASS

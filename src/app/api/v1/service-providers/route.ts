@@ -16,7 +16,7 @@ export async function POST(req:NextRequest){
   const user=await requireUser()
   await rateLimit(req,'service-provider-enrollment',8,60000)
   let input
-  try{input=parseServiceProviderEnrollment(await readJson(req))}catch{throw errors.badRequest('Select a pilot service category and enter valid community and service details.')}
+  try{input=parseServiceProviderEnrollment(await readJson(req))}catch{throw errors.badRequest('Select a valid country and category (or enter your own), and enter valid community and service details.')}
   try{
    const item=await db.$transaction(async tx=>{
     const account=await tx.user.findUnique({where:{id:user.id},select:{status:true,emailVerifiedAt:true,deletedAt:true}})

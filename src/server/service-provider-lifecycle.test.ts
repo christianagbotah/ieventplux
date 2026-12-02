@@ -20,3 +20,13 @@ test('owner opts into publication and availability expires automatically',()=>{
  expect(publicProvider(discoveryRecord({...available,...ownerProviderAction(available,{action:'UNPUBLISH'},now)}),'GH',now)).toBeNull()
  expect(publicProvider(discoveryRecord({...available,...reviewProvider(available,{decision:'SUSPEND',reason:'Verified policy concern',attested:true})}),'GH',now)).toBeNull()
 })
+
+test('unclassified categories and nonpilot countries can be reviewed negatively but never approved or published',()=>{
+ const review={decision:'APPROVE',reason:'Independent review of requested service',attested:true}
+ for(const p of [{...pending,category:'OTHER:dispatch rider'},{...pending,country:'NG'}]){
+  expect(()=>reviewProvider(p,review)).toThrow()
+  expect(reviewProvider(p,{...review,decision:'REJECT'}).reviewStatus).toBe('REJECTED')
+  expect(eligibleProvider({...p,reviewStatus:'APPROVED',jurisdictionApproved:true,published:true},now)).toBe(false)
+  expect(()=>ownerProviderAction({...p,reviewStatus:'APPROVED',jurisdictionApproved:true},{action:'PUBLISH'},now)).toThrow()
+ }
+})

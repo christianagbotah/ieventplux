@@ -9,6 +9,7 @@ export const SERVICE_CATEGORIES = [
   {id:'VEHICLE_RENTAL',division:'MOVE',regulated:true},
   {id:'TOWING',division:'MOVE',regulated:true},
   {id:'CARPENTRY',division:'SERVICES',regulated:false},
+  {id:'BARBER',division:'SERVICES',regulated:false},
   {id:'CLEANING',division:'SERVICES',regulated:false},
   {id:'PLUMBING',division:'SERVICES',regulated:false},
   {id:'ELECTRICAL',division:'SERVICES',regulated:true},
