@@ -25,7 +25,7 @@ import { useToast } from '@/hooks/use-toast'
 import { api, ApiClientError } from '../api'
 import { navigate, type Route } from '../router'
 import { usePortal } from '../store'
-import { money, dateLong, timeRange, humanize, statusTone, relative, moneyToInputValue, moneyFromCedis, initials } from '../format'
+import { money, dateLong, timeRange, humanize, statusTone, relative, initials } from '../format'
 import { PlayerSim } from '../components/PlayerSim'
 import { EmptyState } from '../components/EventCard'
 import { scanMayQueueOffline } from '../lib/checkin-policy'
@@ -82,7 +82,7 @@ const NAV = [
   { key: 'live', group: 'Production', label: 'Live Room', icon: Activity },
   { key: 'promotions', group: 'Engagement', label: 'Promotions', icon: Megaphone },
   { key: 'messages', group: 'Engagement', label: 'Messaging', icon: MessageSquare },
-  { key: 'finance', group: 'Business', label: 'Finance & Payouts', icon: Wallet },
+  { key: 'finance', group: 'Business', label: 'Finance & Settlement', icon: Wallet },
   { key: 'team', group: 'Business', label: 'Team', icon: UserCog },
   { key: 'billing', group: 'Business', label: 'Subscription', icon: CreditCard },
   { key: 'settings', group: 'Business', label: 'Settings', icon: Settings },
@@ -317,7 +317,7 @@ function Dashboard({ orgId, role }: { orgId: string; role: string }) {
     ...(data.counts.ticketsSold !== null ? [{ label: 'Tickets issued', value: data.counts.ticketsSold.toLocaleString(), icon: Ticket, description: 'Across your events' }] : []),
     ...(finance ? [
       { label: 'Gross ticket sales', value: money(finance.grossSalesMinor), icon: TrendingUp, description: 'Confirmed payments · not platform profit' },
-      { label: 'Available payout', value: money(finance.availablePayoutMinor), icon: Wallet, description: 'Subject to verified settlement' },
+      { label: 'Historical sales', value: money(finance.grossSalesMinor), icon: Wallet, description: 'Direct settlement requires provider verification' },
     ] : [{ label: 'Followers', value: data.counts.followers.toLocaleString(), icon: Users, description: 'Organizer community' }]),
   ]
 
@@ -380,10 +380,10 @@ function Dashboard({ orgId, role }: { orgId: string; role: string }) {
             <CardContent className="space-y-2.5 text-sm">
               <Row label="Confirmed gross ticket sales" value={money(finance.grossSalesMinor)} />
               <Row label="Platform commission" value={`−${money(finance.platformFeesMinor)}`} />
-              <Row label="Pending settlement" value={money(finance.pendingSettlementMinor)} />
-              <Row label="Payouts completed" value={money(finance.payoutsCompletedMinor)} />
-              <div className="border-t border-border pt-3"><Row label="Available payout" value={money(finance.availablePayoutMinor)} strong /></div>
-              <p className="text-[11px] leading-relaxed text-muted-foreground">The displayed gross is not the organizer's net income. Payout availability depends on settlements and verification.</p>
+              <Row label="Legacy pending settlement" value={money(finance.pendingSettlementMinor)} />
+              <Row label="Historical payouts" value={money(finance.payoutsCompletedMinor)} />
+              <div className="border-t border-border pt-3 text-sm font-medium">Provider-managed settlement only</div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">Historical figures are not a withdrawable balance. Future seller proceeds settle directly through the payment provider; direct settlement is not yet certified.</p>
               <Button size="sm" variant="outline" className="w-full" onClick={() => navigate('/organizer?tab=finance')}>Open finance <ChevronRight className="ml-1.5 size-4" /></Button>
             </CardContent>
           </Card>
@@ -2880,12 +2880,10 @@ function FinanceView({ orgId, role }: { orgId: string; role: string }) {
     refundCases: { id: string; type: string; status: string; amountMinor: number; reason: string; resolutionNote?: string | null; createdAt: string; requesterIsStaff: boolean; order: { reference: string; status: string; event: { title: string } }; requester: { id: string; displayName: string; email: string } }[]
   } | null>(null)
   const [payouts, setPayouts] = useState<{ id: string; amountMinor: number; status: string; createdAt: string; failureReason?: string | null }[] | null>(null)
-  const [payoutForm, setPayoutForm] = useState({ amount: '', momo: '', name: '' })
-  const [requesting, setRequesting] = useState(false)
   const [rejectFor, setRejectFor] = useState<string | null>(null)
   const [rejectNote, setRejectNote] = useState('')
   const [busyCase, setBusyCase] = useState<string | null>(null)
-  const canPayout = ['OWNER', 'ADMIN', 'FINANCE'].includes(role)
+  const canManageFinance = ['OWNER', 'ADMIN', 'FINANCE'].includes(role)
 
   const load = useCallback(async () => {
     const [finance, payoutList] = await Promise.all([
@@ -2899,23 +2897,6 @@ function FinanceView({ orgId, role }: { orgId: string; role: string }) {
   useEffect(() => {
     void load()
   }, [load])
-
-  const requestPayout = async () => {
-    setRequesting(true)
-    try {
-      await api.post(`/orgs/${orgId}/payout-request`, {
-        amountMinor: moneyFromCedis(Number(payoutForm.amount)),
-        destination: { momoNumber: payoutForm.momo, recipientName: payoutForm.name },
-      })
-      toast({ title: 'Payout requested', description: 'Platform finance review follows; status is tracked below.' })
-      setPayoutForm({ amount: '', momo: '', name: '' })
-      await load()
-    } catch (err) {
-      toast({ title: 'Payout request failed', description: err instanceof ApiClientError ? err.message : undefined, variant: 'destructive' })
-    } finally {
-      setRequesting(false)
-    }
-  }
 
   const requestRefund = async (orderRef: string) => {
     try {
@@ -2952,16 +2933,16 @@ function FinanceView({ orgId, role }: { orgId: string; role: string }) {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="efx-animated-gradient-text iefx-page-title font-extrabold">Finance & Payouts</h1>
-        <p className="text-sm text-muted-foreground">Balanced ledger · settlement holds · payout requests</p>
+        <h1 className="efx-animated-gradient-text iefx-page-title font-extrabold">Finance & Settlement</h1>
+        <p className="text-sm text-muted-foreground">Direct provider settlement · historical accounting · refunds</p>
       </div>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {[
           { label: 'Gross sales', value: money(s.grossSalesMinor) },
           { label: 'Platform fees', value: money(s.platformFeesMinor) },
-          { label: 'Pending settlement', value: money(s.pendingSettlementMinor) },
-          { label: 'Available payout', value: money(s.availablePayoutMinor), highlight: true },
+          { label: 'Net sales (recorded)', value: money(s.netSalesMinor) },
+          { label: 'Legacy pending settlement', value: money(s.pendingSettlementMinor), highlight: false },
         ].map((c) => (
           <Card key={c.label} className="min-w-0 rounded-xl">
             <CardContent className="p-3">
@@ -2974,39 +2955,14 @@ function FinanceView({ orgId, role }: { orgId: string; role: string }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="rounded-2xl">
-          <CardHeader className="pb-2"><CardTitle className="text-base">Request payout</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Direct settlement</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            <div className="grid gap-2 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="amount">Amount (₵)</Label>
-                <Input id="amount" value={payoutForm.amount} onChange={(e) => setPayoutForm((f) => ({ ...f, amount: e.target.value }))} inputMode="decimal" placeholder={moneyToInputValue(s.availablePayoutMinor)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="momo">MoMo number</Label>
-                <Input id="momo" value={payoutForm.momo} onChange={(e) => setPayoutForm((f) => ({ ...f, momo: e.target.value }))} placeholder="+233 …" inputMode="tel" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="recipient">Recipient</Label>
-                <Input id="recipient" value={payoutForm.name} onChange={(e) => setPayoutForm((f) => ({ ...f, name: e.target.value }))} placeholder="Org name" />
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button className="rounded-full ievx-press" disabled={!canPayout || requesting || !payoutForm.amount || !payoutForm.momo} onClick={() => void requestPayout()}>
-                Request payout
-              </Button>
-              {requesting && (
-                <span className="flex items-center gap-2 text-sm text-muted-foreground" role="status" aria-live="polite">
-                  <span className="efx-dual-ring-loader" aria-hidden="true" style={{ width: 36, height: 36, margin: 0, borderWidth: 4 }} />
-                  Requesting
-                </span>
-              )}
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Requests reserve eligible proceeds for review. Live transfers remain disabled pending provider certification. Paystack split settlement is a separate workflow; do not request another payout for funds already settled directly.
-            </p>
+            <p className="text-sm">When certified, Paystack will settle seller proceeds directly into your verified settlement account and Lightworld will receive its commission separately.</p>
+            <p className="text-xs text-muted-foreground">No Lightworld wallet, withdrawal request or collect-and-distribute fallback. Live split settlement is not yet enabled. Use the settlement onboarding section above to prepare a verified destination.</p>
+            <p className="text-xs text-muted-foreground">Historical payouts below are read-only records, not evidence of new provider settlement.</p>
             {payouts && payouts.length > 0 && (
               <div className="space-y-1.5 pt-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Payout history</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Historical payouts</p>
                 {payouts.map((p) => (
                   <div key={p.id} className="flex items-center justify-between rounded-lg bg-secondary/50 px-3 py-2 text-xs">
                     <span className="font-semibold">{money(p.amountMinor)} · {relative(p.createdAt)}</span>
@@ -3049,7 +3005,7 @@ function FinanceView({ orgId, role }: { orgId: string; role: string }) {
                   {rc.status === 'REJECTED' && rc.resolutionNote && <p className="mt-1 text-amber-700 dark:text-amber-400">Declined: “{rc.resolutionNote}”</p>}
                   {rc.status === 'MANUAL_TRACKED' && <p className="mt-1 text-muted-foreground">Awaiting confirmed provider refund evidence. No refund or ticket reversal is implied.</p>}
 
-                  {canPayout && decidable && (
+                  {canManageFinance && decidable && (
                     <div className="mt-2.5 space-y-2">
                       <div className="flex flex-wrap gap-2">
                         <Button
@@ -3094,7 +3050,7 @@ function FinanceView({ orgId, role }: { orgId: string; role: string }) {
                 </div>
               )
             })}
-            {canPayout && (
+            {canManageFinance && (
               <div className="flex gap-2 pt-1">
                 <Input placeholder="Order ref to refund…" aria-label="Order reference for refund" onKeyDown={(e) => { if (e.key === 'Enter') void requestRefund((e.target as HTMLInputElement).value) }} />
               </div>
@@ -3300,7 +3256,7 @@ function SettingsView({ orgId, role }: { orgId: string; role: string }) {
   const { toast } = useToast()
   const [verification, setVerification] = useState<{ status: string; notes?: string | null } | null>(null)
   const [evidence, setEvidence] = useState('')
-  const [form, setForm] = useState({ ...emptyOrgFields, payoutMomo: '', payoutName: '' })
+  const [form, setForm] = useState({ ...emptyOrgFields })
   const [orgType, setOrgType] = useState<OrganizerType | null>(null)
   const [profileDetails, setProfileDetails] = useState<ProfileDetails>({})
   const [logoFile, setLogoFile] = useState<File | null>(null)
@@ -3358,8 +3314,6 @@ function SettingsView({ orgId, role }: { orgId: string; role: string }) {
         website: form.website, mapsUrl: form.mapsUrl,
         latitude: form.latitude, longitude: form.longitude, socialLinks: form.socialLinks,
         ...(orgType ? { profileDetails } : {}),
-        payoutMomoNumber: form.payoutMomo || undefined,
-        payoutRecipientName: form.payoutName || undefined,
       })
       if (logoFile) {
         const data = new FormData()
@@ -3380,7 +3334,7 @@ function SettingsView({ orgId, role }: { orgId: string; role: string }) {
     <div className="space-y-5">
       <div>
         <h1 className="efx-animated-gradient-text iefx-page-title font-extrabold">Settings</h1>
-        <p className="text-sm text-muted-foreground">Public profile, map, social links, logo, verification and payout destination.</p>
+        <p className="text-sm text-muted-foreground">Public profile, map, social links, logo and verification. Settlement destinations are managed separately in Finance & Settlement.</p>
       </div>
 
       <VenuesCard orgId={orgId} canManage={canManage || role === 'EVENT_MANAGER'} />
@@ -3421,10 +3375,7 @@ function SettingsView({ orgId, role }: { orgId: string; role: string }) {
                 </>
               )}
               <OrganizationIdentityFields value={form} orgType={orgType ?? undefined} onChange={(details) => setForm((previous) => ({ ...previous, ...details }))} logoUrl={logoUrl} logoFile={logoFile} onLogoFile={setLogoFile} />
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5"><Label htmlFor="momo">Payout MoMo number</Label><Input id="momo" value={form.payoutMomo} onChange={(e) => setForm((previous) => ({ ...previous, payoutMomo: e.target.value }))} inputMode="tel" placeholder="+233..." /></div>
-                <div className="space-y-1.5"><Label htmlFor="pname">Payout recipient name</Label><Input id="pname" value={form.payoutName} onChange={(e) => setForm((previous) => ({ ...previous, payoutName: e.target.value }))} /></div>
-              </div>
+              <p className="text-xs text-muted-foreground">Manage verified settlement destinations in Finance & Settlement, not in your public profile.</p>
               <Button className="rounded-full" disabled={!canManage} onClick={() => void saveSettings()}>{canManage ? 'Save organization profile' : 'Admin role required'}</Button>
             </>
           )}
