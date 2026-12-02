@@ -72,7 +72,7 @@ jobs:
         run: bun test src/portal/lib/checkin-offline-storage.test.ts src/portal/lib/checkin-policy.test.ts
 
       - name: Security policy unit tests (payments, realtime, check-in and private KYC)
-        run: bun test src/server/hubtel/security-policy.test.ts mini-services/realtime/room-authorization.test.ts src/portal/lib/checkin-policy.test.ts src/server/kyc-storage.test.ts src/server/kyc-requirements.test.ts src/server/csv-export-policy.test.ts
+        run: bun test src/server/hubtel/security-policy.test.ts src/server/hubtel/sms-policy.test.ts src/server/hubtel/hosted-checkout-policy.test.ts src/server/hubtel/hosted-status-transport.test.ts mini-services/realtime/room-authorization.test.ts src/portal/lib/checkin-policy.test.ts src/server/kyc-storage.test.ts src/server/kyc-requirements.test.ts src/server/csv-export-policy.test.ts
 
       - name: Enterprise UI foundation (semantic controls, loading, labels and states)
         run: bun test src/components/ui/ui-foundation.test.tsx
@@ -494,7 +494,7 @@ jobs:
         run: bun run scripts/bootstrap-admin.ts --help
 
       - name: Validate production payment safety policies
-        run: bun test src/server/hubtel/security-policy.test.ts
+        run: bun test src/server/hubtel/security-policy.test.ts src/server/hubtel/sms-policy.test.ts src/server/hubtel/hosted-checkout-policy.test.ts src/server/hubtel/hosted-status-transport.test.ts
 
       - name: Prepare ephemeral PostgreSQL schema
         run: bunx prisma db push
