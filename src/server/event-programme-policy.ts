@@ -32,7 +32,7 @@ export function contributorPayload(input: Record<string, unknown>) {
   if (endsAt && !startsAt) throw errors.badRequest('Set a start time before the finish time.')
   if (startsAt && endsAt && endsAt <= startsAt) throw errors.badRequest('Finish time must be after the start time.')
   const photoUrl = sanitizeText(input.photoUrl, 400) || null
-  if (photoUrl && !/^\/uploads\/[a-f\d-]+\.(jpg|png|webp)$|^https:\/\/[a-z\d.-]+(?:\/[^\s]*)?$/i.test(photoUrl)) {
+  if (photoUrl && !/^\/images\/qa-speakers\/speaker-[1-4]\.svg$/.test(photoUrl) && !/^\/uploads\/[a-f\d-]+\.(jpg|png|webp)$|^https:\/\/[a-z\d.-]+(?:\/[^\s]*)?$/i.test(photoUrl)) {
     throw errors.badRequest('Provide an uploaded image or a secure HTTPS image URL.')
   }
   let portfolio
