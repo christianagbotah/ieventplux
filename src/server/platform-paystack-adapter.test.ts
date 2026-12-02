@@ -30,7 +30,7 @@ test('initialization refuses redirects outside official checkout origin and mism
 })
 test('collection confirms exact test amount currency reference and recipient, never fulfills',()=>{
  const plan=buildSandboxCheckout(split,email,recipient)
- const data={domain:'test',status:'success',reference:plan.reference,amount:plan.amount,currency:'GHS',subaccount:{subaccount_code:recipient.code}}
+ const data={domain:'test',status:'success',reference:plan.reference,amount:plan.amount,fees:195,requested_amount:plan.amount,currency:'GHS',subaccount:{subaccount_code:recipient.code}}
  const result=parseSandboxCollection({status:true,data},plan)
  expect(result.allocation).toBe('REVIEW_REQUIRED');expect(result.fulfillmentEnabled).toBe(false)
  for(const patch of [{domain:'live'},{status:'pending'},{amount:9999},{currency:'NGN'},{reference:'other'},{subaccount:{subaccount_code:'ACCT_other'}}])expect(()=>parseSandboxCollection({status:true,data:{...data,...patch}},plan)).toThrow()

@@ -20,7 +20,7 @@ export async function GET(){
  return handle(async()=>{
   const user=await requirePlatformRole('admin:finance')
   const [items,recipients]=await Promise.all([
-   db.platformPaymentIntent.findMany({where:{pricingVersion:{in:[CERTIFICATION_PRICE_VERSION,SPLIT_CERTIFICATION_PRICE_VERSION]},sourceId:{startsWith:'cert:'+user.id+':'},reference:{startsWith:'TEST-'}},orderBy:{createdAt:'desc'},take:20,select:{reference:true,createdAt:true,beneficiaryKind:true,totalMinor:true,platformGrossMinor:true,beneficiaryGrossMinor:true,sandboxAttempt:{select:{checkout:{select:{status:true}},collectionEvidence:{select:{allocation:true,verifiedAt:true}},_count:{select:{notifications:true}}}}}}),
+   db.platformPaymentIntent.findMany({where:{pricingVersion:{in:[CERTIFICATION_PRICE_VERSION,SPLIT_CERTIFICATION_PRICE_VERSION]},sourceId:{startsWith:'cert:'+user.id+':'},reference:{startsWith:'TEST-'}},orderBy:{createdAt:'desc'},take:20,select:{reference:true,createdAt:true,beneficiaryKind:true,totalMinor:true,platformGrossMinor:true,beneficiaryGrossMinor:true,sandboxAttempt:{select:{checkout:{select:{status:true}},collectionEvidence:{select:{allocation:true,verifiedAt:true,amountMinor:true,chargedMinor:true,feeMinor:true,customerFeeMinor:true}},_count:{select:{notifications:true}}}}}}),
    eligibleRecipients()
   ])
   return jsonOk({enabled:enabled(),webhook:sandboxWebhookConfig(process.env),preferredProvider:'PAYSTACK',amountMinor:CERTIFICATION_AMOUNT_MINOR,splitAmountMinor:SPLIT_CERTIFICATION_AMOUNT_MINOR,splitCommissionMinor:SPLIT_CERTIFICATION_COMMISSION_MINOR,items,recipients,liveEnabled:false},{headers:{'Cache-Control':'private, no-store'}})

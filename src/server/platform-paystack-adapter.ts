@@ -1,3 +1,4 @@
+import {validatePaystackAmounts} from './paystack-amount-evidence'
 import {createHmac,timingSafeEqual} from 'node:crypto'
 import {paymentIntentSnapshot} from './platform-payment-intent'
 type Snapshot=ReturnType<typeof paymentIntentSnapshot>
@@ -35,12 +36,13 @@ export function parseSandboxInitialization(raw:unknown,reference:string){
  * A split still needs authoritative allocation/settlement evidence. */
 export function parseSandboxCollection(raw:unknown,plan:SandboxCheckoutPlan){
  const response=object(raw),data=object(response.data)
- if(response.status!==true||data.domain!=='test'||data.status!=='success'||data.reference!==plan.reference||data.amount!==plan.amount||data.currency!==plan.currency)throw new Error('Payment verification mismatch.')
+ if(response.status!==true||data.domain!=='test'||data.status!=='success'||data.reference!==plan.reference||data.currency!==plan.currency)throw new Error('Payment verification mismatch.')
+ const amounts=validatePaystackAmounts(data,plan.amount)
  if(plan.subaccount){
   const sub=object(data.subaccount)
   if(sub.subaccount_code!==plan.subaccount)throw new Error('Provider recipient mismatch.')
  }else if(data.subaccount!=null&&Object.keys(object(data.subaccount)).length!==0)throw new Error('Unexpected third-party recipient.')
- return {reference:plan.reference,amountMinor:plan.amount,currency:plan.currency,collection:'SANDBOX_CONFIRMED' as const,allocation:plan.subaccount?'REVIEW_REQUIRED' as const:'PLATFORM_DIRECT' as const,fulfillmentEnabled:false as const}
+ return {reference:plan.reference,amountMinor:plan.amount,...amounts,currency:plan.currency,collection:'SANDBOX_CONFIRMED' as const,allocation:plan.subaccount?'REVIEW_REQUIRED' as const:'PLATFORM_DIRECT' as const,fulfillmentEnabled:false as const}
 }
 /** Legacy x-paystack-signature format only, on exact raw request bytes.
  * New signing-secret protocol requires separate implementation/certification. */

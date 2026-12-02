@@ -1,3 +1,7 @@
+## 2026-12-02 — Paystack certification priority
+- [ ] Reconcile fee-inclusive test receipts, signed notification compatibility, and independent amount evidence; run complete CI and rehearse additive migration in an isolated database before any deployment. No live collections or fulfillment.
+- [ ] Obtain approved sandbox webhook configuration and verify a real test checkout, signed callback, independent collection receipt, allocation, settlement and refund evidence.
+
 # Active execution checkpoint — 2026-12-01
 
 ## 2026-12-01 — Consolidated UX delivery evidence

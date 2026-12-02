@@ -20,3 +20,10 @@ test('charge notification identity is stable across delivery formatting',()=>{
  expect(e.amountMinor).toBe(10000)
  for(const patch of [{domain:'live'},{amount:0},{currency:'NGN'},{status:'pending'},{id:-1}])expect(()=>parseSandboxChargeNotification(Buffer.from(JSON.stringify({...data,data:{...data.data,...patch}})))).toThrow()
 })
+
+test('fee-inclusive notifications retain both purchase and charge as hints',()=>{
+ const encode=(patch:Record<string,unknown>)=>Buffer.from(JSON.stringify({...data,data:{...data.data,...patch}}))
+ const event=parseSandboxChargeNotification(encode({amount:102,requested_amount:100,fees:2}))
+ expect(event.amountMinor).toBe(102);expect(event.requestedMinor).toBe(100);expect(event.feeMinor).toBe(2)
+ for(const patch of [{fees:-1},{fees:'2'},{fees:10001},{requested_amount:0},{requested_amount:0.5},{requested_amount:'100'}])expect(()=>parseSandboxChargeNotification(encode(patch))).toThrow()
+})

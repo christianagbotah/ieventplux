@@ -1998,6 +1998,9 @@ model PlatformSandboxCollectionEvidence {
   attemptId String @id
   providerTransactionId String @unique
   amountMinor Int
+  chargedMinor Int?
+  feeMinor Int?
+  customerFeeMinor Int?
   currency String
   recipientCode String?
   allocation String

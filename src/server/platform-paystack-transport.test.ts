@@ -19,7 +19,7 @@ test('sandbox initialization sends only the fixed provider endpoint and never fo
  await expect(initializeTestCheckout(plan,'sk_live_bad')).rejects.toThrow()
 })
 test('verification checks provider identity and keeps fulfillment disabled',async()=>{
- const data={id:123,domain:'test',reference:plan.reference,amount:plan.amount,currency:'GHS',status:'success'}
+ const data={id:123,domain:'test',reference:plan.reference,amount:plan.amount,fees:195,requested_amount:plan.amount,currency:'GHS',status:'success'}
  const result=await verifyTestCollection(plan,key,fake((url,init)=>{
   expect(url).toBe('https://api.paystack.co/transaction/verify/TEST-synthetic');expect(init.method).toBe('GET')
   return Response.json({status:true,data})
