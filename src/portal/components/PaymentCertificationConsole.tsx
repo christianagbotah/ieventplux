@@ -16,13 +16,15 @@ export function PaymentCertificationConsole(){
  const [error,setError]=useState('')
  const [checkout,setCheckout]=useState('')
  const [notice,setNotice]=useState('')
+ const [settlementIds,setSettlementIds]=useState<Record<string,string>>({})
  const load=useCallback(async()=>{try{setData(await api.get<Data>(path))}catch(e){setError(e instanceof Error?e.message:'Certification unavailable.')}},[])
  useEffect(()=>{void load()},[load])
- async function run(action:'INITIALIZE'|'VERIFY',caseId:string,selected:Mode){
+ async function run(action:'INITIALIZE'|'VERIFY'|'OBSERVE_SETTLEMENT',caseId:string,selected:Mode,settlementId?:string){
   setBusy(true);setError('');setNotice('');setCheckout('')
   try{
-   const result=await api.post<{checkoutUrl?:string;collection?:string;allocation?:string;reference:string}>(path,{action,caseId,mode:selected,confirmTestOnly:confirmed,...(action==='INITIALIZE'&&selected!=='DIRECT'?{beneficiaryId:recipient}:{})})
+   const result=await api.post<{checkoutUrl?:string;collection?:string;allocation?:string;reference:string;settlementObservation?:{membership:'TEST_TRANSACTION_LISTED'|'TEST_TRANSACTION_NOT_LISTED';settlementVerified:false}}>(path,{action,caseId,mode:selected,confirmTestOnly:confirmed,...(action==='INITIALIZE'&&selected!=='DIRECT'?{beneficiaryId:recipient}:{}),...(action==='OBSERVE_SETTLEMENT'?{settlementId}:{})})
    if(result.checkoutUrl)setCheckout(result.checkoutUrl)
+   else if(result.settlementObservation)setNotice((result.settlementObservation.membership==='TEST_TRANSACTION_LISTED'?'Transaction listed in test settlement batch.':'Transaction not listed in the inspected test batch.')+' Allocation, settlement status and bank receipt remain unverified. No financial state changed.')
    else setNotice(result.allocation==='REVIEW_REQUIRED'?'Test collection confirmed. Split allocation and settlement remain unverified.':'Independent sandbox collection confirmed. No real purchase was activated.')
   }catch(e){setError(e instanceof Error?e.message:'Test operation not confirmed.')}
   finally{await load();setBusy(false);setConfirmed(false)}
@@ -46,7 +48,8 @@ export function PaymentCertificationConsole(){
  {checkout&&<a href={checkout} target="_blank" rel="noopener noreferrer" className="block font-medium text-primary underline">Open Paystack test checkout</a>}
  <div className="space-y-2">{data?.items.map(item=>{const selected=item.beneficiaryKind??'DIRECT';const prefix='TEST-'+selected+'-';const evidence=item.sandboxAttempt?.collectionEvidence;return <div key={item.reference} className="space-y-2 rounded-lg border p-3 text-sm"><p className="break-all font-medium">{item.reference}</p><p>{money(item.totalMinor)} · {selected} · {item.sandboxAttempt?.collectionEvidence?(item.sandboxAttempt.collectionEvidence.allocation==='REVIEW_REQUIRED'?'Collection confirmed; allocation review required':'Collection confirmed (test only)'):item.sandboxAttempt?.checkout?.status??'Prepared'}</p>{!!item.sandboxAttempt?._count.notifications&&<p className="text-xs text-muted-foreground">Signed test notification received · independent verification still required.</p>}
  {evidence&&<div className="grid grid-cols-2 gap-2 rounded-md bg-muted/40 p-2 text-xs sm:grid-cols-4"><div>Purchase<strong className="block">{money(evidence.amountMinor)}</strong></div><div>Charged<strong className="block">{evidence.chargedMinor===null?'Not recorded':money(evidence.chargedMinor)}</strong></div><div>Provider fee<strong className="block">{evidence.feeMinor===null?'Not recorded':money(evidence.feeMinor)}</strong></div><div>Fee added to purchase<strong className="block">{evidence.customerFeeMinor===null?'Not recorded':money(evidence.customerFeeMinor)}</strong></div></div>}
- {data.enabled&&item.sandboxAttempt?.checkout&&item.reference.startsWith(prefix)&&<Button size="sm" variant="outline" disabled={busy||!confirmed} onClick={()=>void run('VERIFY',item.reference.slice(prefix.length),selected)}>Verify with provider</Button>}</div>})}
+ {data.enabled&&item.sandboxAttempt?.checkout&&item.reference.startsWith(prefix)&&<Button size="sm" variant="outline" disabled={busy||!confirmed} onClick={()=>void run('VERIFY',item.reference.slice(prefix.length),selected)}>Verify with provider</Button>}
+ {data.enabled&&evidence?.chargedMinor!=null&&evidence.feeMinor!=null&&evidence.customerFeeMinor!=null&&item.reference.startsWith(prefix)&&<div className="space-y-2 border-t pt-2"><p className="text-xs text-muted-foreground">Inspect a Paystack test settlement batch using its numeric ID. Listing membership is not proof of the seller's allocation or funds received.</p><label className="block text-xs">Test settlement ID<input inputMode="numeric" maxLength={16} className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={settlementIds[item.reference]??''} onChange={e=>setSettlementIds(old=>({...old,[item.reference]:e.target.value.replace(/[^0-9]/g,'')}))}/></label><Button size="sm" variant="outline" disabled={busy||!confirmed||!/^[1-9][0-9]{0,15}$/.test(settlementIds[item.reference]??'')||!Number.isSafeInteger(Number(settlementIds[item.reference]))} onClick={()=>void run('OBSERVE_SETTLEMENT',item.reference.slice(prefix.length),selected,settlementIds[item.reference])}>Inspect test settlement</Button></div>}</div>})}
  {data?.items.length===0&&<p className="text-sm text-muted-foreground">No certification cases yet.</p>}</div>
  </section>
 }
