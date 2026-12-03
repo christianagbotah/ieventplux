@@ -24,7 +24,7 @@ function Studio({owner,orgId}:{owner:string;orgId:string}){
   catch(e){if(active.current&&rev===revision.current&&!c.signal.aborted)setError(e instanceof Error?e.message:'Streaming status unavailable.')}
   finally{if(request.current===c){request.current=null;if(active.current)setBusy(false)}}
  },[owner,orgId])
- useFocusEffect(useCallback(()=>{active.current=true;void load();return()=>{active.current=false;revision.current++;request.current?.abort();request.current=null;mutation.current?.abort();mutation.current=null;lock.current=false}},[load]))
+ useFocusEffect(useCallback(()=>{active.current=true;setStopping(false);setNotice('');void load();return()=>{active.current=false;revision.current++;request.current?.abort();request.current=null;mutation.current?.abort();mutation.current=null;lock.current=false}},[load]))
  const requestStop=async(id:string,rev:number)=>{
   if(!active.current||lock.current||rev!==revision.current||!rows?.some(r=>r.id===id&&r.canRequestStop))return
   lock.current=true;setStopping(true);setNotice('');setError('')
