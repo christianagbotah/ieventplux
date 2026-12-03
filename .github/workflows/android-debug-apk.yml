@@ -1,7 +1,12 @@
 name: Android Installable Test APK
 
-# Manual only: native Gradle builds consume compute and are not needed for web changes.
+# Manual release builds plus targeted native-source PR install validation.
 on:
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - 'bun.lock'
+      - '.github/workflows/android-debug-apk.yml'
   workflow_dispatch:
     inputs:
       tested_sha:
@@ -110,7 +115,7 @@ jobs:
           bunx tsc --noEmit
 
       - name: Stamp native QA build revision and time
-        if: ${{ !inputs.diagnostics_only && inputs.standalone_qa }}
+        if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) }}
         working-directory: mobile
         run: |
           set -euo pipefail
@@ -218,7 +223,7 @@ jobs:
           chmod +x ./gradlew
           if [ "${{ inputs.diagnostics_only }}" = "true" ]; then
             TASK=":expo-modules-core:configureCMakeDebug[arm64-v8a]"
-          elif [ "${{ inputs.standalone_qa }}" = "true" ]; then
+          elif [ "${{ github.event_name == 'pull_request' || inputs.standalone_qa }}" = "true" ]; then
             # Release build embeds JavaScript. Test signing only, NOT Play Store.
             grep -q 'signingConfig signingConfigs.qa' app/build.gradle || exit 17
             TASK=":app:assembleRelease"
@@ -297,7 +302,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ inputs.standalone_qa }}" = "true" ]; then
+          if [ "${{ github.event_name == 'pull_request' || inputs.standalone_qa }}" = "true" ]; then
             APK="mobile/android/app/build/outputs/apk/release/app-release.apk"
             test -s "$APK"
             unzip -Z1 "$APK" | grep -F 'assets/index.android.bundle' > /dev/null
@@ -328,7 +333,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Android debug APK for developers
-        if: ${{ !inputs.diagnostics_only && !inputs.standalone_qa }}
+        if: ${{ !inputs.diagnostics_only && github.event_name != 'pull_request' && !inputs.standalone_qa }}
         uses: actions/upload-artifact@v4
         with:
           name: ieventplux-android-debug-apk
@@ -340,7 +345,7 @@ jobs:
   android-install-test:
     name: Install and launch APK on Android 16 emulator
     needs: debug-apk
-    if: ${{ !inputs.diagnostics_only && inputs.standalone_qa && needs.debug-apk.result == 'success' }}
+    if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) && needs.debug-apk.result == 'success' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 35
     steps:
