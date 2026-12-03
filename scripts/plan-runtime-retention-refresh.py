@@ -113,13 +113,13 @@ def rollout_selection(previous, selection, root):
     reviewed = []
     for i in previous['rollback']:
         path = retention.entry(root, i)
+        retention.local_identity(path, i)
         if path in known:
             if known[path].get('durable') is not True or any(known[path].get(k) != v for k,v in i.items()):
                 raise ValueError('Conflicting prior recovery candidate')
             continue
         # Missing previously protected runtime is an integrity incident, not a
         # reason to silently skip retirement evidence.
-        retention.local_identity(path, i)
         reviewed.append(dict(i, durable=True))
     result['reviewed_candidates'] = reviewed
     return result
