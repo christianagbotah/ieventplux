@@ -101,7 +101,7 @@ class PlannerTests(unittest.TestCase):
         for i in old['rollback']:
             path=self.root/i['name']
             path.mkdir()
-            (path/'.source_sha_verified').write_text(i['sha']+'\\n')
+            (path/'.source_sha_verified').write_text(i['sha']+'\n')
         return old,sel
 
     def test_forward_rollout_retires_exact_previous_rollback_only(self):
