@@ -1,3 +1,9 @@
+## 2026-12-03 — Mandatory VPS storage incident and retention policy
+- [x] Document project-scoped two-release retention and GitHub-first runtime policy in [VPS_STORAGE_POLICY.md](VPS_STORAGE_POLICY.md); preserve private evidence and protected resources.
+- [ ] Reconcile stale runtime manifest against the five active component identities and coherent previous known-good set; independently verify archive bytes, database compatibility and isolated rollback boot receipt. Never manufacture acceptance or override stale-state refusal.
+- [ ] Complete verified inactive archive, worktree and runtime cleanup; retain unknown data and unique changes. Extend retention and controller integration to guard/monitor and each deployment environment; use the existing locks, path watcher and central monitoring, not new global jobs.
+- [ ] Validate dry-run, exact digest review, scheduled maintenance, project log policy, authentication/media smoke, backup restoration and offsite recovery. Record actual removed bytes and private evidence; do not claim full compliance until verified.
+
 ## 2026-12-03 — Web and native concierge parity
 - [ ] Advertise catalogue chat separately from model availability; allow signed-in text chat when the model is absent, keep microphone disabled, label local/catalogue turns on web and native. Capability/response regressions and matching native build required. No provider activation.
 
