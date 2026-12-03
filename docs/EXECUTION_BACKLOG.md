@@ -1,3 +1,6 @@
+## 2026-12-03 — Web and native concierge parity
+- [ ] Advertise catalogue chat separately from model availability; allow signed-in text chat when the model is absent, keep microphone disabled, label local/catalogue turns on web and native. Capability/response regressions and matching native build required. No provider activation.
+
 ## 2026-12-03 — Service category classification
 - [ ] Elevated independent Ghana custom-category classification to supported category only, stale-row guard, private pending state preserved, credential expiry cleared, audit history and administrator portal selector. Separate approval remains required; regulated categories and nonpilot countries remain blocked. Unknown categories without an appropriate supported match stay private. Isolated HTTP acceptance covers unauthorized, stale and duplicate classification, private state and audit evidence; full CI and delivery pending.
 
