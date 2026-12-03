@@ -1,3 +1,8 @@
+## 2026-12-03 — Stop intent and consolidated release checkpoint
+- [x] PR #348 passed CI 47108321027 and all five runtime artifact jobs in 47108321036; merged as 6cf005a. Main CI and matching runtime delivery remain separate gates.
+- [ ] PR #349: durable stop request timestamp (including unknown unbound claims), owner-authorized request, exact configured-account processor, independent disabled/disconnected proof, and credential reveal fence. Additive migration and idempotent disposable DB rehearsal; full CI pending. No provider execution, worker scheduling or public control route.
+- [ ] Next: integrate authorized stop control and bounded worker retries, provider start/deadline enforcement, private playback/replay selection, metering and billing reconciliation. Retain cumulative reservations until independently certified reconciliation. Actual media, payment and AI/SMS certification remain gated.
+
 ## 2026-12-03 — Web and native concierge parity
 - [ ] Advertise catalogue chat separately from model availability; allow signed-in text chat when the model is absent, keep microphone disabled, label local/catalogue turns on web and native. Capability/response regressions and matching native build required. No provider activation.
 
