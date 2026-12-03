@@ -21,15 +21,20 @@ export async function POST(req:NextRequest){
   if(!org||!eligibleOrganizationSettlement(org))throw errors.badRequest('Verified Ghana organization required.')
   if(org.ownerId===user.id||await db.membership.findFirst({where:{orgId:org.id,userId:user.id,acceptedAt:{not:null}}}))throw errors.forbidden('Reviewers must be independent of the organization.')
   const existing=await db.organizationSettlementOnboarding.findUnique({where:{orgId:org.id}})
-  if(existing?.state!=='REQUESTED'||existing.requestedBy!==org.ownerId)throw errors.conflict('Pending owner request required.')
+  if(!existing||!['REQUESTED','SANDBOX_VERIFIED'].includes(existing.state)||existing.requestedBy!==org.ownerId)throw errors.conflict('Owner request required.')
+  const repeat=existing.state==='SANDBOX_VERIFIED'
+  if(repeat&&existing.testSubaccountCode!==input.subaccountCode)throw errors.conflict('Re-review must use the existing claimed test subaccount.')
   let verified
   try{verified=await verifySandboxSubaccount(input.subaccountCode)}catch(e){if(e instanceof SandboxVerificationError)throw errors.badRequest(e.message);throw e}
   try{
    await db.$transaction(async tx=>{
     const fresh=await tx.organization.findUnique({where:{id:org.id,deletedAt:null},select:{ownerId:true,country:true,status:true,verifiedAt:true,verification:{select:{status:true}}}})
     if(!fresh||fresh.ownerId!==org.ownerId||!eligibleOrganizationSettlement(fresh)||await tx.membership.findFirst({where:{orgId:org.id,userId:user.id,acceptedAt:{not:null}}}))throw errors.conflict('Organization eligibility or reviewer independence changed.')
-    await tx.sandboxSettlementClaim.create({data:{code:input.subaccountCode,beneficiaryKind:'ORGANIZATION',beneficiaryId:org.id}})
-    const changed=await tx.organizationSettlementOnboarding.updateMany({where:{orgId:org.id,state:'REQUESTED',requestedBy:org.ownerId},data:{state:'SANDBOX_VERIFIED',testSubaccountCode:input.subaccountCode,...verified,reviewedBy:user.id,reviewedAt:new Date()}})
+    if(repeat){
+     const claim=await tx.sandboxSettlementClaim.findUnique({where:{code:input.subaccountCode}})
+     if(!claim||claim.beneficiaryKind!=='ORGANIZATION'||claim.beneficiaryId!==org.id)throw errors.conflict('Existing claim does not match this organization.')
+    }else await tx.sandboxSettlementClaim.create({data:{code:input.subaccountCode,beneficiaryKind:'ORGANIZATION',beneficiaryId:org.id}})
+    const changed=await tx.organizationSettlementOnboarding.updateMany({where:{orgId:org.id,state:existing.state,requestedBy:org.ownerId,updatedAt:existing.updatedAt,testSubaccountCode:existing.testSubaccountCode},data:{state:'SANDBOX_VERIFIED',testSubaccountCode:input.subaccountCode,...verified,reviewedBy:user.id,reviewedAt:new Date()}})
     if(changed.count!==1)throw errors.conflict('Request changed.')
     await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'finance-admin',action:'organization.settlement.sandbox_verified',entityType:'Organization',entityId:org.id,after:JSON.stringify({state:'SANDBOX_VERIFIED'})}})
    })

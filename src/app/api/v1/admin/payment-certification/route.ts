@@ -11,8 +11,8 @@ import {parseCertificationAction,certificationIdentity,splitCertificationIdentit
 function enabled(){try{sandboxTransportKey(process.env);return true}catch{return false}}
 async function eligibleRecipients(){
  const [stores,orgs,claims]=await Promise.all([
-  db.marketplaceSettlementOnboarding.findMany({where:{state:'SANDBOX_VERIFIED',store:{status:'ACTIVE',country:'GH',deletedAt:null}},select:{storeId:true,requestedBy:true,testSubaccountCode:true,store:{select:{name:true,ownerId:true}}},take:200}),
-  db.organizationSettlementOnboarding.findMany({where:{state:'SANDBOX_VERIFIED',org:{status:'ACTIVE',country:'GH',deletedAt:null,verifiedAt:{not:null},verification:{status:'APPROVED'}}},select:{orgId:true,requestedBy:true,testSubaccountCode:true,org:{select:{name:true,ownerId:true}}},take:200}),
+  db.marketplaceSettlementOnboarding.findMany({where:{state:'SANDBOX_VERIFIED',recipientFingerprint:{not:null},store:{status:'ACTIVE',country:'GH',deletedAt:null}},select:{storeId:true,requestedBy:true,testSubaccountCode:true,store:{select:{name:true,ownerId:true}}},take:200}),
+  db.organizationSettlementOnboarding.findMany({where:{state:'SANDBOX_VERIFIED',recipientFingerprint:{not:null},org:{status:'ACTIVE',country:'GH',deletedAt:null,verifiedAt:{not:null},verification:{status:'APPROVED'}}},select:{orgId:true,requestedBy:true,testSubaccountCode:true,org:{select:{name:true,ownerId:true}}},take:200}),
   db.sandboxSettlementClaim.findMany({select:{code:true,beneficiaryKind:true,beneficiaryId:true}})
  ])
  const matches=(kind:string,id:string,code:string|null)=>claims.some(c=>c.beneficiaryKind===kind&&c.beneficiaryId===id&&c.code===code)

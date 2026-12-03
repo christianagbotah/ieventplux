@@ -1913,6 +1913,7 @@ model MarketplaceSettlementOnboarding {
   state String @default("REQUESTED")
   testSubaccountCode String? @unique
   maskedAccount String?
+  recipientFingerprint String?
   bankName String?
   requestedBy String
   reviewedBy String?
@@ -1959,6 +1960,7 @@ model OrganizationSettlementOnboarding {
   state String @default("REQUESTED")
   testSubaccountCode String? @unique
   maskedAccount String?
+  recipientFingerprint String?
   bankName String?
   requestedBy String
   reviewedBy String?
