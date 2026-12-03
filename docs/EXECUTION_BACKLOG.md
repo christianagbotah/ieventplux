@@ -1,3 +1,8 @@
+## 2026-12-03 — Concurrent viewer acceptance
+- [x] PR 343 exact main CI 47009628885, runtime 47009628806, durable preservation 47009820717 passed on 05a67e6.
+- [ ] Add isolated HTTP last-seat race, same-viewer refresh, occupied-seat rejection and persisted unique viewer count to existing synthetic studio smoke. CI required; no production test accounts or provider calls.
+- [ ] Real start/stop, signed playback renewal, recording selection, usage reconciliation and provider certification remain open.
+
 ## 2026-12-03 — Broadcast admission and provider isolation
 - [x] PR 342 full PR CI and durable claim migration rehearsal passed; merged as ac97e38. Production still 737513e pending exact main release and storage gate.
 - [ ] Atomic serializable synthetic viewer admission (current access and unique viewer capacity in the same snapshot), and fail-closed synthetic playback/studio isolation for all real provider claims. Full CI and concurrency acceptance required.
