@@ -17,12 +17,14 @@ export async function PATCH(req:NextRequest,ctx:Context){
    if(p.ownerId===actor.id)throw errors.forbidden('Independent reviewer required.')
    const reviewer=await tx.user.findUnique({where:{id:actor.id},select:{status:true,role:true,deletedAt:true}})
    if(reviewer?.status!=='ACTIVE'||reviewer.role!=='SUPER_ADMIN'||reviewer.deletedAt)throw errors.forbidden('Active administrator required.')
+   const decision=raw&&typeof raw==='object'?(raw as {decision?:unknown;expectedUpdatedAt?:unknown}):null
+   if(decision?.decision==='CLASSIFY'&&decision.expectedUpdatedAt!==p.updatedAt.toISOString())throw errors.conflict('Provider changed; refresh before classification.')
    let data
    try{data=reviewProvider(p,raw)}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Review unavailable.')}
    if(data.reviewStatus==='APPROVED'&&(p.owner.status!=='ACTIVE'||!p.owner.emailVerifiedAt||p.owner.deletedAt))throw errors.conflict('Provider account is not eligible.')
-   const updated=await tx.serviceProviderProfile.update({where:{id},data:{...data,featuredUntil:null},select:{id:true,reviewStatus:true,published:true}})
-   await tx.auditLog.create({data:{actorUserId:actor.id,actorLabel:'provider-reviewer',action:'service-provider.review',entityType:'ServiceProviderProfile',entityId:id,before:JSON.stringify({reviewStatus:p.reviewStatus}),after:JSON.stringify({...updated,reason:(raw as {reason:string}).reason.trim()})}})
-   return jsonOk({item:updated,regulatedApprovalEnabled:false})
+   const updated=await tx.serviceProviderProfile.update({where:{id},data:{...data,featuredUntil:null},select:{id:true,category:true,reviewStatus:true,published:true,updatedAt:true}})
+   await tx.auditLog.create({data:{actorUserId:actor.id,actorLabel:'provider-reviewer',action:decision?.decision==='CLASSIFY'?'service-provider.classify':'service-provider.review',entityType:'ServiceProviderProfile',entityId:id,before:JSON.stringify({category:p.category,reviewStatus:p.reviewStatus,published:p.published}),after:JSON.stringify({...updated,reason:(raw as {reason:string}).reason.trim()})}})
+   return jsonOk({item:updated,regulatedApprovalEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&e.code==='P2034')throw errors.conflict('Provider changed; refresh and retry.');throw e}
  })
 }
