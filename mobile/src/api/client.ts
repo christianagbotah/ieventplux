@@ -857,7 +857,7 @@ export const api = {
     logout: () => request<{ ok: boolean }>('POST', '/auth/logout'),
   },
   concierge:{
-    status:(signal?:AbortSignal)=>request<{available:boolean;voiceAvailable:boolean;note?:string}>('GET','/ai/status',undefined,signal),
+    status:(signal?:AbortSignal)=>request<{available:boolean;voiceAvailable:boolean;catalogueChat?:boolean;note?:string}>('GET','/ai/status',undefined,signal),
     chat:(owner:string,message:string,conversationId:string|null,signal?:AbortSignal)=>request<import('../lib/native-concierge').ConciergeResponse>('POST','/ai/chat',{expectedUserId:owner,message,conversationId},signal),
     voice:(form:FormData,signal?:AbortSignal)=>request<import('../lib/native-concierge').ConciergeResponse>('POST','/ai/voice',form,signal),
   },
