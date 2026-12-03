@@ -1,3 +1,8 @@
+## 2026-12-03 — Server-authoritative streaming budget
+- [x] PR #345 full CI and all five artifact jobs passed; stale heartbeat HTTP regression verified. Merged 30b3996, runtime rollout pending.
+- [ ] Require protected server account and cumulative minute/viewer-minute caps before internal provisioning; organizer cannot supply account-wide ceilings. Unit regression and full CI pending.
+- [ ] Durable stop request, real start/deadline enforcement, private playback and replay, actual provider metering and billing remain outstanding. No provider activation.
+
 ## 2026-12-03 — Broadcast renewal safety
 - [x] PR #343 deployed as 05a67e6; all five runtime services and production smoke verified.
 - [x] PR #344 isolated last-seat HTTP regression passed (CI 47092663256), merged fc22e20. This test-only release does not require a separate VPS rollout.
