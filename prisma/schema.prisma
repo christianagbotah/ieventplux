@@ -2376,7 +2376,7 @@ model StreamProviderClaim {
   accountId String
   operationId String @unique
   inputId String? @unique
-  state String @default("CLAIMED") // CLAIMED | UNKNOWN | DISABLED | STOPPED
+  state String @default("CLAIMED") // CLAIMED | UNKNOWN | DISABLED | STOP_BOUND | STOPPED
   ownerId String
   reservedMinutes Int
   reservedViewerMinutes Int

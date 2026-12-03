@@ -3,7 +3,6 @@ import {Prisma} from '@prisma/client'
 import {randomUUID} from 'node:crypto'
 import {streamConfigValid} from '../cloudflare-stream-readiness'
 import {provisionDisabledInput,observeBoundInput} from '../cloudflare-stream-input'
-import {mayReconcilePendingStop} from '../stream-stop-policy'
 import {reserveStreamUsage,configuredStreamBudget} from '../stream-reservation-policy'
 /** Internal owner-only certification workflow. Never invoke from an attendee route.
  * External writes remain gated; no automatic retry of CLAIMED or UNKNOWN.
@@ -47,22 +46,4 @@ export async function reconcileOwnedStream(broadcastId:string,userId:string,inpu
  const updated=await db.streamProviderClaim.updateMany({where:{broadcastId,operationId:row.operationId,state:row.state,inputId:null},data:{state:'DISABLED',inputId}})
  if(updated.count!==1)throw Error('Claim changed.')
  return {state:'DISABLED' as const}
-}
-
-/** Trusted internal operator only. Supply an independently identified UID for
- * an unbound pending-stop claim; no listing, provisioning or enable action.
- * Reconciliation is still possible after ownership transfer or cancellation.
- * A provider input that is not independently proven disabled is held. */
-export async function reconcilePendingStreamStop(broadcastId:string,inputId:string,c:Config){
- if(process.env.IEVENTPLUX_STREAM_CERTIFICATION_ENABLED!=='yes'||!c.certificationEnabled||!streamConfigValid(c)||c.accountId!==process.env.CF_STREAM_ACCOUNT_ID)throw Error('Stream certification is disabled.')
- const row=await db.streamProviderClaim.findUnique({where:{broadcastId}})
- if(!row||!row.stopRequestedAt||!mayReconcilePendingStop(row,c.accountId,process.env.CF_STREAM_ACCOUNT_ID))throw Error('Unbound pending stop required.')
- const observed=await observeBoundInput(c,{...row,inputId},fetch,false)
- if(!observed.ok)throw Error('Provider identity and disabled state not confirmed.')
- const updated=await db.streamProviderClaim.updateMany({
-  where:{broadcastId,accountId:row.accountId,operationId:row.operationId,state:row.state,inputId:null,stopRequestedAt:row.stopRequestedAt,updatedAt:row.updatedAt},
-  data:{state:'DISABLED',inputId:observed.evidence.inputId}
- })
- if(updated.count!==1)throw Error('Claim changed; independent reconciliation required.')
- return {state:'STOP_PENDING' as const}
 }

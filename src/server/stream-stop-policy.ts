@@ -3,10 +3,10 @@
  * Only the internal processor can mark a bound input stopped. */
 type StopClaim={accountId:string;operationId:string;inputId:string|null;state:string;stopRequestedAt:Date|null;updatedAt:Date}
 export function mayRequestStreamStop(row:(StopClaim&{broadcast:{event:{org:{ownerId:string}}}})|null,userId:string){
- return Boolean(row&&row.broadcast.event.org.ownerId===userId&&['CLAIMED','UNKNOWN','DISABLED','STOPPED'].includes(row.state))
+ return Boolean(row&&row.broadcast.event.org.ownerId===userId&&['CLAIMED','UNKNOWN','DISABLED','STOP_BOUND','STOPPED'].includes(row.state))
 }
 export function mayProcessStreamStop(row:StopClaim|null,accountId:string,configuredAccount:string|undefined){
- return Boolean(row&&accountId===configuredAccount&&row.accountId===accountId&&row.state==='DISABLED'&&row.inputId&&row.stopRequestedAt)
+ return Boolean(row&&accountId===configuredAccount&&row.accountId===accountId&&['DISABLED','STOP_BOUND'].includes(row.state)&&row.inputId&&row.stopRequestedAt)
 }
 export function verifiedStreamStop(inputId:string,evidence:{inputId:string;enabled:boolean;status:string}){
  return evidence.inputId===inputId&&evidence.enabled===false&&evidence.status==='NOT_CONNECTED'
@@ -24,15 +24,15 @@ export function streamStopRetryDue(row:StopClaim,accountId:string,now:Date){
  return mayProcessStreamStop(row,accountId,accountId)&&row.updatedAt.getTime()<=now.getTime()-STREAM_STOP_RETRY_MS
 }
 
-/** Internal operator reconciliation of a pending stop only. Deliberately
- * independent of event status, original claimant and current owner, since
- * cancelled events and transferred organizations still need safe shutdown. */
-export function mayReconcilePendingStop(row:StopClaim|null,accountId:string,configuredAccount:string|undefined){
- return Boolean(row&&accountId===configuredAccount&&row.accountId===accountId&&['CLAIMED','UNKNOWN'].includes(row.state)&&row.inputId===null&&row.stopRequestedAt)
+/** Explicit stop-only recovery of an independently observed UID. Do not
+ * reassign the original owner, recreate an input, or release any budget. */
+export function mayReconcilePendingStop(row:StopClaim|null,accountId:string,configuredAccount:string|undefined,operationId:string,inputId:string){
+ return Boolean(row&&accountId===configuredAccount&&row.accountId===accountId&&row.operationId===operationId&&['CLAIMED','UNKNOWN'].includes(row.state)&&row.inputId===null&&row.stopRequestedAt&&/^[a-f0-9]{32}$/.test(inputId))
 }
+
 export type StudioStopState='UNBOUND'|'BOUND'|'STOP_PENDING'|'STOPPED'
 export function studioStopProjection(row:Pick<StopClaim,'state'|'stopRequestedAt'|'inputId'>|null,owner:boolean){
  if(!row)return {providerBound:false,stopState:null,canRequestStop:false}
  const stopState:StudioStopState=row.state==='STOPPED'?'STOPPED':row.stopRequestedAt?'STOP_PENDING':row.inputId?'BOUND':'UNBOUND'
- return {providerBound:true,stopState,canRequestStop:owner&&['CLAIMED','UNKNOWN','DISABLED'].includes(row.state)&&!row.stopRequestedAt}
+ return {providerBound:true,stopState,canRequestStop:owner&&['CLAIMED','UNKNOWN','DISABLED','STOP_BOUND'].includes(row.state)&&!row.stopRequestedAt}
 }

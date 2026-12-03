@@ -1,7 +1,12 @@
-## 2026-12-03 — Stop reconciliation and organizer studio
-- [ ] Internal independently identified disabled-input reconciliation for unbound pending stop after ownership transfer/cancellation; compare-and-set exact claim, preserve budget, no public operator route or provider activation. Pure policy regressions required.
+## 2026-12-03 — Organizer studio stop control
+- [ ] Build on PR #355 stop-only reconciliation (STOP_BOUND, exact operator identity, independent opt-in and fake-provider real-DB regression). Do not duplicate or weaken that safety path.
 - [ ] Private organizer list projection and web studio stop control: distinguish pending from independently verified disconnection; hide synthetic controls for provider-bound rows; never expose provider or owner identifiers. Isolated HTTP regression and full CI pending.
 - [ ] Native organizer streaming management is not yet implemented; add matching status/control after native surface and device acceptance. Provider start/deadlines, private playback, metering and reconciliation remain open.
+
+## 2026-12-03 — Stop-only provider reconciliation
+- [x] PRs #349, #353 and #354 passed exact-head CI and merged; #354 includes owner-authorized stop and bounded retry. Combined main packaging/CI and production promotion remain separate.
+- [ ] Add separately gated internal exact UID/operation stop-only binding for an unbound durable intent. A connected input is STOP_BOUND rather than falsely marked disabled; no credential reveal, owner change, provisioning or reservation release. Isolated real DB / fake transport verifies CAS, mismatched identity, concurrent retry, cooldown and verified disconnection. No operator route or external calls; CI pending.
+- [ ] Next: authorized operator reconciliation entry point, real start/deadline with cumulative budget, signed playback/replay, native/web studio controls and live provider certification. Retention controller integration and offsite backup acceptance remain open.
 
 ## 2026-12-03 — Owner stop control and bounded retry
 - [ ] Add private owner-only `request-stop` HTTP action, including ownership transfer, stale-user fence, idempotent pending intent, reservation preservation and isolated HTTP regression. No provider calls from the route.
