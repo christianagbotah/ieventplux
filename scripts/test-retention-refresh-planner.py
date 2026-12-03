@@ -91,4 +91,44 @@ class PlannerTests(unittest.TestCase):
             with self.assertRaises(ValueError): p.activate_manifest(manifest,self.old,self.old)
             self.assertEqual(json.loads(manifest.read_text()),plan)
 
+
+    def rollout_fixture(self):
+        old=copy.deepcopy(self.old)
+        old['active']={'ieventplux-'+k+'.service':item(k,'a'*40) for k in p.retention.COMPONENTS}
+        old['rollback']=[item(k,'b'*40) for k in sorted(p.retention.COMPONENTS)]
+        sel={'active':{'ieventplux-'+k+'.service':item(k,'e'*40) for k in p.retention.COMPONENTS},
+             'rollback':list(copy.deepcopy(old['active']).values())}
+        for i in old['rollback']:
+            path=self.root/i['name']
+            path.mkdir()
+            (path/'.source_sha_verified').write_text(i['sha']+'\n')
+        return old,sel
+
+    def test_forward_rollout_retires_exact_previous_rollback_only(self):
+        old,sel=self.rollout_fixture()
+        proposed=p.rollout_selection(old,sel,self.root)
+        self.assertEqual(proposed['reviewed_candidates'],[dict(i,durable=True) for i in old['rollback']])
+        out=p.propose(old,proposed,self.root)
+        self.assertEqual(out['rollback'],sel['rollback'])
+        self.assertEqual(len(out['candidates']),len(old['candidates'])+5)
+        self.assertEqual(p.rollout_selection(out,sel,self.root),sel)
+        self.assertEqual(p.propose(out,sel,self.root),out)
+
+    def test_rollout_refuses_skip_rollback_and_mixed_active(self):
+        old,sel=self.rollout_fixture()
+        for mutator in (
+            lambda s:s.update(rollback=copy.deepcopy(old['rollback'])),
+            lambda s:s.update(reviewed_candidates=[]),
+            lambda s:s['active'].__setitem__('ieventplux-web.service',item('web','f'*40)),
+            lambda s:s.update(active=copy.deepcopy(old['active'])),
+            lambda s:s.update(active={'ieventplux-'+i['component']+'.service':i for i in old['rollback']}),
+        ):
+            bad=copy.deepcopy(sel);mutator(bad)
+            with self.assertRaises(ValueError):p.rollout_selection(old,bad,self.root)
+
+    def test_rollout_refuses_missing_or_changed_previous_rollback(self):
+        old,sel=self.rollout_fixture()
+        (self.root/old['rollback'][0]['name']/'.source_sha_verified').write_text('wrong')
+        with self.assertRaises(ValueError):p.rollout_selection(old,sel,self.root)
+
 if __name__=='__main__':unittest.main(verbosity=2)
