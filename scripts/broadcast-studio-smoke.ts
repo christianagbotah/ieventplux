@@ -87,9 +87,27 @@ async function main(){
   check(!!(await db.playbackSession.findUniqueOrThrow({where:{id:session.id}})).revokedAt,'ending preview revokes playback sessions')
   check((await db.event.findUniqueOrThrow({where:{id:eventId}})).status==='PUBLISHED','ending preview does not end the actual event')
   check((await action('rotate-key')).status===409&&(await action('start')).status===409,'ended broadcast cannot rotate or restart')
+  // Provider-bound fixture, with the recorded original claimant differing
+  // from the current organizer. No provider API calls are allowed in CI.
+  const second=await call('',owner,{...body,title:'Synthetic stop intent fixture'})
+  check(second.status===200,'second fixture scheduled')
+  const pendingId=second.data.broadcast.id as string;fixtureIds.push(pendingId)
+  await db.streamProviderClaim.create({data:{broadcastId:pendingId,accountId:'a'.repeat(32),operationId:randomUUID(),ownerId:visitor.id,state:'UNKNOWN',reservedMinutes:10,reservedViewerMinutes:500}})
+  const stop=(actor=owner,expected=actor.id)=>call('/'+pendingId+'/request-stop',actor,{expectedUserId:expected})
+  check((await stop(visitor)).status===403,'previous claimant cannot request stop after ownership transfer')
+  check((await stop(owner,visitor.id)).status===409,'stale studio identity cannot request stop')
+  const request=await stop()
+  check(request.status===202&&request.data.state==='STOP_PENDING'&&Object.keys(request.data).length===1&&request.headers.get('cache-control')?.includes('no-store'),'current owner receives only private pending acknowledgement')
+  const pending=await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:pendingId}})
+  check(pending.state==='UNKNOWN'&&pending.inputId===null&&!!pending.stopRequestedAt&&pending.reservedMinutes===10&&pending.reservedViewerMinutes===500,'unbound stop persists without provisioning or releasing budget')
+  check((await stop()).status===202,'repeat pending stop accepted')
+  const repeated=await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:pendingId}})
+  check(repeated.stopRequestedAt?.getTime()===pending.stopRequestedAt?.getTime(),'repeat stop preserves original durable timestamp')
+  console.log('BROADCAST_STOP_INTENT_HTTP_PASS')
   console.log('BROADCAST_STUDIO_HTTP_SMOKE_PASS')
  }finally{
   if(fixtureIds.length)await db.auditLog.deleteMany({where:{entityType:'LiveBroadcast',entityId:{in:fixtureIds}}})
+  if(fixtureIds.length)await db.streamProviderClaim.deleteMany({where:{broadcastId:{in:fixtureIds}}})
   if(eventId)await db.event.delete({where:{id:eventId}})
   await db.session.deleteMany({where:{id:{in:sessions}}})
  }

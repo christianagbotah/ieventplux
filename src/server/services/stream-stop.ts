@@ -2,24 +2,27 @@ import {db} from '../../lib/db'
 import {Prisma} from '@prisma/client'
 import {disableBoundInput} from '../cloudflare-stream-input'
 import {mayRequestStreamStop,mayProcessStreamStop,verifiedStreamStop} from '../stream-stop-policy'
+export class StreamStopRequestError extends Error {
+ constructor(public readonly code:'FORBIDDEN'|'CONFLICT'){super(code==='FORBIDDEN'?'Current broadcast owner required.':'Stream claim changed. Refresh and retry.')}
+}
 type Config={accountId:string;apiToken:string;certificationEnabled:boolean}
-/** Internal-only. Persist the stop request without any provider call. Unknown
+/** Persist an owner-authorized stop request without any provider call. Unknown
  * claims remain reserved and can be reconciled independently before stopping. */
 export async function requestOwnedStreamStop(broadcastId:string,userId:string){
  return db.$transaction(async tx=>{
   const row=await tx.streamProviderClaim.findUnique({where:{broadcastId},include:{broadcast:{include:{event:{include:{org:{select:{ownerId:true}}}}}}}})
-  if(!row||!mayRequestStreamStop(row,userId))throw Error('Current broadcast owner required.')
+  if(!row||!mayRequestStreamStop(row,userId))throw new StreamStopRequestError('FORBIDDEN')
   if(row.state==='STOPPED')return {state:'STOPPED' as const}
   if(!row.stopRequestedAt){
    const updated=await tx.streamProviderClaim.updateMany({where:{broadcastId,operationId:row.operationId,state:row.state,updatedAt:row.updatedAt,stopRequestedAt:null},data:{stopRequestedAt:new Date()}})
-   if(updated.count!==1)throw Error('Stream claim changed.')
+   if(updated.count!==1)throw new StreamStopRequestError('CONFLICT')
   }
   return {state:'STOP_PENDING' as const}
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
 }
 /** Internal certification processor. Repeated attempts first read exact provider
  * identity/state, never clear a reservation, and only finish on verified disconnection.
- * No public route or scheduled worker invokes this yet. */
+ * The separately gated worker may invoke this for exact bound pending claims. */
 export async function processRequestedStreamStop(broadcastId:string,c:Config){
  if(process.env.IEVENTPLUX_STREAM_CERTIFICATION_ENABLED!=='yes'||!c.certificationEnabled)throw Error('Stream certification is disabled.')
  const row=await db.streamProviderClaim.findUnique({where:{broadcastId}})
