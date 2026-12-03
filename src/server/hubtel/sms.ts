@@ -47,11 +47,5 @@ export async function checkSmsDelivery(messageId: string): Promise<{ ok: boolean
   return observeHubtelSms(creds.sms,messageId)
 }
 
-/** GSM 03.38 single-SMS segment = 160 chars; Unicode (UCS-2) = 70 chars/segment. */
-export function estimateSegments(body: string): { segments: number; encoding: 'GSM-7' | 'UCS-2'; chars: number } {
-  const isGsm = /^[\r\n@£$¥èéùìòÇ\nØø\rÅåΔΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&'()*+,\-./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà^_{}\\~|€]*$/.test(body)
-  const perSegment = isGsm ? 160 : 70
-  const chars = [...body].length
-  const segments = chars === 0 ? 0 : Math.ceil(chars / perSegment)
-  return { segments, encoding: isGsm ? 'GSM-7' : 'UCS-2', chars }
-}
+// Shared deterministic estimate; actual provider charge remains unverified.
+export {estimateSegments} from './sms-segments'

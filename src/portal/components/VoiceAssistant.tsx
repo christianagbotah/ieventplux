@@ -11,6 +11,7 @@ import {MAX_VOICE_BYTES,MAX_VOICE_DURATION_MS,voiceFileExtension,validVoiceFile,
 interface Turn {
   role: 'user' | 'assistant'
   text: string
+  source?: 'AI' | 'CATALOGUE'
 }
 
 // Explicit, bounded push-to-talk only. A reply never starts another recording.
@@ -28,15 +29,14 @@ function Concierge({owner}:{owner:string}){
   const [error, setError] = useState<string | null>(null)
   const [micDenied, setMicDenied] = useState(false)
   const [textDraft, setTextDraft] = useState('')
-  // Model-backed controls are not presented as usable when the live
-  // deployment has intentionally disabled AI. The genuine catalogue search
-  // remains available from Discover.
+  // Text catalogue chat is independent of model and microphone capability.
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null)
+  const [voiceAvailable,setVoiceAvailable]=useState(false)
   useEffect(() => {
     let live = true
-    void api.get<{ available: boolean }>('/ai/status')
-      .then((status) => { if (live) setAiAvailable(status.available) })
-      .catch(() => { if (live) setAiAvailable(false) })
+    void api.get<{ available: boolean;catalogueChat?:boolean;voiceAvailable?:boolean }>('/ai/status')
+      .then((status) => { if(live){setAiAvailable(status.available===true||status.catalogueChat===true);setVoiceAvailable(status.available===true&&status.voiceAvailable===true)} })
+      .catch(() => { if(live){setAiAvailable(false);setVoiceAvailable(false)} })
     return () => { live = false }
   }, [])
   const conversationIdRef=useRef<string|null>(null)
@@ -87,11 +87,11 @@ function Concierge({owner}:{owner:string}){
     form.append('expectedUserId',owner)
     if(conversationIdRef.current)form.append('conversationId',conversationIdRef.current)
     const rev=revision.current
-    void runTurn(signal=>api.upload<{transcript:string;reply:string;audioBase64:string|null;audioMime:string|null;conversationId:string|null;note?:string;ttsNote?:string}>('/ai/voice',form,{signal}),result=>{
+    void runTurn(signal=>api.upload<{transcript:string;reply:string;audioBase64:string|null;audioMime:string|null;conversationId:string|null;note?:string;ttsNote?:string;source?:'AI'|'CATALOGUE'}>('/ai/voice',form,{signal}),result=>{
       conversationIdRef.current=result.conversationId
       const next:Turn[]=[]
       if(result.transcript)next.push({role:'user',text:result.transcript})
-      if(result.reply)next.push({role:'assistant',text:result.reply})
+      if(result.reply)next.push({role:'assistant',text:result.reply,source:result.source})
       setTurns(prev=>[...prev,...next])
       if(result.note||result.ttsNote)setError(result.note||result.ttsNote||null)
       if(result.audioBase64&&result.audioMime==='audio/wav'&&result.audioBase64.length<=12*1024*1024){
@@ -104,7 +104,7 @@ function Concierge({owner}:{owner:string}){
     })
   }
   const startListening=async()=>{
-    if(permissionLock.current||lock.current||recorderRef.current||aiAvailable!==true||!current(revision.current))return
+    if(permissionLock.current||lock.current||recorderRef.current||aiAvailable!==true||!voiceAvailable||!current(revision.current))return
     if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){setError('Audio recording is unsupported in this browser. Type instead.');return}
     stopAudio();setError(null);permissionLock.current=true;setRequesting(true)
     const rev=revision.current
@@ -144,9 +144,9 @@ function Concierge({owner}:{owner:string}){
   const sendText=(text:string)=>{
     if(!text.trim()||recorderRef.current||permissionLock.current||lock.current||!current(revision.current))return
     stopAudio();setTextDraft('')
-    void runTurn(signal=>api.post<{reply:string;conversationId:string}>('/ai/chat',{message:text,expectedUserId:owner,conversationId:conversationIdRef.current},{signal}),result=>{
+    void runTurn(signal=>api.post<{reply:string;conversationId:string;source?:'AI'|'CATALOGUE'}>('/ai/chat',{message:text,expectedUserId:owner,conversationId:conversationIdRef.current},{signal}),result=>{
       conversationIdRef.current=result.conversationId
-      setTurns(prev=>[...prev,{role:'user',text},{role:'assistant',text:result.reply}])
+      setTurns(prev=>[...prev,{role:'user',text},{role:'assistant',text:result.reply,source:result.source}])
     })
   }
 
@@ -192,7 +192,7 @@ function Concierge({owner}:{owner:string}){
           <p className="text-sm font-bold">iEventPlux event guide</p>
           <Button variant="ghost" size="icon" aria-label="Close event guide" onClick={() => setAssistantOpen(false)}><X className="size-4" /></Button>
         </div>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">AI voice and chat are currently offline. You can still search real upcoming events by city, date or category.</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Concierge availability could not be confirmed. You can still search real upcoming events by city, date or category.</p>
         <Button className="mt-3 w-full" onClick={() => { setAssistantOpen(false); navigate('/'); window.setTimeout(() => document.getElementById('ai-search')?.scrollIntoView({ behavior: 'smooth' }), 150) }}>
           Search real events
         </Button>
@@ -203,7 +203,7 @@ function Concierge({owner}:{owner:string}){
   if (!assistantOpen) {
     return (
       <button
-        aria-label="Open AI voice concierge"
+        aria-label={voiceAvailable?"Open AI voice concierge":"Open event concierge"}
         onClick={() => setAssistantOpen(true)}
         className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3 z-40 flex h-11 w-11 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition-[transform,opacity] duration-200 hover:scale-105 ievx-press lg:bottom-6 lg:opacity-100 ${inputFocused ? 'pointer-events-none scale-75 opacity-0' : 'opacity-100'}`}
         tabIndex={inputFocused ? -1 : 0}
@@ -218,14 +218,14 @@ function Concierge({owner}:{owner:string}){
   }
 
   return (
-    <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 lg:inset-x-auto lg:right-5 lg:bottom-5 lg:w-[400px] ievx-scale" role="dialog" aria-label="AI voice concierge">
+    <div className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 lg:inset-x-auto lg:right-5 lg:bottom-5 lg:w-[400px] ievx-scale" role="dialog" aria-label={voiceAvailable?"AI voice concierge":"Event concierge"}>
       <div className="ievx-glass overflow-hidden rounded-2xl border border-border/70 shadow-2xl">
         <div className="flex items-center justify-between bg-primary px-4 py-3 text-primary-foreground">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4" aria-hidden />
             <div>
               <p className="text-sm font-semibold leading-none">iEventPlux Concierge</p>
-              <p className="text-[11px] opacity-80">Push-to-talk · public event catalogue</p>
+              <p className="text-[11px] opacity-80">{voiceAvailable?'Push-to-talk · public event catalogue':'Catalogue text chat · voice unavailable'}</p>
             </div>
           </div>
           <Button variant="ghost" size="icon" className="h-8 w-8 text-primary-foreground hover:bg-white/15" aria-label="Close concierge" onClick={() => { cancel();setAssistantOpen(false) }}>
@@ -241,13 +241,14 @@ function Concierge({owner}:{owner:string}){
                   <span key={i} className="ievx-voice-bar" style={{ height: `${10 + (i % 3) * 10}px`, animationDelay: `${i * 0.12}s` }} />
                 ))}
               </div>
-              <p className="text-sm font-medium">Tap the mic and ask about events</p>
+              <p className="text-sm font-medium">{voiceAvailable?'Tap the mic or type to ask about events':'Type a question about upcoming events'}</p>
               <p className="text-xs text-muted-foreground">&ldquo;What gospel events are on this weekend?&rdquo;</p>
             </div>
           )}
           {turns.map((turn, i) => (
             <div key={i} className={`mb-2 max-w-[85%] rounded-xl px-3 py-2 text-sm ${turn.role === 'user' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-secondary'}`}>
-              {turn.text}
+              {turn.role==='assistant'&&turn.source==='CATALOGUE'&&<p className="mb-1 text-[10px] font-semibold text-muted-foreground">Catalogue / local guidance</p>}
+              <div className="whitespace-pre-wrap">{turn.text}</div>
             </div>
           ))}
           {processing && <div className="text-xs text-muted-foreground">Processing your request…</div>}
@@ -261,7 +262,7 @@ function Concierge({owner}:{owner:string}){
         </div>
 
         <div className="flex items-center gap-2 border-t border-border/60 bg-background/80 p-3">
-          {!micDenied && (
+          {voiceAvailable&&!micDenied && (
             <Button
               size="icon"
               variant={listening ? 'destructive' : 'default'}
@@ -286,7 +287,7 @@ function Concierge({owner}:{owner:string}){
             <input
               value={textDraft}
               onChange={(e) => setTextDraft(e.target.value)}
-              placeholder={micDenied ? 'Type your question…' : 'Speak, or type here…'}
+              placeholder={!voiceAvailable||micDenied ? 'Type your question…' : 'Speak, or type here…'}
               aria-label="Message the concierge"
               className="h-11 w-full rounded-full border border-border bg-background px-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
@@ -296,7 +297,7 @@ function Concierge({owner}:{owner:string}){
           </form>
         </div>
         {(listening||requesting||processing||speaking)&&<div className="flex justify-center pb-2"><Button size="sm" variant="outline" onClick={cancel}>Stop / cancel</Button></div>}
-        <p className="px-3 pb-3 text-[11px] text-muted-foreground">Recording starts only when you tap the microphone, lasts at most 30 seconds, and is sent for processing when stopped. Messages and transcripts may be stored with your conversation. Cancel stops local recording or waiting; it cannot recall data already sent.</p>
+        <p className="px-3 pb-3 text-[11px] text-muted-foreground">{voiceAvailable?'Recording starts only when you tap the microphone, lasts at most 30 seconds, and is sent for processing when stopped. Messages and transcripts may be stored with your conversation. Cancel stops local recording or waiting; it cannot recall data already sent.':'Catalogue chat does not require a model. Messages may be stored with your conversation; avoid sharing sensitive information.'}</p>
         {listening && (
           <div className="flex items-center justify-center gap-1 bg-primary/5 py-1.5" aria-hidden>
             {[0, 1, 2, 3, 4, 5, 6].map((i) => (

@@ -112,5 +112,29 @@ try{
  const ownerUser=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'}})
  const regulated=await db.serviceProviderProfile.create({data:{...sample,category:'TAXI',ownerId:ownerUser.id,reviewStatus:'APPROVED',published:true,jurisdictionApproved:true,credentialValidUntil:new Date(Date.now()+86400000)}})
  check((await req('PATCH','/admin/service-providers/'+regulated.id+'/feature',admin,decision)).status===400,'regulated provider cannot be featured even with future credential')
+
+ // Use isolated database fixtures only. Confirm actual admin authorization,
+ // stale-revision rejection, duplicate handling and private-state persistence.
+ const custom=await req('POST','/service-providers',owner,{...sample,category:'OTHER',otherCategory:'Hair grooming CI',displayName:'Synthetic custom hair service',serviceDescription:'Synthetic hair grooming and barber review fixture.'})
+ check(custom.status===201&&custom.data.item.category==='OTHER:hair grooming ci'&&custom.data.item.reviewStatus==='PENDING','custom category enters private review queue')
+ const customId=custom.data.item.id as string,customReview='/admin/service-providers/'+customId
+ const pending=await db.serviceProviderProfile.findUniqueOrThrow({where:{id:customId}})
+ const classify={decision:'CLASSIFY',category:'BARBER',expectedCategory:pending.category,expectedUpdatedAt:pending.updatedAt.toISOString(),reason:'Synthetic classification of hair grooming fixture',attested:true}
+ check((await req('PATCH',customReview,visitor,classify)).status===403,'ordinary account cannot classify')
+ check((await req('PATCH',customReview,admin,{...classify,expectedUpdatedAt:new Date(0).toISOString()})).status===409,'stale category review rejected')
+ check((await req('PATCH',customReview,admin,{...classify,category:'PHOTOGRAPHY'})).status===409,'duplicate owner category classification rejected')
+ // Fixture owner must have an unused category; use only a genuinely unused
+ // known category for this synthetic test, never modify existing profiles.
+ const categories=['BARBER','CARPENTRY','MECHANIC','CLEANING','EVENT_EQUIPMENT','PLUMBING']
+ const owned=await db.serviceProviderProfile.findMany({where:{ownerId:pending.ownerId,country:'GH'},select:{category:true}})
+ const free=categories.find(c=>!owned.some(x=>x.category===c))
+ check(!!free,'isolated fixture has unused supported category')
+ const classified=await req('PATCH',customReview,admin,{...classify,category:free})
+ check(classified.status===200&&classified.data.item.category===free&&classified.data.item.reviewStatus==='PENDING'&&classified.data.item.published===false&&classified.cache?.includes('no-store'),'classification is private and requires separate approval')
+ const saved=await db.serviceProviderProfile.findUniqueOrThrow({where:{id:customId}})
+ check(!saved.jurisdictionApproved&&!saved.published&&saved.featuredUntil===null&&saved.availabilityState==='OFFLINE','classified record remains inactive')
+ check((await req('PATCH','/service-providers/'+customId,owner,{action:'PUBLISH'})).status===400,'owner cannot publish classified but unapproved listing')
+ check(await db.auditLog.count({where:{entityType:'ServiceProviderProfile',entityId:customId,action:'service-provider.classify'}})===1,'successful classification audited exactly once')
+ console.log('SERVICE_CATEGORY_CLASSIFICATION_HTTP_PASS')
  console.log('FEATURED_SERVICE_HTTP_LIFECYCLE_PASSED')
 }finally{await db.$disconnect()}

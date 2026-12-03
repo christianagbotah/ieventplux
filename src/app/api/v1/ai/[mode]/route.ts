@@ -429,9 +429,10 @@ export async function GET(_req: NextRequest, ctx: RouteContext) {
       available,
       voiceAvailable: available,
       catalogueSearch: true,
+      catalogueChat: true,
       note: available
         ? 'AI SDK configuration is readable. Successful provider generation has not been verified by this check.'
-        : 'AI chat and voice are disabled. Catalogue search uses real public events without a model.',
+        : 'AI model and voice are unavailable. Signed-in catalogue chat and public search use real events without a model.',
     }, { headers: { 'Cache-Control': 'public, max-age=60' } })
   })
 }

@@ -7,7 +7,7 @@ if (process.env.NODE_ENV === 'production' || !['127.0.0.1','localhost'].includes
 }
 const status = await fetch(base + '/ai/status')
 const capability = await status.json()
-if (status.status !== 200 || typeof capability.available !== 'boolean' || capability.catalogueSearch !== true) {
+if (status.status !== 200 || typeof capability.available !== 'boolean' || capability.catalogueSearch !== true || capability.catalogueChat !== true || (!capability.available&&capability.voiceAvailable!==false)) {
   throw new Error('Public AI capability endpoint must clearly report AI and catalogue availability.')
 }
 console.log('PASS public AI capability truthful and exposes no provider credentials')

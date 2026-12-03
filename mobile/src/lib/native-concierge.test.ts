@@ -32,3 +32,12 @@ test('voice capture requires explicit send, cancels local work and keeps direct-
  expect(recorder).toContain('starting.current')
  expect(recorder).toContain("if(state!=='active'){void release()")
 })
+
+test('native catalogue response source is validated and fallback is independently available',()=>{
+ expect(validConciergeReply({conversationId:'c',reply:'Catalogue matches',source:'CATALOGUE'},false)).toBe(true)
+ expect(validConciergeReply({conversationId:'c',reply:'Unknown source',source:'UNKNOWN'},false)).toBe(false)
+ const screen=readFileSync(new URL('../screens/ConciergeScreen.tsx',import.meta.url),'utf8')
+ expect(screen).toContain('result.available===true||result.catalogueChat===true')
+ expect(screen).toContain('result.available===true&&result.voiceAvailable===true')
+ expect(screen).toContain('Catalogue / local guidance')
+})

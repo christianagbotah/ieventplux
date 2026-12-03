@@ -24,7 +24,7 @@ function Concierge({owner,navigation}:{owner:string;navigation:Props['navigation
  const cancel=useCallback(()=>{request.current?.abort();request.current=null;setBusy(false);setRecordKey(k=>k+1);discard()},[discard])
  const check=useCallback(async()=>{
   request.current?.abort();const c=new AbortController();request.current=c;setAvailable(null);setVoice(false);setError('')
-  try{const result=await api.concierge.status(c.signal);if(active.current&&!c.signal.aborted){setAvailable(result.available===true);setVoice(result.voiceAvailable===true)}}
+  try{const result=await api.concierge.status(c.signal);if(active.current&&!c.signal.aborted){setAvailable(result.available===true||result.catalogueChat===true);setVoice(result.available===true&&result.voiceAvailable===true)}}
   catch{if(active.current&&!c.signal.aborted){setAvailable(false);setError('Concierge availability could not be checked.')}}
   finally{if(request.current===c)request.current=null}
  },[])
@@ -55,16 +55,16 @@ function Concierge({owner,navigation}:{owner:string;navigation:Props['navigation
    if(!validConciergeReply(response,recorded))throw Error('Reply could not be verified.')
    if(response.conversationId)conversation.current=response.conversationId
    const userText=recorded?response.transcript??'':text
-   setTurns(old=>[...old,...(userText?[{role:'user' as const,text:userText}]:[]),...(response.reply?[{role:'assistant' as const,text:response.reply}]:[])].slice(-40))
-   if(response.note)setError(response.note)
+   setTurns(old=>[...old,...(userText?[{role:'user' as const,text:userText}]:[]),...(response.reply?[{role:'assistant' as const,text:response.reply,source:response.source}]:[])].slice(-40))
+   if(response.note||response.ttsNote)setError(response.note||response.ttsNote||'')
   }catch(e){if(active.current&&request.current===c)setError(c.signal.aborted?'Request stopped or timed out. It may already have reached the server.':e instanceof Error?e.message:'Concierge unavailable.')}
   finally{clearTimeout(timer);await remove(captured);if(request.current===c){request.current=null;if(active.current)setBusy(false)}}
  }
  return <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-  <SectionHeading title="Event concierge" subtitle="Ask about public events. AI answers may be inaccurate; verify details before booking."/>
-  {available===null?<Text style={s.body}>Checking availability…</Text>:available===false?<View style={s.card}><Text style={s.heading}>AI chat and voice unavailable</Text><Text style={s.body}>The catalogue planner remains available without the model provider.</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><PremiumButton label="Plan events" onPress={()=>navigation.navigate('EventPlanner')}/><PremiumButton secondary label="Check again" onPress={()=>void check()}/></View></View>:<>
-  <View style={s.card}><Text style={s.body}>Messages and voice transcripts may be stored with your conversation. Only record when you choose to, and avoid sharing sensitive information. Voice replies currently display as text.</Text></View>
-  {turns.map((turn,i)=><View key={i} style={s.card}><Text style={s.heading}>{turn.role==='user'?'You':'Concierge'}</Text><Text selectable style={s.body}>{turn.text}</Text></View>)}
+  <SectionHeading title="Event concierge" subtitle="Ask about public events. Verify suggestions and availability before booking."/>
+  {available===null?<Text style={s.body}>Checking availability…</Text>:available===false?<View style={s.card}><Text style={s.heading}>Concierge unavailable</Text><Text style={s.body}>The catalogue planner remains available without the model provider.</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><PremiumButton label="Plan events" onPress={()=>navigation.navigate('EventPlanner')}/><PremiumButton secondary label="Check again" onPress={()=>void check()}/></View></View>:<>
+  <View style={s.card}><Text style={s.body}>{voice?'Messages and voice transcripts may be stored with your conversation. Only record when you choose to, and avoid sharing sensitive information. Voice replies currently display as text.':'Catalogue text chat is available. Voice is unavailable. Messages may be stored; avoid sharing sensitive information.'}</Text></View>
+  {turns.map((turn,i)=><View key={i} style={s.card}><Text style={s.heading}>{turn.role==='user'?'You':turn.source==='CATALOGUE'?'Catalogue / local guidance':'Concierge'}</Text><Text selectable style={s.body}>{turn.text}</Text></View>)}
   <View style={s.card}>
    <TextInput accessibilityLabel="Ask the concierge" editable={!busy&&!file} value={draft} onChangeText={setDraft} maxLength={1000} multiline placeholder="Ask about an upcoming event…" placeholderTextColor={s.body.color} style={s.input}/>
    <PremiumButton label={busy?'Processing…':'Send message'} disabled={busy||!!file||draft.trim().length<2} onPress={()=>void send(false)}/>
