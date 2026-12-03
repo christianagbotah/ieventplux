@@ -159,7 +159,7 @@ jobs:
       # persistent QA identity Android rejects in-place upgrades (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
       # These secrets are protected in GitHub Actions and NEVER committed to git.
       - name: Restore persistent QA signing identity
-        if: ${{ !inputs.diagnostics_only && inputs.standalone_qa }}
+        if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) }}
         shell: bash
         env:
           QA_KEYSTORE_BASE64: ${{ secrets.IEVENTPLUX_QA_KEYSTORE_BASE64 }}
@@ -327,7 +327,7 @@ jobs:
           ls -lh "$APK"
 
       - name: Upload standalone Android internal QA APK
-        if: ${{ !inputs.diagnostics_only && inputs.standalone_qa }}
+        if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) }}
         uses: actions/upload-artifact@v4
         with:
           name: ieventplux-android-standalone-qa-apk
