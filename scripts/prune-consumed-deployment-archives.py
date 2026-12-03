@@ -180,19 +180,29 @@ def configured(path):
     return False
 
 def linked(path):
-    # Inspect scoped project roots, plus direct shared configuration symlinks.
+    # Use directory entry types via find, without stat'ing every ordinary
+    # file in historical node_modules. Never follow directory symlinks.
     for root in (RELEASES,PRIVATE,Path('/home/lightworld/webapps/ieventplux'),Path('/etc/systemd/system'),Path('/etc/nginx')):
         if not root.is_dir():continue
-        def fail(error):
-            raise error
-        for base,dirs,files in os.walk(root,followlinks=False,onerror=fail):
-            for name in dirs+files:
-                p=Path(base)/name
-                if p.is_symlink():
-                    dest=p.resolve()
-                    if dest==path or dest in path.parents:return True
-            dirs[:]=[d for d in dirs if not (Path(base)/d).is_symlink()]
+        raw=subprocess.check_output(['find',str(root),'-type','l','-print0'])
+        for item in raw.split(b'\0'):
+            if not item:continue
+            dest=Path(os.path.realpath(os.fsdecode(item)))
+            if dest==path or dest in path.parents:return True
     return False
+
+
+def verify_download(path,sha,expected):
+    # Stream the durable GitHub asset, never accumulate another local archive.
+    command=['gh','release','download','runtime-candidate-'+sha,'-R',REPO,
+             '--pattern',path.name,'--output','-']
+    with subprocess.Popen(command,stdout=subprocess.PIPE) as proc:
+        h=hashlib.sha256()
+        for buf in iter(lambda:proc.stdout.read(1024*1024),b''):
+            h.update(buf)
+        if proc.wait()!=0 or h.hexdigest()!=expected:
+            raise ValueError('durable recovery download checksum mismatch')
+
 
 def candidates():
     roots=[PRIVATE,*Path('/var/tmp').glob('ieventplux-runtime.*'),*Path('/tmp').glob('ievx-*-release.*')]
@@ -242,7 +252,10 @@ def main():
             if reviewed is not None and digest(path)!=reviewed[path]:
                 raise ValueError('reviewed digest changed')
             if args.apply:
+                verify_download(path,sha,reviewed[path])
                 private_parent(path)
+                health()
+                if referenced(path) or configured(path) or linked(path):raise ValueError('new archive reference')
                 if stable_identity(regular(path))!=stable_identity(st):raise ValueError('archive changed before unlink')
                 path.unlink()
             count+=1;allocated+=st.st_blocks*512
