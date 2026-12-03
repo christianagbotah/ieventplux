@@ -1,3 +1,4 @@
+import {smsTransportConfigValid} from './sms-policy'
 import { db } from '../../lib/db'
 import { simulatorAllowed } from './security-policy'
 import { env } from '../env'
@@ -163,7 +164,7 @@ export interface HubtelCredentialsView {
 export function hubtelCredentialsView(creds: ResolvedHubtelCreds): HubtelCredentialsView {
   const checkoutConfigured = Boolean(creds.checkout.clientId && creds.checkout.clientSecret)
   const sendMoneyConfigured = Boolean(creds.sendMoney.clientId && creds.sendMoney.clientSecret && creds.sendMoney.accountId)
-  const smsConfigured = Boolean(creds.sms.clientId && creds.sms.clientSecret && creds.sms.senderId)
+  const smsConfigured = smsTransportConfigValid(creds.sms)
   return {
     checkout: {
       clientIdMasked: maskSecret(creds.checkout.clientId),
