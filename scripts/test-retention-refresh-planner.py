@@ -19,7 +19,7 @@ class PlannerTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        kinds = ('web','worker','realtime')
+        kinds = ('web','worker','realtime','monitor','sfu-guard')
         self.old = {'active':{f'unit-{k}':item(k,'a'*40) for k in kinds},'rollback':[item(k,'b'*40) for k in kinds],'candidates':[dict(item('web','c'*40),durable=True),dict(item('worker','d'*40),run_id='123')],'health_urls':['https://example.invalid/health'],'required_units':['guard','monitor'],'reference_paths':['/private/config'],'link_roots':['/private/runtime']}
         self.selection = {'active':{f'unit-{k}':item(k,'e'*40) for k in kinds},'rollback':[item(k,'a'*40) for k in kinds]}
     def test_preserves_policy_and_does_not_nominate_old_runtime(self):
@@ -44,6 +44,19 @@ class PlannerTests(unittest.TestCase):
         self.selection['active']['unit-web']['name']='../web-eeeeeee-20261128'
         with self.assertRaises(ValueError):p.propose(self.old,self.selection,self.root)
 
+    def test_explicit_legacy_upgrade(self):
+        full = copy.deepcopy(self.selection)
+        full['active'] = {'ieventplux-'+k+'.service':item(k,'e'*40) for k in p.retention.COMPONENTS}
+        full['upgrade_components'] = True
+        old = copy.deepcopy(self.old)
+        old['active'] = {'ieventplux-'+k+'.service':item(k,'a'*40) for k in p.retention.LEGACY_COMPONENTS}
+        old['rollback'] = [item(k,'b'*40) for k in p.retention.LEGACY_COMPONENTS]
+        self.assertEqual(p.propose(old,full,self.root)['active'],full['active'])
+        full.pop('upgrade_components')
+        with self.assertRaises(ValueError):p.propose(old,full,self.root)
+        full['upgrade_components']=True
+        full['active'].pop('ieventplux-monitor.service')
+        with self.assertRaises(ValueError):p.propose(old,full,self.root)
     def test_explicit_durable_candidates_only(self):
         candidate = dict(item('worker','f'*40),durable=True)
         self.selection['reviewed_candidates'] = [candidate]
