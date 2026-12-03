@@ -1,3 +1,8 @@
+## 2026-12-03 — Concierge local support and voice fallback
+- [x] PR 346 all nine checks passed; server-authoritative reservation limits merged 978261f. Runtime rollout pending.
+- [ ] Correct generic ticket discovery vs account support; keep account-support turns local, move model context behind validation/rate limits, and degrade recognized voice turns to catalogue text if model generation fails. Focused regression and full CI pending.
+- [ ] Actual AI speech recognition/synthesis and model certification remain provider-dependent; no external calls made in development.
+
 ## 2026-12-03 — Server-authoritative streaming budget
 - [x] PR #345 full CI and all five artifact jobs passed; stale heartbeat HTTP regression verified. Merged 30b3996, runtime rollout pending.
 - [ ] Require protected server account and cumulative minute/viewer-minute caps before internal provisioning; organizer cannot supply account-wide ceilings. Unit regression and full CI pending.

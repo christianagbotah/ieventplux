@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { interpretCatalogueQuery } from './catalogue-search'
+import { interpretCatalogueQuery, actionableCatalogueWhere } from './catalogue-search'
 
 const categories = [{slug:'music',name:'Music'}, {slug:'community',name:'Community'}, {slug:'church',name:'Church'}]
 const cities = ['Accra','Tema','Ashaiman','New York']
@@ -27,4 +27,16 @@ describe('Honest catalogue search while AI is off', () => {
     expect(r.keywords).toBeNull()
     expect(r.city).toBeNull()
   })
+})
+
+test('ticket discovery does not require the word tickets in event copy',()=>{
+ expect(interpretCatalogueQuery('Find free tickets in Accra this weekend',categories,cities)).toEqual({
+  category:null,city:'Accra',mode:null,price:'FREE',when:'THIS_WEEKEND',keywords:null,
+ })
+ expect(interpretCatalogueQuery('music ticket prices in Tema',categories,cities).keywords).toBeNull()
+})
+test('actionable results preserve search constraints and exclude completed and unavailable lifecycle states',()=>{
+ const now=new Date('2026-12-03T12:00:00Z')
+ const existing={visibility:'PUBLIC',city:'Accra',startsAt:{gte:now}}
+ expect(actionableCatalogueWhere(existing,now)).toEqual({AND:[existing,{status:{in:['PUBLISHED','LIVE']},endsAt:{gte:now}}]})
 })

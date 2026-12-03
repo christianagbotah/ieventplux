@@ -1,4 +1,4 @@
-import {catalogueConciergeReply} from '@/server/ai/concierge-fallback'
+import {catalogueConciergeReply,conciergeLocalIntent} from '@/server/ai/concierge-fallback'
 import { NextRequest } from 'next/server'
 import { handle, jsonOk, requireUser, readJson, errors, rateLimit, sanitizeText } from '@/server/api'
 import { db } from '@/lib/db'
@@ -11,7 +11,7 @@ import {rankRecommendations,type RecommendationSignals} from '@/server/ai/recomm
 import {validVoiceFile} from '@/portal/lib/concierge-voice-policy'
 import {plannerTicketEstimate,plannerCost,ghanaPlannerWindow} from '@/server/ai/planner-pricing'
 import {validatedCatalogueFilters,catalogueResultSummary} from '@/server/ai/catalogue-grounding'
-import { interpretCatalogueQuery } from '@/server/catalogue-search'
+import { interpretCatalogueQuery, actionableCatalogueWhere } from '@/server/catalogue-search'
 
 /**
  * AI surface (brief §7 — AI assistance is additive, never core-path):
@@ -138,9 +138,10 @@ async function runCatalogueSearch(query: string) {
     price: filters.price ?? undefined,
     when: filters.when ?? undefined,
   }, now)
+  const actionableWhere:Record<string,unknown>=actionableCatalogueWhere(where,now)
   const [items, total] = await Promise.all([
-    db.event.findMany({ where, orderBy: { startsAt: 'asc' }, take: 12, select: eventCardSelect }),
-    db.event.count({ where }),
+    db.event.findMany({ where:actionableWhere, orderBy: { startsAt: 'asc' }, take: 12, select: eventCardSelect }),
+    db.event.count({ where:actionableWhere }),
   ])
   return {
     summary:catalogueResultSummary(total,'CATALOGUE'),
@@ -174,9 +175,10 @@ async function runSmartSearch(query: string) {
   const {category,city,mode,price,when,keywords}=filters
 
   const where = buildDiscoveryWhere({ q: keywords, category, city, mode, price, when }, now)
+  const actionableWhere:Record<string,unknown>=actionableCatalogueWhere(where,now)
   const [items, total] = await Promise.all([
-    db.event.findMany({ where, orderBy: { startsAt: 'asc' }, take: 12, select: eventCardSelect }),
-    db.event.count({ where }),
+    db.event.findMany({ where:actionableWhere, orderBy: { startsAt: 'asc' }, take: 12, select: eventCardSelect }),
+    db.event.count({ where:actionableWhere }),
   ])
 
   return {
@@ -434,6 +436,25 @@ export async function GET(_req: NextRequest, ctx: RouteContext) {
   })
 }
 
+
+/** Model generation is additive. Support/greetings never invoke it. Build
+ * model context only after authentication, input validation and rate limits. */
+async function conciergeTurn(message:string,history:{role:string;text:string}[]){
+ const intent=conciergeLocalIntent(message)
+ if(intent!=='CATALOGUE')return {reply:catalogueConciergeReply([],message),source:'CATALOGUE' as const}
+ if(env.aiEnabled){
+  try{
+   const system=await buildConciergeContext()
+   // Keep known account support turns out of subsequent model context.
+   const safeHistory=history.filter(h=>conciergeLocalIntent(h.text)==='CATALOGUE'&&(h.role==='USER'||h.role==='ASSISTANT')).reverse().map(h=>({role:h.role,content:h.text}))
+   const reply=await llmReply(system,[...safeHistory,{role:'user',content:message}])
+   if(reply.trim())return {reply,source:'AI' as const}
+  }catch{/* Model unavailable: independently search the real public catalogue. */}
+ }
+ const result=await runCatalogueSearch(message)
+ return {reply:catalogueConciergeReply(result.items.map(e=>({title:e.title,city:e.city,startsAt:e.startsAt})),message),source:'CATALOGUE' as const}
+}
+
 export async function POST(req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
     const { mode } = await ctx.params
@@ -484,7 +505,6 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     }
 
     const user = await requireUser()
-    const system = env.aiEnabled?await buildConciergeContext():''
 
     if (mode === 'chat') {
       await rateLimit(req, 'ai-chat', 20, 60_000)
@@ -495,16 +515,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const conversationId = await ensureConversation(user.id, 'TEXT', body.conversationId)
       const history = await db.aiMessage.findMany({ where: { conversationId }, orderBy: [{createdAt:'desc'},{id:'desc'}], take: 20 })
       await db.aiMessage.create({ data: { conversationId, role: 'USER', text: message } })
-      let reply:string
-      let source:'AI'|'CATALOGUE'='AI'
-      try{
-        if(!env.aiEnabled)throw Error('AI disabled')
-        reply=await llmReply(system,[...history.reverse().map(h=>({role:h.role,content:h.text})),{role:'user',content:message}])
-      }catch{
-        source='CATALOGUE'
-        const result=await runCatalogueSearch(message)
-        reply=catalogueConciergeReply(result.items.map(e=>({title:e.title,city:e.city,startsAt:e.startsAt})),message)
-      }
+      const {reply,source}=await conciergeTurn(message,history)
       await db.aiMessage.create({ data: { conversationId, role: 'ASSISTANT', text: reply } })
       return jsonOk({ conversationId, reply,source },{headers:{'Cache-Control':'private, no-store'}})
     }
@@ -527,16 +538,17 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const conversationId = await ensureConversation(user.id, 'VOICE', conversationIdField ? String(conversationIdField) : undefined)
       const history = await db.aiMessage.findMany({ where: { conversationId }, orderBy: [{createdAt:'desc'},{id:'desc'}], take: 12 })
       await db.aiMessage.create({ data: { conversationId, role: 'USER', text: transcript } })
-      const reply = await llmReply(system, [...history.reverse().map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: transcript }])
+      const {reply,source}=await conciergeTurn(transcript,history)
       await db.aiMessage.create({ data: { conversationId, role: 'ASSISTANT', text: reply } })
-      const audioBase64 = await ttsBase64(reply)
+      const audioBase64 = source==='AI'?await ttsBase64(reply):null
       return jsonOk({
         transcript,
         reply,
+        source,
         audioBase64,
         audioMime: audioBase64 ? 'audio/wav' : null,
         conversationId,
-        ttsNote: audioBase64 ? null : 'Voice synthesis unavailable for this reply — showing text only.',
+        ttsNote: audioBase64 ? null : source==='CATALOGUE'?'Catalogue or support reply — showing text only.':'Voice synthesis unavailable for this reply — showing text only.',
       },{headers:{'Cache-Control':'private, no-store'}})
     }
 
