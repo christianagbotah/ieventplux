@@ -59,6 +59,22 @@ async function main(){
   const active=await db.playbackSession.findMany({where:{broadcastId:id,revokedAt:null,expiresAt:{gt:new Date()}},select:{userId:true},distinct:['userId']})
   check(active.length===1&&active[0].userId===winner.id,'persisted active viewers remain within capacity')
   console.log('BROADCAST_LAST_SEAT_HTTP_PASS')
+  // An expired heartbeat window frees the seat even when its token remains
+  // unexpired. The old viewer must not steal the replacement viewer's seat.
+  const winningToken=seatRace.find(r=>r.status===200)!.data.playbackToken
+  check(typeof winningToken==='string','initial viewer received a playback token')
+  await db.playbackSession.updateMany({where:{broadcastId:id,userId:winner.id},data:{lastHeartbeatAt:new Date(Date.now()-180000)}})
+  const replacement=await action('play',loser)
+  check(replacement.status===200,'a stale seat is available to a replacement viewer')
+  const staleHeartbeat=await call('/'+id+'/heartbeat',winner,{expectedUserId:winner.id,token:winningToken})
+  check(staleHeartbeat.status===403,'stale token cannot reclaim an occupied seat through heartbeat')
+  const staleVerify=await call('/'+id+'/verify',winner,{expectedUserId:winner.id,token:winningToken})
+  check(staleVerify.status===403,'stale token cannot bypass admission through verify')
+  const replacementHeartbeat=await call('/'+id+'/heartbeat',loser,{expectedUserId:loser.id,token:replacement.data.playbackToken})
+  check(replacementHeartbeat.status===200,'current seated viewer can refresh')
+  const fresh=await db.playbackSession.findMany({where:{broadcastId:id,revokedAt:null,expiresAt:{gt:new Date()},lastHeartbeatAt:{gte:new Date(Date.now()-120000)}},select:{userId:true},distinct:['userId']})
+  check(fresh.length===1&&fresh[0].userId===loser.id,'heartbeat cannot oversubscribe persisted active seats')
+  console.log('BROADCAST_STALE_HEARTBEAT_HTTP_PASS')
   const rotated=await action('rotate-key')
   check(rotated.status===200&&rotated.data.id===id&&rotated.data.simulated===true&&rotated.data.streamKey!==started.data.streamKey,'simulated key replacement acknowledged')
   const session=await db.playbackSession.create({data:{broadcastId:id,userId:owner.id,tokenHash:createHash('sha256').update(randomBytes(24)).digest('hex'),expiresAt:new Date(Date.now()+600000)}})
