@@ -1,3 +1,8 @@
+## 2026-12-03 — Native streaming shutdown studio
+- [x] PR #355 and #356 exact-head web/mobile/integration/build and five packaging checks passed and merged. Production activation remains separate.
+- [ ] Native private organizer streaming status/control, explicit confirmation, stale-session fence and fail-closed older-server projection; unit tests and full CI pending. No real video publishing, playback, or provider activation. Physical device acceptance remains open.
+- [ ] Next: native scheduling and safe preview parity, real provider start/deadlines, playback and metering; controller retention hook and full backup acceptance.
+
 ## 2026-12-03 — Organizer studio stop control
 - [ ] Build on PR #355 stop-only reconciliation (STOP_BOUND, exact operator identity, independent opt-in and fake-provider real-DB regression). Do not duplicate or weaken that safety path.
 - [ ] Private organizer list projection and web studio stop control: distinguish pending from independently verified disconnection; hide synthetic controls for provider-bound rows; never expose provider or owner identifiers. Isolated HTTP regression and full CI pending.

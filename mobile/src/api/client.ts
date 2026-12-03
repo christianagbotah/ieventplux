@@ -908,6 +908,8 @@ export const api = {
     withdraw: (id:string)=>request<{item:OwnedJob}>('PATCH','/job-listings/'+encodeURIComponent(id),{action:'WITHDRAW'}),
   },
   organizer: {
+    streamingStudio:(orgId:string,owner:string,signal?:AbortSignal)=>request<unknown>('GET','/broadcasts?'+new URLSearchParams({mine:'1',orgId,expectedUserId:owner}).toString(),undefined,signal),
+    requestStreamStop:(id:string,owner:string,signal?:AbortSignal)=>request<unknown>('POST','/broadcasts/'+encodeURIComponent(id)+'/request-stop',{expectedUserId:owner},signal),
     promotions:(orgId:string,owner:string,page:number,signal?:AbortSignal)=>request<import('../lib/promotion-overview').PromotionOverview>('GET','/promotions?'+new URLSearchParams({orgId,expectedUserId:owner,page:String(page)}).toString(),undefined,signal),
     creatorReview:(orgId:string,owner:string,signal?:AbortSignal)=>request<import('../lib/creator-review').CreatorReview>('GET','/orgs/'+encodeURIComponent(orgId)+'/clips?expectedUserId='+encodeURIComponent(owner),undefined,signal),
     submitCreatorClip:(form:FormData,signal?:AbortSignal)=>request<unknown>('POST','/uploads',form,signal),

@@ -35,6 +35,7 @@ export type RootStackParamList = {
   SellerProduct: {slug:string}
   OrganizerStudio: undefined
   CreatorReview:{orgId:string;orgName:string}
+  StreamingStudio:{orgId:string}
   PromotionOverview:{orgId:string}
   CreateOrganizer: undefined
   EventEditor: {orgId:string;eventId?:string}
