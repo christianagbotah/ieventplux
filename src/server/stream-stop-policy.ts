@@ -29,3 +29,10 @@ export function streamStopRetryDue(row:StopClaim,accountId:string,now:Date){
 export function mayReconcilePendingStop(row:StopClaim|null,accountId:string,configuredAccount:string|undefined,operationId:string,inputId:string){
  return Boolean(row&&accountId===configuredAccount&&row.accountId===accountId&&row.operationId===operationId&&['CLAIMED','UNKNOWN'].includes(row.state)&&row.inputId===null&&row.stopRequestedAt&&/^[a-f0-9]{32}$/.test(inputId))
 }
+
+export type StudioStopState='UNBOUND'|'BOUND'|'STOP_PENDING'|'STOPPED'
+export function studioStopProjection(row:Pick<StopClaim,'state'|'stopRequestedAt'|'inputId'>|null,owner:boolean){
+ if(!row)return {providerBound:false,stopState:null,canRequestStop:false}
+ const stopState:StudioStopState=row.state==='STOPPED'?'STOPPED':row.stopRequestedAt?'STOP_PENDING':row.inputId?'BOUND':'UNBOUND'
+ return {providerBound:true,stopState,canRequestStop:owner&&['CLAIMED','UNKNOWN','DISABLED','STOP_BOUND'].includes(row.state)&&!row.stopRequestedAt}
+}

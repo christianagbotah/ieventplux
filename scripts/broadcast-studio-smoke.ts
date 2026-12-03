@@ -106,6 +106,13 @@ async function main(){
   check((await stop()).status===202,'repeat pending stop accepted')
   const repeated=await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:pendingId}})
   check(repeated.stopRequestedAt?.getTime()===pending.stopRequestedAt?.getTime(),'repeat stop preserves original durable timestamp')
+  const studio=await fetch(base+'/broadcasts?mine=1&orgId='+org.id,{headers:{Cookie:owner.cookie}})
+  const studioData=await studio.json()
+  const safeRow=studioData.items?.find((x:{id:string})=>x.id===pendingId)
+  check(studio.status===200&&studio.headers.get('cache-control')?.includes('no-store')&&safeRow?.providerBound===true&&safeRow.stopState==='STOP_PENDING'&&safeRow.canRequestStop===false,'private studio reports pending stop without retry control')
+  check(!('providerClaim'in safeRow)&&!('ownerId'in safeRow.event.org)&&!JSON.stringify(safeRow).includes(pending.operationId),'private studio excludes raw claim and owner identifiers')
+  const unrelated=await fetch(base+'/broadcasts?mine=1&orgId='+org.id,{headers:{Cookie:visitor.cookie}})
+  check(unrelated.status===403,'unrelated viewer cannot inspect organizer stop state')
   // Exercise real DB CAS and the worker against an injected fake transport.
   // The web/worker subprocesses are not reconfigured and no network calls occur.
   const flags={CF_STREAM_ACCOUNT_ID:pending.accountId,CF_STREAM_API_TOKEN:'synthetic_mock_token_only',IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_STOP_RECONCILIATION_ENABLED:'yes',IEVENTPLUX_STREAM_STOP_WORKER_ENABLED:'yes'}

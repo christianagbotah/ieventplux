@@ -3,6 +3,7 @@ import { handle, jsonOk, requireUser, readJson, errors, jsonList, pagination, sa
 import { db } from '@/lib/db'
 import {canScheduleBroadcast,validCapacity,validPassPrice} from '@/server/broadcast-studio-policy'
 import { eventOrgAccess } from '@/server/permissions'
+import {studioStopProjection} from '@/server/stream-stop-policy'
 import {broadcastMetadataSelect} from '@/server/broadcast-read-policy'
 import {membershipsOf,orgCan} from '@/server/permissions'
 
@@ -23,8 +24,9 @@ export async function GET(req: NextRequest) {
       const memberships=await membershipsOf(user.id)
       const myOrgs=memberships.filter(m=>orgCan(m.role,'broadcast:manage')&&m.orgStatus==='ACTIVE').map(m=>m.orgId)
       if(orgId&&!myOrgs.includes(orgId))throw errors.forbidden('Broadcast management requires an accepted organizer role.')
-      const items=await db.liveBroadcast.findMany({where:{event:{orgId:{in:orgId?[orgId]:myOrgs},deletedAt:null,org:{deletedAt:null,status:'ACTIVE'}}},select:broadcastMetadataSelect,orderBy:[{status:'asc'},{startedAt:'desc'},{id:'asc'}],take:40})
-      return jsonOk({items},{headers:{'Cache-Control':'private, no-store'}})
+      const items=await db.liveBroadcast.findMany({where:{event:{orgId:{in:orgId?[orgId]:myOrgs},deletedAt:null,org:{deletedAt:null,status:'ACTIVE'}}},select:{...broadcastMetadataSelect,providerClaim:{select:{state:true,stopRequestedAt:true,inputId:true}},event:{select:{...broadcastMetadataSelect.event.select,org:{select:{...broadcastMetadataSelect.event.select.org.select,ownerId:true}}}}},orderBy:[{status:'asc'},{startedAt:'desc'},{id:'asc'}],take:40})
+      const safeItems=items.map(({providerClaim,event:{org:{ownerId,...org},...event},...item})=>({...item,event:{...event,org},...studioStopProjection(providerClaim,ownerId===user.id)}))
+      return jsonOk({items:safeItems},{headers:{'Cache-Control':'private, no-store'}})
     }
 
     const where = { status: 'LIVE', event: { visibility: 'PUBLIC', status:{in:['PUBLISHED','LIVE']}, deletedAt: null,org:{status:'ACTIVE',deletedAt:null} } }

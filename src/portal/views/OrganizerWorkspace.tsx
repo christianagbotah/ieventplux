@@ -2406,7 +2406,7 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
 
 function StudioView({orgId,owner}:{orgId:string;owner:string}) {
   const { toast } = useToast()
-  const [broadcasts, setBroadcasts] = useState<{ id: string; title: string; status: string; accessPolicy: string; accessLabel?: string; event: { title: string } }[] | null>(null)
+  const [broadcasts, setBroadcasts] = useState<{ id: string; title: string; status: string; accessPolicy: string; accessLabel?: string; providerBound?:boolean; stopState?:'UNBOUND'|'BOUND'|'STOP_PENDING'|'STOPPED'|null; canRequestStop?:boolean; event: { title: string } }[] | null>(null)
   const [events, setEvents] = useState<OrgEvent[]>([])
   const [newB, setNewB] = useState({ eventId: '', title: '', accessPolicy: 'FREE', price: '50.00', replayPrice: '', capacity: '500' })
   const [ingest, setIngest] = useState<{id:string;url: string; key: string } | null>(null)
@@ -2471,21 +2471,33 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
     if(current()){setNewB(b=>({...b,title:''}));toast({title:'Broadcast scheduled',description:'No actual video or payment has been started.'});await load()}
   })
   const goLive=(id:string)=>run(async()=>{
-    if(!broadcasts?.some(b=>b.id===id&&b.status==='SCHEDULED'))return
+    if(!broadcasts?.some(b=>b.id===id&&b.status==='SCHEDULED'&&!b.providerBound))return
     if(!await confirm({title:'Start simulated session?',description:'This is a test broadcast preview, not a real public video transmission. No actual stream will be delivered.',confirmLabel:'Start preview'})||!current())return
     const result=await api.post<{id:string;status:string;simulated:boolean;ingestUrl:string;streamKey:string}>(`/broadcasts/${id}/start`,{expectedUserId:owner})
     if(!studioAck(result,id,'LIVE')||!result.ingestUrl||!result.streamKey)throw Error('Session start not confirmed.')
     if(current()){setIngest(document.hidden?null:{id,url:result.ingestUrl,key:result.streamKey});toast({title:'Simulated session started'});await load()}
   })
   const endLive=(id:string)=>run(async()=>{
-    if(!broadcasts?.some(b=>b.id===id&&b.status==='LIVE'))return
+    if(!broadcasts?.some(b=>b.id===id&&b.status==='LIVE'&&!b.providerBound))return
     if(!await confirm({title:'End simulated session?',description:'The viewing sessions will expire and the simulated replay will become available. This does not end the event itself.',confirmLabel:'End session',tone:'warning'})||!current())return
     const result=await api.post<unknown>(`/broadcasts/${id}/end`,{expectedUserId:owner})
     if(!studioAck(result,id,'ENDED'))throw Error('End not confirmed. Refresh the studio.')
     if(current()){setIngest(v=>v?.id===id?null:v);setModeratingId(v=>v===id?null:v);toast({title:'Simulated session ended',description:'Synthetic replay only.'});await load()}
   })
+  const requestStop=(id:string)=>run(async()=>{
+    if(!broadcasts?.some(b=>b.id===id&&b.providerBound&&b.canRequestStop))return
+    if(!await confirm({title:'Request provider shutdown?',description:'This records a durable stop request. Shutdown is confirmed only after independent provider verification. It does not release usage reservations.',confirmLabel:'Request stop',tone:'warning'})||!current())return
+    const result=await api.post<{state:string}>(`/broadcasts/${id}/request-stop`,{expectedUserId:owner})
+    if(!['STOP_PENDING','STOPPED'].includes(result.state))throw Error('Stop request not confirmed. Refresh the studio.')
+    if(current()){
+      setIngest(v=>v?.id===id?null:v)
+      setBroadcasts(v=>v?.map(b=>b.id===id?{...b,stopState:result.state==='STOPPED'?'STOPPED':'STOP_PENDING',canRequestStop:false}:b)??null)
+      toast({title:result.state==='STOPPED'?'Provider shutdown verified':'Stop request recorded',description:result.state==='STOPPED'?'Provider disconnection confirmed.':'Awaiting provider verification.'})
+      await load()
+    }
+  })
   const rotateKey=(id:string)=>run(async()=>{
-    if(!broadcasts?.some(b=>b.id===id&&b.status==='LIVE'))return
+    if(!broadcasts?.some(b=>b.id===id&&b.status==='LIVE'&&!b.providerBound))return
     if(!await confirm({title:'Replace simulated key?',description:'The previous test key will be replaced. Real video ingest is not available.',confirmLabel:'Replace test key',tone:'warning'})||!current())return
     const result=await api.post<{id:string;status:string;simulated:boolean;ingestUrl:string;streamKey:string}>(`/broadcasts/${id}/rotate-key`,{expectedUserId:owner})
     if(!studioAck(result,id,'LIVE')||!result.ingestUrl||!result.streamKey)throw Error('Key replacement not confirmed.')
@@ -2585,14 +2597,16 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate font-semibold">{b.title}</p>
-                    <Badge variant={b.status === 'LIVE' ? 'destructive' : 'secondary'} className="capitalize text-[10px]">{b.status==='LIVE'?'Simulated session':humanize(b.status)}</Badge>
+                    <Badge variant={b.status === 'LIVE' ? 'destructive' : 'secondary'} className="capitalize text-[10px]">{b.status==='LIVE'&&!b.providerBound?'Simulated session':humanize(b.status)}</Badge>
                     <Badge variant="outline" className="text-[10px] capitalize">{humanize(b.accessPolicy)}</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">{b.event.title}</p>
                 </div>
                 <div className="flex gap-1.5">
-                  {b.status === 'SCHEDULED' && <Button size="sm" className="rounded-full ievx-press" disabled={busy} onClick={() => void goLive(b.id)}><Play className="mr-1 h-3.5 w-3.5" /> Start preview</Button>}
-                  {b.status === 'LIVE' && (
+                  {!b.providerBound&&b.status === 'SCHEDULED' && <Button size="sm" className="rounded-full ievx-press" disabled={busy} onClick={() => void goLive(b.id)}><Play className="mr-1 h-3.5 w-3.5" /> Start preview</Button>}
+                  {b.providerBound&&<span className="self-center text-xs text-muted-foreground" role="status">{b.stopState==='STOPPED'?'Provider disconnected':b.stopState==='STOP_PENDING'?'Stop pending verification':b.stopState==='UNBOUND'?'Input reconciliation required':'Provider input bound'}</span>}
+                  {b.providerBound&&b.canRequestStop&&<Button size="sm" variant="destructive" className="rounded-full" disabled={busy} onClick={()=>void requestStop(b.id)}><Square className="mr-1 h-3.5 w-3.5" /> Request stop</Button>}
+                  {!b.providerBound&&b.status === 'LIVE' && (
                     <>
                       <Button size="sm" variant="outline" className="rounded-full" onClick={() => setModeratingId((m) => (m === b.id ? null : b.id))}><MessageSquare className="mr-1 h-3.5 w-3.5" /> Chat</Button>
                       <Button size="sm" variant="outline" className="rounded-full" disabled={busy} onClick={() => void rotateKey(b.id)}><KeyRound className="mr-1 h-3.5 w-3.5" /> Replace key</Button>
