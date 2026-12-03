@@ -30,3 +30,16 @@ test('unclassified categories and nonpilot countries can be reviewed negatively 
   expect(()=>ownerProviderAction({...p,reviewStatus:'APPROVED',jurisdictionApproved:true},{action:'PUBLISH'},now)).toThrow()
  }
 })
+
+test('independent classification keeps custom listings private and does not bypass regulated approval',()=>{
+ const p={...pending,category:'OTHER:hair styling'}
+ const request={decision:'CLASSIFY',reason:'Reviewed the actual service description',attested:true,category:'BARBER',expectedCategory:p.category,expectedUpdatedAt:now.toISOString()}
+ const data=reviewProvider(p,request)
+ expect(data).toMatchObject({category:'BARBER',reviewStatus:'PENDING',published:false,jurisdictionApproved:false,credentialValidUntil:null,availabilityState:'OFFLINE'})
+ expect(eligibleProvider({...p,...data},now)).toBe(false)
+ expect(()=>ownerProviderAction({...p,...data},{action:'PUBLISH'},now)).toThrow()
+ const regulated=reviewProvider(p,{...request,category:'ELECTRICAL'})
+ expect(()=>reviewProvider({...p,...regulated},{decision:'APPROVE',reason:'Independent follow up review',attested:true})).toThrow()
+ for(const row of [{...p,country:'NG'},{...p,published:true},{...p,jurisdictionApproved:true},{...p,category:'BARBER'},{...p,reviewStatus:'REJECTED'}])expect(()=>reviewProvider(row,request)).toThrow()
+ for(const patch of [{category:'OTHER:new'},{category:'UNKNOWN'},{expectedCategory:'OTHER:stale'},{expectedUpdatedAt:'invalid'},{attested:false},{reason:'short'}])expect(()=>reviewProvider(p,{...request,...patch})).toThrow()
+})
