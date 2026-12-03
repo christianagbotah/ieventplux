@@ -24,3 +24,10 @@ test('voice UI uploads multipart data and cancels local work instead of restarti
  expect(source).toContain('voiceTurnCurrent(rev,revision.current')
  expect(source.match(/setListening\(true\)/g)?.length).toBe(1)
 })
+
+test('catalogue chat stays available independently of model voice',()=>{
+ const source=readFileSync(new URL('../components/VoiceAssistant.tsx',import.meta.url),'utf8')
+ expect(source).toContain('status.available===true||status.catalogueChat===true')
+ expect(source).toContain('voiceAvailable&&!micDenied')
+ expect(source).toContain('Catalogue / local guidance')
+})
