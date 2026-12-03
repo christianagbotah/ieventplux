@@ -67,3 +67,14 @@ export async function disableBoundInput(c:Config,claim:BoundClaim,fetcher:typeof
  if(!updated.ok)return updated
  return observeBoundInput(c,claim,fetcher,false)
 }
+
+/** Explicit organizer credential reveal, separate from all public projections.
+ * This read does not enable the input, rotate keys, or mint playback tokens. */
+export async function readDisabledIngestCredentials(c:Config,claim:BoundClaim,fetcher:typeof fetch=fetch){
+ if(!valid(c,claim)||!uid(claim.inputId))return null
+ const result=await call(c,'/'+claim.inputId,'GET',fetcher)
+ if('reason'in result||!inspect(result.data,claim,claim.inputId,false).ok)return null
+ const ingest=record(result.data.rtmps)
+ if(ingest?.url!=='rtmps://live.cloudflare.com:443/live/'||typeof ingest.streamKey!=='string'||!/^[A-Za-z0-9_-]{24,256}$/.test(ingest.streamKey))return null
+ return {ingestUrl:ingest.url,streamKey:ingest.streamKey}
+}

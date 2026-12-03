@@ -1,3 +1,7 @@
+## 2026-12-03 — Stream owner credentials and migration rehearsal
+- [ ] Internal disabled input credential read: separate certification gate, current owner and exact claim recheck, fixed RTMPS endpoint; no client route or live enable. Rehearse real migration against disposable QA database, including unknown/disabled state and restricted deletion.
+- [ ] Full CI and subsequent verified release; storage headroom remains tight. Actual stream start/stop deadline enforcement, live/replay access and usage reconciliation are not certified.
+
 ## 2026-12-03 — Stream claims, media evidence, budget reservations and concierge fallback
 - [ ] Durable one-per-broadcast provider claim, serializable owner-only reservation, unknown-result reconciliation, restrictive FK, additive migration. Unknown claims cannot retry or release reservations automatically.
 - [ ] Internal private recording identity and ready-state observation; bounded short-lived provider playback token transport. Public playback and ingest remain disabled until integrated authorization, renewal and stop enforcement are verified.

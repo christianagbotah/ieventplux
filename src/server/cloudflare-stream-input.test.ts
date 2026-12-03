@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {inputClaimTag,provisionDisabledInput,observeBoundInput,disableBoundInput} from './cloudflare-stream-input'
+import {inputClaimTag,provisionDisabledInput,observeBoundInput,disableBoundInput,readDisabledIngestCredentials} from './cloudflare-stream-input'
 const config={accountId:'a'.repeat(32),apiToken:'synthetic_mock_token_only',certificationEnabled:true}
 const claim={accountId:config.accountId,broadcastId:'fixture-broadcast',operationId:'fixture-operation'}
 const bound={...claim,inputId:'b'.repeat(32)}
@@ -45,4 +45,10 @@ test('disable requires exact account/claim/input and verifies post-state, never 
   calls=0;expect((await disableBoundInput(config,bound,fake(()=>{calls++;return envelope(input(true,patch))}))).ok).toBe(false);expect(calls).toBe(1)
  }
  calls=0;expect((await disableBoundInput(config,bound,fake(()=>envelope(input(++calls!==2))))).ok).toBe(false);expect(calls).toBe(3)
+})
+
+test('ingest reveal only for exact disabled private input and fixed RTMPS origin',async()=>{
+ const rtmps={url:'rtmps://live.cloudflare.com:443/live/',streamKey:'fixture-key-not-a-real-secret-0123456789'}
+ expect(await readDisabledIngestCredentials(config,bound,fake(()=>envelope(input(false,{rtmps}))))).toEqual({ingestUrl:rtmps.url,streamKey:rtmps.streamKey})
+ for(const row of [input(true,{rtmps}),input(false,{rtmps:{...rtmps,url:'rtmps://evil.invalid/live/'}}),input(false,{rtmps:{...rtmps,streamKey:'bad'}}),input(false,{meta:{ieventpluxClaim:'foreign'},rtmps})])expect(await readDisabledIngestCredentials(config,bound,fake(()=>envelope(row)))).toBeNull()
 })
