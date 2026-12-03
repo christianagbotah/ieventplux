@@ -1,3 +1,4 @@
+import {mayAdmitViewer,simulatorBroadcastAllowed} from '../stream-admission-policy'
 import { db } from '../../lib/db'
 import { errors } from '../api'
 import { playbackToken, streamKey } from '../ids'
@@ -24,10 +25,12 @@ const ACTIVE_VIEWER_WINDOW_MS = 2 * 60 * 1000
 
 export async function issuePlayback(params: { broadcastId: string; userId: string; ip?: string | null }) {
   if(env.videoProvider!=='simulator')throw errors.unavailable('VIDEO_DELIVERY_UNAVAILABLE','Real streaming lifecycle is not verified yet.')
-  const context=await requireReadableBroadcast(params.broadcastId,params.userId)
-  if(!await currentViewerAccess(context.row,params.userId))throw errors.forbidden('Viewing access is required.')
-  const broadcast = await db.liveBroadcast.findUnique({ where: { id: params.broadcastId }, include: { event: true } })
+  return studioTransaction(async tx=>{
+  const context=await requireReadableBroadcast(params.broadcastId,params.userId,tx)
+  if(!await currentViewerAccess(context.row,params.userId,tx))throw errors.forbidden('Viewing access is required.')
+  const broadcast = await tx.liveBroadcast.findUnique({ where: { id: params.broadcastId }, include: { event: true } })
   if (!broadcast) throw errors.notFound('Broadcast not found.')
+  if(!simulatorBroadcastAllowed(env.videoProvider,Boolean(await tx.streamProviderClaim.findUnique({where:{broadcastId:broadcast.id},select:{broadcastId:true}}))))throw errors.unavailable('VIDEO_DELIVERY_UNAVAILABLE','Provider-bound broadcasts cannot use synthetic playback.')
 
   const isReplay = broadcast.status === 'ENDED'
   if (broadcast.status === 'FAILED') throw errors.conflict('This broadcast failed and is not available for viewing.')
@@ -38,16 +41,14 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
 
   // Live rooms enforce the organizer's viewerCapacity (distinct heartbeat-fresh
   // viewers). Replays are on-demand and carry no shared-room pressure, so the
-  // cap does not apply. Advisory count-then-create: a burst exactly at the cap
-  // can admit a viewer over — acceptable at this scale and documented honestly.
+  // cap does not apply. Serializable admission prevents concurrent last-seat oversubscription.
   if (!isReplay) {
-    const activeViewers = await db.playbackSession.findMany({
+    const activeViewers = await tx.playbackSession.findMany({
       where: { broadcastId: broadcast.id, revokedAt: null, expiresAt:{gt:new Date()}, lastHeartbeatAt: { gte: new Date(Date.now() - ACTIVE_VIEWER_WINDOW_MS) } },
       select: { userId: true },
       distinct: ['userId'],
     })
-    const alreadySeated = activeViewers.some((v) => v.userId === params.userId)
-    if (!alreadySeated && activeViewers.length >= broadcast.viewerCapacity) {
+    if (!mayAdmitViewer(activeViewers.map(v=>v.userId),params.userId,broadcast.viewerCapacity)) {
       throw new (await import('../api')).ApiError(
         'ROOM_FULL',
         `This broadcast is at capacity (${broadcast.viewerCapacity} viewers). Try again when a seat frees up.`,
@@ -60,7 +61,7 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
   let entitlementId: string | null = null
 
   if (broadcast.accessPolicy !== 'FREE') {
-    const entitlement = await resolveEntitlement(broadcast, params.userId)
+    const entitlement = await resolveEntitlement(broadcast, params.userId,tx)
     if (!entitlement) {
       throw new (await import('../api')).ApiError(
         'ENTITLEMENT_REQUIRED',
@@ -78,7 +79,7 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
   }
 
   const token = playbackToken()
-  const session = await db.playbackSession.create({
+  const session = await tx.playbackSession.create({
     data: {
       broadcastId: broadcast.id,
       userId: params.userId,
@@ -95,11 +96,13 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
     delivery: 'SYNTHETIC' as const,
     deliveryNote: 'Synthetic stream — Cloudflare Stream credentials are not configured; entitlement and session enforcement are fully active.',
   }
+  })
 }
 
 export async function verifyPlayback(broadcastId: string, token: string,userId:string) {
   const session = await db.playbackSession.findUnique({ where: { tokenHash: sha256(token) } })
   if (!session || session.broadcastId !== broadcastId||session.userId!==userId) return { ok: false, reason: 'INVALID' as const }
+  if(!simulatorBroadcastAllowed(env.videoProvider,Boolean(await db.streamProviderClaim.findUnique({where:{broadcastId},select:{broadcastId:true}}))))return {ok:false,reason:'REVOKED' as const}
   if (session.revokedAt) return { ok: false, reason: 'REVOKED' as const }
   if (session.expiresAt < new Date()) return { ok: false, reason: 'EXPIRED' as const }
   try{const {row}=await requireReadableBroadcast(broadcastId,userId);if(!liveOrReplay(row.status,row.recordingStatus)||!await currentViewerAccess(row,userId))return {ok:false,reason:'REVOKED' as const}}catch{return {ok:false,reason:'REVOKED' as const}}
@@ -108,12 +111,12 @@ export async function verifyPlayback(broadcastId: string, token: string,userId:s
   return { ok: true as const, session }
 }
 
-export async function resolveEntitlement(broadcast: { id: string; eventId: string; accessPolicy: string; priceMinor: number | null }, userId: string) {
-  const direct = await db.viewingEntitlement.findUnique({ where: { userId_broadcastId: { userId, broadcastId: broadcast.id } } })
+export async function resolveEntitlement(broadcast: { id: string; eventId: string; accessPolicy: string; priceMinor: number | null }, userId: string,client:Prisma.TransactionClient=db) {
+  const direct = await client.viewingEntitlement.findUnique({ where: { userId_broadcastId: { userId, broadcastId: broadcast.id } } })
   if (direct) return direct
   // Ticket-benefit resolution: a ticket grants online access only when its product
   // explicitly includes it (virtual/hybrid kinds or includesVirtualAccess flag).
-  const ticket = await db.ticket.findFirst({
+  const ticket = await client.ticket.findFirst({
     where: {
       userId,
       eventId: broadcast.eventId,
@@ -122,7 +125,7 @@ export async function resolveEntitlement(broadcast: { id: string; eventId: strin
     },
   })
   if (ticket && (broadcast.accessPolicy === 'TICKET_HOLDERS' || broadcast.accessPolicy === 'PAID')) {
-    return db.viewingEntitlement.upsert({where:{userId_broadcastId:{userId,broadcastId:broadcast.id}},create:{userId,broadcastId:broadcast.id,kind:'TICKET_BENEFIT',status:'ACTIVE',expiresAt:null},update:{}})
+    return client.viewingEntitlement.upsert({where:{userId_broadcastId:{userId,broadcastId:broadcast.id}},create:{userId,broadcastId:broadcast.id,kind:'TICKET_BENEFIT',status:'ACTIVE',expiresAt:null},update:{}})
   }
   return null
 }
@@ -137,6 +140,7 @@ async function studioTransaction<T>(fn:(tx:Prisma.TransactionClient)=>Promise<T>
 async function studioRow(tx:Prisma.TransactionClient,broadcastId:string,userId:string){
  const row=await tx.liveBroadcast.findUnique({where:{id:broadcastId},include:{event:{include:{org:{select:{status:true,deletedAt:true}}}}}})
  if(!row||row.event.deletedAt||row.event.org.deletedAt)throw errors.notFound('Broadcast not found.')
+ if(!simulatorBroadcastAllowed(env.videoProvider,Boolean(await tx.streamProviderClaim.findUnique({where:{broadcastId},select:{broadcastId:true}}))))throw errors.unavailable('VIDEO_DELIVERY_UNAVAILABLE','Provider-bound broadcasts cannot use simulated studio controls.')
  const member=await tx.membership.findFirst({where:{orgId:row.event.orgId,userId,acceptedAt:{not:null}},select:{role:true}})
  if(!member||!orgCan(member.role,'broadcast:manage'))throw errors.forbidden('Broadcast management requires an accepted organizer role.')
  return row

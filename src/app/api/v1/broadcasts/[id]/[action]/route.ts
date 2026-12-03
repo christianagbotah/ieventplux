@@ -72,16 +72,18 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       // revealed once, by the explicit start/rotate-key organizer actions.
       // (Detail previously auto-rotated on every organizer page load while LIVE —
       // killing a running OBS uplink mid-stream. Fixed this round.)
+      const providerBound=Boolean(await db.streamProviderClaim.findUnique({where:{broadcastId:id},select:{broadcastId:true}}))
+      const synthetic=env.videoProvider==='simulator'&&!providerBound
       return jsonOk({
         broadcast,
         access,
         ingest: null,
         replay,
-        delivery: env.videoProvider === 'simulator' ? 'SYNTHETIC' : 'CLOUDFLARE_STREAM',
+        delivery: synthetic ? 'SYNTHETIC' : 'CLOUDFLARE_STREAM',
         deliveryNote:
-          env.videoProvider === 'simulator'
+          synthetic
             ? 'Synthetic stream — Cloudflare Stream credentials are not configured. Entitlement, tokens and session enforcement are fully active.'
-            : 'Cloudflare Stream provider configured; real playback is not yet implemented.',
+            : 'Real streaming is unavailable pending lifecycle and provider certification.',
       },{headers:{'Cache-Control':'private, no-store'}})
     }
 

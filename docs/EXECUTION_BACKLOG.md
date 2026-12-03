@@ -1,3 +1,8 @@
+## 2026-12-03 — Broadcast admission and provider isolation
+- [x] PR 342 full PR CI and durable claim migration rehearsal passed; merged as ac97e38. Production still 737513e pending exact main release and storage gate.
+- [ ] Atomic serializable synthetic viewer admission (current access and unique viewer capacity in the same snapshot), and fail-closed synthetic playback/studio isolation for all real provider claims. Full CI and concurrency acceptance required.
+- [ ] Actual live enable/stop worker, signed provider playback/renewal, organizer reveal/rotation UI, recording selection, billing/metering and provider certification remain outstanding.
+
 ## 2026-12-03 — Stream owner credentials and migration rehearsal
 - [ ] Internal disabled input credential read: separate certification gate, current owner and exact claim recheck, fixed RTMPS endpoint; no client route or live enable. Rehearse real migration against disposable QA database, including unknown/disabled state and restricted deletion.
 - [ ] Full CI and subsequent verified release; storage headroom remains tight. Actual stream start/stop deadline enforcement, live/replay access and usage reconciliation are not certified.
