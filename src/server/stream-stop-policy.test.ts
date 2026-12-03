@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {mayRequestStreamStop,mayProcessStreamStop,verifiedStreamStop,configuredStopWorker,streamStopRetryDue,STREAM_STOP_RETRY_MS,STREAM_STOP_BATCH} from './stream-stop-policy'
+import {mayRequestStreamStop,mayProcessStreamStop,verifiedStreamStop,configuredStopWorker,streamStopRetryDue,STREAM_STOP_RETRY_MS,STREAM_STOP_BATCH,mayReconcilePendingStop,studioStopProjection} from './stream-stop-policy'
 const row={accountId:'a'.repeat(32),operationId:'operation',inputId:'b'.repeat(32),state:'DISABLED',stopRequestedAt:new Date(1),updatedAt:new Date(1),broadcast:{event:{org:{ownerId:'current-owner'}}}}
 test('current owner can request stop even before unknown input is reconciled',()=>{
  expect(mayRequestStreamStop(row,'current-owner')).toBe(true)
@@ -32,4 +32,20 @@ test('retry requires exact bound pending claim and durable cooldown',()=>{
  expect(streamStopRetryDue({...row,inputId:null},row.accountId,now)).toBe(false)
  expect(streamStopRetryDue({...row,state:'STOPPED'},row.accountId,now)).toBe(false)
  expect(streamStopRetryDue(row,'foreign',now)).toBe(false)
+})
+
+test('internal pending-stop reconciliation cannot bind unrelated or nonpending inputs',()=>{
+ const unknown={...row,state:'UNKNOWN',inputId:null}
+ expect(mayReconcilePendingStop(unknown,row.accountId,row.accountId)).toBe(true)
+ expect(mayReconcilePendingStop({...unknown,state:'CLAIMED'},row.accountId,row.accountId)).toBe(true)
+ for(const changed of [row,{...unknown,stopRequestedAt:null},{...unknown,state:'STOPPED'},{...unknown,accountId:'foreign'}])expect(mayReconcilePendingStop(changed,row.accountId,row.accountId)).toBe(false)
+ expect(mayReconcilePendingStop(unknown,row.accountId,undefined)).toBe(false)
+})
+test('studio projects safe stop state only and never permits another request while pending',()=>{
+ expect(studioStopProjection(null,true)).toEqual({providerBound:false,stopState:null,canRequestStop:false})
+ expect(studioStopProjection(row,true)).toEqual({providerBound:true,stopState:'STOP_PENDING',canRequestStop:false})
+ expect(studioStopProjection({...row,stopRequestedAt:null},true)).toEqual({providerBound:true,stopState:'BOUND',canRequestStop:true})
+ expect(studioStopProjection({...row,stopRequestedAt:null},false).canRequestStop).toBe(false)
+ expect(studioStopProjection({...row,state:'STOPPED'},true).stopState).toBe('STOPPED')
+ expect(studioStopProjection({...row,state:'UNKNOWN',inputId:null,stopRequestedAt:null},true).stopState).toBe('UNBOUND')
 })

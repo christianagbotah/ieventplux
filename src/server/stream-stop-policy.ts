@@ -23,3 +23,16 @@ export function configuredStopWorker(settings:Record<string,string|undefined>){
 export function streamStopRetryDue(row:StopClaim,accountId:string,now:Date){
  return mayProcessStreamStop(row,accountId,accountId)&&row.updatedAt.getTime()<=now.getTime()-STREAM_STOP_RETRY_MS
 }
+
+/** Internal operator reconciliation of a pending stop only. Deliberately
+ * independent of event status, original claimant and current owner, since
+ * cancelled events and transferred organizations still need safe shutdown. */
+export function mayReconcilePendingStop(row:StopClaim|null,accountId:string,configuredAccount:string|undefined){
+ return Boolean(row&&accountId===configuredAccount&&row.accountId===accountId&&['CLAIMED','UNKNOWN'].includes(row.state)&&row.inputId===null&&row.stopRequestedAt)
+}
+export type StudioStopState='UNBOUND'|'BOUND'|'STOP_PENDING'|'STOPPED'
+export function studioStopProjection(row:Pick<StopClaim,'state'|'stopRequestedAt'|'inputId'>|null,owner:boolean){
+ if(!row)return {providerBound:false,stopState:null,canRequestStop:false}
+ const stopState:StudioStopState=row.state==='STOPPED'?'STOPPED':row.stopRequestedAt?'STOP_PENDING':row.inputId?'BOUND':'UNBOUND'
+ return {providerBound:true,stopState,canRequestStop:owner&&['CLAIMED','UNKNOWN','DISABLED'].includes(row.state)&&!row.stopRequestedAt}
+}

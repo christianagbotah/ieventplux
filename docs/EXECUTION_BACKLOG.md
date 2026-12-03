@@ -1,3 +1,8 @@
+## 2026-12-03 — Stop reconciliation and organizer studio
+- [ ] Internal independently identified disabled-input reconciliation for unbound pending stop after ownership transfer/cancellation; compare-and-set exact claim, preserve budget, no public operator route or provider activation. Pure policy regressions required.
+- [ ] Private organizer list projection and web studio stop control: distinguish pending from independently verified disconnection; hide synthetic controls for provider-bound rows; never expose provider or owner identifiers. Isolated HTTP regression and full CI pending.
+- [ ] Native organizer streaming management is not yet implemented; add matching status/control after native surface and device acceptance. Provider start/deadlines, private playback, metering and reconciliation remain open.
+
 ## 2026-12-03 — Owner stop control and bounded retry
 - [ ] Add private owner-only `request-stop` HTTP action, including ownership transfer, stale-user fence, idempotent pending intent, reservation preservation and isolated HTTP regression. No provider calls from the route.
 - [ ] Add opt-in worker tick for exact bound pending claims on the configured account, two per tick with a durable compare-and-set retry cooldown. Unknown claims remain pending; no provisioning, start, playback or reservation release. CI and rollout pending; real provider certification remains gated.
