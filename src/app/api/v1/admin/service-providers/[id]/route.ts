@@ -25,6 +25,6 @@ export async function PATCH(req:NextRequest,ctx:Context){
    const updated=await tx.serviceProviderProfile.update({where:{id},data:{...data,featuredUntil:null},select:{id:true,category:true,reviewStatus:true,published:true,updatedAt:true}})
    await tx.auditLog.create({data:{actorUserId:actor.id,actorLabel:'provider-reviewer',action:decision?.decision==='CLASSIFY'?'service-provider.classify':'service-provider.review',entityType:'ServiceProviderProfile',entityId:id,before:JSON.stringify({category:p.category,reviewStatus:p.reviewStatus,published:p.published}),after:JSON.stringify({...updated,reason:(raw as {reason:string}).reason.trim()})}})
    return jsonOk({item:updated,regulatedApprovalEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
-  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&e.code==='P2034')throw errors.conflict('Provider changed; refresh and retry.');throw e}
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code'in e&&e.code==='P2002')throw errors.conflict('A profile already exists for this owner, category and country.');if(e&&typeof e==='object'&&'code'in e&&e.code==='P2034')throw errors.conflict('Provider changed; refresh and retry.');throw e}
  })
 }
