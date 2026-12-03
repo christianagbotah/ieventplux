@@ -56,6 +56,7 @@ import CreateHubScreen from './src/screens/CreateHubScreen'
 import SellerStudioScreen from './src/screens/SellerStudioScreen'
 import SellerPaymentSettingsScreen from './src/screens/SellerPaymentSettingsScreen'
 import SellerProductScreen from './src/screens/SellerProductScreen'
+import StreamingStudioScreen from './src/screens/StreamingStudioScreen'
 import PromotionOverviewScreen from './src/screens/PromotionOverviewScreen'
 import CreatorReviewScreen from './src/screens/CreatorReviewScreen'
 import OrganizerStudioScreen from './src/screens/OrganizerStudioScreen'
@@ -154,6 +155,7 @@ const AdaptiveEventRecommendations=withDarkSurface(EventRecommendationsScreen)
 const AdaptiveEventPlanner=withDarkSurface(EventPlannerScreen)
 const AdaptiveEventCompare=withDarkSurface(EventCompareScreen)
 const AdaptiveEventDetail=withDarkSurface(EventDetailScreen)
+const AdaptiveStreamingStudio=withDarkSurface(StreamingStudioScreen)
 const AdaptivePromotionOverview=withDarkSurface(PromotionOverviewScreen)
 const AdaptiveCreatorReview=withDarkSurface(CreatorReviewScreen)
 const AdaptiveOrganizerStudio=withDarkSurface(OrganizerStudioScreen)
@@ -238,6 +240,7 @@ function AppRoutes() {
       <Stack.Screen name="SellerStudio" component={AdaptiveSellerStudio} options={{title:'Seller Studio'}}/>
       <Stack.Screen name="SellerPaymentSettings" component={AdaptiveSellerPaymentSettings} options={{title:'Payments & settlement'}}/>
       <Stack.Screen name="SellerProduct" component={AdaptiveSellerProduct} options={{title:'Add product'}}/>
+      <Stack.Screen name="StreamingStudio" component={AdaptiveStreamingStudio} options={{title:"Streaming Studio"}}/>
       <Stack.Screen name="PromotionOverview" component={AdaptivePromotionOverview} options={{title:"Promotions"}}/>
       <Stack.Screen name="CreatorReview" component={AdaptiveCreatorReview} options={{title:'Creator media'}}/>
       <Stack.Screen name="OrganizerStudio" component={AdaptiveOrganizerStudio} options={{ title: 'Organizer Studio' }} />

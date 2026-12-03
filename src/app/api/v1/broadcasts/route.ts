@@ -20,6 +20,8 @@ export async function GET(req: NextRequest) {
 
     if (mine) {
       const user = await requireUser()
+      const expectedUserId=url.searchParams.get('expectedUserId')
+      if(expectedUserId!==null&&expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh the studio.')
       const orgId = url.searchParams.get('orgId') ?? undefined
       const memberships=await membershipsOf(user.id)
       const myOrgs=memberships.filter(m=>orgCan(m.role,'broadcast:manage')&&m.orgStatus==='ACTIVE').map(m=>m.orgId)
