@@ -85,7 +85,7 @@ SQL
 echo SANDBOX_RECIPIENT_FINGERPRINT_MIGRATION_PASS
 
 # Exercise durable provider claim constraints without making a provider request.
-{ printf 'SET ROLE ieventplux_app;\nBEGIN;\nALTER TABLE "StreamProviderClaim" RENAME TO "StreamProviderClaim_prisma_rehearsal";\nALTER INDEX IF EXISTS "StreamProviderClaim_pkey" RENAME TO "StreamProviderClaim_prisma_rehearsal_pkey";\nALTER INDEX IF EXISTS "StreamProviderClaim_operationId_key" RENAME TO "StreamProviderClaim_prisma_rehearsal_operationId_key";\nALTER INDEX IF EXISTS "StreamProviderClaim_inputId_key" RENAME TO "StreamProviderClaim_prisma_rehearsal_inputId_key";\nALTER INDEX IF EXISTS "StreamProviderClaim_accountId_state_idx" RENAME TO "StreamProviderClaim_prisma_rehearsal_accountId_state_idx";\n'; cat ops/migrations/20261203_stream_provider_claim.sql; cat ops/migrations/20261203_stream_provider_claim.sql; cat <<'SQL'
+{ printf 'SET ROLE ieventplux_app;\nBEGIN;\nALTER TABLE "StreamProviderClaim" RENAME TO "StreamProviderClaim_prisma_rehearsal";\nALTER INDEX IF EXISTS "StreamProviderClaim_pkey" RENAME TO "StreamProviderClaim_prisma_rehearsal_pkey";\nALTER INDEX IF EXISTS "StreamProviderClaim_operationId_key" RENAME TO "StreamProviderClaim_prisma_rehearsal_operationId_key";\nALTER INDEX IF EXISTS "StreamProviderClaim_inputId_key" RENAME TO "StreamProviderClaim_prisma_rehearsal_inputId_key";\nALTER INDEX IF EXISTS "StreamProviderClaim_accountId_state_idx" RENAME TO "StreamProviderClaim_prisma_rehearsal_accountId_state_idx";\n'; cat ops/migrations/20261203_stream_provider_claim.sql; cat ops/migrations/20261203_stream_provider_claim.sql; cat ops/migrations/20261203_stream_stop_intent.sql; cat ops/migrations/20261203_stream_stop_intent.sql; cat <<'SQL'
 DO $stream$ DECLARE event_id text; BEGIN
  SELECT id INTO event_id FROM "Event" WHERE id='qa-speaker-showcase-20261202';
  IF event_id IS NULL THEN RAISE EXCEPTION 'QA event missing'; END IF;
@@ -96,8 +96,10 @@ DO $stream$ DECLARE event_id text; BEGIN
   UPDATE "StreamProviderClaim" SET state='DISABLED' WHERE "broadcastId"='qa-stream-claim-ci';
   RAISE EXCEPTION 'Unbound claim accepted as disabled';
  EXCEPTION WHEN check_violation THEN NULL; END;
- UPDATE "StreamProviderClaim" SET state='UNKNOWN' WHERE "broadcastId"='qa-stream-claim-ci';
+ UPDATE "StreamProviderClaim" SET state='UNKNOWN',"stopRequestedAt"=now() WHERE "broadcastId"='qa-stream-claim-ci';
  UPDATE "StreamProviderClaim" SET state='DISABLED',"inputId"=repeat('b',32) WHERE "broadcastId"='qa-stream-claim-ci';
+ IF NOT EXISTS (SELECT 1 FROM "StreamProviderClaim" WHERE "broadcastId"='qa-stream-claim-ci' AND "stopRequestedAt" IS NOT NULL AND "reservedMinutes"=60 AND "reservedViewerMinutes"=30000) THEN RAISE EXCEPTION 'Stop intent or budget lost while binding'; END IF;
+ UPDATE "StreamProviderClaim" SET state='STOPPED' WHERE "broadcastId"='qa-stream-claim-ci';
  BEGIN
   DELETE FROM "LiveBroadcast" WHERE id='qa-stream-claim-ci';
   RAISE EXCEPTION 'Durable claim unexpectedly removed';
