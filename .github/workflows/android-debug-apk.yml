@@ -305,10 +305,14 @@ jobs:
             APK="mobile/android/app/build/outputs/apk/debug/app-debug.apk"
             test -s "$APK"
           fi
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          # Verify archive alignment, Android package metadata and signing schemes.
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/ieventplux-apk-badging.txt"
+          grep -F "package: name='com.lightworld.ieventplux'" "$RUNNER_TEMP/ieventplux-apk-badging.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           if [ "${{ inputs.standalone_qa }}" = "true" ]; then
             # Public certificate fingerprint only; never print secret passwords or keys.
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | \
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | \
               grep -F 'Signer #1 certificate SHA-256 digest:'
           fi
           sha256sum "$APK"
@@ -333,12 +337,66 @@ jobs:
           retention-days: 7
 
 
+  android-install-test:
+    name: Install and launch APK on Android 16 emulator
+    needs: debug-apk
+    if: ${{ !inputs.diagnostics_only && inputs.standalone_qa && needs.debug-apk.result == 'success' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - name: Download exact APK produced by build job
+        uses: actions/download-artifact@v4
+        with:
+          name: ieventplux-android-standalone-qa-apk
+          path: qa-apk
+
+      - name: Install and launch on Android 16 (API 36)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK="qa-apk/app-release.apk"
+            test -s "$APK"
+            adb wait-for-device
+            SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+            echo "Emulator Android API: $SDK"
+            test "$SDK" -ge 36
+            echo "Emulator ABI: $(adb shell getprop ro.product.cpu.abi | tr -d '\\r')"
+            if ! adb install -r "$APK"; then
+              echo "INSTALL_FAILED: Android 16 Package Manager rejected the exact release APK"
+              adb logcat -d -t 1800 || true
+              exit 1
+            fi
+            adb shell pm path com.lightworld.ieventplux
+            adb shell monkey -p com.lightworld.ieventplux -c android.intent.category.LAUNCHER 1
+            started=false
+            for attempt in $(seq 1 25); do
+              if adb shell pidof com.lightworld.ieventplux >/dev/null 2>&1; then
+                started=true
+                break
+              fi
+              sleep 1
+            done
+            if [ "$started" != true ]; then
+              echo "APP_LAUNCH_FAILED: package installed but no process remained alive"
+              adb logcat -d -t 2400 || true
+              exit 1
+            fi
+            adb shell dumpsys package com.lightworld.ieventplux | grep -E 'versionCode=|versionName=' | head -n 4
+            echo "ANDROID_16_INSTALL_AND_LAUNCH_VERIFIED"
+
   publish-qa-release:
     name: Publish verified Android QA APK prerelease
-    needs: debug-apk
+    needs: [debug-apk, android-install-test]
     # Only approved main builds receive write permission. Feature branch
     # workflow_dispatch builds can never publish a release.
-    if: ${{ github.ref == 'refs/heads/main' && !inputs.diagnostics_only && inputs.standalone_qa && needs.debug-apk.result == 'success' }}
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.diagnostics_only && inputs.standalone_qa && needs.debug-apk.result == 'success' && needs.android-install-test.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
