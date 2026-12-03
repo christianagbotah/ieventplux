@@ -20,7 +20,10 @@ test('planning and recommendations preserve informed choice',()=>{
  expect(s).toContain('minHeight:44')
  expect(r).toContain('Reopening this screen starts with general suggestions.')
  expect(c).toContain('It will only be uploaded when you send it.')
- expect(c).toContain('AI chat and voice unavailable')
+ expect(c).toContain('Catalogue text chat is available. Voice is unavailable.')
+ expect(c).toContain('result.available===true||result.catalogueChat===true')
+ expect(c).toContain('result.available===true&&result.voiceAvailable===true')
+ expect(c).toContain('voice&&!file&&!busy')
 })
 test('web utility screens retain expiry and privacy warnings',()=>{
  expect(read('../../../src/portal/views/VerifyEmail.tsx')).toContain('Codes expire after 30 minutes.')
