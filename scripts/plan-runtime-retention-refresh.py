@@ -72,6 +72,58 @@ def propose(previous, selection, root):
     return result
 
 
+
+def rollout_selection(previous, selection, root):
+    """Advance exactly one accepted forward rollout; never discover arbitrary paths.
+
+    The old active set is the new rollback, and only the old rollback is
+    nominated for retirement. Replaying the same receipt is idempotent.
+    """
+    if set(selection) != {'active', 'rollback'}:
+        raise ValueError('Forward rollout requires only explicit active and rollback identities')
+    for mapping in (previous['active'], selection['active']):
+        if {u: i['component'] for u, i in mapping.items()} != retention.UNIT_COMPONENTS:
+            raise ValueError('Require exact five-component service mapping')
+        if len({i['sha'] for i in mapping.values()}) != 1:
+            raise ValueError('Require coherent active revision')
+    def identity(items):
+        if len(items) != len(retention.COMPONENTS) or {i['component'] for i in items} != retention.COMPONENTS:
+            raise ValueError('Require one identity for each component')
+        if len({i['sha'] for i in items}) != 1:
+            raise ValueError('Require coherent revision')
+        for i in items:
+            if set(i) != {'component', 'name', 'sha'}:
+                raise ValueError('Unexpected selected runtime fields')
+            retention.entry(root, i)
+        return {i['component']: i for i in items}
+    old_active = identity(list(previous['active'].values()))
+    old_rollback = identity(previous['rollback'])
+    new_active = identity(list(selection['active'].values()))
+    new_rollback = identity(selection['rollback'])
+    result = copy.deepcopy(selection)
+    if new_active == old_active and new_rollback == old_rollback:
+        return result
+    if new_rollback != old_active:
+        raise ValueError('Forward rollout must retain the exact previous active set')
+    if next(iter(new_active.values()))['sha'] in {
+        next(iter(old_active.values()))['sha'], next(iter(old_rollback.values()))['sha']
+    }:
+        raise ValueError('Rollback or same-source deployment requires explicit review')
+    known = {retention.entry(root, i): i for i in previous['candidates']}
+    reviewed = []
+    for i in previous['rollback']:
+        path = retention.entry(root, i)
+        if path in known:
+            if known[path].get('durable') is not True or any(known[path].get(k) != v for k,v in i.items()):
+                raise ValueError('Conflicting prior recovery candidate')
+            continue
+        # Missing previously protected runtime is an integrity incident, not a
+        # reason to silently skip retirement evidence.
+        retention.local_identity(path, i)
+        reviewed.append(dict(i, durable=True))
+    result['reviewed_candidates'] = reviewed
+    return result
+
 def validate_acceptance(plan, receipt):
     required = {'active', 'rollback', 'deployment_verified', 'database_compatibility_passed',
                 'isolated_rollback_passed', 'evidence_id'}
@@ -122,6 +174,7 @@ def main():
     ap.add_argument('--manifest', required=True)
     ap.add_argument('--selection', required=True)
     ap.add_argument('--activate', action='store_true', help='Atomically refresh watched manifest; never remove releases')
+    ap.add_argument('--advance-rollout', action='store_true', help='Nominate only the superseded previous rollback after an accepted forward deployment')
     ap.add_argument('--acceptance', help='Private root-owned exact deployment/rollback acceptance receipt')
     args = ap.parse_args()
     if args.activate != bool(args.acceptance):
@@ -144,6 +197,8 @@ def main():
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if private_json(args.manifest) != previous:
             raise ValueError('Manifest changed while acquiring deployment locks')
+        if args.advance_rollout:
+            selection = rollout_selection(previous, selection, root)
         plan = propose(previous, selection, root)
         if {unit: item['component'] for unit, item in plan['active'].items()} != retention.UNIT_COMPONENTS or len({i['sha'] for i in plan['active'].values()}) != 1:
             raise ValueError('Require exact coherent five-component production mapping')
