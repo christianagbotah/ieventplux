@@ -8,7 +8,12 @@ export function eligibleProvider(p:ProviderState,now:Date){
 export function reviewProvider(p:ProviderState,raw:unknown){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Invalid review')
  const x=raw as Record<string,unknown>
- if(Object.keys(x).length!==3||!['decision','reason','attested'].every(k=>Object.prototype.hasOwnProperty.call(x,k))||x.attested!==true||typeof x.reason!=='string'||x.reason.trim().length<10||x.reason.length>500)throw new Error('Review and reason required')
+ const keys=x.decision==='CLASSIFY'?['decision','reason','attested','category','expectedCategory','expectedUpdatedAt']:['decision','reason','attested']
+ if(Object.keys(x).length!==keys.length||!keys.every(k=>Object.prototype.hasOwnProperty.call(x,k))||x.attested!==true||typeof x.reason!=='string'||x.reason.trim().length<10||x.reason.length>500)throw new Error('Review and reason required')
+ if(x.decision==='CLASSIFY'){
+  if(p.reviewStatus!=='PENDING'||p.country!=='GH'||p.published||p.jurisdictionApproved||!p.category.startsWith('OTHER:')||x.expectedCategory!==p.category||typeof x.expectedUpdatedAt!=='string'||!Number.isFinite(Date.parse(x.expectedUpdatedAt))||!SERVICE_CATEGORIES.some(c=>c.id===x.category))throw new Error('Only an unchanged private pending Ghana custom category may be classified into a supported category')
+  return {category:x.category as ServiceCategory,reviewStatus:'PENDING',jurisdictionApproved:false,published:false,credentialValidUntil:null,...inactive}
+ }
  const cat=SERVICE_CATEGORIES.find(c=>c.id===p.category)
  if(x.decision==='APPROVE'&&p.reviewStatus==='PENDING'&&p.country==='GH'&&cat&&!cat.regulated)return {reviewStatus:'APPROVED',jurisdictionApproved:true,published:false,...inactive}
  if(x.decision==='REJECT'&&p.reviewStatus==='PENDING')return {reviewStatus:'REJECTED',jurisdictionApproved:false,published:false,...inactive}
