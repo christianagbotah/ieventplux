@@ -73,6 +73,13 @@ def regular(path):
         raise ValueError('symlink or mount')
     return st
 
+def stable_identity(st):
+    # Reading the checksum may update atime. Preserve all mutation and
+    # ownership indicators without treating access-only changes as writes.
+    return (st.st_dev, st.st_ino, st.st_mode, st.st_nlink, st.st_uid,
+            st.st_gid, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_blocks)
+
+
 def parse_identity(path):
     m = NAME.fullmatch(path.name)
     if not m:
@@ -173,19 +180,29 @@ def configured(path):
     return False
 
 def linked(path):
-    # Inspect scoped project roots, plus direct shared configuration symlinks.
+    # Use directory entry types via find, without stat'ing every ordinary
+    # file in historical node_modules. Never follow directory symlinks.
     for root in (RELEASES,PRIVATE,Path('/home/lightworld/webapps/ieventplux'),Path('/etc/systemd/system'),Path('/etc/nginx')):
         if not root.is_dir():continue
-        def fail(error):
-            raise error
-        for base,dirs,files in os.walk(root,followlinks=False,onerror=fail):
-            for name in dirs+files:
-                p=Path(base)/name
-                if p.is_symlink():
-                    dest=p.resolve()
-                    if dest==path or dest in path.parents:return True
-            dirs[:]=[d for d in dirs if not (Path(base)/d).is_symlink()]
+        raw=subprocess.check_output(['find',str(root),'-type','l','-print0'])
+        for item in raw.split(b'\0'):
+            if not item:continue
+            dest=Path(os.path.realpath(os.fsdecode(item)))
+            if dest==path or dest in path.parents:return True
     return False
+
+
+def verify_download(path,sha,expected):
+    # Stream the durable GitHub asset, never accumulate another local archive.
+    command=['gh','release','download','runtime-candidate-'+sha,'-R',REPO,
+             '--pattern',path.name,'--output','-']
+    with subprocess.Popen(command,stdout=subprocess.PIPE) as proc:
+        h=hashlib.sha256()
+        for buf in iter(lambda:proc.stdout.read(1024*1024),b''):
+            h.update(buf)
+        if proc.wait()!=0 or h.hexdigest()!=expected:
+            raise ValueError('durable recovery download checksum mismatch')
+
 
 def candidates():
     roots=[PRIVATE,*Path('/var/tmp').glob('ieventplux-runtime.*'),*Path('/tmp').glob('ievx-*-release.*')]
@@ -230,13 +247,16 @@ def main():
             if configured(path) or linked(path) or referenced(path):
                 raise ValueError('current reference')
             health()
-            if regular(path)!=st or referenced(path) or configured(path) or linked(path):
+            if stable_identity(regular(path))!=stable_identity(st) or referenced(path) or configured(path) or linked(path):
                 raise ValueError('archive changed or new reference')
             if reviewed is not None and digest(path)!=reviewed[path]:
                 raise ValueError('reviewed digest changed')
             if args.apply:
+                verify_download(path,sha,reviewed[path])
                 private_parent(path)
-                if regular(path)!=st:raise ValueError('archive changed before unlink')
+                health()
+                if referenced(path) or configured(path) or linked(path):raise ValueError('new archive reference')
+                if stable_identity(regular(path))!=stable_identity(st):raise ValueError('archive changed before unlink')
                 path.unlink()
             count+=1;allocated+=st.st_blocks*512
             print('REMOVED' if args.apply else 'CANDIDATE',str(path),st.st_blocks*512,flush=True)

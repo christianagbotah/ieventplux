@@ -17,25 +17,33 @@ spec.loader.exec_module(retention)
 
 
 def propose(previous, selection, root):
-    if not {'active', 'rollback'} <= set(selection) <= {'active', 'rollback', 'reviewed_candidates'}:
+    if not {'active', 'rollback'} <= set(selection) <= {'active', 'rollback', 'reviewed_candidates', 'upgrade_components'}:
         raise ValueError('Selection must contain explicit active and rollback entries and optional reviewed candidates')
-    if not isinstance(selection['active'], dict) or set(selection['active']) != set(previous['active']):
+    if not isinstance(selection['active'], dict):
+        raise ValueError('Invalid active mapping')
+    upgrade = selection.get('upgrade_components', False)
+    if upgrade is True:
+        if ({unit: item['component'] for unit, item in previous['active'].items()}
+            != {unit: c for unit, c in retention.UNIT_COMPONENTS.items() if c in retention.LEGACY_COMPONENTS}
+            or {unit: item['component'] for unit, item in selection['active'].items()} != retention.UNIT_COMPONENTS):
+            raise ValueError('Only exact legacy-to-five-component service mapping may be upgraded')
+    elif upgrade is not False or set(selection['active']) != set(previous['active']):
         raise ValueError('Active service mapping changed; explicit policy review required')
     active, rollback = list(selection['active'].values()), selection['rollback']
     for items in (active, rollback):
-        if not isinstance(items, list) or len(items) != 3 or {i['component'] for i in items} != retention.COMPONENTS:
+        if not isinstance(items, list) or len(items) != len(retention.COMPONENTS) or {i['component'] for i in items} != retention.COMPONENTS:
             raise ValueError('Require exactly one runtime per component')
         for i in items:
             if set(i) != {'component', 'name', 'sha'}:
                 raise ValueError('Invalid selected runtime fields')
             retention.entry(root, i)
     for unit, item in selection['active'].items():
-        if item['component'] != previous['active'][unit]['component']:
+        if unit in previous['active'] and item['component'] != previous['active'][unit]['component']:
             raise ValueError('Service component mapping changed')
     if len({i['sha'] for i in rollback}) != 1:
         raise ValueError('Rollback must be one coherent source revision')
     protected = {retention.entry(root, i) for i in active + rollback}
-    if len(protected) != 6:
+    if len(protected) != 2 * len(retention.COMPONENTS):
         raise ValueError('Active and rollback paths must be distinct')
     result = copy.deepcopy(previous)
     result.update({k: copy.deepcopy(selection[k]) for k in ("active", "rollback")})
@@ -123,10 +131,10 @@ def main():
     previous = private_json(args.manifest)
     selection = private_json(args.selection)
     root = Path(previous['root'])
-    if not root.is_absolute() or root.is_symlink() or root.resolve() != root or not root.is_dir():
+    if root != retention.RELEASE_ROOT or root.is_symlink() or root.resolve() != root or not root.is_dir():
         raise ValueError('Invalid release root')
-    if not re.fullmatch(r'[\w.-]+/[\w.-]+', previous['repo']):
-        raise ValueError('Invalid repository')
+    if previous['repo'] != retention.REPOSITORY or previous['locks'] != retention.LOCKS:
+        raise ValueError('Unexpected repository or deployment locks')
     locks = []
     try:
         for name in previous['locks']:
@@ -137,6 +145,8 @@ def main():
         if private_json(args.manifest) != previous:
             raise ValueError('Manifest changed while acquiring deployment locks')
         plan = propose(previous, selection, root)
+        if {unit: item['component'] for unit, item in plan['active'].items()} != retention.UNIT_COMPONENTS or len({i['sha'] for i in plan['active'].values()}) != 1:
+            raise ValueError('Require exact coherent five-component production mapping')
         if args.activate:
             validate_acceptance(plan, private_json(args.acceptance))
         retention.check_health(plan, root)

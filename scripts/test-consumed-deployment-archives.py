@@ -27,6 +27,16 @@ class Tests(unittest.TestCase):
   self.patch=patch.object(c,'regular',side_effect=fixture_regular);self.patch.start();self.addCleanup(self.patch.stop)
  def test_valid_archive(self):
   self.assertEqual(c.prove(self.p,self.assets,self.now)[:2],('worker',self.sha))
+ def test_access_time_only_does_not_change_identity(self):
+  from types import SimpleNamespace
+  original=self.p.stat()
+  keys=('st_dev','st_ino','st_mode','st_nlink','st_uid','st_gid','st_size','st_mtime_ns','st_ctime_ns','st_blocks','st_atime_ns')
+  fixture={k:getattr(original,k) for k in keys}
+  accessed=SimpleNamespace(**dict(fixture,st_atime_ns=original.st_atime_ns+1))
+  self.assertEqual(c.stable_identity(original),c.stable_identity(accessed))
+  for k in ('st_ino','st_size','st_mtime_ns','st_ctime_ns','st_mode','st_uid','st_nlink'):
+   changed=SimpleNamespace(**dict(fixture,**{k:fixture[k]+1}))
+   self.assertNotEqual(c.stable_identity(original),c.stable_identity(changed))
  def test_recent_or_modified_archive(self):
   with self.assertRaises(ValueError):c.prove(self.p,self.assets,time.time())
   self.p.write_bytes(b'changed')
