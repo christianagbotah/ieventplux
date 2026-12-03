@@ -113,6 +113,8 @@ async function main(){
   check(!('providerClaim'in safeRow)&&!('ownerId'in safeRow.event.org)&&!JSON.stringify(safeRow).includes(pending.operationId),'private studio excludes raw claim and owner identifiers')
   const unrelated=await fetch(base+'/broadcasts?mine=1&orgId='+org.id,{headers:{Cookie:visitor.cookie}})
   check(unrelated.status===403,'unrelated viewer cannot inspect organizer stop state')
+  const staleStudio=await fetch(base+'/broadcasts?mine=1&orgId='+org.id+'&expectedUserId='+visitor.id,{headers:{Cookie:owner.cookie}})
+  check(staleStudio.status===409,'stale native studio identity cannot read another session')
   // Exercise real DB CAS and the worker against an injected fake transport.
   // The web/worker subprocesses are not reconfigured and no network calls occur.
   const flags={CF_STREAM_ACCOUNT_ID:pending.accountId,CF_STREAM_API_TOKEN:'synthetic_mock_token_only',IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_STOP_RECONCILIATION_ENABLED:'yes',IEVENTPLUX_STREAM_STOP_WORKER_ENABLED:'yes'}
