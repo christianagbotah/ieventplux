@@ -1,5 +1,5 @@
 ## 2026-12-03 — Service category classification
-- [ ] Elevated independent Ghana custom-category classification to supported category only, stale-row guard, private pending state preserved, credential expiry cleared, audit history and administrator portal selector. Separate approval remains required; regulated categories and nonpilot countries remain blocked. Unknown categories without an appropriate supported match stay private. Full CI and delivery pending.
+- [ ] Elevated independent Ghana custom-category classification to supported category only, stale-row guard, private pending state preserved, credential expiry cleared, audit history and administrator portal selector. Separate approval remains required; regulated categories and nonpilot countries remain blocked. Unknown categories without an appropriate supported match stay private. Isolated HTTP acceptance covers unauthorized, stale and duplicate classification, private state and audit evidence; full CI and delivery pending.
 
 ## 2026-12-03 — SMS segment accuracy
 - [x] PR 347 concierge/support/catalogue changes passed all nine checks and merged 499224f; production rollout pending.
