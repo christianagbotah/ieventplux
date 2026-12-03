@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {mayRequestStreamStop,mayProcessStreamStop,verifiedStreamStop} from './stream-stop-policy'
+import {mayRequestStreamStop,mayProcessStreamStop,verifiedStreamStop,configuredStopWorker,streamStopRetryDue,STREAM_STOP_RETRY_MS,STREAM_STOP_BATCH} from './stream-stop-policy'
 const row={accountId:'a'.repeat(32),operationId:'operation',inputId:'b'.repeat(32),state:'DISABLED',stopRequestedAt:new Date(1),updatedAt:new Date(1),broadcast:{event:{org:{ownerId:'current-owner'}}}}
 test('current owner can request stop even before unknown input is reconciled',()=>{
  expect(mayRequestStreamStop(row,'current-owner')).toBe(true)
@@ -17,4 +17,19 @@ test('disabled but still connected, unknown, enabled or mismatched is not stoppe
  const evidence={inputId:row.inputId,enabled:false,status:'NOT_CONNECTED'}
  expect(verifiedStreamStop(row.inputId,evidence)).toBe(true)
  for(const changed of [{...evidence,enabled:true},{...evidence,status:'CONNECTED'},{...evidence,status:'UNKNOWN'},{...evidence,inputId:'foreign'}])expect(verifiedStreamStop(row.inputId,changed)).toBe(false)
+})
+
+test('stop worker requires explicit independent opt-in and exact lowercase configured account',()=>{
+ const settings={CF_STREAM_ACCOUNT_ID:row.accountId,CF_STREAM_API_TOKEN:'x'.repeat(24),IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_STOP_WORKER_ENABLED:'yes'}
+ expect(configuredStopWorker(settings)?.accountId).toBe(row.accountId)
+ for(const changed of [{...settings,IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'no'},{...settings,IEVENTPLUX_STREAM_STOP_WORKER_ENABLED:undefined},{...settings,CF_STREAM_ACCOUNT_ID:'A'.repeat(32)},{...settings,CF_STREAM_API_TOKEN:'short'}])expect(configuredStopWorker(changed)).toBeNull()
+ expect(STREAM_STOP_BATCH).toBe(2)
+})
+test('retry requires exact bound pending claim and durable cooldown',()=>{
+ const now=new Date(STREAM_STOP_RETRY_MS+1)
+ expect(streamStopRetryDue(row,row.accountId,now)).toBe(true)
+ expect(streamStopRetryDue({...row,updatedAt:new Date(2)},row.accountId,now)).toBe(false)
+ expect(streamStopRetryDue({...row,inputId:null},row.accountId,now)).toBe(false)
+ expect(streamStopRetryDue({...row,state:'STOPPED'},row.accountId,now)).toBe(false)
+ expect(streamStopRetryDue(row,'foreign',now)).toBe(false)
 })

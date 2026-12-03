@@ -3,6 +3,7 @@ import { handle, jsonOk, requireUser, readJson, errors, rateLimit, jsonList, pag
 import { db } from '@/lib/db'
 import { eventOrgAccess } from '@/server/permissions'
 import { issuePlayback, verifyPlayback, startBroadcast, endBroadcast, rotateStreamKey, resolveEntitlement, moderateChatMessage } from '@/server/services/broadcasts'
+import {requestOwnedStreamStop,StreamStopRequestError} from '@/server/services/stream-stop'
 import { realtimeEmit } from '@/server/services/realtime'
 import { env } from '@/server/env'
 import {requireReadableBroadcast,currentViewerAccess} from '@/server/broadcast-read-access'
@@ -27,6 +28,7 @@ async function requireBroadcastManage(broadcastId: string, userId: string) {
  *  POST heartbeat      → keep playback session alive
  *  POST chat-moderate  → organizer hide/flag/restore a chat message
  *  POST start / end / rotate-key → organizer studio operations (org-gated)
+ *  POST request-stop → current owner persists private provider-stop intent
  */
 export async function GET(req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
@@ -134,6 +136,22 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       // (the sender included — clients dedupe by id and also append locally).
       await realtimeEmit(`broadcast:${id}`, 'chat', relayed).catch(()=>{})
       return jsonOk({ message: relayed },{headers:{'Cache-Control':'private, no-store'}})
+    }
+
+
+    if (action === 'request-stop') {
+      // Stop is a safety operation, including after ownership transfer. It
+      // persists intent even if provider certification is disabled, never
+      // makes a provider call, and returns no provider identifiers.
+      await rateLimit(req,'broadcast-request-stop',12,60_000)
+      try {
+        const result=await requestOwnedStreamStop(id,user.id)
+        return jsonOk(result,{status:result.state==='STOP_PENDING'?202:200,headers:{'Cache-Control':'private, no-store'}})
+      } catch(error) {
+        if(error instanceof StreamStopRequestError)throw error.code==='FORBIDDEN'?errors.forbidden('Current broadcast owner required.'):errors.conflict('Stream claim changed. Refresh and retry.')
+        if(error&&typeof error==='object'&&'code' in error&&error.code==='P2034')throw errors.conflict('Stream claim changed. Refresh and retry.')
+        throw error
+      }
     }
 
     if (action === 'start') {

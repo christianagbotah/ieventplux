@@ -11,3 +11,15 @@ export function mayProcessStreamStop(row:StopClaim|null,accountId:string,configu
 export function verifiedStreamStop(inputId:string,evidence:{inputId:string;enabled:boolean;status:string}){
  return evidence.inputId===inputId&&evidence.enabled===false&&evidence.status==='NOT_CONNECTED'
 }
+
+/** The stop worker is separately opt-in. Never select another account or unbound input. */
+export const STREAM_STOP_BATCH=2
+export const STREAM_STOP_RETRY_MS=120_000
+export function configuredStopWorker(settings:Record<string,string|undefined>){
+ const accountId=settings.CF_STREAM_ACCOUNT_ID,apiToken=settings.CF_STREAM_API_TOKEN
+ if(settings.IEVENTPLUX_STREAM_CERTIFICATION_ENABLED!=='yes'||settings.IEVENTPLUX_STREAM_STOP_WORKER_ENABLED!=='yes'||!accountId||!apiToken||!/^[a-f0-9]{32}$/.test(accountId)||!/^[A-Za-z0-9_-]{20,256}$/.test(apiToken))return null
+ return {accountId,apiToken,certificationEnabled:true}
+}
+export function streamStopRetryDue(row:StopClaim,accountId:string,now:Date){
+ return mayProcessStreamStop(row,accountId,accountId)&&row.updatedAt.getTime()<=now.getTime()-STREAM_STOP_RETRY_MS
+}

@@ -1,3 +1,8 @@
+## 2026-12-03 — Owner stop control and bounded retry
+- [ ] Add private owner-only `request-stop` HTTP action, including ownership transfer, stale-user fence, idempotent pending intent, reservation preservation and isolated HTTP regression. No provider calls from the route.
+- [ ] Add opt-in worker tick for exact bound pending claims on the configured account, two per tick with a durable compare-and-set retry cooldown. Unknown claims remain pending; no provisioning, start, playback or reservation release. CI and rollout pending; real provider certification remains gated.
+- [ ] Next: independently reconcile unknown claims after ownership transfer, real start/deadline and verified playback/replay; native and web studio controls and provider metering. No production provider flag activation.
+
 ## 2026-12-03 — Stop intent and consolidated release checkpoint
 - [x] PR #348 passed CI 47108321027 and all five runtime artifact jobs in 47108321036; merged as 6cf005a. Main CI and runtime packaging passed; production rollout remains separate.
 - [ ] PR #349: durable stop request timestamp (including unknown unbound claims), owner-authorized request, exact configured-account processor, independent disabled/disconnected proof, and credential reveal fence. Additive migration and idempotent disposable DB rehearsal; original head CI and packaging passed; rerun on merged branch required. No provider execution, worker scheduling or public control route.
