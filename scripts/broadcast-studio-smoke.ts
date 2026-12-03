@@ -46,6 +46,19 @@ async function main(){
   check(started.data.id===id&&started.data.status==='LIVE'&&started.data.simulated===true&&started.headers.get('cache-control')?.includes('no-store'),'exact private simulated start acknowledgement')
   check((await db.event.findUniqueOrThrow({where:{id:eventId}})).status==='PUBLISHED','preview does not change event lifecycle')
   check(await db.notification.count({where:{link:'#/broadcast/'+id}})===0,'preview does not send public live alerts')
+  // Exercise the actual HTTP admission path with an isolated capacity of one.
+  // This deliberately uses a direct fixture value below the public minimum.
+  await db.event.update({where:{id:eventId},data:{visibility:'PUBLIC'}})
+  await db.liveBroadcast.update({where:{id},data:{viewerCapacity:1}})
+  const seatRace=await Promise.all([action('play',owner),action('play',visitor)])
+  check(seatRace.filter(r=>r.status===200).length===1&&seatRace.filter(r=>r.status===409).length===1,'concurrent distinct viewers cannot exceed the final available seat')
+  const winner=seatRace[0].status===200?owner:visitor
+  const loser=winner.id===owner.id?visitor:owner
+  check((await action('play',winner)).status===200,'existing viewer can refresh its seat')
+  check((await action('play',loser)).status===409,'different viewer cannot take an occupied seat')
+  const active=await db.playbackSession.findMany({where:{broadcastId:id,revokedAt:null,expiresAt:{gt:new Date()}},select:{userId:true},distinct:['userId']})
+  check(active.length===1&&active[0].userId===winner.id,'persisted active viewers remain within capacity')
+  console.log('BROADCAST_LAST_SEAT_HTTP_PASS')
   const rotated=await action('rotate-key')
   check(rotated.status===200&&rotated.data.id===id&&rotated.data.simulated===true&&rotated.data.streamKey!==started.data.streamKey,'simulated key replacement acknowledged')
   const session=await db.playbackSession.create({data:{broadcastId:id,userId:owner.id,tokenHash:createHash('sha256').update(randomBytes(24)).digest('hex'),expiresAt:new Date(Date.now()+600000)}})
