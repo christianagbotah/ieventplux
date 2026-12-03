@@ -2,6 +2,9 @@ name: Android Installable Test APK
 
 # Manual release builds plus targeted native-source PR install validation.
 on:
+  push:
+    branches:
+      - fix/android-16-install-verification
   pull_request:
     paths:
       - 'mobile/**'
