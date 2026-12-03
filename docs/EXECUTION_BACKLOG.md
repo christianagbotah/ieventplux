@@ -1,3 +1,9 @@
+## 2026-12-03 — Stream claims, media evidence, budget reservations and concierge fallback
+- [ ] Durable one-per-broadcast provider claim, serializable owner-only reservation, unknown-result reconciliation, restrictive FK, additive migration. Unknown claims cannot retry or release reservations automatically.
+- [ ] Internal private recording identity and ready-state observation; bounded short-lived provider playback token transport. Public playback and ingest remain disabled until integrated authorization, renewal and stop enforcement are verified.
+- [ ] Text concierge catalogue fallback on disabled/unavailable model; no false AI label or private account lookup. Voice/model provider certification remains pending.
+- [ ] Full CI, disposable DB rehearsal and storage gate; no live provider calls, payments, credentials or actual billing performed. Need owner credential reveal/rotation, actual ingest/live lifecycle, metering/stop worker, replay selection, signed playback UI/renewal and provider acceptance.
+
 ## 2026-12-03 — Cloudflare private input transport
 - [x] Hubtel SMS hardening 737513e deployed; CI 47004540378, artifact 47004540485, durable preservation 47004769889 and production smoke passed. Hubtel configuration remains absent; no live send.
 - [ ] Internal private disabled input provision/observe/disable transport and injected-fetch tests. No public route activation. Durable database operation ownership, reconciliation, signed playback, recording and provider certification pending.

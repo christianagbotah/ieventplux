@@ -1148,6 +1148,8 @@ model LiveBroadcast {
   sessions     PlaybackSession[]
   messages     ChatMessage[]
 
+  providerClaim StreamProviderClaim?
+
   @@index([status])
 }
 
@@ -2366,4 +2368,20 @@ model PublicJobListing {
   org Organization @relation(fields:[orgId],references:[id],onDelete:Restrict)
   @@index([status,closesAt,publishedAt])
   @@index([orgId,createdAt])
+}
+
+// One immutable provisioning identity per broadcast; preserve unknown outcomes.
+model StreamProviderClaim {
+  broadcastId String @id
+  accountId String
+  operationId String @unique
+  inputId String? @unique
+  state String @default("CLAIMED") // CLAIMED | UNKNOWN | DISABLED | STOPPED
+  ownerId String
+  reservedMinutes Int
+  reservedViewerMinutes Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  broadcast LiveBroadcast @relation(fields: [broadcastId], references: [id], onDelete: Restrict)
+  @@index([accountId, state])
 }
