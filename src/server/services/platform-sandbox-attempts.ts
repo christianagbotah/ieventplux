@@ -37,8 +37,8 @@ export async function prepareSandboxAttempt(intentId:string,email:string,mode:'I
   }else if(onboarding.org.deletedAt||onboarding.org.status!=='ACTIVE'||onboarding.org.country!=='GH'||!onboarding.org.verifiedAt||onboarding.org.verification?.status!=='APPROVED'||onboarding.requestedBy!==onboarding.org.ownerId)throw new Error('Organization not eligible.')
   const preference=kind==='STORE'?await db.marketplacePaymentPreference.findUnique({where:{storeId:id}}):null
   if(kind==='STORE'&&(!preference||!['BANK','MOMO'].includes(preference.destination)||(!preference.mobileMoney&&!preference.card)))throw new Error('Eligible electronic settlement preference required.')
-  if(!onboarding.bankName||!onboarding.maskedAccount||!onboarding.reviewedBy||!onboarding.reviewedAt||onboarding.reviewedBy===onboarding.requestedBy)throw new Error('Independent recipient review required.')
-  recipientReview={kind,id,code:claim.code,destination:preference?.destination==='MOMO'?'MOMO':'BANK',bankName:onboarding.bankName,maskedAccount:onboarding.maskedAccount,reviewedBy:onboarding.reviewedBy,reviewedAt:onboarding.reviewedAt.toISOString(),requestedBy:onboarding.requestedBy,updatedAt:onboarding.updatedAt.toISOString()}
+  if(!onboarding.recipientFingerprint||!onboarding.bankName||!onboarding.maskedAccount||!onboarding.reviewedBy||!onboarding.reviewedAt||onboarding.reviewedBy===onboarding.requestedBy)throw new Error('Independent recipient review required.')
+  recipientReview={kind,id,code:claim.code,destination:preference?.destination==='MOMO'?'MOMO':'BANK',bankName:onboarding.bankName,maskedAccount:onboarding.maskedAccount,recipientFingerprint:onboarding.recipientFingerprint,reviewedBy:onboarding.reviewedBy,reviewedAt:onboarding.reviewedAt.toISOString(),requestedBy:onboarding.requestedBy,updatedAt:onboarding.updatedAt.toISOString()}
   recipient={kind,id,code:claim.code,environment:'test',state:'SANDBOX_VERIFIED'}
  }
  const plan=buildSandboxCheckout(snapshot,email,recipient)

@@ -20,8 +20,12 @@ export async function POST(req:NextRequest){
   if(!store||store.status==='SUSPENDED')throw errors.badRequest('Eligible store required.')
   if(store.ownerId===user.id)throw errors.forbidden('Finance reviewers cannot review their own stores.')
   const existing=await db.marketplaceSettlementOnboarding.findUnique({where:{storeId:store.id}})
-  if(!existing||!['REQUESTED','MOMO_REVIEW_REQUIRED'].includes(existing.state)||existing.requestedBy!==store.ownerId)throw errors.conflict('Pending request required.')
-  const destination=existing.state==='MOMO_REVIEW_REQUIRED'?'MOMO':'BANK'
+  if(!existing||!['REQUESTED','MOMO_REVIEW_REQUIRED','SANDBOX_VERIFIED'].includes(existing.state)||existing.requestedBy!==store.ownerId)throw errors.conflict('Owner request required.')
+  const repeat=existing.state==='SANDBOX_VERIFIED'
+  if(repeat&&existing.testSubaccountCode!==input.subaccountCode)throw errors.conflict('Re-review must use the existing claimed test subaccount.')
+  const currentPrefs=await db.marketplacePaymentPreference.findUnique({where:{storeId:store.id}})
+  if(!currentPrefs||!['BANK','MOMO'].includes(currentPrefs.destination)||(!currentPrefs.mobileMoney&&!currentPrefs.card))throw errors.conflict('Eligible settlement preference required.')
+  const destination=repeat?(currentPrefs.destination==='MOMO'?'MOMO':'BANK'):existing.state==='MOMO_REVIEW_REQUIRED'?'MOMO':'BANK'
   let verified
   try{verified=await verifySandboxSubaccount(input.subaccountCode,destination)}catch(e){if(e instanceof SandboxVerificationError)throw errors.badRequest(e.message);throw e}
   try{await db.$transaction(async tx=>{
@@ -30,8 +34,11 @@ export async function POST(req:NextRequest){
    if(!prefs||prefs.destination!==destination||(!prefs.mobileMoney&&!prefs.card))throw errors.conflict('Settlement preferences changed.')
    const fresh=await tx.marketplaceStore.findUnique({where:{id:store.id,deletedAt:null},select:{status:true,ownerId:true}})
    if(!fresh||fresh.ownerId!==store.ownerId||fresh.status==='SUSPENDED')throw errors.conflict('Store eligibility changed.')
-   await tx.sandboxSettlementClaim.create({data:{code:input.subaccountCode,beneficiaryKind:'STORE',beneficiaryId:store.id}})
-   const updated=await tx.marketplaceSettlementOnboarding.updateMany({where:{storeId:store.id,state:existing.state,requestedBy:store.ownerId},data:{state:'SANDBOX_VERIFIED',testSubaccountCode:input.subaccountCode,...verified,reviewedBy:user.id,reviewedAt:new Date()}})
+   if(repeat){
+    const claim=await tx.sandboxSettlementClaim.findUnique({where:{code:input.subaccountCode}})
+    if(!claim||claim.beneficiaryKind!=='STORE'||claim.beneficiaryId!==store.id)throw errors.conflict('Existing claim does not match this store.')
+   }else await tx.sandboxSettlementClaim.create({data:{code:input.subaccountCode,beneficiaryKind:'STORE',beneficiaryId:store.id}})
+   const updated=await tx.marketplaceSettlementOnboarding.updateMany({where:{storeId:store.id,state:existing.state,requestedBy:store.ownerId,updatedAt:existing.updatedAt,testSubaccountCode:existing.testSubaccountCode},data:{state:'SANDBOX_VERIFIED',testSubaccountCode:input.subaccountCode,...verified,reviewedBy:user.id,reviewedAt:new Date()}})
    if(updated.count!==1)throw errors.conflict('Request changed. Reload.')
    await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'finance-admin',action:'marketplace.settlement.sandbox_verified',entityType:'MarketplaceStore',entityId:store.id,after:JSON.stringify({state:'SANDBOX_VERIFIED',destination})}})
   })}catch(e){if(e&&typeof e==='object'&&'code' in e&&e.code==='P2002')throw errors.conflict('Sandbox account or beneficiary already linked.');throw e}

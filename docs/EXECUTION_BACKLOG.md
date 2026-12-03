@@ -1,3 +1,8 @@
+## 2026-12-03 — Latest verified release and next payment safety slice
+- [x] PR 339 deployed as 1cfb1fd: main CI 46998936135, artifact 46998936042 and durable preservation 46999144026 passed. ISO country and private-state guards migrated after verified backup; all five services and public catalogue/speaker smoke passed. Physical browser and matching Android acceptance remain separate.
+- [x] PR 337 consolidated and deployed as 9ee9025; service quotation selector, sandbox batch/refund observation and Cloudflare readiness. Live provider certification still pending.
+- [ ] Keyed full recipient fingerprint, additive two-column migration, same-claim independent re-review, historical reconciliation retained, no live execution. Full CI, isolated migration rehearsal, release and provider acceptance required.
+
 ## 2026-12-02 — Service category/country choices and mobile web discovery
 - [ ] Other category with separate custom text, normalization of known categories, private classification queue for unknown labels, ISO country selector searchable on web and native; outside Ghana remains private until jurisdiction enabled. Additive replacement of obsolete Ghana-only DB check; verify private-state invariant and backup before migration.
 - [ ] Discover grid parity: two columns at ordinary phone widths, three/four on wider screens; aligned artwork, title, metadata and price. Verify responsive visual acceptance, full CI, deploy and matching APK.

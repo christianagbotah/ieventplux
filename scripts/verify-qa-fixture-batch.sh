@@ -73,3 +73,13 @@ ROLLBACK;
 SQL
 } | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
 echo SERVICE_REGISTRATION_CHOICES_REHEARSAL_PASS
+
+# Rehearse idempotent recipient fingerprint addition; historical rows may remain null.
+{ printf 'SET ROLE ieventplux_app;\nBEGIN;\n'; cat ops/migrations/20261203_sandbox_recipient_fingerprint.sql; cat ops/migrations/20261203_sandbox_recipient_fingerprint.sql; cat <<'SQL'
+DO $recipient$ BEGIN
+ IF (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('MarketplaceSettlementOnboarding','OrganizationSettlementOnboarding') AND column_name='recipientFingerprint' AND is_nullable='YES' AND data_type='text')<>2 THEN RAISE EXCEPTION 'Recipient migration contract mismatch'; END IF;
+END $recipient$;
+ROLLBACK;
+SQL
+} | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
+echo SANDBOX_RECIPIENT_FINGERPRINT_MIGRATION_PASS

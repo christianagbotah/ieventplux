@@ -1,3 +1,5 @@
+import {createHmac} from 'node:crypto'
+import {productionSecretConfigured} from './hubtel/security-policy'
 /** Read-only provider probe. Never create subaccounts or transactions here. */
 export class SandboxVerificationError extends Error {}
 export function parseSandboxReview(raw:unknown){
@@ -28,6 +30,16 @@ export function matchSandboxDestination(raw:unknown,directory:unknown,destinatio
  if(bank.type!==expected||bank.country!=='Ghana'||bank.currency!=='GHS'||bank.active!==true||bank.is_deleted===true||typeof bank.name!=='string'||typeof data.settlement_bank!=='string'||bank.name.trim().toLowerCase()!==data.settlement_bank.trim().toLowerCase())throw new SandboxVerificationError('Paystack channel does not match the requested settlement destination.')
  if(destination==='MOMO'&&(typeof data.account_number!=='string'||! /^(?:0[0-9]{9}|233[0-9]{9})$/.test(data.account_number)))throw new SandboxVerificationError('Provider did not confirm a Ghana mobile wallet number.')
 }
+/** Keyed, domain-separated full account identity. Never return raw digits or
+ * a reversible/unkeyed hash; never include this fingerprint in public output. */
+export function sandboxRecipientFingerprint(raw:unknown,code:string,destination:SettlementDestination,appSecret:string|undefined){
+ if(!appSecret||!productionSecretConfigured(appSecret))throw new SandboxVerificationError('Secure recipient verification key unavailable.')
+ validateSandboxSubaccount(raw,code)
+ const data=(raw as {data:{bank:unknown;account_number:string}}).data
+ if(!Number.isSafeInteger(data.bank)||Number(data.bank)<=0||!['BANK','MOMO'].includes(destination))throw new SandboxVerificationError('Provider channel identity is missing.')
+ const key=createHmac('sha256',appSecret).update('ieventplux/paystack/test-recipient-key/v1').digest()
+ return createHmac('sha256',key).update(JSON.stringify(['ieventplux/paystack/test-recipient/v1','test','GHS',code,destination,data.bank,data.account_number])).digest('hex')
+}
 export async function verifySandboxSubaccount(code:string,destination:SettlementDestination='BANK'){
  if(!/^ACCT_[A-Za-z0-9]{5,80}$/.test(code))throw new SandboxVerificationError('Invalid test subaccount code.')
  const key=process.env.MARKETPLACE_PAYSTACK_TEST_SECRET_KEY?.trim()
@@ -47,5 +59,5 @@ export async function verifySandboxSubaccount(code:string,destination:Settlement
   directory=await response.json()
  }catch{throw new SandboxVerificationError('Paystack Ghana channel directory is unavailable for review.')}
  matchSandboxDestination(body,directory,destination)
- return verified
+ return {...verified,recipientFingerprint:sandboxRecipientFingerprint(body,code,destination,process.env.APP_SECRET)}
 }
