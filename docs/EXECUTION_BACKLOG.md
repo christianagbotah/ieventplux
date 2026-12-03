@@ -1,3 +1,8 @@
+## 2026-12-03 — Stop-only provider reconciliation
+- [x] PRs #349, #353 and #354 passed exact-head CI and merged; #354 includes owner-authorized stop and bounded retry. Combined main packaging/CI and production promotion remain separate.
+- [ ] Add separately gated internal exact UID/operation stop-only binding for an unbound durable intent. A connected input is STOP_BOUND rather than falsely marked disabled; no credential reveal, owner change, provisioning or reservation release. Isolated real DB / fake transport verifies CAS, mismatched identity, concurrent retry, cooldown and verified disconnection. No operator route or external calls; CI pending.
+- [ ] Next: authorized operator reconciliation entry point, real start/deadline with cumulative budget, signed playback/replay, native/web studio controls and live provider certification. Retention controller integration and offsite backup acceptance remain open.
+
 ## 2026-12-03 — Owner stop control and bounded retry
 - [ ] Add private owner-only `request-stop` HTTP action, including ownership transfer, stale-user fence, idempotent pending intent, reservation preservation and isolated HTTP regression. No provider calls from the route.
 - [ ] Add opt-in worker tick for exact bound pending claims on the configured account, two per tick with a durable compare-and-set retry cooldown. Unknown claims remain pending; no provisioning, start, playback or reservation release. CI and rollout pending; real provider certification remains gated.
