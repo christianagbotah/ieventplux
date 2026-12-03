@@ -126,6 +126,12 @@ class PlannerTests(unittest.TestCase):
             bad=copy.deepcopy(sel);mutator(bad)
             with self.assertRaises(ValueError):p.rollout_selection(old,bad,self.root)
 
+    def test_rollout_refuses_missing_previous_rollback_even_if_already_candidate(self):
+        old,sel=self.rollout_fixture()
+        old['candidates'].append(dict(old['rollback'][0],durable=True))
+        (self.root/old['rollback'][0]['name'] / '.source_sha_verified').write_text('wrong')
+        with self.assertRaises(ValueError):p.rollout_selection(old,sel,self.root)
+
     def test_rollout_refuses_missing_or_changed_previous_rollback(self):
         old,sel=self.rollout_fixture()
         (self.root/old['rollback'][0]['name']/'.source_sha_verified').write_text('wrong')
