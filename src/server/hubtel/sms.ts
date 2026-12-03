@@ -1,4 +1,5 @@
-import {smsBaseUrl,validSmsInput,safeSmsMessageId,acceptedSmsId,smsDeliveryState} from './sms-policy'
+import {validSmsInput,safeSmsMessageId} from './sms-policy'
+import {sendHubtelSms,observeHubtelSms} from './sms-transport'
 /**
  * Hubtel SMS adapter.
  *
@@ -30,69 +31,20 @@ export async function sendSms(params: { to: string; body: string; purpose: strin
   if (smsSimulatorActive(creds)) {
     return { ok: true, provider: 'SIMULATOR', messageId: `SIM-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` }
   }
-  if (!creds.sms.clientId || !creds.sms.clientSecret || !creds.sms.senderId) {
-    return { ok: false, provider: 'HUBTEL', error: 'SMS_UNAVAILABLE: Hubtel SMS credentials or approved sender ID are not configured.' }
-  }
-  try {
-    const res = await fetch(`${smsBaseUrl(creds.sms.base)}/v1/messages/send`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: `Basic ${Buffer.from(`${creds.sms.clientId}:${creds.sms.clientSecret}`).toString('base64')}`,
-      },
-      body: JSON.stringify({
-        From: creds.sms.senderId,
-        To: [params.to],
-        Content: params.body,
-        RegisteredDelivery: true,
-      }),
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(15000),
-    })
-    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
-    if (!res.ok) {
-      return { ok: false, provider: 'HUBTEL', error: `SMS send failed (HTTP ${res.status}).` }
-    }
-    const messageId = acceptedSmsId(body)
-    if (!messageId) return { ok: false, provider: 'HUBTEL', error: 'Provider did not confirm SMS acceptance with a valid message ID.' }
-    return { ok: true, provider: 'HUBTEL', messageId }
-  } catch (err) {
-    return { ok: false, provider: 'HUBTEL', error: 'SMS provider request was not confirmed.' }
-  }
+  return sendHubtelSms(creds.sms,params.to,params.body)
 }
 
 export type SmsDeliveryState = 'ACCEPTED' | 'DELIVERED' | 'FAILED' | 'UNKNOWN'
 
 export async function checkSmsDelivery(messageId: string): Promise<{ ok: boolean; state: SmsDeliveryState; detail?: string }> {
+  if (!safeSmsMessageId(messageId)) return {ok:false,state:'UNKNOWN',detail:'Invalid message ID.'}
   const { resolveHubtelCreds, smsSimulatorActive } = await import('./credentials')
   const creds = await resolveHubtelCreds()
   if (smsSimulatorActive(creds)) {
     // Dev simulator: acceptance then simulated handset delivery (explicitly not a real delivery report).
     return { ok: true, state: 'ACCEPTED' }
   }
-  if (!creds.sms.clientId || !creds.sms.clientSecret || !creds.sms.senderId) {
-    return { ok: false, state: 'UNKNOWN', detail: 'Hubtel SMS credentials are not configured.' }
-  }
-  if (!safeSmsMessageId(messageId)) return {ok:false,state:'UNKNOWN',detail:'Invalid message ID.'}
-  try {
-    const res = await fetch(`${smsBaseUrl(creds.sms.base)}/v1/messages/${encodeURIComponent(messageId)}`, {
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Basic ${Buffer.from(`${creds.sms.clientId}:${creds.sms.clientSecret}`).toString('base64')}`,
-      },
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(15000),
-    })
-    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
-    if (!res.ok) return { ok: false, state: 'UNKNOWN', detail: `HTTP ${res.status}` }
-    const state=smsDeliveryState(body)
-    return {ok:state!=='UNKNOWN',state,detail:state}
-  } catch (err) {
-    return { ok: false, state: 'UNKNOWN', detail: 'SMS delivery status not confirmed.' }
-  }
+  return observeHubtelSms(creds.sms,messageId)
 }
 
 /** GSM 03.38 single-SMS segment = 160 chars; Unicode (UCS-2) = 70 chars/segment. */

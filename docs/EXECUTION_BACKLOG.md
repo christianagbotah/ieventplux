@@ -1,3 +1,6 @@
+## 2026-12-03 — Hubtel SMS transport follow-up
+- [ ] Variety Groceries credential-boundary checks, actual outbound transport tests with injected fetch and exact message identity for delivery. Existing v1 request shape retained pending approved provider contract and handset UAT. No credentials copied or SMS sent. Full CI and deployment pending.
+
 ## 2026-12-03 — Latest verified release and next payment safety slice
 - [x] PR 339 deployed as 1cfb1fd: main CI 46998936135, artifact 46998936042 and durable preservation 46999144026 passed. ISO country and private-state guards migrated after verified backup; all five services and public catalogue/speaker smoke passed. Physical browser and matching Android acceptance remain separate.
 - [x] PR 337 consolidated and deployed as 9ee9025; service quotation selector, sandbox batch/refund observation and Cloudflare readiness. Live provider certification still pending.

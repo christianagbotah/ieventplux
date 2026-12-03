@@ -37,3 +37,15 @@ export function smsDeliveryState(raw:unknown):'ACCEPTED'|'DELIVERED'|'FAILED'|'U
  const states=values.map(state)
  return states.every(x=>x===states[0])?states[0] as ReturnType<typeof smsDeliveryState>:'UNKNOWN'
 }
+
+export type SmsTransportConfig={base:string;clientId:string;clientSecret:string;senderId:string}
+export function smsTransportConfigValid(c:SmsTransportConfig){
+ try{smsBaseUrl(c.base)}catch{return false}
+ return [c.clientId,c.clientSecret,c.senderId].every(v=>typeof v==='string'&&v.trim().length>0&&v.length<=512&&!/[\x00-\x1f\x7f]/.test(v))&&!c.clientId.includes(':')
+}
+export function boundSmsDeliveryState(raw:unknown,expected:string):ReturnType<typeof smsDeliveryState>{
+ if(!safeSmsMessageId(expected)||!raw||typeof raw!=='object'||Array.isArray(raw))return 'UNKNOWN'
+ const d=raw as Record<string,unknown>,ids=[d.MessageId,d.messageId].filter(x=>x!==undefined)
+ if(!ids.length||!ids.every(id=>safeSmsMessageId(id)&&id===expected))return 'UNKNOWN'
+ return smsDeliveryState(raw)
+}
