@@ -11,7 +11,7 @@ import {rankRecommendations,type RecommendationSignals} from '@/server/ai/recomm
 import {validVoiceFile} from '@/portal/lib/concierge-voice-policy'
 import {plannerTicketEstimate,plannerCost,ghanaPlannerWindow} from '@/server/ai/planner-pricing'
 import {validatedCatalogueFilters,catalogueResultSummary} from '@/server/ai/catalogue-grounding'
-import { interpretCatalogueQuery } from '@/server/catalogue-search'
+import { interpretCatalogueQuery, actionableCatalogueWhere } from '@/server/catalogue-search'
 
 /**
  * AI surface (brief §7 — AI assistance is additive, never core-path):
@@ -138,9 +138,10 @@ async function runCatalogueSearch(query: string) {
     price: filters.price ?? undefined,
     when: filters.when ?? undefined,
   }, now)
+  const actionableWhere:Record<string,unknown>=actionableCatalogueWhere(where,now)
   const [items, total] = await Promise.all([
-    db.event.findMany({ where, orderBy: { startsAt: 'asc' }, take: 12, select: eventCardSelect }),
-    db.event.count({ where }),
+    db.event.findMany({ where:actionableWhere, orderBy: { startsAt: 'asc' }, take: 12, select: eventCardSelect }),
+    db.event.count({ where:actionableWhere }),
   ])
   return {
     summary:catalogueResultSummary(total,'CATALOGUE'),
@@ -174,9 +175,10 @@ async function runSmartSearch(query: string) {
   const {category,city,mode,price,when,keywords}=filters
 
   const where = buildDiscoveryWhere({ q: keywords, category, city, mode, price, when }, now)
+  const actionableWhere:Record<string,unknown>=actionableCatalogueWhere(where,now)
   const [items, total] = await Promise.all([
-    db.event.findMany({ where, orderBy: { startsAt: 'asc' }, take: 12, select: eventCardSelect }),
-    db.event.count({ where }),
+    db.event.findMany({ where:actionableWhere, orderBy: { startsAt: 'asc' }, take: 12, select: eventCardSelect }),
+    db.event.count({ where:actionableWhere }),
   ])
 
   return {
