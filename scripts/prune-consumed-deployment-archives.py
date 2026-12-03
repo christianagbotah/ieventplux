@@ -73,6 +73,13 @@ def regular(path):
         raise ValueError('symlink or mount')
     return st
 
+def stable_identity(st):
+    # Reading the checksum may update atime. Preserve all mutation and
+    # ownership indicators without treating access-only changes as writes.
+    return (st.st_dev, st.st_ino, st.st_mode, st.st_nlink, st.st_uid,
+            st.st_gid, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_blocks)
+
+
 def parse_identity(path):
     m = NAME.fullmatch(path.name)
     if not m:
@@ -230,13 +237,13 @@ def main():
             if configured(path) or linked(path) or referenced(path):
                 raise ValueError('current reference')
             health()
-            if regular(path)!=st or referenced(path) or configured(path) or linked(path):
+            if stable_identity(regular(path))!=stable_identity(st) or referenced(path) or configured(path) or linked(path):
                 raise ValueError('archive changed or new reference')
             if reviewed is not None and digest(path)!=reviewed[path]:
                 raise ValueError('reviewed digest changed')
             if args.apply:
                 private_parent(path)
-                if regular(path)!=st:raise ValueError('archive changed before unlink')
+                if stable_identity(regular(path))!=stable_identity(st):raise ValueError('archive changed before unlink')
                 path.unlink()
             count+=1;allocated+=st.st_blocks*512
             print('REMOVED' if args.apply else 'CANDIDATE',str(path),st.st_blocks*512,flush=True)
