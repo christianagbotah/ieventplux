@@ -2380,6 +2380,7 @@ model StreamProviderClaim {
   ownerId String
   reservedMinutes Int
   reservedViewerMinutes Int
+  stopRequestedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   broadcast LiveBroadcast @relation(fields: [broadcastId], references: [id], onDelete: Restrict)
