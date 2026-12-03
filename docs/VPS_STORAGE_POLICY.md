@@ -1,0 +1,31 @@
+# iEventPlux VPS storage and release policy
+
+## Scope and authority
+GitHub is authoritative for reviewed source, versioned installers and signed or checksum-verified runtime archives. Repository visibility is unchanged. Production and staging receive verified ready-to-run artifacts, not development clones or compilation trees. Existing shared Lightworld deployment and project locks must both be acquired for maintenance. Never interfere with another project or bypass a busy lock.
+
+## Retention and promotion
+For each environment keep the current verified coherent release and previous known-good compatible release, including web, worker, realtime, guard and monitor where required. Additional copies require a documented active dependency, investigation, migration or recovery exception. A release is removable only after exact source identity, durable GitHub release assets, checksums, local byte comparison, reference inspection and recovery compatibility have been established. Expiring Actions artifacts alone are insufficient. Preserve unique local commits, stashes and dirty work privately; remove registered worktrees using Git without force. Do not publish secrets, private config, databases, customer data or internal audit evidence.
+
+After successful deployment and health verification, the trusted controller must supply the verified deployment, database compatibility and isolated rollback acceptance receipt to the existing manifest planner described in [RUNTIME_RETENTION.md](RUNTIME_RETENTION.md). Activate the reviewed private manifest atomically after deployment locks are released; the existing path watcher invokes the independently gated retention service. Verify completion and retry lock collisions safely. A stale manifest, unavailable recovery evidence or unverified rollback is a hard hold, never grounds for overriding a check. The five-component source policy requires an explicit legacy manifest upgrade, exact canonical service mapping and durable recovery; do not install or activate it before CI and isolated rollback acceptance. Do not silently treat a source merge or successful archive comparison as a rollback boot test.
+
+## Project-scoped maintenance
+Use the existing runtime and generated-cache dry-run/apply tools and bounded consumed-archive cleaner. Review exact resolved paths, ownership, Git provenance, service/process/open-file references, mounts, symlinks, deployment and scheduler dependencies. Retain unknown content. Delete only individually verified inactive, recoverable or regenerable entries. The archive cleaner requires a root-owned explicit digest review. No broad recursive deletion, force-removal of dirty worktrees, global Docker prune, or shared cache purge. Rotate/compress only project-owned operational logs under existing log policy; preserve audit and financial evidence. Do not reduce backup retention to meet a disk target.
+
+Protect database and volumes, backups and recovery evidence, uploads/media, KYC, customer records, transaction/financial and audit history, configuration, credentials/signing assets, TLS certificates, required dependencies/models/datasets and active deployments. Verify backup checksums, isolated restoration and secure off-server availability before any separate authorized backup expiration.
+
+## Storage thresholds
+| Root filesystem utilization | Action |
+|---|---|
+| Below 65% | Healthy |
+| 65% to below 75% | Monitor |
+| 75% to below 85% | Warning; proactive cleanup |
+| 85% to below 90% | Mandatory verified cleanup |
+| 90% or greater | Critical incident; defer discretionary VPS builds |
+
+Use existing central storage monitoring, not a competing server-wide cleanup job. Record baseline/final filesystem bytes, exact removed paths and allocated bytes, protected/held paths, durable artifact evidence, release identities, locks and health results in a restricted operations report. Filesystem free-space changes may include other concurrent activity and must not be attributed to project cleanup without evidence.
+
+## Verification
+Before and after apply verify public web/API/database, workers, realtime, timers, authentication and uploaded media, critical workflows, backup and isolated rollback capability, CI and release evidence. Record unavailable tests as unverified. Keep production available; do not run destructive workflow tests against live customer data.
+
+## Outstanding implementation
+The existing path watcher, cache timer and manifest tools provide partial automation. Close controller receipt/manifest refresh integration, five-component runtime installation and acceptance, archive maintenance integration, private evidence, log rotation and isolated rollback/offsite recovery acceptance before claiming full automated compliance. See the execution backlog.

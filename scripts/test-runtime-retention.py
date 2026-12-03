@@ -19,6 +19,15 @@ class RuntimeRetentionPolicy(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     r.entry(root, {"name": name, "sha": "abcdef0" + "1"*33, "component": "worker"})
 
+    def test_guard_and_monitor_identity_and_archive_members(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for kind in ("monitor", "sfu-guard"):
+                name = kind + "-abcdef0-20261128"
+                self.assertEqual(r.entry(root, {"name":name,"sha":"abcdef0"+"1"*33,"component":kind}), root/name)
+                self.assertEqual(r.relative_name(tarfile.TarInfo(kind+".mjs"),kind),kind+".mjs")
+                with self.assertRaises(ValueError):
+                    r.relative_name(tarfile.TarInfo("production.env"),kind)
     def test_rejects_unsafe_archive_members(self):
         for name in ("../secret", "/etc/passwd", "node_modules/.env", "node_modules/cache.db", "public/uploads/a"):
             with self.assertRaises(ValueError):

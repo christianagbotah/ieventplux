@@ -21,9 +21,14 @@ import tarfile
 import tempfile
 from datetime import datetime, timezone
 
-COMPONENTS = {"web", "worker", "realtime"}
+LEGACY_COMPONENTS = {"web", "worker", "realtime"}
+COMPONENTS = LEGACY_COMPONENTS | {"monitor", "sfu-guard"}
+UNIT_COMPONENTS = {"ieventplux-" + c + ".service": c for c in COMPONENTS}
+REPOSITORY = "christianagbotah/ieventplux"
+RELEASE_ROOT = Path("/home/lightworld/releases/ieventplux")
+LOCKS = ["/run/lock/lightworld-deploy/heavy-deploy.lock", "/run/lock/lightworld-deploy/ieventplux.lock"]
 HEX = re.compile(r"^[0-9a-f]{40}$")
-NAME = re.compile(r"^(web|worker|realtime)-([0-9a-f]{7,40})-[0-9]{8}$")
+NAME = re.compile(r"^(web|worker|realtime|monitor|sfu-guard)-([0-9a-f]{7,40})-[0-9]{8}$")
 FORBIDDEN = {".git", ".github", ".ssh", ".env", "media-uploads", "pgdata", "backups"}
 SUFFIXES = (".db", ".sqlite", ".sqlite3", ".dump", ".key", ".jks", ".keystore", ".p12", ".pfx")
 
@@ -258,10 +263,10 @@ def main():
         raise SystemExit("Require a root-owned private deployment manifest")
     plan = json.loads(manifest.read_text())
     repo = plan["repo"]
-    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
-        raise ValueError("Invalid repository")
+    if repo != REPOSITORY or plan["locks"] != LOCKS:
+        raise ValueError("Unexpected repository or deployment locks")
     root = Path(plan["root"])
-    if not root.is_absolute() or root.is_symlink() or root.resolve() != root or not root.is_dir():
+    if root != RELEASE_ROOT or root.is_symlink() or root.resolve() != root or not root.is_dir():
         raise ValueError("Invalid release root")
     locks = []
     for name in plan["locks"]:
@@ -271,12 +276,16 @@ def main():
     check_health(plan, root)
     active = list(plan["active"].values())
     rollback = plan["rollback"]
-    if {i["component"] for i in active} != COMPONENTS or {i["component"] for i in rollback} != COMPONENTS or len(active) != 3 or len(rollback) != 3:
+    if {i["component"] for i in active} != COMPONENTS or {i["component"] for i in rollback} != COMPONENTS or len(active) != len(COMPONENTS) or len(rollback) != len(COMPONENTS):
         raise ValueError("Require one active and one rollback per component")
+    if {unit: item["component"] for unit, item in plan["active"].items()} != UNIT_COMPONENTS:
+        raise ValueError("Require exact five-component production service mapping")
+    if len({i["sha"] for i in active}) != 1:
+        raise ValueError("Active runtime must be one coherent source revision")
     if len({i["sha"] for i in rollback}) != 1:
         raise ValueError("Rollback must be one coherent source revision")
     protected = {entry(root, i) for i in active + rollback}
-    if len(protected) != 6:
+    if len(protected) != 2 * len(COMPONENTS):
         raise ValueError("Active and rollback runtime paths must be distinct")
     tracked_uploads = plan.get("tracked_uploads", {})
     for name, value in tracked_uploads.items():
@@ -314,9 +323,12 @@ def main():
             if referenced(path):
                 log(f"HOLD {path}: service, process, symlink or mount reference")
                 continue
+            if item.get("durable") is not True:
+                log(f"HOLD {path}: durable GitHub release required")
+                continue
             local_identity(path, item)
             with tempfile.TemporaryDirectory(prefix="runtime-recovery-proof-") as tmp:
-                archive = download(repo, item, Path(tmp), durable=item.get("durable", False))
+                archive = download(repo, item, Path(tmp), durable=True)
                 files = compare_archive(path, archive, item["component"], protected_web, allow_extra_static=True, tracked_uploads=tracked_uploads)
             size = int(command("du", "-sxB1", str(path)).split()[0])
             check_health(plan, root)
