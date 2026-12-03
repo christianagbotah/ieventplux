@@ -83,3 +83,27 @@ ROLLBACK;
 SQL
 } | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
 echo SANDBOX_RECIPIENT_FINGERPRINT_MIGRATION_PASS
+
+# Exercise durable provider claim constraints without making a provider request.
+{ printf 'SET ROLE ieventplux_app;\nBEGIN;\nALTER TABLE "StreamProviderClaim" RENAME TO "StreamProviderClaim_prisma_rehearsal";\nALTER INDEX IF EXISTS "StreamProviderClaim_pkey" RENAME TO "StreamProviderClaim_prisma_rehearsal_pkey";\nALTER INDEX IF EXISTS "StreamProviderClaim_operationId_key" RENAME TO "StreamProviderClaim_prisma_rehearsal_operationId_key";\nALTER INDEX IF EXISTS "StreamProviderClaim_inputId_key" RENAME TO "StreamProviderClaim_prisma_rehearsal_inputId_key";\nALTER INDEX IF EXISTS "StreamProviderClaim_accountId_state_idx" RENAME TO "StreamProviderClaim_prisma_rehearsal_accountId_state_idx";\n'; cat ops/migrations/20261203_stream_provider_claim.sql; cat ops/migrations/20261203_stream_provider_claim.sql; cat <<'SQL'
+DO $stream$ DECLARE event_id text; BEGIN
+ SELECT id INTO event_id FROM "Event" WHERE id='qa-speaker-showcase-20261202';
+ IF event_id IS NULL THEN RAISE EXCEPTION 'QA event missing'; END IF;
+ INSERT INTO "LiveBroadcast"(id,"eventId",title) VALUES ('qa-stream-claim-ci',event_id,'Fictional claim rehearsal');
+ INSERT INTO "StreamProviderClaim"("broadcastId","accountId","operationId","ownerId","reservedMinutes","reservedViewerMinutes","updatedAt")
+ VALUES ('qa-stream-claim-ci',repeat('a',32),'qa-stream-claim-operation','qa-owner',60,30000,now());
+ BEGIN
+  UPDATE "StreamProviderClaim" SET state='DISABLED' WHERE "broadcastId"='qa-stream-claim-ci';
+  RAISE EXCEPTION 'Unbound claim accepted as disabled';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ UPDATE "StreamProviderClaim" SET state='UNKNOWN' WHERE "broadcastId"='qa-stream-claim-ci';
+ UPDATE "StreamProviderClaim" SET state='DISABLED',"inputId"=repeat('b',32) WHERE "broadcastId"='qa-stream-claim-ci';
+ BEGIN
+  DELETE FROM "LiveBroadcast" WHERE id='qa-stream-claim-ci';
+  RAISE EXCEPTION 'Durable claim unexpectedly removed';
+ EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+END $stream$;
+ROLLBACK;
+SQL
+} | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
+echo STREAM_DURABLE_CLAIM_REHEARSAL_PASS

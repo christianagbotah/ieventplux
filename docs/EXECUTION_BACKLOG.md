@@ -1,3 +1,18 @@
+## 2026-12-03 — Stream owner credentials and migration rehearsal
+- [ ] Internal disabled input credential read: separate certification gate, current owner and exact claim recheck, fixed RTMPS endpoint; no client route or live enable. Rehearse real migration against disposable QA database, including unknown/disabled state and restricted deletion.
+- [ ] Full CI and subsequent verified release; storage headroom remains tight. Actual stream start/stop deadline enforcement, live/replay access and usage reconciliation are not certified.
+
+## 2026-12-03 — Stream claims, media evidence, budget reservations and concierge fallback
+- [ ] Durable one-per-broadcast provider claim, serializable owner-only reservation, unknown-result reconciliation, restrictive FK, additive migration. Unknown claims cannot retry or release reservations automatically.
+- [ ] Internal private recording identity and ready-state observation; bounded short-lived provider playback token transport. Public playback and ingest remain disabled until integrated authorization, renewal and stop enforcement are verified.
+- [ ] Text concierge catalogue fallback on disabled/unavailable model; no false AI label or private account lookup. Voice/model provider certification remains pending.
+- [ ] Full CI, disposable DB rehearsal and storage gate; no live provider calls, payments, credentials or actual billing performed. Need owner credential reveal/rotation, actual ingest/live lifecycle, metering/stop worker, replay selection, signed playback UI/renewal and provider acceptance.
+
+## 2026-12-03 — Cloudflare private input transport
+- [x] Hubtel SMS hardening 737513e deployed; CI 47004540378, artifact 47004540485, durable preservation 47004769889 and production smoke passed. Hubtel configuration remains absent; no live send.
+- [ ] Internal private disabled input provision/observe/disable transport and injected-fetch tests. No public route activation. Durable database operation ownership, reconciliation, signed playback, recording and provider certification pending.
+- [ ] Storage retention: 42 GB historical runtime tree plus 6.8 GB evidence/artifacts; five older complete source-verified release sets have durable assets. No deletion; retain active and rollback. Require explicit deletion approval and exact recovery manifest before removing inactive releases.
+
 ## 2026-12-03 — Hubtel SMS transport follow-up
 - [ ] Variety Groceries credential-boundary checks, actual outbound transport tests with injected fetch and exact message identity for delivery. Existing v1 request shape retained pending approved provider contract and handset UAT. No credentials copied or SMS sent. Full CI and deployment pending.
 

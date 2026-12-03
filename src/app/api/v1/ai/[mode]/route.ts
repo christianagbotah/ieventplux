@@ -1,3 +1,4 @@
+import {catalogueConciergeReply} from '@/server/ai/concierge-fallback'
 import { NextRequest } from 'next/server'
 import { handle, jsonOk, requireUser, readJson, errors, rateLimit, sanitizeText } from '@/server/api'
 import { db } from '@/lib/db'
@@ -467,7 +468,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       if(body?.personalize===true&&body.expectedUserId!==user.id)throw errors.conflict('Confirm your account before using history.')
       return jsonOk(await runRecommendations(user.id,body?.personalize===true),{headers:{'Cache-Control':'private, no-store'}})
     }
-    if (!env.aiEnabled) throw errors.unavailable('AI_DISABLED', 'AI generation is disabled on this deployment. Contact the platform administrator for activation.')
+    if (!env.aiEnabled&&mode!=='chat') throw errors.unavailable('AI_DISABLED', 'AI generation is disabled on this deployment. Contact the platform administrator for activation.')
 
     if (mode === 'studio') {
       const user = await requireUser()
@@ -483,7 +484,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     }
 
     const user = await requireUser()
-    const system = await buildConciergeContext()
+    const system = env.aiEnabled?await buildConciergeContext():''
 
     if (mode === 'chat') {
       await rateLimit(req, 'ai-chat', 20, 60_000)
@@ -494,9 +495,18 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const conversationId = await ensureConversation(user.id, 'TEXT', body.conversationId)
       const history = await db.aiMessage.findMany({ where: { conversationId }, orderBy: [{createdAt:'desc'},{id:'desc'}], take: 20 })
       await db.aiMessage.create({ data: { conversationId, role: 'USER', text: message } })
-      const reply = await llmReply(system, [...history.reverse().map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: message }])
+      let reply:string
+      let source:'AI'|'CATALOGUE'='AI'
+      try{
+        if(!env.aiEnabled)throw Error('AI disabled')
+        reply=await llmReply(system,[...history.reverse().map(h=>({role:h.role,content:h.text})),{role:'user',content:message}])
+      }catch{
+        source='CATALOGUE'
+        const result=await runCatalogueSearch(message)
+        reply=catalogueConciergeReply(result.items.map(e=>({title:e.title,city:e.city,startsAt:e.startsAt})),message)
+      }
       await db.aiMessage.create({ data: { conversationId, role: 'ASSISTANT', text: reply } })
-      return jsonOk({ conversationId, reply },{headers:{'Cache-Control':'private, no-store'}})
+      return jsonOk({ conversationId, reply,source },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (mode === 'voice') {
