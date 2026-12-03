@@ -1,3 +1,8 @@
+## 2026-12-03 — Cloudflare private input transport
+- [x] Hubtel SMS hardening 737513e deployed; CI 47004540378, artifact 47004540485, durable preservation 47004769889 and production smoke passed. Hubtel configuration remains absent; no live send.
+- [ ] Internal private disabled input provision/observe/disable transport and injected-fetch tests. No public route activation. Durable database operation ownership, reconciliation, signed playback, recording and provider certification pending.
+- [ ] Storage retention: 42 GB historical runtime tree plus 6.8 GB evidence/artifacts; five older complete source-verified release sets have durable assets. No deletion; retain active and rollback. Require explicit deletion approval and exact recovery manifest before removing inactive releases.
+
 ## 2026-12-03 — Hubtel SMS transport follow-up
 - [ ] Variety Groceries credential-boundary checks, actual outbound transport tests with injected fetch and exact message identity for delivery. Existing v1 request shape retained pending approved provider contract and handset UAT. No credentials copied or SMS sent. Full CI and deployment pending.
 
