@@ -39,8 +39,15 @@ export function interpretCatalogueQuery(
   if (consume('online') || consume('virtual') || consume('remote')) result.mode = 'VIRTUAL'
   else if (consume('hybrid')) result.mode = 'HYBRID'
   else if (consume('in person') || consume('physical')) result.mode = 'PHYSICAL'
-  const stop = new Set(['event','events','an','a','in','at','near','for','the','to','my','me','show','find','looking','what','where','is','are','happening','around','this','i','want','join','please','give','any','can','you','with','on','from','of','and','services','gatherings','available','upcoming'])
+  const stop = new Set(['event','events','an','a','in','at','near','for','the','to','my','me','show','find','looking','what','where','is','are','happening','around','this','i','want','join','please','give','any','can','you','with','on','from','of','and','services','gatherings','available','upcoming','ticket','tickets','price','prices'])
   const remaining = remainder.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1 && !stop.has(w))
   result.keywords = remaining.slice(0,4).join(' ') || null
   return result
+}
+
+/** Concierge search is an actionable catalogue, not a historical archive.
+ * Keep all validated filters (including calendar ranges) while excluding
+ * cancelled, postponed, ended and already-finished events. */
+export function actionableCatalogueWhere(where:Record<string,unknown>,now:Date){
+ return {AND:[where,{status:{in:['PUBLISHED','LIVE']},endsAt:{gte:now}}]}
 }
