@@ -100,16 +100,29 @@ export async function issuePlayback(params: { broadcastId: string; userId: strin
 }
 
 export async function verifyPlayback(broadcastId: string, token: string,userId:string) {
-  const session = await db.playbackSession.findUnique({ where: { tokenHash: sha256(token) } })
-  if (!session || session.broadcastId !== broadcastId||session.userId!==userId) return { ok: false, reason: 'INVALID' as const }
-  if(!simulatorBroadcastAllowed(env.videoProvider,Boolean(await db.streamProviderClaim.findUnique({where:{broadcastId},select:{broadcastId:true}}))))return {ok:false,reason:'REVOKED' as const}
-  if (session.revokedAt) return { ok: false, reason: 'REVOKED' as const }
-  if (session.expiresAt < new Date()) return { ok: false, reason: 'EXPIRED' as const }
-  try{const {row}=await requireReadableBroadcast(broadcastId,userId);if(!liveOrReplay(row.status,row.recordingStatus)||!await currentViewerAccess(row,userId))return {ok:false,reason:'REVOKED' as const}}catch{return {ok:false,reason:'REVOKED' as const}}
-  const updated=await db.playbackSession.updateMany({where:{id:session.id,userId,revokedAt:null,expiresAt:{gt:new Date()}},data:{lastHeartbeatAt:new Date()}})
-  if(updated.count!==1)return {ok:false,reason:'REVOKED' as const}
-  return { ok: true as const, session }
+  // A stale heartbeat may be a new admission: recheck access and capacity
+  // atomically with renewal, using the same distinct-user rule as issuance.
+  return studioTransaction(async tx=>{
+    const session=await tx.playbackSession.findUnique({where:{tokenHash:sha256(token)}})
+    if(!session||session.broadcastId!==broadcastId||session.userId!==userId)return {ok:false as const,reason:'INVALID' as const}
+    if(!simulatorBroadcastAllowed(env.videoProvider,Boolean(await tx.streamProviderClaim.findUnique({where:{broadcastId},select:{broadcastId:true}}))))return {ok:false as const,reason:'REVOKED' as const}
+    if(session.revokedAt)return {ok:false as const,reason:'REVOKED' as const}
+    const now=new Date()
+    if(session.expiresAt<=now)return {ok:false as const,reason:'EXPIRED' as const}
+    const context=await requireReadableBroadcast(broadcastId,userId,tx).catch(()=>null)
+    if(!context||!liveOrReplay(context.row.status,context.row.recordingStatus)||!await currentViewerAccess(context.row,userId,tx))return {ok:false as const,reason:'REVOKED' as const}
+    if(context.row.status==='LIVE'){
+      const broadcast=await tx.liveBroadcast.findUnique({where:{id:broadcastId},select:{viewerCapacity:true}})
+      if(!broadcast)return {ok:false as const,reason:'REVOKED' as const}
+      const active=await tx.playbackSession.findMany({where:{broadcastId,revokedAt:null,expiresAt:{gt:now},lastHeartbeatAt:{gte:new Date(now.getTime()-ACTIVE_VIEWER_WINDOW_MS)}},select:{userId:true},distinct:['userId']})
+      if(!mayAdmitViewer(active.map(v=>v.userId),userId,broadcast.viewerCapacity))return {ok:false as const,reason:'ROOM_FULL' as const}
+    }
+    const updated=await tx.playbackSession.updateMany({where:{id:session.id,userId,revokedAt:null,expiresAt:{gt:new Date()}},data:{lastHeartbeatAt:new Date()}})
+    if(updated.count!==1)return {ok:false as const,reason:'REVOKED' as const}
+    return {ok:true as const,session}
+  })
 }
+
 
 export async function resolveEntitlement(broadcast: { id: string; eventId: string; accessPolicy: string; priceMinor: number | null }, userId: string,client:Prisma.TransactionClient=db) {
   const direct = await client.viewingEntitlement.findUnique({ where: { userId_broadcastId: { userId, broadcastId: broadcast.id } } })

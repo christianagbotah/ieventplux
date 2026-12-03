@@ -1,3 +1,9 @@
+## 2026-12-03 — Broadcast renewal safety
+- [x] PR #343 deployed as 05a67e6; all five runtime services and production smoke verified.
+- [x] PR #344 isolated last-seat HTTP regression passed (CI 47092663256), merged fc22e20. This test-only release does not require a separate VPS rollout.
+- [ ] Transactional heartbeat and verify admission: stale sessions cannot bypass the current viewer limit; extend isolated HTTP regression. Full CI and production release remain pending.
+- [ ] Real provider lifecycle, stop-intent persistence, stream-duration enforcement, signed media renewal, replay selection, metering and AI provider certification remain open.
+
 ## 2026-12-03 — Concurrent viewer acceptance
 - [x] PR 343 exact main CI 47009628885, runtime 47009628806, durable preservation 47009820717 passed on 05a67e6.
 - [ ] Add isolated HTTP last-seat race, same-viewer refresh, occupied-seat rejection and persisted unique viewer count to existing synthetic studio smoke. CI required; no production test accounts or provider calls.
