@@ -1,3 +1,8 @@
+## 2026-12-03 — SMS segment accuracy
+- [x] PR 347 concierge/support/catalogue changes passed all nine checks and merged 499224f; production rollout pending.
+- [ ] Standard GSM-7 and Unicode concatenated segment estimator, extension characters and surrogate pairs; preserve existing API response shape. Verify unit tests and both CI paths. Provider billing may differ; no message sent.
+- [ ] Continue external SMS delivery, real payment and streaming certification, native acceptance and deployment retention gates separately.
+
 ## 2026-12-03 — Concierge local support and voice fallback
 - [x] PR 346 all nine checks passed; server-authoritative reservation limits merged 978261f. Runtime rollout pending.
 - [ ] Correct generic ticket discovery vs account support; keep account-support turns local, move model context behind validation/rate limits, and degrade recognized voice turns to catalogue text if model generation fails. Focused regression and full CI pending.
