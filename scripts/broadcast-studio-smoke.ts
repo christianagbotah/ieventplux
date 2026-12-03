@@ -2,6 +2,9 @@
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
 import {db} from '../src/lib/db'
 import {env} from '../src/server/env'
+import {reconcilePendingStreamStop} from '../src/server/services/stream-stop'
+import {runStreamStopTick} from '../src/server/services/stream-stop-worker'
+import {inputClaimTag} from '../src/server/cloudflare-stream-input'
 if(process.env.CI!=='true'||process.env.IEVENTPLUX_ISOLATED_DB_TEST!=='yes'||process.env.NODE_ENV==='production'||env.videoProvider!=='simulator')throw Error('Isolated simulator CI only.')
 const url=new URL(process.env.DATABASE_URL??'')
 if(!['localhost','127.0.0.1'].includes(url.hostname)||url.port!=='5432'||url.pathname!=='/ieventplux')throw Error('Unexpected test database.')
@@ -103,6 +106,54 @@ async function main(){
   check((await stop()).status===202,'repeat pending stop accepted')
   const repeated=await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:pendingId}})
   check(repeated.stopRequestedAt?.getTime()===pending.stopRequestedAt?.getTime(),'repeat stop preserves original durable timestamp')
+  // Exercise real DB CAS and the worker against an injected fake transport.
+  // The web/worker subprocesses are not reconfigured and no network calls occur.
+  const flags={CF_STREAM_ACCOUNT_ID:pending.accountId,CF_STREAM_API_TOKEN:'synthetic_mock_token_only',IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_STOP_RECONCILIATION_ENABLED:'yes',IEVENTPLUX_STREAM_STOP_WORKER_ENABLED:'yes'}
+  const previousFlags=Object.fromEntries(Object.keys(flags).map(k=>[k,process.env[k]]))
+  const config={accountId:pending.accountId,apiToken:flags.CF_STREAM_API_TOKEN,certificationEnabled:true}
+  const uid='b'.repeat(32),providerUrl='https://api.cloudflare.com/client/v4/accounts/'+pending.accountId+'/stream/live_inputs/'+uid
+  let enabled=true,connected=true,mismatch=false,calls:string[]=[]
+  const transport=((url:string,init:RequestInit)=>{
+   check(url===providerUrl,'only exact bound provider input observed')
+   const method=String(init.method);calls.push(method)
+   if(method==='PUT'){check(JSON.stringify(JSON.parse(init.body as string))===JSON.stringify({enabled:false}),'only provider disable allowed');enabled=false}
+   else check(method==='GET','no provisioning or delete')
+   return Promise.resolve(Response.json({success:true,errors:[],result:{uid,enabled,meta:{ieventpluxClaim:mismatch?'wrong':inputClaimTag(pending)},recording:{mode:'automatic',requireSignedURLs:true},status:connected?'connected':'disconnected'}}))
+  }) as unknown as typeof fetch
+  const rejects=async(fn:()=>Promise<unknown>,label:string)=>{let failed=false;try{await fn()}catch{failed=true}check(failed,label)}
+  try{
+   Object.assign(process.env,flags)
+   process.env.IEVENTPLUX_STREAM_STOP_RECONCILIATION_ENABLED='no'
+   await rejects(()=>reconcilePendingStreamStop(pendingId,pending.operationId,uid,config,transport),'disabled reconciliation refuses transport')
+   check(calls.length===0,'disabled reconciliation has no provider call')
+   process.env.IEVENTPLUX_STREAM_STOP_RECONCILIATION_ENABLED='yes'
+   await rejects(()=>reconcilePendingStreamStop(pendingId,'wrong',uid,config,transport),'wrong operation rejected')
+   check(calls.length===0,'wrong operation has no provider call')
+   mismatch=true
+   await rejects(()=>reconcilePendingStreamStop(pendingId,pending.operationId,uid,config,transport),'mismatched provider claim not bound')
+   mismatch=false
+   calls=[]
+   check((await reconcilePendingStreamStop(pendingId,pending.operationId,uid,config,transport)).state==='STOP_PENDING','enabled input bound for stop only')
+   check(calls.join(',')==='GET','reconciliation is observation only')
+   const bound=await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:pendingId}})
+   check(bound.state==='STOP_BOUND'&&bound.inputId===uid&&bound.ownerId===visitor.id&&bound.reservedMinutes===10&&bound.reservedViewerMinutes===500&&bound.stopRequestedAt?.getTime()===pending.stopRequestedAt?.getTime(),'stop-only binding preserves claimant, intent and reservations')
+   await rejects(()=>reconcilePendingStreamStop(pendingId,pending.operationId,uid,config,transport),'bound input cannot be replaced')
+   calls=[]
+   await db.streamProviderClaim.update({where:{broadcastId:pendingId},data:{updatedAt:new Date(Date.now()-180000)}})
+   const race=await Promise.all([runStreamStopTick(transport),runStreamStopTick(transport)])
+   check(race.reduce((n,x)=>n+x.attempted,0)===1&&calls.join(',')==='GET,PUT,GET','two retry ticks acquire only one durable lease')
+   check((await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:pendingId}})).state==='STOP_BOUND','disabled but connected stays pending')
+   calls=[]
+   check((await runStreamStopTick(transport)).attempted===0&&calls.length===0,'durable cooldown prevents immediate retry')
+   connected=false
+   await db.streamProviderClaim.update({where:{broadcastId:pendingId},data:{updatedAt:new Date(Date.now()-180000)}})
+   check((await runStreamStopTick(transport)).stopped===1&&calls.join(',')==='GET','verified disconnection completes stop without duplicate write')
+   const finished=await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:pendingId}})
+   check(finished.state==='STOPPED'&&finished.reservedMinutes===10&&finished.reservedViewerMinutes===500,'stopped claim retains cumulative reservations')
+  }finally{
+   for(const [k,v] of Object.entries(previousFlags)){if(v===undefined)delete process.env[k];else process.env[k]=v}
+  }
+  console.log('BROADCAST_STOP_RECONCILIATION_DB_PASS')
   console.log('BROADCAST_STOP_INTENT_HTTP_PASS')
   console.log('BROADCAST_STUDIO_HTTP_SMOKE_PASS')
  }finally{
