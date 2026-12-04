@@ -351,6 +351,10 @@ jobs:
     if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) && needs.debug-apk.result == 'success' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 35
+    # GitHub-hosted Linux VMs may not expose KVM. Explicitly enable the
+    # Android emulator's supported TCG software CPU fallback in that case.
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Download exact APK produced by build job
         uses: actions/download-artifact@v4
