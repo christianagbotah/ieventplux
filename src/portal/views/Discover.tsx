@@ -785,9 +785,7 @@ export default function Discover({ route }: { route: Route }) {
                     See all
                   </button>
                 </div>
-                <div className="ievx-discovery-grid">
-                  {home.liveNow.map((event, i) => <EventCard key={event.id} event={event} index={i} />)}
-                </div>
+                <EventPreviewSection events={home.liveNow} comparison={comparison}/>
               </section>
             )}
             {otherFeatured.length > 0 && (
@@ -947,5 +945,8 @@ export default function Discover({ route }: { route: Route }) {
 
 function EventPreviewSection({events,comparison}:{events:EventCardData[];comparison:(event:EventCardData)=>{selected:boolean;onToggle:()=>void}}){
  if(!events.length)return null
- return <div className="ievx-discovery-grid">{events.map((event,i)=><EventCard key={event.id} event={event} index={i} compare={comparison(event)}/>)}</div>
+ // Match native Discover: one or two preview items become full-width landscape
+ // rows; larger sections become a horizontally swipeable event rail on phones.
+ const landscape=events.length<=2
+ return <div className={`ievx-discovery-grid ievx-discovery-preview ${landscape?'ievx-discovery-preview--landscape':'ievx-discovery-preview--rail'}`}>{events.map((event,i)=><EventCard key={event.id} event={event} index={i} compare={comparison(event)} responsiveLandscape={landscape}/>)}</div>
 }
