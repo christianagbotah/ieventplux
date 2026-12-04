@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - fix/android-16-install-verification
+      - fix/android-16-install-verification-tcg
   pull_request:
     paths:
       - 'mobile/**'
@@ -376,10 +377,10 @@ jobs:
             APK="qa-apk/app-release.apk"
             test -s "$APK"
             adb wait-for-device
-            SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\\r')"
+            SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
             echo "Emulator Android API: $SDK"
             test "$SDK" -ge 36
-            echo "Emulator ABI: $(adb shell getprop ro.product.cpu.abi | tr -d '\\r')"
+            echo "Emulator ABI: $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
             if ! adb install -r "$APK"; then
               echo "INSTALL_FAILED: Android 16 Package Manager rejected the exact release APK"
               adb logcat -d -t 1800 || true
