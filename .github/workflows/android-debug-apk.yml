@@ -34,7 +34,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: ieventplux-android-debug
+  group: ieventplux-android-debug-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
