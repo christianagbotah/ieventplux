@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { buildDiscoveryQuery, countryName, discoveryPriceLabel, EMPTY_DISCOVERY_FILTERS, isDiscoveryFiltered } from './discovery-filters'
+import { buildDiscoveryQuery, countryName, discoveryPriceLabel, discoveryLocation, EMPTY_DISCOVERY_FILTERS, isDiscoveryFiltered } from './discovery-filters'
 
 test('public discover query uses web mode/access semantics and all filters', () => {
   const q = new URLSearchParams(buildDiscoveryQuery({
@@ -30,4 +30,15 @@ test('price ranking sends explicit currency and native cards never relabel USD a
  const fmt=(n:number,c:string)=>c+' '+n
  expect(discoveryPriceLabel([{priceMinor:100,currency:'USD'}],fmt)).toBe('from USD 100')
  expect(discoveryPriceLabel([{priceMinor:100,currency:'USD'},{priceMinor:1,currency:'GHS'}],fmt)).toBe('View ticket prices')
+})
+
+test('global event cards distinguish free and paid options and disambiguate places',()=>{
+ const fmt=(n:number,c:string)=>c+' '+n
+ expect(discoveryPriceLabel([{priceMinor:0,currency:'EUR'},{priceMinor:1500,currency:'EUR'}],fmt)).toBe('Free & paid')
+ expect(discoveryPriceLabel([{priceMinor:0,currency:'JPY'}],fmt)).toBe('Free')
+ expect(discoveryLocation({city:'London',country:'GB',mode:'PHYSICAL'})).toBe('London, '+countryName('GB'))
+ expect(discoveryLocation({city:'London',country:'CA',mode:'HYBRID'})).toBe('London, '+countryName('CA'))
+ expect(discoveryLocation({city:'Tokyo',country:'JP',mode:'VIRTUAL'})).toBe('Online')
+ expect(discoveryLocation({country:'JP'})).toBe(countryName('JP'))
+ expect(discoveryLocation({})).toBe('Location TBA')
 })
