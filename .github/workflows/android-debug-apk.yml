@@ -384,8 +384,10 @@ jobs:
 
       - name: Install Android 16 emulator image
         run: |
-          sdkmanager "platform-tools" "emulator" "system-images;android-36;default;x86_64"
-          echo no | avdmanager create avd --force --name ieventplux-api36 --package "system-images;android-36;google_apis;x86_64"
+          set -euo pipefail
+          IMAGE="system-images;android-36;default;x86_64"
+          sdkmanager "platform-tools" "emulator" "$IMAGE"
+          printf 'no\n' | avdmanager create avd --force --name ieventplux-api36 --package "$IMAGE" --device pixel_6
 
       - name: Install and launch on Android 16 (API 36)
         shell: bash
