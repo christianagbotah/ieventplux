@@ -910,6 +910,7 @@ export const api = {
   },
   organizer: {
     broadcasts:(orgId:string,owner:string,signal?:AbortSignal)=>request<{items:import('../lib/native-stream-studio').NativeStudioBroadcast[]}>('GET','/broadcasts?'+new URLSearchParams({mine:'1',orgId,expectedUserId:owner}).toString(),undefined,signal),
+    scheduleBroadcast:(payload:ReturnType<typeof import('../lib/native-stream-studio').nativeSchedulePayload>)=>request<unknown>('POST','/broadcasts',payload),
     requestBroadcastStop:(id:string,owner:string)=>request<{state:string}>('POST','/broadcasts/'+encodeURIComponent(id)+'/request-stop',{expectedUserId:owner}),
     promotions:(orgId:string,owner:string,page:number,signal?:AbortSignal)=>request<import('../lib/promotion-overview').PromotionOverview>('GET','/promotions?'+new URLSearchParams({orgId,expectedUserId:owner,page:String(page)}).toString(),undefined,signal),
     creatorReview:(orgId:string,owner:string,signal?:AbortSignal)=>request<import('../lib/creator-review').CreatorReview>('GET','/orgs/'+encodeURIComponent(orgId)+'/clips?expectedUserId='+encodeURIComponent(owner),undefined,signal),
