@@ -4,7 +4,8 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useMemo,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
 import {ActivityIndicator,Alert,FlatList,Image,Linking,Pressable,RefreshControl,StyleSheet,Text,View} from 'react-native'
-import {absoluteUrl,api,formatDate,type Membership,type OrganizerEventCard,type NativeStudioBroadcast} from '../api/client'
+import {absoluteUrl,api,formatDate,type Membership,type OrganizerEventCard} from '../api/client'
+import {canRequestNativeStreamStop,nativeStreamStatus,nativeStreamStopNotice,type NativeStudioBroadcast} from '../lib/native-stream-studio'
 import {organizerWebLinks} from '../lib/organizer-web-path'
 import {canManageNativeEvent} from '../lib/organizer-event-form'
 import {useSession} from '../store/session'
@@ -161,12 +162,12 @@ function NativeBroadcastPanel({owner,orgId,openWeb}:{owner:string;orgId:string;o
   finally{if(active.current&&revision.current===rev)setBusy(false)}
  },[orgId,owner])
  useFocusEffect(useCallback(()=>{
-  active.current=true;setNotice('');if(expanded&&!mutating.current)void load()
+  active.current=true;setNotice('');setBusy(mutating.current);if(expanded&&!mutating.current)void load()
   return()=>{active.current=false;revision.current++;controller.current?.abort();setRows(null)}
  },[expanded,load]))
  const stop=(row:NativeStudioBroadcast)=>{
   const rev=revision.current
-  if(!active.current||mutating.current||!row.providerBound||row.canRequestStop!==true||!['BOUND','UNBOUND'].includes(row.stopState??''))return
+  if(!active.current||mutating.current||!canRequestNativeStreamStop(row))return
   Alert.alert('Request broadcast stop?','A stop request is not proof that video delivery has ended. The provider must independently confirm disconnection.',[
    {text:'Cancel',style:'cancel'},
    {text:'Request stop',style:'destructive',onPress:()=>{void (async()=>{
@@ -174,12 +175,12 @@ function NativeBroadcastPanel({owner,orgId,openWeb}:{owner:string;orgId:string;o
     mutating.current=true;setBusy(true);setError('');setNotice('')
     try{
      const result=await api.organizer.requestBroadcastStop(row.id,owner)
-     if(result.state!=='STOP_PENDING'&&result.state!=='STOPPED')throw Error('Stop confirmation unavailable. Refresh before retrying.')
-     if(active.current&&revision.current===rev)setNotice(result.state==='STOPPED'?'Provider disconnection verified.':'Stop requested. Provider disconnection is not yet verified.')
+     const acknowledgement=nativeStreamStopNotice(result.state)
+     if(active.current&&revision.current===rev)setNotice(acknowledgement)
     }catch(e){if(active.current&&revision.current===rev)setError(e instanceof Error?e.message:'Stop request outcome unknown. Refresh before retrying.')}
     finally{
      mutating.current=false
-     if(active.current&&revision.current===rev){setBusy(false);setRows(null)}
+     if(active.current){setBusy(false);setRows(null);if(revision.current!==rev)void load()}
     }
    })()}}
   ])
@@ -199,8 +200,8 @@ function NativeBroadcastPanel({owner,orgId,openWeb}:{owner:string;orgId:string;o
    {rows?.length===0?<Text style={styles.permissionNote}>No broadcasts recorded.</Text>:null}
    {rows?.map(row=><View key={row.id} style={styles.event}>
     <Text style={styles.eventTitle}>{row.title}</Text><Text style={styles.eventDate}>{row.event.title}</Text>
-    <Text style={styles.permissionNote}>{row.providerBound===true?(row.stopState==='STOPPED'?'Provider disconnection verified':row.stopState==='STOP_PENDING'?'Stop requested · awaiting verification':row.stopState==='BOUND'?'Provider bound · live status not verified':'Provider identity not confirmed'):row.providerBound===false?'Scheduled / simulated metadata · '+row.status:'Provider status unavailable · refresh after server update'}</Text>
-    {row.providerBound===true&&row.canRequestStop===true&&['BOUND','UNBOUND'].includes(row.stopState??'')?<Pressable accessibilityRole="button" accessibilityLabel={'Request stop for '+row.title} accessibilityState={{disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>stop(row)}><Text style={styles.error}>Request stop</Text></Pressable>:null}
+    <Text style={styles.permissionNote}>{nativeStreamStatus(row)}</Text>
+    {canRequestNativeStreamStop(row)?<Pressable accessibilityRole="button" accessibilityLabel={'Request stop for '+row.title} accessibilityState={{disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>stop(row)}><Text style={styles.error}>Request stop</Text></Pressable>:null}
    </View>)}
   </>}
  </View>
