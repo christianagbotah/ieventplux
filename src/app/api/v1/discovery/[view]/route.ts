@@ -30,7 +30,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ view: strin
         where: { ...PUBLIC_EVENT_WHERE, id: { in: ids } },
         select: {
           id: true, slug: true, title: true, summary: true,
-          coverImageUrl: true, startsAt: true, endsAt: true,
+          coverImageUrl: true, startsAt: true, endsAt: true, timezone: true,
           city: true, country: true, mode: true, status: true, categorySlug: true,
           org: { select: { name: true, slug: true, verifiedAt: true } },
           ticketTypes: { where: { active: true }, select: {
@@ -68,11 +68,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ view: strin
     if (view === 'home') {
       const [featured, upcoming, liveNow, categories, sponsored, stats, cityRows] = await Promise.all([
         db.event.findMany({ where: { ...PUBLIC_EVENT_WHERE, isFeatured: true, startsAt: { gte: now } }, orderBy: { startsAt: 'asc' }, take: 6,
-          select: { id: true, slug: true, title: true, summary: true, coverImageUrl: true, startsAt: true, city: true, country: true, mode: true, categorySlug: true, ticketTypes: { select: { priceMinor: true, currency: true, quota: true, soldCount: true }, where: { active: true } }, reviews: { select: { rating: true }, where: { status: 'VISIBLE' } }, org: { select: { name: true, slug: true } } } }),
+          select: { id: true, slug: true, title: true, summary: true, coverImageUrl: true, startsAt: true, timezone: true, city: true, country: true, mode: true, categorySlug: true, status: true, ticketTypes: { select: { priceMinor: true, currency: true, quota: true, soldCount: true }, where: { active: true } }, reviews: { select: { rating: true }, where: { status: 'VISIBLE' } }, org: { select: { name: true, slug: true } } } }),
         db.event.findMany({ where: { ...PUBLIC_EVENT_WHERE, startsAt: { gte: now } }, orderBy: { startsAt: 'asc' }, take: 12,
-          select: { id: true, slug: true, title: true, summary: true, coverImageUrl: true, startsAt: true, city: true, country: true, mode: true, categorySlug: true, status: true, ticketTypes: { select: { priceMinor: true, currency: true, quota: true, soldCount: true }, where: { active: true } }, reviews: { select: { rating: true }, where: { status: 'VISIBLE' } }, org: { select: { name: true, slug: true } } } }),
+          select: { id: true, slug: true, title: true, summary: true, coverImageUrl: true, startsAt: true, timezone: true, city: true, country: true, mode: true, categorySlug: true, status: true, ticketTypes: { select: { priceMinor: true, currency: true, quota: true, soldCount: true }, where: { active: true } }, reviews: { select: { rating: true }, where: { status: 'VISIBLE' } }, org: { select: { name: true, slug: true } } } }),
         db.event.findMany({ where: { ...PUBLIC_EVENT_WHERE, status: 'LIVE' }, take: 6,
-          select: { id: true, slug: true, title: true, coverImageUrl: true, mode: true, org: { select: { name: true } }, broadcasts: { select: { id: true, status: true, accessPolicy: true } } } }),
+          select: { id: true, slug: true, title: true, coverImageUrl: true, startsAt: true, timezone: true, city: true, country: true, mode: true, status: true, categorySlug: true, ticketTypes: { select: { priceMinor: true, currency: true, quota: true, soldCount: true }, where: { active: true } }, org: { select: { name: true } }, broadcasts: { select: { id: true, status: true, accessPolicy: true } } } }),
         db.category.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } }),
         sponsoredEvents(3),
         Promise.all([
@@ -90,7 +90,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ view: strin
         cities: cityRows.map((c) => c.city).filter((c): c is string => Boolean(c)),
         sponsored: sponsored.map((s) => ({
           campaignId: s.campaignId,
-          event: { id: s.event.id, slug: s.event.slug, title: s.event.title, summary: s.event.summary, coverImageUrl: s.event.coverImageUrl, startsAt: s.event.startsAt, city: s.event.city, org: { name: s.event.org.name } },
+          event: { id: s.event.id, slug: s.event.slug, title: s.event.title, summary: s.event.summary, coverImageUrl: s.event.coverImageUrl, startsAt: s.event.startsAt, timezone: s.event.timezone, city: s.event.city, country: s.event.country, mode: s.event.mode, status: s.event.status, org: { name: s.event.org.name } },
           sponsored: true,
         })),
         stats: { upcomingEvents: stats[0], organizers: stats[1], liveNow: stats[2] },
@@ -174,7 +174,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ view: strin
         skip: offset,
         take: pageSize,
         select: {
-          id: true, slug: true, title: true, summary: true, coverImageUrl: true, startsAt: true, endsAt: true, city: true, country: true, mode: true, status: true, categorySlug: true,
+          id: true, slug: true, title: true, summary: true, coverImageUrl: true, startsAt: true, endsAt: true, timezone: true, city: true, country: true, mode: true, status: true, categorySlug: true,
           org: { select: { name: true, slug: true, verifiedAt: true } },
           ticketTypes: { select: { priceMinor: true, currency: true, quota: true, soldCount: true }, where: { active: true } },
           reviews: { select: { rating: true }, where: { status: 'VISIBLE' } },
