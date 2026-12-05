@@ -1686,16 +1686,22 @@ body {
  /* Native parity: larger sections swipe horizontally instead of wrapping
     into a two-column grid. Keep scroll snapping and hide only the scrollbar. */
  .ievx-public .ievx-discovery-preview--rail {
-   display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:12px;
+   display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:8px;
    margin-right:-1rem;padding:0 1rem .5rem 0;scroll-snap-type:x mandatory;
    overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;
  }
  .ievx-public .ievx-discovery-preview--rail::-webkit-scrollbar {display:none}
  .ievx-public .ievx-discovery-preview--rail > * {
-   flex:0 0 clamp(250px,78vw,320px);width:clamp(250px,78vw,320px);
+   flex:0 0 148px;width:148px;
    min-width:0;height:auto;scroll-snap-align:start;
  }
  .ievx-public .ievx-discovery-preview--rail .ievx-event-card {height:100%}
+ .ievx-public .ievx-discovery-preview--rail .ievx-event-art {height:86px;aspect-ratio:auto}
+ .ievx-public .ievx-discovery-preview--rail .ievx-event-copy > div:first-child {min-height:1.1rem;max-height:1.1rem;flex-wrap:nowrap}
+ .ievx-public .ievx-discovery-preview--rail .ievx-event-copy > div:first-child > span {min-width:0;white-space:nowrap;overflow:hidden}
+ .ievx-public .ievx-discovery-preview--rail .ievx-event-art > button {min-width:44px;min-height:44px}
+ .ievx-public .ievx-discovery-preview--landscape .ievx-event-copy > button {min-height:44px}
+ .ievx-public .ievx-discovery-preview--landscape .ievx-event-copy > div:first-child {min-height:0;max-height:none}
  .ievx-public .ievx-discovery-preview--landscape {
    display:flex;flex-direction:column;gap:8px;min-width:0;
  }
