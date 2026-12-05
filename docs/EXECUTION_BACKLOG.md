@@ -1,3 +1,11 @@
+- [x] Diagnosed the first Android 16 emulator CI failure as runner infrastructure, not APK rejection: GitHub-hosted Ubuntu has no KVM and the emulator exits with `Software CPU emulation (-accel off) is not supported`. Enabled the emulator's documented TCG software-CPU fallback (`ANDROID_I_WANT_MY_TCG=yes`) and corrected shell CR stripping; re-run the exact APK install/launch gate on the updated branch.
+## 2026-12-03 — Android 16 APK installation failure investigation
+- [x] Downloaded the actual previous working and current failing GitHub Actions APK artifacts and compared their ZIP contents, SHA-256 identities and build logs. Both are standalone 140 MB APKs; both pass GitHub apksigner verification and carry the same QA signing certificate fingerprint. Both APK ZIP CRC sweeps pass, and each published GitHub release asset SHA-256/size exactly matches its corresponding CI artifact.
+- [x] Confirmed AndroidManifest.xml, resources.arsc, all five DEX files, every packaged native library and the complete APK entry set are byte-identical. Only assets/app.config (revision/build timestamp) and assets/index.android.bundle differ. Therefore the changed application JavaScript is not itself a plausible Android Package Manager parse/signature cause; no native/package configuration regression is visible in this comparison.
+- [ ] New branch fix/android-16-install-verification adds zipalign + aapt metadata validation, verbose signing verification, and an Android 16/API 36 emulator job that installs and launches the exact APK artifact before release publication. Run exact-head CI and resolve any emulator/action failures before merging.
+- [ ] Obtain the Samsung Package Installer's exact failure result on the user's Galaxy A15 (SM-A155F, Android 16). If the Android 16 emulator installs the APK, investigate device-specific package-manager state, storage/security policy, and capture a device-side install result via ADB/logcat; do not label the APK fixed until the physical-device install succeeds.
+- [ ] Keep the previous known-working release available; do not overwrite immutable release assets or rotate the QA signing identity. Publish only after Android 16 emulator install and launch pass.
+
 ## 2026-12-03 — Organizer studio stop control
 - [ ] Build on PR #355 stop-only reconciliation (STOP_BOUND, exact operator identity, independent opt-in and fake-provider real-DB regression). Do not duplicate or weaken that safety path.
 - [ ] Private organizer list projection and web studio stop control: distinguish pending from independently verified disconnection; hide synthetic controls for provider-bound rows; never expose provider or owner identifiers. Isolated HTTP regression and full CI pending.
@@ -465,13 +473,19 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [x] Updated web homepage event preview sections to follow native behaviour: one or two events render as full-width landscape rows; larger sections render as horizontal swipe rails on phones.
 - [x] Applied the same responsive preview behaviour to Live now, Featured, Coming up and category sections; desktop grid behaviour remains unchanged.
 - [x] Added mobile horizontal overflow containment, scroll snapping, and hidden scrollbar styling without changing event data or navigation.
-- [ ] Run focused discovery responsive-layout tests and full CI; inspect a real 390px/Android viewport after deployment.
+- [x] PR #363 merged as 6346f916; focused real-browser 1/2/3-item layout tests and exact-main CI passed. Physical 390px/Android viewport after deployment remains pending.
 - [ ] Deploy the verified web release and confirm the live mobile page matches the native Discover screen.
 
 ## Web mobile discovery density follow-up — 2026-12-05
 - [x] Compare native preview geometry (148dp width, 86dp artwork, 8dp gap) against the web rail and align phone CSS to those dimensions. Preserve desktop grid and full-width landscape rows.
 - [x] Restore 44px comparison touch targets and prevent landscape metadata from being clipped by catalogue grid constraints.
-- [ ] Verify CI and responsive browser layout at 320/360/390/430px, large text and both themes; release only after checks pass.
+- [x] PR #363 exact-head CI and source-light packaging passed; real-browser preview checks passed at 320/360/390/430/768/1440px. Main CI and packaging passed.
+- [ ] Large-text/dark-theme preview-specific acceptance and physical-device validation remain pending. Production rollout is separate.
+
+## Native organizer streaming controls — 2026-12-05
+- [x] Implement private organization-scoped broadcast status panel and owner stop-request confirmation, including stale account fence for list and mutation, focus cleanup, error feedback and explicit refresh after uncertain outcomes.
+- [x] Initial native stop panel PR head bb302be passed CI and packaging. Follow-up adds scheduling with all four access policies, paid/replay metadata and bounded capacity, strict acknowledgement checks, refresh after uncertain outcomes, focus recovery, shared native status policy tests, and web/native private list account fences.
+- [ ] Run combined head CI and actual native visual/interaction acceptance. Advanced media controls remain in web studio. Provider disconnection must be independently verified. No provider activation.
 
 ## Global discovery readiness — 2026-12-05
 - [x] Preserve event timezone, country, status, start date and actual ticket currencies on public discovery cards, including live homepage rows. Native cards distinguish country and city and mixed free/paid inventory; add isolated HTTP and native regression cases.
