@@ -168,13 +168,13 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
   return()=>{active.current=false;revision.current++;controller.current?.abort();setRows(null)}
  },[expanded,load]))
  const schedule=async()=>{
-  if(!active.current||mutating.current||busy)return
+  if(!active.current||mutating.current||busy||rows===null)return
   setError('');setNotice('')
   let payload:ReturnType<typeof nativeSchedulePayload>
   try{payload=nativeSchedulePayload(draft,eligibleEvents,owner)}
   catch(e){setError(e instanceof Error?e.message:'Check schedule details.');return}
   const rev=revision.current
-  mutating.current=true;setBusy(true);controller.current?.abort()
+  mutating.current=true;setBusy(true);controller.current?.abort();setScheduling(false);setDraft(BLANK_STUDIO_SCHEDULE)
   try{
    const result=await api.organizer.scheduleBroadcast(payload)
    if(!nativeScheduleAcknowledged(result,payload.eventId))throw Error('Schedule not confirmed. Refresh status before creating another.')
@@ -216,7 +216,7 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
    {notice?<Text accessibilityLiveRegion="polite" style={styles.permissionNote}>{notice}</Text>:null}
    {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
    <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{disabled:busy}} style={styles.actionSecondary} onPress={()=>void load()}><Text style={styles.actionSecondaryText}>{busy?'Working…':'Refresh status'}</Text></Pressable>
-   <Pressable accessibilityRole="button" accessibilityState={{expanded:scheduling,disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>setScheduling(v=>!v)}><Text style={styles.actionSecondaryText}>{scheduling?'Hide schedule form':'Schedule a broadcast'}</Text></Pressable>
+   <Pressable accessibilityRole="button" accessibilityState={{expanded:scheduling,disabled:busy||rows===null}} disabled={busy||rows===null} style={styles.actionSecondary} onPress={()=>setScheduling(v=>!v)}><Text style={styles.actionSecondaryText}>{scheduling?'Hide schedule form':'Schedule a broadcast'}</Text></Pressable>
    {scheduling&&<View style={styles.event}>
     <Text style={styles.eventTitle}>Select an event</Text>
     <Text style={styles.permissionNote}>Choose from the loaded organization events. Load more events below if necessary.</Text>
@@ -232,7 +232,8 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
     </>}
     <Text style={styles.sectionLabel}>VIEWER CAPACITY</Text><TextInput accessibilityLabel="Viewer capacity" editable={!busy} keyboardType="number-pad" style={styles.studioInput} value={draft.capacity} onChangeText={capacity=>setDraft(v=>({...v,capacity}))}/>
     <Text style={styles.permissionNote}>50–20,000 viewers. Paid prices are scheduling metadata only; this does not collect money or start a stream. Concurrent capacity has not been certified.</Text>
-    <Pressable accessibilityRole="button" disabled={busy||!draft.eventId} accessibilityState={{disabled:busy||!draft.eventId}} style={styles.create} onPress={()=>void schedule()}><Text style={styles.createText}>Save broadcast schedule</Text></Pressable>
+    {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+    <Pressable accessibilityRole="button" disabled={busy||rows===null||!draft.eventId} accessibilityState={{disabled:busy||rows===null||!draft.eventId}} style={styles.create} onPress={()=>void schedule()}><Text style={styles.createText}>Save broadcast schedule</Text></Pressable>
    </View>}
    {busy?<ActivityIndicator color={theme.colors.primary}/>:null}
    {rows?.length===0?<Text style={styles.permissionNote}>No broadcasts recorded.</Text>:null}
