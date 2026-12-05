@@ -82,6 +82,41 @@ async function main(){
    console.log('PASS clarity viewport '+width,check,detail)
    await page.close()
   }
+  // Exercise actual preview rendering with deterministic 3/2/1-item sections.
+  const preview=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
+  const fixture=(id,title,status,categorySlug)=>({...event,id,slug:'qa-preview-'+id,title,status,categorySlug,org:{name:'QA Organizer'},ticketTypes:[{priceMinor:1500,currency:'GHS'}]})
+  const category={slug:'qa-preview',name:'QA preview category',icon:'calendar'}
+  const upcoming=[fixture('a','Short title','PUBLISHED',category.slug),fixture('b','A longer event title for responsive wrapping','PUBLISHED','other')]
+  const liveNow=[fixture('c','Live one','LIVE','other'),fixture('d','Live two with a longer title','LIVE','other'),fixture('e','Live three','LIVE','other')]
+  await preview.route('**/api/v1/discovery/home',route=>route.fulfill({json:{featured:[],upcoming,liveNow,categories:[category],cities:[],sponsored:[],stats:{upcomingEvents:2,organizers:1,liveNow:3}}}))
+  await preview.goto(base+'/#/',{waitUntil:'domcontentloaded'})
+  const rail=preview.getByRole('region',{name:'Live now',exact:true}).locator('.ievx-discovery-preview--rail')
+  const landscape=preview.locator('.ievx-discovery-preview--landscape').filter({has:preview.locator('.ievx-event-card', {hasText:'A longer event title for responsive wrapping'})})
+  const single=preview.getByRole('region',{name:'QA preview category',exact:true}).locator('.ievx-discovery-preview--landscape')
+  await rail.waitFor({state:'visible',timeout:45000})
+  await landscape.waitFor({state:'visible'})
+  await single.waitFor({state:'visible'})
+  for(const width of [320,360,390,430,768,1440]){
+   await preview.setViewportSize({width,height:844})
+   const geometry=await rail.evaluate(el=>({display:getComputedStyle(el).display,overflow:getComputedStyle(el).overflowX,scroll:el.scrollWidth-el.clientWidth,cards:[...el.children].map(c=>({width:c.getBoundingClientRect().width,y:c.getBoundingClientRect().y,height:c.getBoundingClientRect().height,art:c.querySelector('.ievx-event-art').getBoundingClientRect().height}))}))
+   assert.equal(geometry.cards.length,3)
+   assert.equal(await landscape.locator('.ievx-event-card').count(),2)
+   assert.equal(await single.locator('.ievx-event-card').count(),1)
+   if(width<640){
+    assert.equal(geometry.display,'flex')
+    assert.equal(geometry.overflow,'auto')
+    assert(geometry.scroll>0,'Rail must be horizontally scrollable '+width)
+    assert(geometry.cards.every(c=>Math.abs(c.width-148)<1&&Math.abs(c.art-86)<1&&Math.abs(c.y-geometry.cards[0].y)<1),'Compact rail geometry '+width+' '+JSON.stringify(geometry))
+    const rows=await landscape.evaluate(el=>[...el.children].map(c=>({direction:getComputedStyle(c).flexDirection,width:c.getBoundingClientRect().width,y:c.getBoundingClientRect().y,container:el.clientWidth})))
+    assert(rows.every(c=>c.direction==='row'&&Math.abs(c.width-c.container)<2)&&rows[1].y>rows[0].y,'Landscape rows '+width+' '+JSON.stringify(rows))
+    await rail.evaluate(el=>{el.scrollLeft=el.scrollWidth})
+    assert(await rail.evaluate(el=>el.scrollLeft>0),'Rail scroll interaction '+width)
+   }else assert.equal(geometry.display,'grid')
+   await verifyShell(preview,width,'preview layout')
+   await preview.screenshot({path:path.join(output,'discovery-preview-'+width+'.png'),fullPage:true,animations:'disabled'})
+  }
+  await preview.close()
+  console.log('DISCOVERY_PREVIEW_LAYOUT_BROWSER_PASS')
   // Exercise actual shopper controls with a deterministic catalogue fixture.
   const shopper=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
   const shopSlug='ci-cart-fixture'
