@@ -44,7 +44,7 @@ import {DiscoverActivity,useDiscoverActivity} from '../components/DiscoverActivi
 import {VerifiedReelMedia} from '../components/VerifiedReelMedia'
 import {trustedReelVideoUrl} from '../lib/reel-playback'
 import { DiscoverFilterSheet } from '../components/DiscoverFilterSheet'
-import { buildDiscoveryQuery, isDiscoveryFiltered, discoveryPriceLabel, type DiscoveryFilters } from '../lib/discovery-filters'
+import { buildDiscoveryQuery, isDiscoveryFiltered, discoveryPriceLabel, discoveryLocation, type DiscoveryFilters } from '../lib/discovery-filters'
 import type { DiscoverScreenProps } from '../navigation'
 
 type ListState =
@@ -418,7 +418,7 @@ function FeaturedEventCard({ event, onPress }: { event: DiscoveryEventCard; onPr
     onPress={onPress} accessibilityRole="button" accessibilityLabel={'View featured event ' + event.title}>
     <DiscoveryArtwork uri={event.coverImageUrl} title={event.title} style={styles.featuredImage}/>
     <View style={styles.featuredBody}>
-      <Text style={styles.featuredMeta} numberOfLines={1}>{formatDate(event.startsAt)} · {event.city ?? 'See event details'}</Text>
+      <Text style={styles.featuredMeta} numberOfLines={1}>{formatDate(event.startsAt)} · {discoveryLocation(event)}</Text>
       <Text style={[styles.featuredTitle,{height:Math.ceil(36*scale)}]} numberOfLines={2} ellipsizeMode="tail">{event.title}</Text>
       <Text style={styles.featuredOrg} numberOfLines={1}>{event.org.name}</Text>
       <View style={styles.featuredBottom}><Text style={styles.featuredAction}>Details ›</Text><Text style={styles.featuredPrice} numberOfLines={1}>{discoveryPriceLabel(event.ticketTypes??[],formatMinor)}</Text></View>
@@ -463,7 +463,7 @@ function EventRow({ event, onPress,featured=false }: { event: DiscoveryEventCard
 
     </View>
     <View style={styles.cardBody}>
-      <Text style={styles.eventDate}>{formatDate(event.startsAt)} · {event.city || (event.mode === 'VIRTUAL' || event.mode === 'ONLINE' ? 'Online' : 'Location TBA')}</Text>
+      <Text style={styles.eventDate}>{formatDate(event.startsAt)} · {discoveryLocation(event)}</Text>
       <View style={styles.eventTextRow}>
         <View style={{flex:1}}>
           <Text style={styles.title} numberOfLines={2}>{event.title}</Text>
