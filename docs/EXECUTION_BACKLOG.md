@@ -472,3 +472,7 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [x] Compare native preview geometry (148dp width, 86dp artwork, 8dp gap) against the web rail and align phone CSS to those dimensions. Preserve desktop grid and full-width landscape rows.
 - [x] Restore 44px comparison touch targets and prevent landscape metadata from being clipped by catalogue grid constraints.
 - [ ] Verify CI and responsive browser layout at 320/360/390/430px, large text and both themes; release only after checks pass.
+
+## Native organizer streaming controls — 2026-12-05
+- [x] Implement private organization-scoped broadcast status panel and owner stop-request confirmation, including stale account fence for list and mutation, focus cleanup, error feedback and explicit refresh after uncertain outcomes.
+- [ ] Verify server/mobile CI and native interaction acceptance; schedule and advanced tools remain web-only. Provider disconnection must be independently verified. No provider activation.
