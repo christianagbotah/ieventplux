@@ -351,7 +351,7 @@ jobs:
     needs: debug-apk
     if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) && needs.debug-apk.result == 'success' }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     # GitHub-hosted Linux VMs may not expose KVM. Explicitly enable the
     # Android emulator's supported TCG software CPU fallback in that case.
     env:
@@ -363,20 +363,35 @@ jobs:
           name: ieventplux-android-standalone-qa-apk
           path: qa-apk
 
+      - name: Install Android 16 emulator image
+        run: |
+          sdkmanager "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
+          echo no | avdmanager create avd --force --name ieventplux-api36 --package "system-images;android-36;google_apis;x86_64"
+
       - name: Install and launch on Android 16 (API 36)
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none
-          disable-animations: true
-          script: |
+        shell: bash
+        run: |
             set -euo pipefail
             APK="qa-apk/app-release.apk"
             test -s "$APK"
-            adb wait-for-device
+            emulator -avd ieventplux-api36 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            EMU_PID=$!
+            trap 'adb emu kill || true; kill "$EMU_PID" 2>/dev/null || true; tail -n 100 "$RUNNER_TEMP/emulator.log"' EXIT
+            timeout 180 adb wait-for-device
+            ready=false
+            for attempt in $(seq 1 180); do
+              if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell service check input | grep -q ': found' && adb shell pm path android | grep -q '^package:'; then
+                ready=true
+                break
+              fi
+              sleep 5
+            done
+            if [ "$ready" != true ]; then
+              echo "EMULATOR_SERVICES_NOT_READY"
+              adb logcat -d -t 1000 || true
+              exit 1
+            fi
+            adb shell input keyevent 82
             SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
             echo "Emulator Android API: $SDK"
             test "$SDK" -ge 36
