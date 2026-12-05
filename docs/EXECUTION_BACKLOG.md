@@ -465,14 +465,16 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [x] Updated web homepage event preview sections to follow native behaviour: one or two events render as full-width landscape rows; larger sections render as horizontal swipe rails on phones.
 - [x] Applied the same responsive preview behaviour to Live now, Featured, Coming up and category sections; desktop grid behaviour remains unchanged.
 - [x] Added mobile horizontal overflow containment, scroll snapping, and hidden scrollbar styling without changing event data or navigation.
-- [ ] Run focused discovery responsive-layout tests and full CI; inspect a real 390px/Android viewport after deployment.
+- [x] PR #363 merged as 6346f916; focused real-browser 1/2/3-item layout tests and exact-main CI passed. Physical 390px/Android viewport after deployment remains pending.
 - [ ] Deploy the verified web release and confirm the live mobile page matches the native Discover screen.
 
 ## Web mobile discovery density follow-up — 2026-12-05
 - [x] Compare native preview geometry (148dp width, 86dp artwork, 8dp gap) against the web rail and align phone CSS to those dimensions. Preserve desktop grid and full-width landscape rows.
 - [x] Restore 44px comparison touch targets and prevent landscape metadata from being clipped by catalogue grid constraints.
-- [ ] Verify CI and responsive browser layout at 320/360/390/430px, large text and both themes; release only after checks pass.
+- [x] PR #363 exact-head CI and source-light packaging passed; real-browser preview checks passed at 320/360/390/430/768/1440px. Main CI and packaging passed.
+- [ ] Large-text/dark-theme preview-specific acceptance and physical-device validation remain pending. Production rollout is separate.
 
 ## Native organizer streaming controls — 2026-12-05
 - [x] Implement private organization-scoped broadcast status panel and owner stop-request confirmation, including stale account fence for list and mutation, focus cleanup, error feedback and explicit refresh after uncertain outcomes.
-- [ ] Verify server/mobile CI and native interaction acceptance; schedule and advanced tools remain web-only. Provider disconnection must be independently verified. No provider activation.
+- [x] Initial native stop panel PR head bb302be passed CI and packaging. Follow-up adds scheduling with all four access policies, paid/replay metadata and bounded capacity, strict acknowledgement checks, refresh after uncertain outcomes, focus recovery, shared native status policy tests, and web/native private list account fences.
+- [ ] Run combined head CI and actual native visual/interaction acceptance. Advanced media controls remain in web studio. Provider disconnection must be independently verified. No provider activation.
