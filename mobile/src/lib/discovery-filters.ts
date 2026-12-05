@@ -74,6 +74,12 @@ export const DISCOVERY_SORT_OPTIONS=[
 export function discoveryPriceLabel(tickets:{priceMinor:number;currency?:string}[],format:(amount:number,currency:string)=>string){
  if(!tickets.length)return 'Ticketing TBA'
  if(new Set(tickets.map(t=>t.currency??'GHS')).size>1)return 'View ticket prices'
- const min=Math.min(...tickets.map(t=>t.priceMinor))
- return min===0?'Free':'from '+format(min,tickets[0]?.currency??'GHS')
+ const min=Math.min(...tickets.map(t=>t.priceMinor)),max=Math.max(...tickets.map(t=>t.priceMinor))
+ return max===0?'Free':min===0?'Free & paid':'from '+format(min,tickets[0]?.currency??'GHS')
+}
+
+/** Public event location, including country for international discovery. */
+export function discoveryLocation(event:{city?:string|null;country?:string|null;mode?:string|null}){
+ if(event.mode==='VIRTUAL'||event.mode==='ONLINE')return 'Online'
+ return [event.city?.trim(),event.country?countryName(event.country.toUpperCase()):''].filter(Boolean).join(', ')||'Location TBA'
 }
