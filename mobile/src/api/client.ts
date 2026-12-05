@@ -74,6 +74,8 @@ export interface DiscoveryEventCard {
   summary?: string | null
   coverImageUrl?: string | null
   startsAt: string
+  timezone?: string
+  country?: string | null
   city?: string | null
   mode?: string | null
   categorySlug?: string | null
