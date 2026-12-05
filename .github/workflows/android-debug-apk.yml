@@ -384,7 +384,7 @@ jobs:
 
       - name: Install Android 16 emulator image
         run: |
-          sdkmanager "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
+          sdkmanager "platform-tools" "emulator" "system-images;android-36;default;x86_64"
           echo no | avdmanager create avd --force --name ieventplux-api36 --package "system-images;android-36;google_apis;x86_64"
 
       - name: Install and launch on Android 16 (API 36)
@@ -393,7 +393,15 @@ jobs:
             set -euo pipefail
             APK="qa-apk/app-release.apk"
             test -s "$APK"
-            emulator -avd ieventplux-api36 -accel off -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            # Prefer hardware acceleration, as used by native visual QA.
+            # Software-only emulation previously killed system_server under load.
+            ACCEL=(-accel off)
+            if [ -e /dev/kvm ]; then
+              sudo chmod a+rw /dev/kvm
+              if emulator -accel-check; then ACCEL=(-accel on); fi
+            fi
+            echo "Emulator acceleration: ${ACCEL[*]}"
+            emulator -avd ieventplux-api36 "${ACCEL[@]}" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
             EMU_PID=$!
             trap 'adb emu kill || true; kill "$EMU_PID" 2>/dev/null || true; tail -n 100 "$RUNNER_TEMP/emulator.log"' EXIT
             timeout 180 adb wait-for-device
@@ -411,12 +419,17 @@ jobs:
               exit 1
             fi
             adb shell input keyevent 82
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            adb shell df -h /data
+            adb shell pidof system_server
             SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
             echo "Emulator Android API: $SDK"
             test "$SDK" -ge 36
             echo "Emulator ABI: $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
-            if ! adb install -r "$APK"; then
-              echo "INSTALL_FAILED: Android 16 Package Manager rejected the exact release APK"
+            if ! adb install --no-streaming -r "$APK"; then
+              echo "INSTALL_FAILED: installation did not complete; inspect Package Manager and system_server logs"
               adb logcat -d -t 1800 || true
               exit 1
             fi
@@ -435,6 +448,11 @@ jobs:
               adb logcat -d -t 2400 || true
               exit 1
             fi
+            # Require sustained startup, not just a momentary process creation.
+            for attempt in $(seq 1 6); do
+              sleep 5
+              adb shell pidof com.lightworld.ieventplux | grep -Eq "[0-9]+"
+            done
             adb shell dumpsys package com.lightworld.ieventplux | grep -E 'versionCode=|versionName=' | head -n 4
             echo "ANDROID_16_INSTALL_AND_LAUNCH_VERIFIED"
 
