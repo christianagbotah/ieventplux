@@ -7,11 +7,13 @@ import {
   PRICE_OPTIONS, DISCOVERY_SORT_OPTIONS, type DiscoveryFilters,
 } from '../lib/discovery-filters'
 import { theme } from '../theme'
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 
 type Option = { value: string; label: string }
 function ChoiceGroup({ title, options, selected, onSelect }: {
   title: string; options: Option[]; selected: string; onSelect: (value: string) => void
 }) {
+  const styles=useAdaptiveStyles(baseStyles)
   return <View style={styles.group}>
     <Text style={styles.groupTitle}>{title}</Text>
     <View style={styles.options}>
@@ -33,15 +35,17 @@ export function DiscoverFilterSheet({ visible, filters, categories, countries, o
   onApply: (filters: DiscoveryFilters) => void
   onClose: () => void
 }) {
+  const styles=useAdaptiveStyles(baseStyles)
   const insets = useSafeAreaInsets()
   const {height,width,fontScale} = useWindowDimensions()
   const stackActions=fontScale>=1.3||width<360
   const [draft, setDraft] = useState<DiscoveryFilters>(filters)
   const [countrySearch, setCountrySearch] = useState('')
-  useEffect(() => { if (visible) {setDraft(filters);setCountrySearch('')} }, [visible,filters])
+  const [countryLimit,setCountryLimit]=useState(16)
+  useEffect(() => { if (visible) {setDraft(filters);setCountrySearch('');setCountryLimit(16)} }, [visible,filters])
   const options = useMemo(() => {
     const q = countrySearch.trim().toLowerCase()
-    return countries.filter(item => !q || item.code.toLowerCase().includes(q) || countryName(item.code).toLowerCase().includes(q)).slice(0,16)
+    return countries.filter(item => !q || item.code.toLowerCase().includes(q) || countryName(item.code).toLowerCase().includes(q))
   }, [countries,countrySearch])
   const set = (key: keyof DiscoveryFilters, value: string) => setDraft(current => ({...current,[key]:value}))
   return <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -67,16 +71,17 @@ export function DiscoverFilterSheet({ visible, filters, categories, countries, o
               {draft.country ? <Pressable accessibilityRole="button" style={styles.chip} onPress={()=>set('country','')}><Text style={styles.chipText}>✓ {countryName(draft.country)} · clear</Text></Pressable> : null}
             </View>
             {countries.length ? <>
-              <TextInput style={styles.input} value={countrySearch} onChangeText={setCountrySearch} placeholder="Find a country" placeholderTextColor={theme.colors.textMuted} accessibilityLabel="Search countries" autoCorrect={false}/>
-              <View style={styles.options}>{options.map(item=><Pressable key={item.code} accessibilityRole="button" accessibilityLabel={countryName(item.code)} accessibilityState={{selected:draft.country===item.code}}
+              <TextInput style={styles.input} value={countrySearch} onChangeText={value=>{setCountrySearch(value);setCountryLimit(16)}} placeholder="Find a country" placeholderTextColor={styles.note.color} accessibilityLabel="Search countries" autoCorrect={false}/>
+              <View style={styles.options}>{options.slice(0,countryLimit).map(item=><Pressable key={item.code} accessibilityRole="button" accessibilityLabel={countryName(item.code)} accessibilityState={{selected:draft.country===item.code}}
                 style={[styles.chip,draft.country===item.code && styles.activeChip]} onPress={()=>set('country',item.code)}>
-                <Text style={[styles.chipText,draft.country===item.code && styles.activeChipText]}>{countryName(item.code)}</Text>
+                <Text style={[styles.chipText,draft.country===item.code && styles.activeChipText]}>{countryName(item.code)} ({item.count})</Text>
               </Pressable>)}</View>
+              {options.length>countryLimit&&<Pressable accessibilityRole="button" style={styles.chip} onPress={()=>setCountryLimit(v=>v+16)}><Text style={styles.chipText}>Show more countries ({options.length-countryLimit} remaining)</Text></Pressable>}
               {countrySearch && !options.length ? <Text style={styles.note}>No countries match this search.</Text> : null}
             </> : <Text style={styles.note}>Country suggestions are unavailable. You can still use the other filters.</Text>}
           </View>
           <View style={styles.group}><Text style={styles.groupTitle}>City</Text>
-            <TextInput value={draft.city} onChangeText={value=>set('city',value)} placeholder="Any city" placeholderTextColor={theme.colors.textMuted} style={styles.input} accessibilityLabel="Filter by city" autoCapitalize="words"/>
+            <TextInput value={draft.city} onChangeText={value=>set('city',value)} placeholder="Any city" placeholderTextColor={styles.note.color} style={styles.input} accessibilityLabel="Filter by city" autoCapitalize="words"/>
           </View>
         </ScrollView>
         <View style={[styles.footer,stackActions&&styles.footerStacked]}>
@@ -87,7 +92,7 @@ export function DiscoverFilterSheet({ visible, filters, categories, countries, o
     </KeyboardAvoidingView>
   </Modal>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   overlay:{flex:1,justifyContent:'flex-end'},backdrop:{position:'absolute',top:0,right:0,bottom:0,left:0,backgroundColor:'rgba(9,23,31,.57)'},
   sheet:{width:'100%',backgroundColor:theme.colors.card,borderTopLeftRadius:25,borderTopRightRadius:25,paddingHorizontal:18},
   handle:{width:42,height:5,backgroundColor:'#ccd8de',borderRadius:5,alignSelf:'center',marginTop:9,marginBottom:17},
