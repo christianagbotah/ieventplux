@@ -363,6 +363,15 @@ jobs:
           name: ieventplux-android-standalone-qa-apk
           path: qa-apk
 
+      - name: Set up Java for Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android 16 emulator image
         run: |
           sdkmanager "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
