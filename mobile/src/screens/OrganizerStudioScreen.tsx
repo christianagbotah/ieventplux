@@ -3,8 +3,8 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
  * accepted memberships; the client-side role badge is only a UI affordance. */
 import {useCallback,useMemo,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
-import {ActivityIndicator,FlatList,Image,Linking,Pressable,RefreshControl,StyleSheet,Text,View} from 'react-native'
-import {absoluteUrl,api,formatDate,type Membership,type OrganizerEventCard} from '../api/client'
+import {ActivityIndicator,Alert,FlatList,Image,Linking,Pressable,RefreshControl,StyleSheet,Text,View} from 'react-native'
+import {absoluteUrl,api,formatDate,type Membership,type OrganizerEventCard,type NativeStudioBroadcast} from '../api/client'
 import {organizerWebLinks} from '../lib/organizer-web-path'
 import {canManageNativeEvent} from '../lib/organizer-event-form'
 import {useSession} from '../store/session'
@@ -20,7 +20,7 @@ export default function OrganizerStudioScreen(props:OrganizerStudioScreenProps){
 function Studio({navigation}:OrganizerStudioScreenProps){
  const styles=useAdaptiveStyles(baseStyles)
 
-  const {status}=useSession()
+  const {status,user}=useSession()
   const [orgs,setOrgs]=useState<Membership[]>([])
   const [orgId,setOrgId]=useState<string|null>(null)
   const [orgLoading,setOrgLoading]=useState(true)
@@ -112,6 +112,7 @@ function Studio({navigation}:OrganizerStudioScreenProps){
         <Text style={styles.permissionNote}>These advanced tools open the secure web workspace for {selected.orgName}. You may need to sign in there.</Text>
         <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{organizerWebLinks(selected.orgId,selected.role).map(link=><Pressable key={link.key} accessibilityRole="button" accessibilityLabel={link.label+' (opens web portal)'} onPress={()=>void openWeb(link.path)} style={styles.secondaryAction}><Text style={styles.secondaryText}>{link.label} ↗</Text></Pressable>)}</View>
       </View>}
+      {selected&&canEdit&&user&&<NativeBroadcastPanel key={user.id+':'+selected.orgId} owner={user.id} orgId={selected.orgId} openWeb={()=>void openWeb('/organizer?tab=studio&orgId='+encodeURIComponent(selected.orgId))}/>}
       <Text style={styles.sectionLabel}>MANAGE EVENTS</Text>
       {listError?<View style={styles.alert}><Text style={styles.error} accessibilityRole="alert">{listError}</Text><Pressable accessibilityRole="button" onPress={()=>void load(1,true)} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable></View>:null}
       {loading?<ActivityIndicator color={theme.colors.primary} style={styles.loader}/>:null}
@@ -141,6 +142,68 @@ function Studio({navigation}:OrganizerStudioScreenProps){
     </View>}
     ListFooterComponent={hasMore?<Pressable accessibilityRole="button" disabled={loadingMore} onPress={()=>void load(page+1,false)} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore?'Loading…':'Load more events'}</Text></Pressable>:null}
   />
+}
+/** Private projection only: no provider credentials or simulated start controls. */
+function NativeBroadcastPanel({owner,orgId,openWeb}:{owner:string;orgId:string;openWeb:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
+ const [expanded,setExpanded]=useState(false),[rows,setRows]=useState<NativeStudioBroadcast[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
+ const active=useRef(false),revision=useRef(0),controller=useRef<AbortController|null>(null),mutating=useRef(false)
+ const load=useCallback(async()=>{
+  if(!active.current)return
+  const rev=++revision.current
+  controller.current?.abort()
+  const c=new AbortController();controller.current=c
+  setBusy(true);setRows(null);setError('')
+  try{
+   const result=await api.organizer.broadcasts(orgId,owner,c.signal)
+   if(active.current&&revision.current===rev&&!c.signal.aborted)setRows(result.items)
+  }catch(e){if(active.current&&revision.current===rev&&!c.signal.aborted)setError(e instanceof Error?e.message:'Broadcasts unavailable.')}
+  finally{if(active.current&&revision.current===rev)setBusy(false)}
+ },[orgId,owner])
+ useFocusEffect(useCallback(()=>{
+  active.current=true;setNotice('');if(expanded&&!mutating.current)void load()
+  return()=>{active.current=false;revision.current++;controller.current?.abort();setRows(null)}
+ },[expanded,load]))
+ const stop=(row:NativeStudioBroadcast)=>{
+  const rev=revision.current
+  if(!active.current||mutating.current||!row.providerBound||row.canRequestStop!==true||!['BOUND','UNBOUND'].includes(row.stopState??''))return
+  Alert.alert('Request broadcast stop?','A stop request is not proof that video delivery has ended. The provider must independently confirm disconnection.',[
+   {text:'Cancel',style:'cancel'},
+   {text:'Request stop',style:'destructive',onPress:()=>{void (async()=>{
+    if(!active.current||mutating.current||revision.current!==rev)return
+    mutating.current=true;setBusy(true);setError('');setNotice('')
+    try{
+     const result=await api.organizer.requestBroadcastStop(row.id,owner)
+     if(result.state!=='STOP_PENDING'&&result.state!=='STOPPED')throw Error('Stop confirmation unavailable. Refresh before retrying.')
+     if(active.current&&revision.current===rev)setNotice(result.state==='STOPPED'?'Provider disconnection verified.':'Stop requested. Provider disconnection is not yet verified.')
+    }catch(e){if(active.current&&revision.current===rev)setError(e instanceof Error?e.message:'Stop request outcome unknown. Refresh before retrying.')}
+    finally{
+     mutating.current=false
+     if(active.current&&revision.current===rev){setBusy(false);setRows(null)}
+    }
+   })()}}
+  ])
+ }
+ return <View style={styles.alert}>
+  <Text style={styles.emptyTitle}>Streaming Studio</Text>
+  <Text style={styles.permissionNote}>Review broadcast status and request a provider stop. Scheduling and advanced tools remain in the web studio.</Text>
+  <View style={styles.eventActions}>
+   <Pressable accessibilityRole="button" accessibilityState={{expanded,disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>setExpanded(v=>!v)}><Text style={styles.actionSecondaryText}>{expanded?'Hide broadcasts':'Manage broadcasts'}</Text></Pressable>
+   <Pressable accessibilityRole="button" style={styles.actionSecondary} onPress={openWeb}><Text style={styles.actionSecondaryText}>Web studio ↗</Text></Pressable>
+  </View>
+  {expanded&&<>
+   {notice?<Text accessibilityLiveRegion="polite" style={styles.permissionNote}>{notice}</Text>:null}
+   {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+   <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{disabled:busy}} style={styles.actionSecondary} onPress={()=>void load()}><Text style={styles.actionSecondaryText}>{busy?'Working…':'Refresh status'}</Text></Pressable>
+   {busy?<ActivityIndicator color={theme.colors.primary}/>:null}
+   {rows?.length===0?<Text style={styles.permissionNote}>No broadcasts recorded.</Text>:null}
+   {rows?.map(row=><View key={row.id} style={styles.event}>
+    <Text style={styles.eventTitle}>{row.title}</Text><Text style={styles.eventDate}>{row.event.title}</Text>
+    <Text style={styles.permissionNote}>{row.providerBound===true?(row.stopState==='STOPPED'?'Provider disconnection verified':row.stopState==='STOP_PENDING'?'Stop requested · awaiting verification':row.stopState==='BOUND'?'Provider bound · live status not verified':'Provider identity not confirmed'):row.providerBound===false?'Scheduled / simulated metadata · '+row.status:'Provider status unavailable · refresh after server update'}</Text>
+    {row.providerBound===true&&row.canRequestStop===true&&['BOUND','UNBOUND'].includes(row.stopState??'')?<Pressable accessibilityRole="button" accessibilityLabel={'Request stop for '+row.title} accessibilityState={{disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>stop(row)}><Text style={styles.error}>Request stop</Text></Pressable>:null}
+   </View>)}
+  </>}
+ </View>
 }
 const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:theme.colors.bg},content:{paddingHorizontal:10,paddingTop:10,paddingBottom:24},
