@@ -467,3 +467,8 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [x] Added mobile horizontal overflow containment, scroll snapping, and hidden scrollbar styling without changing event data or navigation.
 - [ ] Run focused discovery responsive-layout tests and full CI; inspect a real 390px/Android viewport after deployment.
 - [ ] Deploy the verified web release and confirm the live mobile page matches the native Discover screen.
+
+## Web mobile discovery density follow-up — 2026-12-05
+- [x] Compare native preview geometry (148dp width, 86dp artwork, 8dp gap) against the web rail and align phone CSS to those dimensions. Preserve desktop grid and full-width landscape rows.
+- [x] Restore 44px comparison touch targets and prevent landscape metadata from being clipped by catalogue grid constraints.
+- [ ] Verify CI and responsive browser layout at 320/360/390/430px, large text and both themes; release only after checks pass.
