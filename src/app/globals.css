@@ -1682,4 +1682,22 @@ body {
  .ievx-public .ievx-discovery-grid .ievx-event-art > button {right:3px;top:3px;min-width:36px;min-height:36px;padding:4px;gap:0;font-size:0;justify-content:center}
  .ievx-public .ievx-discovery-grid .ievx-event-art > button svg {width:16px;height:16px}
  .ievx-public .ievx-discovery-grid h3 {font-size:.875rem;line-height:1.2rem;height:2.4rem}
+
+ /* Native parity: larger sections swipe horizontally instead of wrapping
+    into a two-column grid. Keep scroll snapping and hide only the scrollbar. */
+ .ievx-public .ievx-discovery-preview--rail {
+   display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:12px;
+   margin-right:-1rem;padding:0 1rem .5rem 0;scroll-snap-type:x mandatory;
+   overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+ }
+ .ievx-public .ievx-discovery-preview--rail::-webkit-scrollbar {display:none}
+ .ievx-public .ievx-discovery-preview--rail > * {
+   flex:0 0 clamp(250px,78vw,320px);width:clamp(250px,78vw,320px);
+   min-width:0;height:auto;scroll-snap-align:start;
+ }
+ .ievx-public .ievx-discovery-preview--rail .ievx-event-card {height:100%}
+ .ievx-public .ievx-discovery-preview--landscape {
+   display:flex;flex-direction:column;gap:8px;min-width:0;
+ }
+ .ievx-public .ievx-discovery-preview--landscape > * {width:100%;height:auto;min-width:0}
 }

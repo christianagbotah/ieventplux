@@ -458,3 +458,12 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Compact native Shop & discover and personal meeting lobby: prioritize discovery/join, combine related navigation, collapse contact invitations, fix themed waiting-room and seller text; validate Android visual acceptance and publish combined QA APK.
 
 - [ ] Full route-by-route native and web UX audit and implementation, including shared components and per-route visual/workflow acceptance: [UX review register](UX_REVIEW_REGISTER.md). First pass: compact marketplace/meetings/services, settings and navigation; continue all remaining routes.
+
+## Web mobile discovery parity — 2026-12-04
+
+- [x] Audited the supplied Samsung mobile screenshot against native `mobile/src/screens/DiscoverScreen.tsx` and its `eventSectionLayout` policy.
+- [x] Updated web homepage event preview sections to follow native behaviour: one or two events render as full-width landscape rows; larger sections render as horizontal swipe rails on phones.
+- [x] Applied the same responsive preview behaviour to Live now, Featured, Coming up and category sections; desktop grid behaviour remains unchanged.
+- [x] Added mobile horizontal overflow containment, scroll snapping, and hidden scrollbar styling without changing event data or navigation.
+- [ ] Run focused discovery responsive-layout tests and full CI; inspect a real 390px/Android viewport after deployment.
+- [ ] Deploy the verified web release and confirm the live mobile page matches the native Discover screen.
