@@ -27,8 +27,9 @@ const events=[{id:'event-1',status:'PUBLISHED'},{id:'event-2',status:'CANCELLED'
 const draft={...BLANK_STUDIO_SCHEDULE,eventId:'event-1',title:'  Launch event  '}
 test('native scheduling matches the server policy and never submits price metadata for free access',()=>{
  expect(nativeSchedulePayload({...draft,price:'12.00',replayPrice:'20'},events,'owner')).toEqual({expectedUserId:'owner',eventId:'event-1',title:'Launch event',accessPolicy:'FREE',viewerCapacity:500})
- expect(nativeSchedulePayload({...draft,accessPolicy:'PAID',price:'12.25',replayPrice:'5'},events,'owner')).toMatchObject({priceMinor:1225,replayPriceMinor:500})
- expect(nativeSchedulePayload({...draft,accessPolicy:'PAID',price:'1.00'},events,'owner')).not.toHaveProperty('replayPriceMinor')
+ const paid=nativeSchedulePayload({...draft,accessPolicy:'PAID',price:'12.25',replayPrice:'5'},events,'owner')
+ expect(paid.priceMinor).toBe(1225);expect(paid.replayPriceMinor).toBe(500)
+ expect('replayPriceMinor' in nativeSchedulePayload({...draft,accessPolicy:'PAID',price:'1.00'},events,'owner')).toBe(false)
  for(const capacity of ['49','20001','50.1','1e3',''])expect(()=>nativeSchedulePayload({...draft,capacity},events,'owner')).toThrow()
  for(const price of ['0','0.99','1.001','1e3','-1','99999999'])expect(()=>nativeSchedulePayload({...draft,accessPolicy:'PAID',price},events,'owner')).toThrow()
  expect(()=>nativeSchedulePayload({...draft,eventId:'event-2'},events,'owner')).toThrow()
