@@ -2423,7 +2423,7 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
     const rev=++loadRevision.current
     try{
       const [data,evts]=await Promise.all([
-        api.get<{items:NonNullable<typeof broadcasts>}>(`/broadcasts?mine=1&orgId=${encodeURIComponent(orgId)}`),
+        api.get<{items:NonNullable<typeof broadcasts>}>(`/broadcasts?mine=1&orgId=${encodeURIComponent(orgId)}&expectedUserId=${encodeURIComponent(owner)}`),
         api.get<{items:OrgEvent[]}>(`/events?mine=1&orgId=${encodeURIComponent(orgId)}&pageSize=50`)
       ])
       if(!current()||rev!==loadRevision.current)return false

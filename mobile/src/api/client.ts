@@ -738,6 +738,7 @@ async function request<T>(
 
 // ────────────────────────────────────────────────── endpoint surface used ──
 
+
 export type PushDevice={id:string;platform:string;lastUpdatedAt:string;leaseUntil:string|null;currentSession:boolean;registrationCurrent:boolean}
 export type DirectCall={id:string;conversationId:string;callerId:string;callerName?:string|null;calleeId:string;kind:'VOICE'|'VIDEO';status:string;createdAt:string;expiresAt:string;thisDevice:boolean;mediaConnected:boolean}
 export type DirectContact={id:string;displayName:string;avatarUrl:string|null}
@@ -908,6 +909,9 @@ export const api = {
     withdraw: (id:string)=>request<{item:OwnedJob}>('PATCH','/job-listings/'+encodeURIComponent(id),{action:'WITHDRAW'}),
   },
   organizer: {
+    broadcasts:(orgId:string,owner:string,signal?:AbortSignal)=>request<{items:import('../lib/native-stream-studio').NativeStudioBroadcast[]}>('GET','/broadcasts?'+new URLSearchParams({mine:'1',orgId,expectedUserId:owner}).toString(),undefined,signal),
+    scheduleBroadcast:(payload:ReturnType<typeof import('../lib/native-stream-studio').nativeSchedulePayload>)=>request<unknown>('POST','/broadcasts',payload),
+    requestBroadcastStop:(id:string,owner:string)=>request<{state:string}>('POST','/broadcasts/'+encodeURIComponent(id)+'/request-stop',{expectedUserId:owner}),
     promotions:(orgId:string,owner:string,page:number,signal?:AbortSignal)=>request<import('../lib/promotion-overview').PromotionOverview>('GET','/promotions?'+new URLSearchParams({orgId,expectedUserId:owner,page:String(page)}).toString(),undefined,signal),
     creatorReview:(orgId:string,owner:string,signal?:AbortSignal)=>request<import('../lib/creator-review').CreatorReview>('GET','/orgs/'+encodeURIComponent(orgId)+'/clips?expectedUserId='+encodeURIComponent(owner),undefined,signal),
     submitCreatorClip:(form:FormData,signal?:AbortSignal)=>request<unknown>('POST','/uploads',form,signal),

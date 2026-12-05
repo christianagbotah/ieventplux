@@ -3,8 +3,9 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
  * accepted memberships; the client-side role badge is only a UI affordance. */
 import {useCallback,useMemo,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
-import {ActivityIndicator,FlatList,Image,Linking,Pressable,RefreshControl,StyleSheet,Text,View} from 'react-native'
+import {ActivityIndicator,Alert,FlatList,Image,Linking,Pressable,RefreshControl,StyleSheet,Text,TextInput,View} from 'react-native'
 import {absoluteUrl,api,formatDate,type Membership,type OrganizerEventCard} from '../api/client'
+import {canRequestNativeStreamStop,nativeStreamStatus,nativeStreamStopNotice,BLANK_STUDIO_SCHEDULE,STUDIO_ACCESS_POLICIES,canScheduleNativeBroadcast,nativeSchedulePayload,nativeScheduleAcknowledged,type NativeStudioBroadcast} from '../lib/native-stream-studio'
 import {organizerWebLinks} from '../lib/organizer-web-path'
 import {canManageNativeEvent} from '../lib/organizer-event-form'
 import {useSession} from '../store/session'
@@ -20,7 +21,7 @@ export default function OrganizerStudioScreen(props:OrganizerStudioScreenProps){
 function Studio({navigation}:OrganizerStudioScreenProps){
  const styles=useAdaptiveStyles(baseStyles)
 
-  const {status}=useSession()
+  const {status,user}=useSession()
   const [orgs,setOrgs]=useState<Membership[]>([])
   const [orgId,setOrgId]=useState<string|null>(null)
   const [orgLoading,setOrgLoading]=useState(true)
@@ -112,6 +113,7 @@ function Studio({navigation}:OrganizerStudioScreenProps){
         <Text style={styles.permissionNote}>These advanced tools open the secure web workspace for {selected.orgName}. You may need to sign in there.</Text>
         <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{organizerWebLinks(selected.orgId,selected.role).map(link=><Pressable key={link.key} accessibilityRole="button" accessibilityLabel={link.label+' (opens web portal)'} onPress={()=>void openWeb(link.path)} style={styles.secondaryAction}><Text style={styles.secondaryText}>{link.label} ↗</Text></Pressable>)}</View>
       </View>}
+      {selected&&canEdit&&user&&<NativeBroadcastPanel key={user.id+':'+selected.orgId} owner={user.id} orgId={selected.orgId} events={items.filter(event=>event.org.id===selected.orgId)} openWeb={()=>void openWeb('/organizer?tab=studio&orgId='+encodeURIComponent(selected.orgId))}/>}
       <Text style={styles.sectionLabel}>MANAGE EVENTS</Text>
       {listError?<View style={styles.alert}><Text style={styles.error} accessibilityRole="alert">{listError}</Text><Pressable accessibilityRole="button" onPress={()=>void load(1,true)} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable></View>:null}
       {loading?<ActivityIndicator color={theme.colors.primary} style={styles.loader}/>:null}
@@ -142,7 +144,109 @@ function Studio({navigation}:OrganizerStudioScreenProps){
     ListFooterComponent={hasMore?<Pressable accessibilityRole="button" disabled={loadingMore} onPress={()=>void load(page+1,false)} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore?'Loading…':'Load more events'}</Text></Pressable>:null}
   />
 }
+/** Private projection only: no provider credentials or simulated start controls. */
+function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:string;events:OrganizerEventCard[];openWeb:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
+ const [expanded,setExpanded]=useState(false),[rows,setRows]=useState<NativeStudioBroadcast[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
+ const [draft,setDraft]=useState(BLANK_STUDIO_SCHEDULE),[scheduling,setScheduling]=useState(false)
+ const eligibleEvents=events.filter(event=>canScheduleNativeBroadcast(event.status))
+ const active=useRef(false),revision=useRef(0),controller=useRef<AbortController|null>(null),mutating=useRef(false)
+ const load=useCallback(async()=>{
+  if(!active.current)return
+  const rev=++revision.current
+  controller.current?.abort()
+  const c=new AbortController();controller.current=c
+  setBusy(true);setRows(null);setError('')
+  try{
+   const result=await api.organizer.broadcasts(orgId,owner,c.signal)
+   if(active.current&&revision.current===rev&&!c.signal.aborted)setRows(result.items)
+  }catch(e){if(active.current&&revision.current===rev&&!c.signal.aborted)setError(e instanceof Error?e.message:'Broadcasts unavailable.')}
+  finally{if(active.current&&revision.current===rev)setBusy(false)}
+ },[orgId,owner])
+ useFocusEffect(useCallback(()=>{
+  active.current=true;setNotice('');setBusy(mutating.current);if(expanded&&!mutating.current)void load()
+  return()=>{active.current=false;revision.current++;controller.current?.abort();setRows(null)}
+ },[expanded,load]))
+ const schedule=async()=>{
+  if(!active.current||mutating.current||busy||rows===null)return
+  setError('');setNotice('')
+  let payload:ReturnType<typeof nativeSchedulePayload>
+  try{payload=nativeSchedulePayload(draft,eligibleEvents,owner)}
+  catch(e){setError(e instanceof Error?e.message:'Check schedule details.');return}
+  const rev=revision.current
+  mutating.current=true;setBusy(true);controller.current?.abort();setScheduling(false);setDraft(BLANK_STUDIO_SCHEDULE)
+  try{
+   const result=await api.organizer.scheduleBroadcast(payload)
+   if(!nativeScheduleAcknowledged(result,payload.eventId))throw Error('Schedule not confirmed. Refresh status before creating another.')
+   if(active.current&&revision.current===rev){setDraft(BLANK_STUDIO_SCHEDULE);setScheduling(false);setNotice('Broadcast scheduled. No actual video or payment has started.')}
+  }catch(e){if(active.current&&revision.current===rev){setScheduling(false);setError((e instanceof Error?e.message:'Schedule outcome unknown.')+' Review broadcast status before trying again.')}}
+  finally{
+   mutating.current=false
+   if(active.current){setBusy(false);setRows(null);if(revision.current!==rev)void load()}
+  }
+ }
+ const stop=(row:NativeStudioBroadcast)=>{
+  const rev=revision.current
+  if(!active.current||mutating.current||!canRequestNativeStreamStop(row))return
+  Alert.alert('Request broadcast stop?','A stop request is not proof that video delivery has ended. The provider must independently confirm disconnection.',[
+   {text:'Cancel',style:'cancel'},
+   {text:'Request stop',style:'destructive',onPress:()=>{void (async()=>{
+    if(!active.current||mutating.current||revision.current!==rev)return
+    mutating.current=true;setBusy(true);setError('');setNotice('')
+    try{
+     const result=await api.organizer.requestBroadcastStop(row.id,owner)
+     const acknowledgement=nativeStreamStopNotice(result.state)
+     if(active.current&&revision.current===rev)setNotice(acknowledgement)
+    }catch(e){if(active.current&&revision.current===rev)setError(e instanceof Error?e.message:'Stop request outcome unknown. Refresh before retrying.')}
+    finally{
+     mutating.current=false
+     if(active.current){setBusy(false);setRows(null);if(revision.current!==rev)void load()}
+    }
+   })()}}
+  ])
+ }
+ return <View style={styles.alert}>
+  <Text style={styles.emptyTitle}>Streaming Studio</Text>
+  <Text style={styles.permissionNote}>Schedule broadcasts, review status and request a provider stop. Live delivery and payment availability remain subject to provider certification.</Text>
+  <View style={styles.eventActions}>
+   <Pressable accessibilityRole="button" accessibilityState={{expanded,disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>setExpanded(v=>!v)}><Text style={styles.actionSecondaryText}>{expanded?'Hide broadcasts':'Manage broadcasts'}</Text></Pressable>
+   <Pressable accessibilityRole="button" style={styles.actionSecondary} onPress={openWeb}><Text style={styles.actionSecondaryText}>Web studio ↗</Text></Pressable>
+  </View>
+  {expanded&&<>
+   {notice?<Text accessibilityLiveRegion="polite" style={styles.permissionNote}>{notice}</Text>:null}
+   {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+   <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{disabled:busy}} style={styles.actionSecondary} onPress={()=>void load()}><Text style={styles.actionSecondaryText}>{busy?'Working…':'Refresh status'}</Text></Pressable>
+   <Pressable accessibilityRole="button" accessibilityState={{expanded:scheduling,disabled:busy||rows===null}} disabled={busy||rows===null} style={styles.actionSecondary} onPress={()=>setScheduling(v=>!v)}><Text style={styles.actionSecondaryText}>{scheduling?'Hide schedule form':'Schedule a broadcast'}</Text></Pressable>
+   {scheduling&&<View style={styles.event}>
+    <Text style={styles.eventTitle}>Select an event</Text>
+    <Text style={styles.permissionNote}>Choose from the loaded organization events. Load more events below if necessary.</Text>
+    {eligibleEvents.length===0?<Text style={styles.permissionNote}>No eligible loaded events.</Text>:null}
+    {eligibleEvents.map(event=><Pressable key={event.id} accessibilityRole="radio" accessibilityState={{checked:draft.eventId===event.id,disabled:busy}} disabled={busy} style={[styles.orgChip,draft.eventId===event.id&&styles.orgActive]} onPress={()=>setDraft(v=>({...v,eventId:event.id}))}><Text style={styles.orgName}>{event.title}</Text><Text style={styles.orgRole}>{event.status}</Text></Pressable>)}
+    <Text style={styles.sectionLabel}>BROADCAST TITLE</Text>
+    <TextInput accessibilityLabel="Broadcast title" editable={!busy} style={styles.studioInput} value={draft.title} maxLength={140} onChangeText={title=>setDraft(v=>({...v,title}))}/>
+    <Text style={styles.sectionLabel}>ACCESS POLICY</Text>
+    <View style={styles.orgs}>{STUDIO_ACCESS_POLICIES.map(policy=><Pressable key={policy} accessibilityRole="radio" accessibilityState={{checked:draft.accessPolicy===policy,disabled:busy}} disabled={busy} style={[styles.orgChip,draft.accessPolicy===policy&&styles.orgActive]} onPress={()=>setDraft(v=>({...v,accessPolicy:policy}))}><Text style={styles.orgName}>{policy.replaceAll('_',' ')}</Text></Pressable>)}</View>
+    {draft.accessPolicy==='PAID'&&<>
+     <Text style={styles.sectionLabel}>PASS PRICE (GH₵)</Text><TextInput accessibilityLabel="Pass price in Ghana cedis" editable={!busy} keyboardType="decimal-pad" style={styles.studioInput} value={draft.price} onChangeText={price=>setDraft(v=>({...v,price}))}/>
+     <Text style={styles.sectionLabel}>REPLAY PRICE (OPTIONAL)</Text><TextInput accessibilityLabel="Optional replay price in Ghana cedis" editable={!busy} keyboardType="decimal-pad" style={styles.studioInput} value={draft.replayPrice} onChangeText={replayPrice=>setDraft(v=>({...v,replayPrice}))}/>
+    </>}
+    <Text style={styles.sectionLabel}>VIEWER CAPACITY</Text><TextInput accessibilityLabel="Viewer capacity" editable={!busy} keyboardType="number-pad" style={styles.studioInput} value={draft.capacity} onChangeText={capacity=>setDraft(v=>({...v,capacity}))}/>
+    <Text style={styles.permissionNote}>50–20,000 viewers. Paid prices are scheduling metadata only; this does not collect money or start a stream. Concurrent capacity has not been certified.</Text>
+    {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+    <Pressable accessibilityRole="button" disabled={busy||rows===null||!draft.eventId} accessibilityState={{disabled:busy||rows===null||!draft.eventId}} style={styles.create} onPress={()=>void schedule()}><Text style={styles.createText}>Save broadcast schedule</Text></Pressable>
+   </View>}
+   {busy?<ActivityIndicator color={theme.colors.primary}/>:null}
+   {rows?.length===0?<Text style={styles.permissionNote}>No broadcasts recorded.</Text>:null}
+   {rows?.map(row=><View key={row.id} style={styles.event}>
+    <Text style={styles.eventTitle}>{row.title}</Text><Text style={styles.eventDate}>{row.event.title}</Text>
+    <Text style={styles.permissionNote}>{nativeStreamStatus(row)}</Text>
+    {canRequestNativeStreamStop(row)?<Pressable accessibilityRole="button" accessibilityLabel={'Request stop for '+row.title} accessibilityState={{disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>stop(row)}><Text style={styles.error}>Request stop</Text></Pressable>:null}
+   </View>)}
+  </>}
+ </View>
+}
 const baseStyles=StyleSheet.create({
+  studioInput:{minHeight:44,borderWidth:1,borderColor:theme.colors.border,borderRadius:10,paddingHorizontal:10,paddingVertical:8,color:theme.colors.text,fontSize:16},
   screen:{flex:1,backgroundColor:theme.colors.bg},content:{paddingHorizontal:10,paddingTop:10,paddingBottom:24},
   header:{gap:8,marginBottom:6},hero:{backgroundColor:mobileDesign.forestDeep,padding:12,borderRadius:14,marginBottom:8,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.19,shadowRadius:19,shadowOffset:{width:0,height:10},elevation:5},
   kicker:{color:'#aee7d7',fontSize:10,fontWeight:'900',letterSpacing:1.2},heroTitle:{color:'#fff',fontSize:20,lineHeight:26,fontWeight:'800',marginTop:0,letterSpacing:-.5},
