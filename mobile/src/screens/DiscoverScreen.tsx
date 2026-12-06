@@ -486,9 +486,9 @@ function EventRow({ event, onPress,featured=false }: { event: DiscoveryEventCard
 const baseStyles=StyleSheet.create({
   searchBar:{flexDirection:'row',alignItems:'center',gap:7,marginBottom:5},
   stickyControls:{backgroundColor:theme.colors.bg,paddingHorizontal:12,paddingTop:6,paddingBottom:4,borderBottomWidth:1,borderColor:theme.colors.border,zIndex:2},
-  heroBlock:{marginBottom:10},heroMedia:{height:180,borderRadius:16,overflow:'hidden',backgroundColor:mobileDesign.forest},
-  heroCaption:{position:'absolute',bottom:0,left:0,right:0,backgroundColor:'rgba(7,23,34,.78)',padding:12,gap:3},
-  heroTag:{fontSize:10,fontWeight:'700',color:'#c6f6dd'},heroOverlayTitle:{fontSize:19,lineHeight:24,fontWeight:'800',color:'#fff'},heroCta:{fontSize:13,fontWeight:'700',color:'#fff'},
+  heroBlock:{marginBottom:10},heroMedia:{height:180,borderRadius:18,overflow:'hidden',backgroundColor:mobileDesign.forest},
+  heroCaption:{position:'absolute',bottom:0,left:0,right:0,backgroundColor:'rgba(11,21,27,.82)',padding:12,gap:3},
+  heroTag:{fontSize:11,fontWeight:'700',color:'#b7f5e9'},heroOverlayTitle:{fontSize:19,lineHeight:24,fontWeight:'800',color:'#fff'},heroCta:{fontSize:13,fontWeight:'700',color:'#b7f5e9'},
   teaserRail:{gap:8,paddingRight:8},
   list: { backgroundColor: theme.colors.bg },
   listContent: { paddingHorizontal: mobileDesign.layout.edge, paddingTop: 8, paddingBottom: 24 },
