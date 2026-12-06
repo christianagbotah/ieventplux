@@ -1,7 +1,7 @@
 'use client'
 import {useConfirm} from '@/components/ui/confirm-dialog-provider'
 import {cediPrice,validCapacity,studioAck,canScheduleBroadcast} from '@/server/broadcast-studio-policy'
-import {selectWorkspaceOrg} from '../lib/workspace-org-selection'
+import {selectWorkspaceOrg,organizerSectionRoute} from '../lib/workspace-org-selection'
 import {OrganizationSettlementSettings} from '../components/OrganizationSettlementSettings'
 
 import {promotionStatus,promotionSpend} from '../../../mobile/src/lib/promotion-overview'
@@ -94,6 +94,8 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
+  const drawerTriggerRef = useRef<HTMLButtonElement>(null)
+  const drawerCloseRef = useRef<HTMLButtonElement>(null)
 
   // Switch tabs at the top of the content pane without moving the desktop sidebar.
   // On small screens retain the browser's natural document scrolling.
@@ -104,11 +106,18 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
 
   useEffect(() => {
     if (!sidebarOpen) return
+    drawerCloseRef.current?.focus()
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSidebarOpen(false)
+      if (event.key === 'Escape' && !event.defaultPrevented) setSidebarOpen(false)
     }
+    const onResize = () => { if (window.innerWidth >= 768) setSidebarOpen(false) }
     window.addEventListener('keydown', onEscape)
-    return () => window.removeEventListener('keydown', onEscape)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('keydown', onEscape)
+      window.removeEventListener('resize', onResize)
+      if (window.innerWidth < 768) drawerTriggerRef.current?.focus()
+    }
   }, [sidebarOpen])
 
   useEffect(() => {
@@ -156,11 +165,11 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
         id="organizer-menu"
         aria-label="Organizer navigation"
         className={`ievx-workspace-sidebar ievx-scrollbar overflow-y-auto overscroll-contain
-          ${sidebarOpen ? 'fixed inset-y-0 left-0 z-40 w-72 translate-x-0' : 'invisible pointer-events-none fixed inset-y-0 left-0 z-40 w-72 -translate-x-full md:visible md:pointer-events-auto'}
+          ${sidebarOpen ? 'fixed inset-y-0 left-0 z-40 w-72 max-w-[calc(100vw-16px)] translate-x-0' : 'invisible pointer-events-none fixed inset-y-0 left-0 z-40 w-72 max-w-[calc(100vw-16px)] -translate-x-full md:visible md:pointer-events-auto'}
           border-r p-3 pt-14 transition-transform duration-200 md:relative md:top-auto md:z-0 md:h-full md:max-h-none md:translate-x-0 md:rounded-[14px] md:border md:p-2.5
           ${sidebarCollapsed ? 'md:w-[72px]' : 'md:w-[248px]'}`}
       >
-        <button className="absolute right-3 top-3 rounded-lg p-1.5 hover:bg-secondary md:hidden" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)}>
+        <button ref={drawerCloseRef} type="button" className="absolute right-3 top-3 grid min-h-11 min-w-11 place-items-center rounded-lg hover:bg-secondary md:hidden" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)}>
           <ChevronLeft className="h-5 w-5" aria-hidden />
         </button>
         <div className="ievx-workspace-sidebar-brand">
@@ -172,7 +181,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
         {(!sidebarCollapsed || sidebarOpen) && (
           <div className="mt-3 px-1">
             <p className="ievx-workspace-eyebrow mb-1.5">Active organization</p>
-            <Select value={activeOrg.orgId} onValueChange={(v) => { setActiveOrg(v); setSidebarOpen(false); navigate('/organizer?tab='+encodeURIComponent(section)+'&orgId='+encodeURIComponent(v),{replace:true}) }}>
+            <Select value={activeOrg.orgId} onValueChange={(v) => { setActiveOrg(v); setSidebarOpen(false); navigate(organizerSectionRoute(v,section),{replace:true}) }}>
               <SelectTrigger className="min-h-10 w-full rounded-lg text-xs" aria-label="Active organization"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {memberships.map((m) => (
@@ -193,7 +202,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
             else window.scrollTo(0, 0)
             setSection(key)
             setSidebarOpen(false)
-            navigate(`/organizer?tab=${key}&orgId=${encodeURIComponent(activeOrg.orgId)}`, { replace: true })
+            navigate(organizerSectionRoute(activeOrg.orgId,key), { replace: true })
           }}
         />
         {(!sidebarCollapsed || sidebarOpen) && (
@@ -205,13 +214,14 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
       </aside>
       {/* Independent content area. The title/action toolbar is never oversized. */}
       <div ref={contentRef} className="ievx-workspace-content ievx-scrollbar min-w-0 flex-1 px-3 py-3 pb-7 sm:px-5 md:px-3 md:py-0 md:pb-8">
-        <div className="ievx-workspace-toolbar">
+        <div className="ievx-workspace-toolbar flex-wrap">
           <div className="flex min-w-0 items-center gap-2">
             <Button
               type="button"
               variant="outline"
               size="icon"
               className="mr-1 size-9 rounded-lg md:hidden"
+              ref={drawerTriggerRef}
               aria-controls="organizer-menu"
               aria-label="Open organizer navigation"
               aria-expanded={sidebarOpen}
@@ -230,7 +240,7 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
               variant="outline"
               size="sm"
               className="min-h-9 rounded-lg px-2.5"
-              onClick={() => navigate('/organizer?tab=meetings', { replace: true })}
+              onClick={() => navigate(organizerSectionRoute(activeOrg.orgId,'meetings'), { replace: true })}
               aria-label="Open Group Meetings"
             >
               <Users className="size-4" aria-hidden />
@@ -239,14 +249,15 @@ export default function OrganizerWorkspace({ route }: { route: Route }) {
             <Button
               size="sm"
               className="min-h-9 shrink-0 rounded-lg px-2.5"
-              onClick={() => navigate('/organizer?tab=events&new=1', { replace: true })}
+              aria-label="New event"
+              onClick={() => navigate(organizerSectionRoute(activeOrg.orgId,'events',{new:'1'}), { replace: true })}
             >
               <Plus className="size-4" aria-hidden />
               <span className="hidden min-[390px]:inline">New event</span>
             </Button>
           </div>}
         </div>
-        <div key={section} className="ievx-view-enter">
+        <div key={JSON.stringify([user.id,activeOrg.orgId,activeOrg.role,section])} className="ievx-view-enter">
           {section === 'dashboard' && <Dashboard orgId={activeOrg.orgId} role={activeOrg.role} />}
           {section === 'insights' && (canViewReports ? <InsightsView orgId={activeOrg.orgId} /> : <RoleRestricted />)}
           {section === 'growth' && (canViewGrowth ? <div className="space-y-5"><GrowthCommandCenter orgId={activeOrg.orgId} canCreate={canManageEvents} />{canViewReports && <AiAdvisorCard orgId={activeOrg.orgId} />}</div> : <RoleRestricted />)}
@@ -330,16 +341,16 @@ function Dashboard({ orgId, role }: { orgId: string; role: string }) {
             <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-white sm:text-[30px]">Make every event count.</h2>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80">Manage your events, stay ahead of the next launch and bring your audience together. Your workspace is updated from real organizer records.</p>
             <div className="mt-4 flex flex-wrap gap-2">
-              {canCreate && <Button size="sm" className="border-none bg-white text-emerald-950 hover:bg-emerald-50" onClick={() => navigate('/organizer?tab=events&new=1')}><Plus className="mr-1.5 size-4" /> Create event</Button>}
-              {canCreate && <Button size="sm" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white" onClick={() => navigate('/organizer?tab=meetings')}><Users className="mr-1.5 size-4" /> Group Meetings</Button>}
+              {canCreate && <Button size="sm" className="border-none bg-white text-emerald-950 hover:bg-emerald-50" onClick={() => navigate(organizerSectionRoute(orgId,'events',{new:'1'}))}><Plus className="mr-1.5 size-4" /> Create event</Button>}
+              {canCreate && <Button size="sm" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white" onClick={() => navigate(organizerSectionRoute(orgId,'meetings'))}><Users className="mr-1.5 size-4" /> Group Meetings</Button>}
               {canCreate && <Button size="sm" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white" onClick={()=>navigate('/job-studio')}>Vacancy studio</Button>}
-              {canGrowth && <Button size="sm" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white" onClick={() => navigate('/organizer?tab=growth')}><Sparkles className="mr-1.5 size-4" /> Growth & AI</Button>}
+              {canGrowth && <Button size="sm" variant="outline" className="border-white/40 bg-white/5 text-white hover:bg-white/15 hover:text-white" onClick={() => navigate(organizerSectionRoute(orgId,'growth'))}><Sparkles className="mr-1.5 size-4" /> Growth & AI</Button>}
             </div>
           </div>
-          <div className="flex shrink-0 gap-2">
-            <div className="rounded-xl border border-white/20 bg-white/10 px-3.5 py-3 text-center"><p className="text-xl font-extrabold tabular-nums text-white">{data.counts.published}</p><p className="text-[11px] text-white/75">Published</p></div>
-            <div className="rounded-xl border border-white/20 bg-white/10 px-3.5 py-3 text-center"><p className="text-xl font-extrabold tabular-nums text-white">{data.counts.draft}</p><p className="text-[11px] text-white/75">Drafts</p></div>
-            <div className="rounded-xl border border-white/20 bg-white/10 px-3.5 py-3 text-center"><p className="text-xl font-extrabold tabular-nums text-white">{data.counts.live}</p><p className="text-[11px] text-white/75">Live</p></div>
+          <div className="grid w-full min-w-0 grid-cols-3 gap-2 sm:w-auto">
+            <div className="rounded-xl border border-white/20 bg-white/10 px-2 py-3 text-center sm:px-3.5"><p className="text-xl font-extrabold tabular-nums text-white">{data.counts.published}</p><p className="text-[11px] text-white/75">Published</p></div>
+            <div className="rounded-xl border border-white/20 bg-white/10 px-2 py-3 text-center sm:px-3.5"><p className="text-xl font-extrabold tabular-nums text-white">{data.counts.draft}</p><p className="text-[11px] text-white/75">Drafts</p></div>
+            <div className="rounded-xl border border-white/20 bg-white/10 px-2 py-3 text-center sm:px-3.5"><p className="text-xl font-extrabold tabular-nums text-white">{data.counts.live}</p><p className="text-[11px] text-white/75">Live</p></div>
           </div>
         </div>
       </section>
@@ -351,9 +362,9 @@ function Dashboard({ orgId, role }: { orgId: string; role: string }) {
         {cards.map((metric) => <WorkspaceMetric key={metric.label} label={metric.label} value={metric.value} icon={metric.icon} description={metric.description} />)}
       </div>
       {canReview && data.onboarding && data.onboarding.orgStatus !== 'ACTIVE' && (
-        <VerificationBanner onboarding={data.onboarding} onOpenSettings={() => navigate('/organizer?tab=settings')} />
+        <VerificationBanner onboarding={data.onboarding} onOpenSettings={() => navigate(organizerSectionRoute(orgId,'settings'))} />
       )}
-      {canCreate && data.onboarding && <OnboardingChecklist counts={data.counts} onboarding={data.onboarding} />}
+      {canCreate && data.onboarding && <OnboardingChecklist orgId={orgId} counts={data.counts} onboarding={data.onboarding} />}
       {canGrowth && <GrowthCommandCenter orgId={orgId} compact canCreate={canCreate} />}
       <div className={`grid gap-4 ${finance ? 'lg:grid-cols-2' : ''}`}>
         <Card className="min-w-0 rounded-2xl">
@@ -363,7 +374,7 @@ function Dashboard({ orgId, role }: { orgId: string; role: string }) {
               <EmptyState
                 title="No upcoming events"
                 description={canCreate ? 'Create your next event. Free RSVP can work while verification is in progress.' : 'Your organizer has no upcoming published events right now.'}
-                action={canCreate ? <Button size="sm" className="rounded-lg" onClick={() => navigate('/organizer?tab=events&new=1')}><Plus className="mr-1 size-4" /> Create event</Button> : undefined}
+                action={canCreate ? <Button size="sm" className="rounded-lg" onClick={() => navigate(organizerSectionRoute(orgId,'events',{new:'1'}))}><Plus className="mr-1 size-4" /> Create event</Button> : undefined}
               />
             )}
             {data.upcoming.map((e) => (
@@ -384,7 +395,7 @@ function Dashboard({ orgId, role }: { orgId: string; role: string }) {
               <Row label="Historical payouts" value={money(finance.payoutsCompletedMinor)} />
               <div className="border-t border-border pt-3 text-sm font-medium">Provider-managed settlement only</div>
               <p className="text-[11px] leading-relaxed text-muted-foreground">Historical figures are not a withdrawable balance. Future seller proceeds settle directly through the payment provider; direct settlement is not yet certified.</p>
-              <Button size="sm" variant="outline" className="w-full" onClick={() => navigate('/organizer?tab=finance')}>Open finance <ChevronRight className="ml-1.5 size-4" /></Button>
+              <Button size="sm" variant="outline" className="w-full" onClick={() => navigate(organizerSectionRoute(orgId,'finance'))}>Open finance <ChevronRight className="ml-1.5 size-4" /></Button>
             </CardContent>
           </Card>
         )}
@@ -419,31 +430,31 @@ function VerificationBanner({ onboarding, onOpenSettings }: { onboarding: Onboar
   )
 }
 
-function OnboardingChecklist({ counts, onboarding }: { counts: { published: number; draft: number; live: number }; onboarding: OnboardingData }) {
+function OnboardingChecklist({ orgId, counts, onboarding }: { orgId: string; counts: { published: number; draft: number; live: number }; onboarding: OnboardingData }) {
   const steps = [
     {
       label: 'Create your first event',
       hint: 'Free RSVP works immediately — paid sales unlock after verification.',
       done: counts.published + counts.draft + counts.live > 0,
-      go: () => navigate('/organizer?tab=events&new=1'),
+      go: () => navigate(organizerSectionRoute(orgId,'events',{new:'1'})),
     },
     {
       label: 'Add a ticket type',
       hint: 'Free RSVP or paid admission — prices are set per ticket type.',
       done: onboarding.ticketTypeCount > 0,
-      go: () => navigate('/organizer?tab=events'),
+      go: () => navigate(organizerSectionRoute(orgId,'events')),
     },
     {
       label: 'Submit verification',
       hint: 'Registration documents unlock paid ticket sales after review.',
       done: onboarding.evidenceCount > 0 || onboarding.verificationStatus === 'APPROVED',
-      go: () => navigate('/organizer?tab=settings'),
+      go: () => navigate(organizerSectionRoute(orgId,'settings')),
     },
     {
       label: 'Publish an event',
       hint: 'Published events appear in Discover and can start selling.',
       done: counts.published > 0,
-      go: () => navigate('/organizer?tab=events'),
+      go: () => navigate(organizerSectionRoute(orgId,'events')),
     },
   ]
   const doneCount = steps.filter((s) => s.done).length
@@ -736,7 +747,7 @@ function EventsManager({ orgId, role, autoNew }: { orgId: string; role: string; 
                   {canPublish && <Button type="button" size="sm" variant="outline" className="min-h-10 grow rounded-lg sm:grow-0" onClick={() => { setEditing(e); setCreating(false) }}>
                     <Pencil className="size-4" aria-hidden />Edit
                   </Button>}
-                  <Button type="button" size="sm" variant="outline" className="min-h-10 grow rounded-lg sm:grow-0" onClick={() => navigate(attendeeEventRoute(e.id))}>
+                  <Button type="button" size="sm" variant="outline" className="min-h-10 grow rounded-lg sm:grow-0" onClick={() => navigate(attendeeEventRoute(e.id,orgId))}>
                     <Users className="size-4" aria-hidden />Attendees
                   </Button>
                   {isEventShareable(e) && <Button type="button" size="sm" variant="outline" className="min-h-10 grow rounded-lg sm:grow-0" onClick={() => void shareEvent(e)}>
@@ -2014,7 +2025,7 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
     setEventId(nextEventId)
     // Preserve this component and its in-tab offline queue. Dispatching a hash
     // change here would remount the portal and discard unsubmitted scans.
-    window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + attendeeEventRoute(nextEventId))
+    window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + attendeeEventRoute(nextEventId,orgId))
   }
 
   // Manual + camera scan submission (declared before the camera effect that calls it).
@@ -2236,7 +2247,7 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
       {eventsError && (
         <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
           <p>{eventsError}</p>
-          <Button type="button" size="sm" variant="outline" className="mt-2 min-h-9 rounded-lg" onClick={() => navigate('/organizer?tab=attendees', { replace: true })}>
+          <Button type="button" size="sm" variant="outline" className="mt-2 min-h-9 rounded-lg" onClick={() => navigate(organizerSectionRoute(orgId,'attendees'), { replace: true })}>
             Reload event selection
           </Button>
         </div>

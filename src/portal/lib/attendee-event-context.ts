@@ -11,8 +11,8 @@ export function selectAttendeeEvent<T extends { id: string }>(
   return { events, selectedId: inLoaded?.id ?? extra?.id ?? loaded[0]?.id ?? '' }
 }
 
-export function attendeeEventRoute(eventId: string): string {
-  return '/organizer?tab=attendees&eventId=' + encodeURIComponent(eventId)
+export function attendeeEventRoute(eventId: string, orgId?: string): string {
+  return '/organizer?tab=attendees&eventId=' + encodeURIComponent(eventId) + (orgId ? '&orgId=' + encodeURIComponent(orgId) : '')
 }
 
 export function validScopedEventId(value: string): boolean {

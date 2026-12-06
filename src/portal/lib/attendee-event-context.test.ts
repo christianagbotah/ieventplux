@@ -24,3 +24,7 @@ describe('Organizer attendee deep-links', () => {
     expect(attendeeEventRoute('cmm-a_1')).toBe('/organizer?tab=attendees&eventId=cmm-a_1')
   })
 })
+
+test('attendee deep links keep explicit organization scope',()=>{
+ expect(attendeeEventRoute('event-a','org-b')).toBe('/organizer?tab=attendees&eventId=event-a&orgId=org-b')
+})
