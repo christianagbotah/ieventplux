@@ -5,6 +5,7 @@ const web=readFileSync(new URL('../../../src/portal/views/Jobs.tsx',import.meta.
 test('jobs share premium discovery identity and truthful listing safeguards',()=>{
  for(const s of [native,web]){
   expect(s).toContain('iEventPlux Careers')
+  expect(s).toContain('Jobs & opportunities')
   expect(s).toContain('Find your next opportunity')
   expect(s).toContain('Never pay to apply')
   expect(s).toContain('Post a vacancy')
