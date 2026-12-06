@@ -40,7 +40,7 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
   useEffect(()=>{const timer=setTimeout(()=>void load(search.trim()),250);return()=>{clearTimeout(timer);revision.current++}},[load,search])
   const header=<View>
     <View style={styles.hero}>
-      <Text style={styles.heroTitle}>Find your next favourite.</Text>
+      <View style={styles.marketIntro}><View style={{flex:1,minWidth:0}}><Text style={styles.heroTitle}>Marketplace</Text><Text style={styles.heroDescription}>Find independent stores and services.</Text></View><TileGlyph kind="store" size={38}/></View>
       <View style={styles.searchRow}>
         <Text style={styles.searchIcon}>⌕</Text>
         <TextInput style={styles.search} value={search} onChangeText={changeSearch} maxLength={90}
@@ -108,13 +108,13 @@ function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}
 const baseStyles=StyleSheet.create({
   gridRow:{gap:8},
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:14,overflow:'hidden',padding:10,marginBottom:8},
+  hero:{backgroundColor:mobileDesign.white,borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,overflow:'hidden',padding:12,marginBottom:8},marketIntro:{flexDirection:'row',alignItems:'center',gap:8},
   cartSummary:{padding:8,borderRadius:12,backgroundColor:'#fff',marginBottom:6,gap:2},cartHeading:{flexDirection:'row',alignItems:'center',gap:10},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},
   kickerRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   kicker:{fontSize:10,fontWeight:'900',letterSpacing:1.2,color:mobileDesign.emerald},kickerBadge:{fontSize:22,color:mobileDesign.emerald},
-  heroTitle:{fontSize:19,fontWeight:'800',letterSpacing:-.3,lineHeight:24,color:mobileDesign.ink},
-  heroAccent:{color:'#c6f6dd'},heroDescription:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:18,marginTop:5,maxWidth:340},
-  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:10,backgroundColor:'#fff',paddingHorizontal:10,marginTop:6,minHeight:44},
+  heroTitle:{fontSize:21,fontWeight:'800',letterSpacing:-.3,lineHeight:24,color:mobileDesign.ink},
+  heroAccent:{color:'#c6f6dd'},heroDescription:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:18,marginTop:2,maxWidth:340},
+  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:mobileDesign.canvas,paddingHorizontal:10,marginTop:10,minHeight:44},
   searchIcon:{fontSize:20,color:mobileDesign.emerald},search:{flex:1,color:mobileDesign.ink,fontSize:13,minHeight:44},
   find:{backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',borderRadius:22,paddingHorizontal:12,minHeight:44},
   findText:{color:'#fff',fontSize:12,fontWeight:'900'},
@@ -127,8 +127,8 @@ const baseStyles=StyleSheet.create({
   emptyTitle:{fontSize:18,fontWeight:'900',color:mobileDesign.ink,textAlign:'center'},
   emptyBody:{fontSize:12,lineHeight:20,color:mobileDesign.inkMuted,textAlign:'center'},
   clearSearch:{backgroundColor:mobileDesign.emerald,padding:13,paddingHorizontal:22,borderRadius:13,marginTop:6},clearText:{color:'#fff',fontWeight:'800'},
-  card:{flex:1,backgroundColor:'#fff',borderRadius:14,borderColor:mobileDesign.border,borderWidth:1,overflow:'hidden',marginBottom:10,
-    elevation:1,shadowColor:mobileDesign.shadow,shadowOpacity:.025,shadowRadius:8,shadowOffset:{width:0,height:2}},
+  card:{flex:1,backgroundColor:'#fff',borderRadius:16,borderColor:mobileDesign.border,borderWidth:1,overflow:'hidden',marginBottom:10,
+    elevation:0,shadowColor:mobileDesign.shadow,shadowOpacity:0,shadowRadius:8,shadowOffset:{width:0,height:2}},
   banner:{height:94,backgroundColor:mobileDesign.forestDeep},cover:{position:'absolute',height:'100%',width:'100%',opacity:.88},
   bannerChip:{alignSelf:'flex-start',margin:15,backgroundColor:'#0e263ca6',paddingVertical:8,paddingHorizontal:11,borderRadius:10,borderWidth:1,borderColor:'#ffffff55'},
   bannerChipText:{fontSize:9,letterSpacing:.8,color:'#fff',fontWeight:'900'},
