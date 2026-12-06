@@ -28,7 +28,8 @@ function Feed({navigation}:ReelsScreenProps){
   const onViewableItemsChanged=useRef(({viewableItems}:{viewableItems:ViewToken[]})=>{
     setVisibleClipId(viewableItems.find(row=>row.isViewable)?.key??null)
   }).current
-  const {height}=useWindowDimensions()
+  const {height,width,fontScale}=useWindowDimensions()
+  const compactActions=width<340||fontScale>1.25
   const [clips,setClips]=useState<NativeEventClip[]>([])
   const [busy,setBusy]=useState(true)
   const [refreshing,setRefreshing]=useState(false)
@@ -71,7 +72,7 @@ function Feed({navigation}:ReelsScreenProps){
     try{await Share.share({message:clip.event.title+'\n'+eventWebUrl(clip.event.slug)})}
     catch{setActionError('Could not open the share sheet. Try again.')}
   }
-  const cardHeight=Math.max(390,Math.min(height-240,700))
+  const cardHeight=Math.max(390,Math.min(height-155,760))
   return <View style={styles.screen}><FeedbackDialog error={actionError} onDismiss={()=>setActionError('')}/><FlatList style={styles.screen} contentContainerStyle={styles.content}
     showsVerticalScrollIndicator={false} data={clips} keyExtractor={item=>item.id}
     onViewableItemsChanged={onViewableItemsChanged} viewabilityConfig={viewConfig}
@@ -99,13 +100,16 @@ function Feed({navigation}:ReelsScreenProps){
         {!trustedReelVideoUrl(item.url)?<View style={styles.editorialMark}><Text style={styles.editorialMarkText}>EXPERIENCES ARE BETTER TOGETHER</Text></View>:null}
       </View>
       <View style={styles.bottom}>
+        <View style={[styles.reelMetaRow,compactActions&&styles.reelMetaStack]}>
+          <View style={styles.reelInfo}>
         <View style={styles.identityRow}>
           <View style={styles.avatar}><Text style={[styles.avatarText,{color:'#06594f'}]}>{item.org.name.trim().slice(0,2).toUpperCase()}</Text></View>
           <View style={styles.identityCopy}><Text style={styles.orgName} numberOfLines={1}>{item.org.name}</Text><Text style={styles.meta}>{trustedReelVideoUrl(item.url)?'Video moment':'Event preview'} · {formatDate(item.event.startsAt)}</Text></View>
         </View>
         {item.caption?<Text style={styles.caption} numberOfLines={3}>{item.caption}</Text>:null}
         <Text style={styles.eventName} numberOfLines={2}>{item.event.title}</Text>
-        <View style={styles.actions}>
+          </View>
+        <View style={[styles.actions,compactActions&&styles.actionsHorizontal]}>
           <Pressable accessibilityRole="button" accessibilityLabel={'Love preview of '+item.event.title}
             disabled={busy||reactionBusy!==null} accessibilityState={{selected:!!item.myReaction}} onPress={()=>void like(item)} style={styles.actionButton}>
             <Text style={styles.actionSymbol}>{item.myReaction?'♥':'♡'}</Text><Text style={styles.actionText}>{item.myReaction?'Loved':'Love'}</Text>
@@ -116,6 +120,7 @@ function Feed({navigation}:ReelsScreenProps){
             onPress={()=>navigation.navigate('EventDetail',{eventId:item.event.id})} style={styles.actionButton}>
             <Text style={styles.actionSymbol}>▣</Text><Text style={styles.actionText}>Event</Text>
           </Pressable>
+        </View>
         </View>
         <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('EventDetail',{eventId:item.nextEvent?.id||item.event.id})} style={styles.detailsLink}>
           <View style={styles.detailsLabel}><Text style={styles.detailsEyebrow}>{item.nextEvent?'COMING UP NEXT':'EXPLORE THIS EXPERIENCE'}</Text>
@@ -143,20 +148,20 @@ const baseStyles=StyleSheet.create({
   explore:{backgroundColor:mobileDesign.emerald,paddingHorizontal:22,minHeight:51,borderRadius:15,marginTop:20,justifyContent:'center'},exploreText:{color:'#fff',fontWeight:'900',fontSize:13},
   card:{backgroundColor:mobileDesign.forestDeep,borderRadius:28,overflow:'hidden',marginBottom:18,justifyContent:'space-between',shadowColor:mobileDesign.forestDeep,shadowOpacity:.22,shadowRadius:16,shadowOffset:{width:0,height:9},elevation:5},
   cover:{position:'absolute',top:0,bottom:0,left:0,right:0,width:'100%',height:'100%'},
-  shade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(4,14,24,.48)'},
+  shade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(4,14,24,.16)'},
   top:{padding:17,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   chip:{borderRadius:13,paddingHorizontal:12,paddingVertical:9,backgroundColor:'#102b37b8',borderColor:'#ffffff5b',borderWidth:1},
   chipText:{color:'#fff',fontSize:10,fontWeight:'900',letterSpacing:.7},topBrand:{color:'#e1f9f1',fontSize:13,fontWeight:'900',letterSpacing:-.4},
   middle:{flex:1,justifyContent:'center',alignItems:'center',paddingVertical:25},
   editorialMark:{backgroundColor:'#122a367a',borderWidth:1,borderColor:'#ffffff53',borderRadius:19,padding:13},
   editorialMarkText:{color:'#fff',fontSize:10,fontWeight:'900',letterSpacing:1.1,textAlign:'center'},
-  bottom:{paddingHorizontal:18,paddingTop:18,paddingBottom:18,backgroundColor:'rgba(8,22,34,.78)'},
+  bottom:{paddingHorizontal:12,paddingTop:12,paddingBottom:12,backgroundColor:'rgba(8,22,34,.85)',gap:10},reelMetaRow:{flexDirection:'row',alignItems:'flex-end',gap:10},reelMetaStack:{flexDirection:'column',alignItems:'stretch'},reelInfo:{flex:1,minWidth:0},
   identityRow:{flexDirection:'row',alignItems:'center',gap:10},avatar:{height:44,width:44,borderRadius:16,backgroundColor:'#dcf8ea',alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:'#ffffff80'},
   avatarText:{fontSize:14,color:'#06594f',fontWeight:'900'},identityCopy:{flex:1,minWidth:0},orgName:{fontSize:14,color:'#fff',fontWeight:'900'},meta:{fontSize:11,color:'#d0e7e1',marginTop:4},
   caption:{fontSize:13,lineHeight:19,fontWeight:'700',color:'#fff',marginTop:14},
-  eventName:{fontSize:21,fontWeight:'900',lineHeight:27,letterSpacing:-.4,color:'#fff',marginTop:12},
-  actions:{flexDirection:'row',alignItems:'center',gap:9,marginTop:17,marginBottom:17},
-  actionButton:{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,backgroundColor:'#ffffff22',borderRadius:14,minHeight:45,borderWidth:1,borderColor:'#ffffff4d'},
+  eventName:{fontSize:19,fontWeight:'900',lineHeight:27,letterSpacing:-.4,color:'#fff',marginTop:12},
+  actions:{alignItems:'stretch',gap:5,width:60},actionsHorizontal:{width:'100%',flexDirection:'row',marginTop:6},
+  actionButton:{flexGrow:1,alignItems:'center',justifyContent:'center',gap:1,backgroundColor:'#ffffff22',borderRadius:14,minHeight:48,paddingVertical:4,paddingHorizontal:5,borderWidth:1,borderColor:'#ffffff4d'},
   actionSymbol:{fontSize:19,fontWeight:'800',color:'#fff'},actionText:{fontSize:11,fontWeight:'900',color:'#fff'},
   detailsLink:{flexDirection:'row',alignItems:'center',gap:9,padding:12,backgroundColor:'#dcf7e7',borderRadius:17,minHeight:55},
   detailsLabel:{flex:1},detailsEyebrow:{fontSize:9,fontWeight:'900',color:'#2b6a5e',letterSpacing:1},detailsTitle:{fontSize:13,fontWeight:'900',color:mobileDesign.forestDeep,marginTop:3},
