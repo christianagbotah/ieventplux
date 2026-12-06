@@ -2,12 +2,14 @@
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { theme } from '../theme'
 
+// Expo bundles the original raster asset through a static require.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const officialTicketMark = require('../../assets/brand/logo.png')
+
 export function AppBrand({ inverted = false,compact=false }: { inverted?: boolean;compact?:boolean }) {
   return <View style={styles.row} accessibilityLabel="iEventPlux">
     {!compact&&<View style={styles.icon}>
-      {/* Expo resolves bundled raster assets through a static require. */}
-      {/* eslint-disable-next-line @typescript-eslint/no-require-imports */}
-      <Image source={require('../../assets/brand/logo.png')} style={styles.mark} resizeMode="contain" accessibilityIgnoresInvertColors/>
+      <Image source={officialTicketMark} style={styles.mark} resizeMode="contain" accessibilityIgnoresInvertColors/>
     </View>}
     <Text numberOfLines={1} style={[styles.word,compact&&{fontSize:15}, inverted && styles.inverted]}>iEvent<Text style={[styles.accent, inverted && styles.invertedAccent]}>Plux</Text></Text>
   </View>
