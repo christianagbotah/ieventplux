@@ -24,3 +24,16 @@ test('marketplace preserves cart, purchase requests and unavailability notice',(
  expect(web).toContain("navigate('/cart')")
  expect(web).toContain('Online checkout, shipping and refunds are not yet enabled.')
 })
+
+test('studio pagination failure preserves scoped events and offers same-page retry',()=>{
+ const s=read('../screens/OrganizerStudioScreen.tsx')
+ expect(s).toContain('else setPageError(message)')
+ expect(s).toContain('if(replace)setListError(message)')
+ expect(s).toContain('if(appendRevision.current===revision)return')
+ expect(s).toContain('if(appendRevision.current===revision)appendRevision.current=null')
+ expect(s).toContain('scopeReady&&hasMore')
+ expect(s).toContain('load(page+1,false)')
+ expect(s).toContain('Retry loading more events')
+ expect(s).toContain('events={visibleEvents}')
+ expect(s).toContain('accessibilityState={{disabled:loadingMore,busy:loadingMore}}')
+})

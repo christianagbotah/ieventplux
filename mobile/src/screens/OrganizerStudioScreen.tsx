@@ -35,8 +35,10 @@ function Studio({navigation}:OrganizerStudioScreenProps){
   const [hasMore,setHasMore]=useState(false)
   const [orgError,setOrgError]=useState('')
   const [listError,setListError]=useState('')
+  const [pageError,setPageError]=useState('')
   const [webError,setWebError]=useState('')
   const requestRevision=useRef(0)
+  const appendRevision=useRef<number|null>(null)
   const selected=useMemo(()=>orgs.find(o=>o.orgId===orgId),[orgs,orgId])
   const canEdit=selected ? canManageNativeEvent(selected.role) : false
   const scopeReady=!!orgId&&loadedOrg===orgId&&!orgLoading&&!loading&&!listError
@@ -58,8 +60,11 @@ function Studio({navigation}:OrganizerStudioScreenProps){
   const load=useCallback(async(nextPage:number,replace:boolean)=>{
     if(!orgId)return
     const revision=replace ? ++requestRevision.current : requestRevision.current
-    if(replace)setLoading(true)
-    else setLoadingMore(true)
+    if(replace){appendRevision.current=null;setLoading(true);setLoadingMore(false);setPageError('')}
+    else {
+      if(appendRevision.current===revision)return
+      appendRevision.current=revision;setLoadingMore(true);setPageError('')
+    }
     try{
       const result=await api.organizer.events(orgId,nextPage)
       if(revision!==requestRevision.current)return
@@ -69,8 +74,18 @@ function Studio({navigation}:OrganizerStudioScreenProps){
         return [...existing,...result.items.filter(x=>!known.has(x.id))]
       })
       setLoadedOrg(orgId);setPage(nextPage);setTotal(result.total);setHasMore(result.hasMore);setListError('')
-    }catch(e){if(revision===requestRevision.current)setListError(e instanceof Error?e.message:'Unable to load organizer events.')}
-    finally{if(revision===requestRevision.current){setLoading(false);setLoadingMore(false);setRefreshing(false)}}
+    }catch(e){
+      if(revision===requestRevision.current){
+        const message=e instanceof Error?e.message:'Unable to load organizer events.'
+        if(replace)setListError(message)
+        else setPageError(message)
+      }
+    }finally{
+      if(revision===requestRevision.current){
+        if(appendRevision.current===revision)appendRevision.current=null
+        setLoading(false);setLoadingMore(false);setRefreshing(false)
+      }
+    }
   },[orgId])
   useFocusEffect(useCallback(()=>{
     if(orgId){setLoadedOrg(null);setItems([]);setTotal(0);setHasMore(false);void load(1,true)}
@@ -120,7 +135,7 @@ function Studio({navigation}:OrganizerStudioScreenProps){
         <Text style={styles.permissionNote}>These advanced tools open the secure web workspace for {selected.orgName}. You may need to sign in there.</Text>
         <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{organizerWebLinks(selected.orgId,selected.role).map(link=><Pressable key={link.key} accessibilityRole="button" accessibilityLabel={link.label+' (opens web portal)'} onPress={()=>void openWeb(link.path)} style={styles.secondaryAction}><Text style={styles.secondaryText}>{link.label} ↗</Text></Pressable>)}</View>
       </View>}
-      {selected&&canEdit&&user&&<NativeBroadcastPanel key={user.id+':'+selected.orgId} owner={user.id} orgId={selected.orgId} events={items.filter(event=>event.org.id===selected.orgId)} openWeb={()=>void openWeb('/organizer?tab=studio&orgId='+encodeURIComponent(selected.orgId))}/>}
+      {selected&&canEdit&&user&&<NativeBroadcastPanel key={user.id+':'+selected.orgId} owner={user.id} orgId={selected.orgId} events={visibleEvents} openWeb={()=>void openWeb('/organizer?tab=studio&orgId='+encodeURIComponent(selected.orgId))}/>}
       <Text style={styles.sectionLabel}>MANAGE EVENTS</Text>
       {listError?<View style={styles.alert}><Text style={styles.error} accessibilityRole="alert">{listError}</Text><Pressable accessibilityRole="button" onPress={()=>void load(1,true)} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable></View>:null}
       {loading?<ActivityIndicator color={theme.colors.primary} style={styles.loader}/>:null}
@@ -148,7 +163,10 @@ function Studio({navigation}:OrganizerStudioScreenProps){
           onPress={()=>navigation.navigate('EventDetail',{eventId:item.id})}><Text style={styles.actionSecondaryText}>Preview event</Text></Pressable>
       </View>
     </View>}
-    ListFooterComponent={scopeReady&&hasMore?<Pressable accessibilityRole="button" disabled={loadingMore} onPress={()=>void load(page+1,false)} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore?'Loading…':'Load more events'}</Text></Pressable>:null}
+    ListFooterComponent={scopeReady&&hasMore?<View style={{gap:8}}>
+      {pageError?<Text accessibilityRole="alert" style={styles.error}>{pageError}</Text>:null}
+      <Pressable accessibilityRole="button" accessibilityState={{disabled:loadingMore,busy:loadingMore}} disabled={loadingMore} onPress={()=>void load(page+1,false)} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore?'Loading…':pageError?'Retry loading more events':'Load more events'}</Text></Pressable>
+    </View>:null}
   />
 }
 /** Private projection only: no provider credentials or simulated start controls. */
