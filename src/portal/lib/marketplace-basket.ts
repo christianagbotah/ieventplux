@@ -17,3 +17,14 @@ export function canAddBasketUnit(basket:Record<string,number>,variantId:string,a
   return current<Math.min(available,20)&&counts.reduce((sum,n)=>sum+n,0)<50
     &&(current>0||counts.length<15)
 }
+
+/** Recheck the latest draft at click time; decreasing an unavailable line is always allowed. */
+export function adjustBasketUnit(basket:Record<string,number>,variantId:string,delta:-1|1,available:number,active:boolean){
+  const current=basket[variantId]??0
+  if(!Number.isSafeInteger(current)||current<=0)return basket
+  if(delta===1&&(!active||!Number.isSafeInteger(available)||!canAddBasketUnit(basket,variantId,available)))return basket
+  const next={...basket}
+  if(current+delta===0)delete next[variantId]
+  else next[variantId]=current+delta
+  return next
+}
