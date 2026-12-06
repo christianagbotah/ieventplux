@@ -486,3 +486,8 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [x] Implement private organization-scoped broadcast status panel and owner stop-request confirmation, including stale account fence for list and mutation, focus cleanup, error feedback and explicit refresh after uncertain outcomes.
 - [x] Initial native stop panel PR head bb302be passed CI and packaging. Follow-up adds scheduling with all four access policies, paid/replay metadata and bounded capacity, strict acknowledgement checks, refresh after uncertain outcomes, focus recovery, shared native status policy tests, and web/native private list account fences.
 - [ ] Run combined head CI and actual native visual/interaction acceptance. Advanced media controls remain in web studio. Provider disconnection must be independently verified. No provider activation.
+
+## Global discovery readiness — 2026-12-05
+- [x] Preserve event timezone, country, status, start date and actual ticket currencies on public discovery cards, including live homepage rows. Native cards distinguish country and city and mixed free/paid inventory; add isolated HTTP and native regression cases.
+- [ ] Verify combined CI and deploy tested candidate. Keep viewer-local discovery date windows, explicit event timezone, and currency-specific price sorting; do not imply foreign-currency settlement is available.
+- [ ] International rollout: review translated UI and RTL layouts, international account/phone validation, local accessibility and time-zone display, currency minor-unit ledger contract, country-specific payment and refund certification, privacy/legal requirements and staged regional pilots. Ghana payment certification does not authorize any other market.
