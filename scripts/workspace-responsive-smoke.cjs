@@ -66,6 +66,22 @@ async function main(){
     await page.screenshot({path:'ui-qa/workspace-'+kind+'-'+width+'.png',animations:'disabled'})
     passed++
    }
+   if(kind==='admin'){
+    let attempts=0
+    const intercept=async route=>{
+     attempts++
+     if(attempts===1)await route.fulfill({status:503,json:{error:{message:'Synthetic unavailable'}}})
+     else await route.continue()
+    }
+    await page.route('**/api/v1/admin/overview',intercept)
+    await page.reload({waitUntil:'domcontentloaded'})
+    await page.getByRole('heading',{name:'Overview unavailable',exact:true}).waitFor()
+    await page.getByRole('alert').filter({hasText:'Overview unavailable'}).getByRole('button',{name:'Retry',exact:true}).click()
+    await page.getByText(marker,{exact:true}).first().waitFor()
+    assert(attempts>=2,'Administrative retry re-requests real data')
+    await page.unroute('**/api/v1/admin/overview',intercept)
+    console.log('ADMIN_READ_RECOVERY_PASS')
+   }
    assert.deepEqual(exceptions,[],kind+' browser exceptions')
    await page.close()
   }

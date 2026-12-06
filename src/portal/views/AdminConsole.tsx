@@ -163,21 +163,29 @@ export default function AdminConsole({ route }: { route: Route }) {
 }
 
 function useAdmin<T>(path: string): [T | null, () => void, boolean] {
-  const [data, setData] = useState<T | null>(null)
-  const [initialized, setInitialized] = useState(false)
-  const load = useCallback(async () => {
-    try {
-      setData(await api.get<T>(path))
-    } catch {
-      setData(null)
-    } finally {
-      setInitialized(true)
-    }
-  }, [path])
+  const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState<{ path: string; revision: number; data: T | null } | null>(null)
+  const reload = useCallback(() => setRevision(value => value + 1), [])
   useEffect(() => {
-    void load()
-  }, [load])
-  return [data, load, !initialized]
+    const controller = new AbortController()
+    void api.get<T>(path, { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setResult({ path, revision, data })
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult({ path, revision, data: null })
+    })
+    return () => controller.abort()
+  }, [path, revision])
+  // Never display a previous filter or refresh result while a new read is pending.
+  const current = result?.path === path && result.revision === revision ? result : null
+  return [current?.data ?? null, reload, current === null]
+}
+
+function AdminReadFailure({ title, reload }: { title: string; reload: () => void }) {
+  return <div role="alert" className="rounded-xl border border-destructive/25 bg-destructive/5 p-4 sm:p-5">
+    <h2 className="text-base font-semibold">{title}</h2>
+    <p className="mt-1 text-sm text-muted-foreground">The latest records could not be loaded. Check your connection or access and try again.</p>
+    <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={reload}><RotateCw className="mr-2 size-4" aria-hidden /> Retry</Button>
+  </div>
 }
 
 function AdminLoader({ label }: { label: string }) {
@@ -208,7 +216,7 @@ function StatGrid({ stats }: { stats: { label: string; value: string; tone?: str
 }
 
 function Overview() {
-  const [data, , loading] = useAdmin<{
+  const [data, reload, loading] = useAdmin<{
     counts: Record<string, number>
     grossVolumeMinor: number
     platformRevenueMinor: number
@@ -216,7 +224,7 @@ function Overview() {
   }>('/admin/overview')
 
   if (loading) return <AdminLoader label="Loading platform overview…" />
-  if (!data) return <EmptyState title="Overview unavailable" description="You may lack the required platform role." />
+  if (!data) return <AdminReadFailure title="Overview unavailable" reload={reload} />
   return (
     <div className="space-y-5">
       <StatGrid
@@ -323,7 +331,7 @@ function Orgs() {
   }
 
   if (loading) return <AdminLoader label="Loading organizations…" />
-  if (!data) return <EmptyState title="Organizations unavailable" />
+  if (!data) return <AdminReadFailure title="Organizations unavailable" reload={reload} />
   return (
     <div className="space-y-3">
       {data.items.map((o) => {
@@ -508,7 +516,7 @@ function EventsAdmin() {
   }
 
   if (loading) return <AdminLoader label="Loading events…" />
-  if (!data) return <EmptyState title="Events unavailable" description="The event list could not be loaded." action={<Button variant="outline" onClick={reload}>Retry</Button>} />
+  if (!data) return <AdminReadFailure title="Events unavailable" reload={reload} />
   const items = data.items.filter((event) => {
     const term = query.trim().toLowerCase()
     return (status === 'ALL' || event.status === status) &&
@@ -737,7 +745,7 @@ function Payments() {
   }
 
   if (loading) return <AdminLoader label="Loading payment attempts…" />
-  if (!data) return <EmptyState title="Payments unavailable" description="Finance administrator role required." />
+  if (!data) return <AdminReadFailure title="Payments unavailable" reload={reload} />
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -804,7 +812,7 @@ function Refunds() {
   }
 
   if (loading) return <AdminLoader label="Loading refund cases…" />
-  if (!data) return <EmptyState title="Refunds unavailable" description="Finance administrator role required." />
+  if (!data) return <AdminReadFailure title="Refunds unavailable" reload={reload} />
   return (
     <div className="space-y-3">
       <Card className="rounded-2xl border-amber-500/30 bg-amber-500/5">
@@ -845,10 +853,10 @@ function Refunds() {
 }
 
 function Payouts() {
-  const [data, , loading] = useAdmin<{ items: { id: string; amountMinor: number; status: string; createdAt: string; org: { name: string }; failureReason?: string | null; providerRef?: string | null }[] }>('/admin/payouts')
+  const [data, reload, loading] = useAdmin<{ items: { id: string; amountMinor: number; status: string; createdAt: string; org: { name: string }; failureReason?: string | null; providerRef?: string | null }[] }>('/admin/payouts')
 
   if (loading) return <AdminLoader label="Loading payouts…" />
-  if (!data) return <EmptyState title="Payouts unavailable" description="Finance administrator role required." />
+  if (!data) return <AdminReadFailure title="Payouts unavailable" reload={reload} />
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
@@ -878,11 +886,12 @@ function Payouts() {
 
 function FeesPlans() {
   const { toast } = useToast()
-  const [fees, reloadFees] = useAdmin<{ items: { id: string; version: number; name: string; ticketCommissionPct: number; processingFeePct: number; smsRateMinor: number; active: boolean }[] }>('/admin/fees')
-  const [plans, reloadPlans] = useAdmin<{ items: { id: string; code: string; name: string; priceMinor: number; billingPeriodDays: number; entitlements: string }[] }>('/admin/plans')
+  const [fees, reloadFees, feesLoading] = useAdmin<{ items: { id: string; version: number; name: string; ticketCommissionPct: number; processingFeePct: number; smsRateMinor: number; active: boolean }[] }>('/admin/fees')
+  const [plans, reloadPlans, plansLoading] = useAdmin<{ items: { id: string; code: string; name: string; priceMinor: number; billingPeriodDays: number; entitlements: string }[] }>('/admin/plans')
   const [newFee, setNewFee] = useState({ name: '', commission: '5.00', processing: '1.95' })
 
   const createFee = async () => {
+    if (!fees || feesLoading) return
     try {
       await api.post('/admin/fees', {
         name: newFee.name || undefined,
@@ -902,6 +911,7 @@ function FeesPlans() {
       <Card className="rounded-2xl">
         <CardHeader className="pb-2"><CardTitle className="text-base">Fee versions (snapshot at purchase)</CardTitle></CardHeader>
         <CardContent className="space-y-3">
+          {feesLoading ? <AdminLoader label="Loading fee versions…" /> : !fees ? <AdminReadFailure title="Fee versions unavailable" reload={reloadFees} /> : fees.items.length === 0 ? <EmptyState title="No fee versions" /> : null}
           {fees?.items.map((f) => (
             <div key={f.id} className="flex items-center justify-between rounded-lg bg-secondary/50 px-3 py-2 text-sm">
               <span>v{f.version} · {f.name}</span>
@@ -915,7 +925,7 @@ function FeesPlans() {
             <Input value={newFee.name} onChange={(e) => setNewFee((f) => ({ ...f, name: e.target.value }))} placeholder="Version name" aria-label="Fee version name" />
             <Input value={newFee.commission} onChange={(e) => setNewFee((f) => ({ ...f, commission: e.target.value }))} placeholder="Commission %" inputMode="decimal" aria-label="Commission percent" />
             <Input value={newFee.processing} onChange={(e) => setNewFee((f) => ({ ...f, processing: e.target.value }))} placeholder="Processing %" inputMode="decimal" aria-label="Processing percent" />
-            <Button className="rounded-full" onClick={() => void createFee()}>Publish version</Button>
+            <Button className="rounded-full" disabled={!fees || feesLoading} onClick={() => void createFee()}>Publish version</Button>
           </div>
         </CardContent>
       </Card>
@@ -923,6 +933,7 @@ function FeesPlans() {
       <Card className="rounded-2xl">
         <CardHeader className="pb-2"><CardTitle className="text-base">Subscription plans (editable dev labels)</CardTitle></CardHeader>
         <CardContent className="space-y-2">
+          {plansLoading ? <AdminLoader label="Loading subscription plans…" /> : !plans ? <AdminReadFailure title="Subscription plans unavailable" reload={reloadPlans} /> : plans.items.length === 0 ? <EmptyState title="No subscription plans" /> : null}
           {plans?.items.map((p) => (
             <div key={p.id} className="rounded-lg bg-secondary/50 px-3 py-2 text-sm">
               <div className="flex items-center justify-between">
@@ -990,7 +1001,7 @@ function HubtelConnection() {
   }
 
   if (loading) return <AdminLoader label="Loading Hubtel connection…" />
-  if (!data) return <EmptyState title="Hubtel connection unavailable" />
+  if (!data) return <AdminReadFailure title="Hubtel connection unavailable" reload={reload} />
   const c = data.credentials
 
   return (
@@ -1063,7 +1074,7 @@ function Integrations() {
   const [data, reload, loading] = useAdmin<{ integrations: { key: string; name: string; stage: string; configured: boolean; mode: string; detail: string }[]; validation: { errors: string[]; warnings: string[] } }>('/admin/integrations')
 
   if (loading) return <AdminLoader label="Loading integration health…" />
-  if (!data) return <EmptyState title="Integration health unavailable" />
+  if (!data) return <AdminReadFailure title="Integration health unavailable" reload={reload} />
   return (
     <div className="space-y-4">
       {user?.role === 'SUPER_ADMIN' && <AdminCommunicationsConfig onSaved={reload} />}
@@ -1122,7 +1133,7 @@ function SmsLog() {
   const [data,reload,loading] = useOperationalPage<{ items: { id: string; channel: string; status: string; provider: string; purpose: string; segmentsCount?: number | null; createdAt: string; }[]; mode: string;page:number;hasMore:boolean }>('/admin/sms',page)
 
   if (loading) return <AdminLoader label="Loading SMS log…" />
-  if (!data) return <Button variant="outline" onClick={reload}>Retry message log</Button>
+  if (!data) return <AdminReadFailure title="Message log unavailable" reload={reload} />
   return (
     <div className="space-y-3">
       <Badge variant={data.mode === 'real' ? 'default' : 'secondary'}>
@@ -1165,7 +1176,7 @@ function AuditLog() {
   const [data,reload,loading] = useOperationalPage<{ items: { id: string; actorLabel: string; action: string; entityType: string; entityId: string; createdAt: string }[];page:number;hasMore:boolean }>('/admin/audit',page)
 
   if (loading) return <AdminLoader label="Loading audit trail…" />
-  if (!data) return <Button variant="outline" onClick={reload}>Retry audit log</Button>
+  if (!data) return <AdminReadFailure title="Audit log unavailable" reload={reload} />
   return (
     <div className="space-y-1.5">
       <p className="text-sm text-muted-foreground">Read-only audit summary. Raw evidence and private request details are excluded.</p>
@@ -1258,7 +1269,7 @@ function Ops() {
   }
 
   if (loading) return <AdminLoader label="Loading ops history…" />
-  if (!data) return <EmptyState title="Ops unavailable" description="Super administrator role required." />
+  if (!data) return <AdminReadFailure title="Ops unavailable" reload={reload} />
 
   const openAlerts = data.alerts.filter((a) => a.status === 'OPEN')
   const kb = (raw: string) => `${(Number(raw) / 1024).toFixed(1)} KB`
@@ -1424,7 +1435,7 @@ function Taxonomy() {
   }
 
   if (loading) return <AdminLoader label="Loading categories…" />
-  if (!data) return <EmptyState title="Taxonomy unavailable" description="Super administrator role required." />
+  if (!data) return <AdminReadFailure title="Taxonomy unavailable" reload={reload} />
 
   const activeCount = data.items.filter((c) => c.active).length
   return (
