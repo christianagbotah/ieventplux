@@ -8,7 +8,11 @@ test('reels keeps media controls separate and offers large text reflow',()=>{
 test('studio metrics distinguish totals from loaded event status counts',()=>{
  const s=read('../screens/OrganizerStudioScreen.tsx')
  expect(s).toContain('total.toLocaleString')
- expect(s).toContain('items.filter(x=>x.status===metric.status).length')
+ expect(s).toContain('items.filter(x=>x.org.id===orgId&&x.status===metric.status).length')
+ expect(s).toContain('loadedOrg===orgId')
+ expect(s).toContain('data={visibleEvents}')
+ expect(s).toContain('requestRevision.current++;setLoadedOrg(null);setOrgId')
+ expect(s).toContain('visibleEvents.length} of {total}')
  expect(s).toContain('Status counts reflect loaded events only')
  expect(s).toContain('loading||listError')
  expect(s).toContain('selected&&canEdit&&user')
