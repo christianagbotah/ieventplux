@@ -293,10 +293,10 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
                 onPress={()=>setQuickFilter(item.key,item.value)}>
                 <Text style={[styles.quickText,advanced[item.key]===item.value && styles.quickTextSelected]}>{item.label}</Text>
               </Pressable>)}
-            {[...state.home.categories].map((option) => (
+            {state.home.categories.map((option) => (
               <Pressable
                 key={option.slug}
-                onPress={() => {setBrowseAll(false);setCategory(option.slug)listRef.current?.scrollToOffset({offset:0,animated:false})}}
+                onPress={() => {setBrowseAll(false);setCategory(previous=>previous===option.slug?'all':option.slug);listRef.current?.scrollToOffset({offset:0,animated:false})}}
                 style={[styles.categoryPill, (category===option.slug) && styles.categoryPillSelected]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: (category===option.slug) }}
