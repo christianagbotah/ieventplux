@@ -5,6 +5,8 @@ import { theme } from '../theme'
 export function AppBrand({ inverted = false,compact=false }: { inverted?: boolean;compact?:boolean }) {
   return <View style={styles.row} accessibilityLabel="iEventPlux">
     {!compact&&<View style={styles.icon}>
+      {/* Expo resolves bundled raster assets through a static require. */}
+      {/* eslint-disable-next-line @typescript-eslint/no-require-imports */}
       <Image source={require('../../assets/brand/logo.png')} style={styles.mark} resizeMode="contain" accessibilityIgnoresInvertColors/>
     </View>}
     <Text numberOfLines={1} style={[styles.word,compact&&{fontSize:15}, inverted && styles.inverted]}>iEvent<Text style={[styles.accent, inverted && styles.invertedAccent]}>Plux</Text></Text>
