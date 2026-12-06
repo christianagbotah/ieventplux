@@ -1,0 +1,12 @@
+# Project-only operational retention log; never rotate database or audit evidence.
+/var/log/ieventplux-runtime-retention.log {
+    daily
+    maxsize 10M
+    rotate 14
+    missingok
+    notifempty
+    compress
+    delaycompress
+    create 0600 root root
+    su root root
+}
