@@ -4,7 +4,7 @@ import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../lib/ticket-artwork'
 const read=(p:string)=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
 test('native teasers reserve title height and pin price row',()=>{
  const s=read('screens/DiscoverScreen.tsx')
- for(const v of ['Math.ceil(36*scale)','ellipsizeMode="tail"','height:86+36+Math.ceil(94*scale)', "marginTop:'auto'"])expect(s).toContain(v)
+ for(const v of ['Math.ceil(36*scale)','ellipsizeMode="tail"','height:104+36+Math.ceil(94*scale)', "marginTop:'auto'"])expect(s).toContain(v)
 })
 test('ticket preserves exact credential, uses high correction and optional local artwork',()=>{
  const s=read('screens/MyTicketsScreen.tsx')

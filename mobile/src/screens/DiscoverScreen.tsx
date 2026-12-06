@@ -37,7 +37,7 @@ import {
   type DiscoveryHome,
 } from '../api/client'
 import { theme } from '../theme'
-import { SectionHeading, LabelPill, TileGlyph, mobileDesign } from '../ui/PremiumUI'
+import { SectionHeading, LabelPill, TileGlyph, PremiumBackdrop, mobileDesign } from '../ui/PremiumUI'
 import { useSession } from '../store/session'
 import {DiscoveryArtwork} from '../components/DiscoveryArtwork'
 import {DiscoverActivity,useDiscoverActivity} from '../components/DiscoverActivity'
@@ -318,6 +318,15 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
       keyExtractor={(item) => item.id}
       ListHeaderComponent={
         <View>
+          {!filtered?<View style={styles.discoveryWelcome}>
+            <PremiumBackdrop mode="midnight"/>
+            <View style={styles.welcomeCopy}>
+              <Text style={styles.welcomeKicker}>DISCOVER · CONNECT · EXPERIENCE</Text>
+              <Text accessibilityRole="header" style={styles.welcomeTitle}>Find your next experience</Text>
+              <Text style={styles.welcomeSubtitle}>Events, people and opportunities — all in one place.</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Explore all events" onPress={()=>browse()} style={({pressed})=>[styles.welcomeAction,pressed&&styles.cardPressed]}><Text style={styles.welcomeActionText}>Explore events  ›</Text></Pressable>
+          </View>:null}
           {!filtered&&slideCount>0?<View style={styles.heroBlock}>
             <View style={styles.heroMedia}>
              {playingVideo&&videoClip?<><VerifiedReelMedia clip={videoClip} active={focused&&appActive&&heroVisible&&heroPlaying&&!reducedMotion}/><Pressable style={styles.heroCaption} accessibilityRole="button" onPress={()=>navigation.navigate('EventDetail',{eventId:videoClip.event.id})}><Text style={styles.heroTag}>CREATOR VIDEO</Text><Text numberOfLines={2} style={styles.heroOverlayTitle}>{videoClip.event.title}</Text><Text style={styles.heroCta}>Explore event ›</Text></Pressable></>:featured?<Pressable style={StyleSheet.absoluteFillObject} accessibilityRole="button" accessibilityLabel={'Open featured event: '+featured.title} onPress={()=>navigation.navigate('EventDetail',{eventId:featured.id})}><DiscoveryArtwork uri={featured.coverImageUrl} title={featured.title} style={StyleSheet.absoluteFillObject}/><View style={styles.heroCaption}><Text style={styles.heroTag}>FEATURED EVENT · {formatDate(featured.startsAt)}</Text><Text numberOfLines={2} style={styles.heroOverlayTitle}>{featured.title}</Text><Text style={styles.heroCta}>View event & tickets ›</Text></View></Pressable>:null}
@@ -326,14 +335,6 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
           </View>:null}
           {!filtered&&liveNow.length>0?<View style={styles.liveSection}><SectionHeading title="Live now" action="Watch live" onAction={()=>navigation.navigate('LiveHub')}/><ScrollView horizontal showsHorizontalScrollIndicator={false}>{liveNow.slice(0,8).map(item=><LiveNowCard key={item.id} event={item} onPress={()=>{const live=item.broadcasts.find(b=>b.status==='LIVE');if(live)navigation.navigate('Broadcast',{broadcastId:live.id})}}/>)}</ScrollView></View>:null}
           {!filtered&&state.home.upcoming.length>0?<View style={styles.sectionBlock}><SectionHeading title="Coming up" action="See all" onAction={()=>browse()}/><EventPreviewSection events={state.home.upcoming.slice(0,8)} onOpen={item=>navigation.navigate('EventDetail',{eventId:item.id})}/></View>:null}
-          {!filtered?<DiscoverActivity navigation={navigation} {...activity}/>:null}
-          {!filtered?<View style={styles.sectionBlock}><SectionHeading title="Make the most of your plans"/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickFilters}>
-            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventCompare')}><Text style={styles.quickText}>Compare events</Text></Pressable>
-            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventRecommendations')}><Text style={styles.quickText}>Event picks</Text></Pressable>
-            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventPlanner')}><Text style={styles.quickText}>Plan events</Text></Pressable>
-            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('Concierge')}><Text style={styles.quickText}>Ask concierge</Text></Pressable>
-          </ScrollView></View>:null}
-          {!filtered&&(state.home.sponsored??[]).some(row=>row.sponsored)?<View style={styles.sectionBlock}><SectionHeading title="Sponsored events"/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teaserRail}>{(state.home.sponsored??[]).filter(row=>row.sponsored).slice(0,6).map(row=><View key={row.campaignId} style={{gap:4}}><LabelPill label="Sponsored" tone="cream"/><FeaturedEventCard event={row.event} onPress={()=>navigation.navigate('EventDetail',{eventId:row.event.id})}/></View>)}</ScrollView></View>:null}
           {!filtered ? <View style={styles.shortcutSection}>
             <SectionHeading title="Explore iEventPlux" />
             <View style={styles.shortcutGrid}>
@@ -348,11 +349,19 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
                 {title:'Jobs',detail:'Browse reviewed vacancies',kind:'organizer',run:()=>navigation.navigate('Jobs')},
               ] as const).map(item => <Pressable key={item.title} accessibilityRole="button" accessibilityLabel={item.title} accessibilityHint={item.detail}
                 onPress={item.run} style={({pressed})=>[styles.shortcutCard,singleColumn&&styles.shortcutFull,pressed&&styles.cardPressed]}>
-                <TileGlyph kind={item.kind} size={32}/><Text style={styles.shortcutTitle}>{item.title}</Text>
+                <TileGlyph kind={item.kind} size={36}/><View style={styles.shortcutCopy}><Text style={styles.shortcutTitle}>{item.title}</Text><Text style={styles.shortcutDetail} numberOfLines={2}>{item.detail}</Text></View>
               </Pressable>)}
             </View>
             <View style={styles.storeShortcutRow}><Pressable accessibilityRole="button" onPress={()=>navigation.navigate(status === 'authenticated' ? 'OrganizerStudio' : 'Login')} style={styles.storeShortcut}><Text style={styles.storeShortcutText}>Host an event ›</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>status==='authenticated'?navigation.navigate('SellerStudio'):navigation.navigate('Login',{returnTo:'SellerStudio'})} style={styles.storeShortcut}><Text style={styles.storeShortcutText}>My stores ›</Text></Pressable></View>
           </View> : null}
+          {!filtered?<DiscoverActivity navigation={navigation} {...activity}/>:null}
+          {!filtered?<View style={styles.sectionBlock}><SectionHeading title="Make the most of your plans"/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickFilters}>
+            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventCompare')}><Text style={styles.quickText}>Compare events</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventRecommendations')}><Text style={styles.quickText}>Event picks</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventPlanner')}><Text style={styles.quickText}>Plan events</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('Concierge')}><Text style={styles.quickText}>Ask concierge</Text></Pressable>
+          </ScrollView></View>:null}
+          {!filtered&&(state.home.sponsored??[]).some(row=>row.sponsored)?<View style={styles.sectionBlock}><SectionHeading title="Sponsored events"/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teaserRail}>{(state.home.sponsored??[]).filter(row=>row.sponsored).slice(0,6).map(row=><View key={row.campaignId} style={{gap:4}}><LabelPill label="Sponsored" tone="cream"/><FeaturedEventCard event={row.event} onPress={()=>navigation.navigate('EventDetail',{eventId:row.event.id})}/></View>)}</ScrollView></View>:null}
           {filtered ? <View style={styles.activeFilterBanner}>
             <Text style={styles.activeFilterLabel}>{activeCount?activeCount+' active filters':'All events worldwide'}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Clear all event filters" onPress={resetFilters}><Text style={styles.clearFilterLabel}>Clear all</Text></Pressable>
@@ -418,7 +427,7 @@ function EventPreviewSection({events,onOpen}:{events:DiscoveryEventCard[];onOpen
 function FeaturedEventCard({ event, onPress }: { event: DiscoveryEventCard; onPress: () => void }) {
  const styles=useAdaptiveStyles(baseStyles)
  const {fontScale}=useWindowDimensions(),scale=Math.max(1,fontScale)
-  return <Pressable style={({pressed}) => [styles.featuredCard,{height:86+36+Math.ceil(94*scale)}, pressed && styles.cardPressed]}
+  return <Pressable style={({pressed}) => [styles.featuredCard,{height:104+36+Math.ceil(94*scale)}, pressed && styles.cardPressed]}
     onPress={onPress} accessibilityRole="button" accessibilityLabel={'View featured event ' + event.title}>
     <DiscoveryArtwork uri={event.coverImageUrl} title={event.title} style={styles.featuredImage}/>
     <View style={styles.featuredBody}>
@@ -486,6 +495,12 @@ function EventRow({ event, onPress,featured=false }: { event: DiscoveryEventCard
 const baseStyles=StyleSheet.create({
   searchBar:{flexDirection:'row',alignItems:'center',gap:7,marginBottom:5},
   stickyControls:{backgroundColor:theme.colors.bg,paddingHorizontal:12,paddingTop:6,paddingBottom:4,borderBottomWidth:1,borderColor:theme.colors.border,zIndex:2},
+  discoveryWelcome:{position:'relative',overflow:'hidden',borderRadius:20,backgroundColor:mobileDesign.forestDeep,padding:14,marginBottom:12,gap:10},
+  welcomeCopy:{gap:4},welcomeKicker:{color:'#b7f5e9',fontSize:10,lineHeight:15,fontWeight:'700',letterSpacing:.9},
+  welcomeTitle:{color:'#fff',fontSize:25,lineHeight:30,fontWeight:'800',letterSpacing:-.65},
+  welcomeSubtitle:{color:'#e3f2ec',fontSize:13,lineHeight:19},
+  welcomeAction:{alignSelf:'flex-start',minHeight:44,justifyContent:'center',paddingHorizontal:14,borderRadius:12,backgroundColor:'#c6f6dd'},
+  welcomeActionText:{color:'#073e3b',fontSize:13,fontWeight:'800'},
   heroBlock:{marginBottom:10},heroMedia:{height:180,borderRadius:18,overflow:'hidden',backgroundColor:mobileDesign.forest},
   heroCaption:{position:'absolute',bottom:0,left:0,right:0,backgroundColor:'rgba(11,21,27,.82)',padding:12,gap:3},
   heroTag:{fontSize:11,fontWeight:'700',color:'#b7f5e9'},heroOverlayTitle:{fontSize:19,lineHeight:24,fontWeight:'800',color:'#fff'},heroCta:{fontSize:13,fontWeight:'700',color:'#b7f5e9'},
@@ -530,7 +545,8 @@ const baseStyles=StyleSheet.create({
   heroFeatureSymbol:{height:43,width:43,overflow:'hidden',backgroundColor:'#ffffff18',borderRadius:10,textAlign:'center',textAlignVertical:'center',color:'#d5f3e5',fontSize:23},
   shortcutSection:{marginBottom:12},
   shortcutGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10},
-  shortcutCard:{width:'48.5%',backgroundColor:mobileDesign.white,borderRadius:12,padding:8,gap:7,minHeight:48,flexDirection:'row',alignItems:'center'},
+  shortcutCard:{width:'48.5%',backgroundColor:mobileDesign.white,borderRadius:16,borderWidth:1,borderColor:mobileDesign.border,padding:10,gap:8,minHeight:68,flexDirection:'row',alignItems:'center'},
+  shortcutCopy:{flex:1,minWidth:0,gap:2},
   shortcutFull:{width:'100%'},
   shortcutTitle:{fontSize:15,lineHeight:20,fontWeight:'700',color:mobileDesign.ink},
   shortcutDetail:{fontSize:12,lineHeight:17,color:mobileDesign.inkMuted},
@@ -572,8 +588,8 @@ const baseStyles=StyleSheet.create({
   sectionTitle: { color: theme.colors.text, fontSize: 18, fontWeight: '700', letterSpacing: -0.25 },
   sectionCount: { color: theme.colors.textMuted, fontSize: 12, fontWeight: '600' },
   livePill: { color: theme.colors.danger, fontWeight: '800', fontSize: 12 },
-  featuredCard: { width:148,borderRadius: 14, backgroundColor: '#fff', borderWidth:1,borderColor:theme.colors.border, overflow: 'hidden' },
-  featuredImage: { width: '100%',height:86 },
+  featuredCard: { width:156,borderRadius: 18, backgroundColor: '#fff', borderWidth:1,borderColor:theme.colors.border, overflow: 'hidden' },
+  featuredImage: { width: '100%',height:104 },
   featuredTint: { position:'absolute',left:0,right:0,top:0,bottom:0,backgroundColor:'rgba(3,20,29,.56)' },
   featuredChip:{position:'absolute',top:14,left:14,backgroundColor:'#101b25bf',borderRadius:18,paddingHorizontal:12,paddingVertical:8,borderWidth:1,borderColor:'#ffffff55'},
   featuredBody: {padding:8,flex:1,minHeight:0},
