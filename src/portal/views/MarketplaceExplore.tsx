@@ -55,7 +55,7 @@ export default function MarketplaceExplore() {
   }
   return <div className="min-h-[68dvh] px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
     <section aria-label="Marketplace introduction" className="ievx-marketplace-toolbar mx-auto max-w-6xl rounded-xl border bg-card">
-      <h1 className="text-lg font-bold tracking-tight sm:text-2xl">Shop local businesses</h1>
+      <div className="flex items-center justify-between gap-3"><div className="min-w-0"><h1 className="text-lg font-bold tracking-tight sm:text-2xl">Marketplace</h1><p className="hidden text-sm text-muted-foreground sm:block">Discover independent stores and products.</p></div><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary" aria-hidden><ShoppingBag className="size-5"/></span></div>
       <form className="ievx-marketplace-search" onSubmit={e=>e.preventDefault()}>
         <div className="relative min-w-0"><Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
           <Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={90} placeholder="Find stores…" aria-label="Search stores" className="h-11 pl-8 pr-9"/>
@@ -79,10 +79,10 @@ export default function MarketplaceExplore() {
       <SubmissionFeedback message={error} attempt={attempt} bringIntoView={attempt>0}/>
       {loading?<div className="mt-3 grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy>{Array.from({length:6},(_,i)=><div key={i} className="h-60 animate-pulse rounded-2xl bg-muted" />)}</div>:
         stores.length?<div className="mt-3 grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {stores.map(store=><Card key={store.id} className="group flex flex-col cursor-pointer overflow-hidden rounded-2xl border-border/70 transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl" onClick={()=>navigate('/shop/'+store.slug)} role="link" tabIndex={0} aria-label={'Open '+store.name+' storefront'} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();navigate('/shop/'+store.slug)}}}>
-            <div className="relative flex h-24 sm:h-32 items-center justify-center overflow-hidden bg-gradient-to-br from-emerald-900 to-slate-900">
+          {stores.map(store=><Card key={store.id} className="group flex flex-col cursor-pointer gap-0 py-0 overflow-hidden rounded-2xl border-border/70 shadow-none transition-colors hover:border-primary/40" onClick={()=>navigate('/shop/'+store.slug)} role="link" tabIndex={0} aria-label={'Open '+store.name+' storefront'} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();navigate('/shop/'+store.slug)}}}>
+            <div className="relative flex h-24 sm:h-32 items-end justify-start overflow-hidden bg-gradient-to-br from-emerald-900 to-slate-900 p-2.5">
               {store.coverUrl&&<img src={store.coverUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-65"/>}
-              {store.logoUrl?<img src={store.logoUrl} alt="" loading="lazy" className="relative z-10 size-16 rounded-xl border-2 border-white bg-white object-contain shadow"/>:<Store className="relative z-10 size-11 text-emerald-200"/>}
+              {store.logoUrl?<img src={store.logoUrl} alt="" loading="lazy" className="relative z-10 size-10 rounded-lg border-2 border-white bg-white object-contain shadow"/>:<Store className="relative z-10 size-9 text-emerald-200"/>}
             </div>
             <CardContent className="flex flex-1 flex-col gap-1.5 p-3">
               <div className="flex items-start justify-between gap-3">
@@ -90,7 +90,7 @@ export default function MarketplaceExplore() {
                 <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1"/>
               </div>
               <p className="ievx-grid-two-line line-clamp-2 text-sm text-muted-foreground">{store.tagline||" "}</p>
-              <div className="flex min-h-12 flex-wrap content-start gap-2">
+              <div className="flex min-h-10 flex-wrap content-start gap-1">
                 <Badge variant="outline" className="max-w-full whitespace-normal break-words text-left">{store.category}</Badge>
                 {store.verificationState==='VERIFIED'&&<Badge variant="secondary" className="gap-1"><BadgeCheck className="size-3"/>Verified seller</Badge>}
               </div>
