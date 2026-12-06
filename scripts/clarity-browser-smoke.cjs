@@ -322,6 +322,10 @@ async function main(){
     assert(await page.evaluate(()=>location.hash.slice(1))==='/'+route,'Unexpected route redirect '+route)
     await page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark,theme==='dark')
     await verifyShell(page,width,route)
+    if(theme==='dark'){
+     const colors=await page.evaluate(()=>{const root=getComputedStyle(document.documentElement);return ['--background','--card','--primary','--foreground'].map(name=>root.getPropertyValue(name).trim().toLowerCase())})
+     assert.deepEqual(colors,['#0b151b','#13242b','#54e3ce','#f2f7f8'],'Premium theme tokens '+route+' '+width)
+    }
     // Capture the actual page and accessibility tree for later human review.
     const evidence=path.join(output,'route-'+route.replace(/[^a-z]/g,'-')+'-'+width+'-'+theme)
     await page.screenshot({path:evidence+'.png',fullPage:true,animations:'disabled'})
