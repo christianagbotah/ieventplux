@@ -285,7 +285,7 @@ export default function AppPortal() {
   const activeNav = (path: string) => (path === '/' ? ['', 'search'].includes(route.segments[0]) : route.segments[0] === path.slice(1))
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className={`flex min-h-screen flex-col bg-background text-foreground ${workspaceMode ? "md:h-dvh md:min-h-0 md:overflow-hidden" : ""}`}>
       {/* Effects Studio catalog — globally available efx-* classes for every view. */}
       <EffectsRuntime />
       {user&&<IncomingCallInvitation key={user.id} userId={user.id} visible={!immersiveMode} currentThread={route.segments[0]==='messages'?route.segments[1]:undefined}/>}
@@ -298,7 +298,7 @@ export default function AppPortal() {
         Skip to content
       </button>
 
-      <header className="ievx-application-bar sticky top-0 z-30">
+      <header className="ievx-application-bar sticky top-0 z-30 shrink-0">
         <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-3 sm:px-5 lg:px-7">
           <button type="button" className="flex shrink-0 items-center gap-2 ievx-press" onClick={() => navigate('/')} aria-label="iEventPlux home">
             <span className="ievx-brand-mark flex h-8 w-8 items-center justify-center rounded-lg" aria-hidden="true">
@@ -468,7 +468,7 @@ export default function AppPortal() {
         <ConnectionStatus />
       </header>
 
-      <main id="main" tabIndex={-1} ref={viewRef} className={`min-w-0 flex-1 outline-none ${workspaceMode ? 'ievx-workspace pb-6 md:h-[calc(100dvh-3.5rem)] md:min-h-0 md:flex-none md:overflow-hidden md:pb-0' : 'ievx-public pb-24 lg:pb-10'}`}>
+      <main id="main" tabIndex={-1} ref={viewRef} className={`min-w-0 flex-1 outline-none ${workspaceMode ? 'ievx-workspace pb-6 md:min-h-0 md:flex-1 md:overflow-hidden md:pb-0' : 'ievx-public pb-24 lg:pb-10'}`}>
         {user && !user.emailVerifiedAt && route.path !== '/verify-email' && !workspaceMode && !immersiveMode && <div className="mx-auto flex max-w-[1152px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 text-sm sm:px-6" role="status"><span className="text-muted-foreground">Your email is not verified.</span><a href="#/verify-email" className="inline-flex min-h-10 items-center font-semibold text-primary underline underline-offset-4">Verify email</a></div>}
         <Suspense fallback={<ViewFallback />}>
           <div key={route.path} className={`ievx-view-enter ${workspaceMode ? 'md:h-full' : immersiveMode ? '' : 'ievx-page-shell'}`}>{view}</div>
