@@ -1,0 +1,21 @@
+/* Preserve readable navigation and search at enlarged desktop text sizes.
+ * Let the navigation wrap, not the entire page. The header grows only as
+ * needed, and its ordinary minimum height remains unchanged. */
+@media (min-width: 1024px) {
+  header.ievx-application-bar > div:first-child {
+    height: auto;
+    min-height: 3.5rem;
+    padding-block: .25rem;
+  }
+  header.ievx-application-bar nav[aria-label="Primary"] {
+    min-width: 0;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+  }
+  header.ievx-application-bar > div:first-child > form {
+    min-width: 10rem;
+  }
+  header.ievx-application-bar > div:first-child > form input {
+    min-width: 0;
+  }
+}
