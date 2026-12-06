@@ -140,6 +140,34 @@ async function main(){
   await geography.close()
   }
   console.log('DISCOVERY_COUNTRY_SELECTION_PASS')
+  // First-time discovery must expose the most useful choices without opening a modal.
+  for(const width of [320,390,1440]){
+   const entry=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'})
+   await entry.goto(base+'/#/',{waitUntil:'domcontentloaded'})
+   const rail=entry.getByRole('navigation',{name:'Explore events',exact:true})
+   const home=rail.getByRole('button',{name:'For you',exact:true})
+   const all=rail.getByRole('button',{name:'All events',exact:true})
+   const free=rail.getByRole('button',{name:'Free',exact:true})
+   await home.waitFor()
+   assert.equal(await home.getAttribute('aria-pressed'),'true')
+   const first=await rail.getByRole('button').allTextContents()
+   assert.deepEqual(first.slice(0,6),['For you','All events','Today','This weekend','Free','Join online'])
+   await all.click()
+   await entry.getByRole('region',{name:'Search results',exact:true}).waitFor()
+   assert.equal(await all.getAttribute('aria-pressed'),'true')
+   await free.click()
+   await entry.getByRole('button',{name:'Remove filter: Free entry',exact:true}).waitFor()
+   assert.equal(await free.getAttribute('aria-pressed'),'true')
+   await home.click()
+   await entry.getByRole('region',{name:'Discover events worldwide',exact:true}).waitFor()
+   assert.equal(await home.getAttribute('aria-pressed'),'true')
+   assert.equal(await free.getAttribute('aria-pressed'),'false')
+   assert(await entry.evaluate(()=>document.documentElement.scrollWidth-innerWidth<=2),'Discovery rail overflow '+width)
+   await entry.screenshot({path:path.join(output,'discovery-first-'+width+'.png'),animations:'disabled'})
+   await entry.close()
+  }
+  console.log('DISCOVERY_FIRST_NAVIGATION_PASS')
+
   // Exercise actual shopper controls with a deterministic catalogue fixture.
   const shopper=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
   const shopSlug='ci-cart-fixture'
