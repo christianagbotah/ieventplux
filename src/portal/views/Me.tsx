@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Ticket, ShoppingBag, Heart, Bell, UserRound, Share2, Check, RefreshCw, Loader2, Sparkles, CalendarPlus } from 'lucide-react'
+import { Ticket, ShoppingBag, Heart, Bell, UserRound, Share2, Check, RefreshCw, Loader2, Sparkles, CalendarPlus, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -355,25 +355,19 @@ function AccountView({ route }: { route: Route }) {
 
   return (
     <div className="mx-auto max-w-5xl px-3 py-3 sm:px-5 sm:py-5">
-      {/* Two-column mobile identity header. Keep email and actions on their own
-          full-width rows instead of squeezing the name into a sliver. */}
-      {user.bannerUrl?<img src={user.bannerUrl} alt="Your profile banner" className="mb-2 h-24 w-full rounded-xl object-cover sm:h-36"/>:null}
-      <header className="mb-3 grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:mb-4 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:gap-x-4">
-        {user.avatarUrl?<img src={user.avatarUrl} alt="Your profile picture" className="size-14 rounded-2xl object-cover sm:size-16"/>:<span className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-lg font-extrabold text-primary sm:size-16" aria-hidden="true">{initials(user.displayName)}</span>}
-        <h1 className="min-w-0 text-xl font-extrabold leading-tight tracking-tight [overflow-wrap:break-word] sm:text-2xl">{user.displayName}</h1>
-        <div className="col-span-2 min-w-0 space-y-0.5 sm:col-span-1 sm:col-start-2 sm:row-start-2">
-          <p className="text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{user.email}</p>
-          {user.emailVerifiedAt ? <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">✓ Email verified</p> : <a href="#/verify-email" className="inline-flex min-h-10 items-center text-sm font-semibold text-primary underline underline-offset-4">Verify email address</a>}
-          {(user.city || memberships.length > 0) && <p className="text-xs leading-relaxed text-muted-foreground">{[user.city, memberships.length > 0 ? `Organizer (${memberships.length})` : null].filter(Boolean).join(' · ')}</p>}
+      <header className="relative isolate mb-3 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#102b34] via-[#0b2028] to-[#33232e] p-3 text-white sm:p-5" aria-label="Account profile">
+        {user.bannerUrl?<img src={user.bannerUrl} alt="Your profile banner" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-25"/>:null}
+        <div className="flex min-w-0 items-center gap-3">
+          {user.avatarUrl?<img src={user.avatarUrl} alt="Your profile picture" className="size-14 shrink-0 rounded-2xl border-2 border-white/60 object-cover sm:size-16"/>:<span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-[#d6f9e9] text-lg font-extrabold text-[#06594f] sm:size-16" aria-hidden="true">{initials(user.displayName)}</span>}
+          <div className="min-w-0 flex-1"><h1 className="min-w-0 text-xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-2xl">{user.displayName}</h1><p className="mt-1 text-xs text-[#dfedea] [overflow-wrap:anywhere] sm:text-sm">{user.email}</p></div>
+          <button type="button" className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/20" aria-label="Edit profile and branding" onClick={()=>{setTab('profile');navigate('/me?tab=profile',{replace:true})}}><Pencil className="size-4" aria-hidden/></button>
         </div>
-        {memberships.length > 0 ? (
-          <Button variant="outline" className="col-span-2 min-h-11 w-full justify-center rounded-xl sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:w-auto sm:rounded-full" onClick={() => navigate('/organizer')}>Organizer workspace</Button>
-        ) : (
-          <Button className="col-span-2 min-h-11 w-full justify-center rounded-xl sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:w-auto sm:rounded-full" onClick={() => navigate('/create-org')}>
-            <Sparkles className="mr-1.5 size-4" aria-hidden /> Start organizing
-          </Button>
-        )}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/20 pt-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[#dfedea]"><span className="rounded-lg bg-white/15 px-2 py-1 font-bold text-white">{memberships.length}</span><span>{memberships.length===1?'Organization':'Organizations'}</span>{user.city&&<span>· {user.city}</span>}</div>
+          {user.emailVerifiedAt?<span className="ml-auto rounded-lg border border-emerald-300/30 bg-emerald-950/80 px-2 py-1 text-xs font-semibold text-emerald-200">✓ Email verified</span>:<a href="#/verify-email" className="ml-auto inline-flex min-h-11 items-center text-xs font-semibold text-amber-200">Verify email address ›</a>}
+        </div>
       </header>
+      <div className="mb-2 flex flex-wrap gap-2">{memberships.length>0?<Button variant="outline" className="min-h-11 rounded-xl" onClick={()=>navigate('/organizer')}>Organizer workspace</Button>:<Button className="min-h-11 rounded-xl" onClick={()=>navigate('/create-org')}><Sparkles className="size-4" aria-hidden/>Start organizing</Button>}</div>
       <div className="mb-2"><Button variant="ghost" size="sm" className="min-h-11" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="mr-2 size-4"/>My purchase requests</Button></div>
 
       <Tabs value={tab} onValueChange={(next) => {
