@@ -1,5 +1,7 @@
 import {useAdaptiveStyles,useAppearance} from '../ui/AppearanceProvider'
-import {ScrollView,Text,View,StyleSheet,Pressable} from 'react-native'
+import {ScrollView,Text,View,StyleSheet,Pressable,Platform} from 'react-native'
+import Constants from 'expo-constants'
+import {installedBuildIdentity} from '../lib/installed-build-identity'
 import type {NativeStackScreenProps} from '@react-navigation/native-stack'
 import type {RootStackParamList} from '../navigation'
 import {useSession} from '../store/session'
@@ -13,6 +15,7 @@ export default function AccountSettingsScreen({navigation}:Props){
  const styles=useAdaptiveStyles(baseStyles)
  const {status,user}=useSession()
  const {preference,ready,setPreference}=useAppearance()
+ const build=installedBuildIdentity(Constants.expoConfig?.version,Platform.OS==='android'?Constants.expoConfig?.extra?.androidBuildRevision:null)
 
  return <ScrollView key={user?.id??'guest'} style={styles.screen} contentContainerStyle={styles.content}>
   <View style={styles.intro}><TileGlyph kind="settings" size={32}/><View style={{flex:1}}><Text style={styles.title}>Your settings</Text><Text style={styles.copy}>Profile, security and preferences.</Text></View></View>
@@ -30,6 +33,10 @@ export default function AccountSettingsScreen({navigation}:Props){
   <PushSettings key={user.id} userId={user.id}/>
   <PushDeviceManager key={'devices:'+user.id} userId={user.id}/>
   <PremiumButton label="Open notification inbox" secondary onPress={()=>navigation.navigate('Notifications')}/></>:<PremiumButton label="Sign in to manage account and devices" onPress={()=>navigation.navigate('Login',{returnTo:'AccountSettings'})}/>}
+  <SectionHeading title="About iEventPlux"/>
+  <View style={styles.card}>
+   <View style={styles.row}><TileGlyph kind="settings" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Installed app</Text><Text selectable style={styles.copy}>{build}</Text><Text style={styles.copy}>Use this build identifier when reporting an interface or installation issue.</Text></View></View>
+  </View>
  </ScrollView>
 }
 const baseStyles=StyleSheet.create({

@@ -40,7 +40,7 @@ export function AppTabBar({ active, onSelect, dark=false }: { active: MainTabRou
       return <Pressable key={tab.route} accessibilityRole="tab" accessibilityLabel={tab.label}
         accessibilityState={{ selected }} onPress={() => onSelect(tab.route)}
         style={({ pressed }) => [styles.tab, expanded&&styles.tabExpanded, pressed && styles.pressed]}>
-        <View style={[styles.iconBox, selected && styles.selectedIcon,tab.route==='CreateHub'&&styles.createIcon]}>
+        <View style={[styles.iconBox, selected && styles.selectedIcon,selected&&dark&&{backgroundColor:darkSurface.soft},tab.route==='CreateHub'&&styles.createIcon]}>
           <TabIcon name={tab.icon} selected={selected} dark={dark}/>
         </View>
         <Text allowFontScaling numberOfLines={expanded?2:1} adjustsFontSizeToFit={!expanded} minimumFontScale={0.85} style={[styles.label, selected && styles.selectedLabel,dark&&{color:selected?darkSurface.accent:darkSurface.muted}]}>{tab.label}</Text>
@@ -61,8 +61,8 @@ const styles = StyleSheet.create({
   tabExpanded:{flex:0,width:'33.333%'},
   tab:{flex:1,minWidth:0,minHeight:48,alignItems:'center',justifyContent:'center',gap:2,paddingHorizontal:1},
   iconBox:{height:25,minWidth:32,alignItems:'center',justifyContent:'center',borderRadius:14},
-  selectedIcon:{backgroundColor:'transparent'},
-  createIcon:{backgroundColor:theme.colors.primary,minWidth:31,height:28,borderRadius:14},
+  selectedIcon:{backgroundColor:'#e9f7f2'},
+  createIcon:{backgroundColor:theme.colors.primary,minWidth:38,height:30,borderRadius:12},
   label:{maxWidth:"100%",fontSize:11,lineHeight:15,textAlign:'center',fontWeight:'600',color:theme.colors.textMuted,letterSpacing:-.1},
   selectedLabel:{color:theme.colors.primaryDark,fontWeight:'700'},
   indicator:{height:2,width:12,borderRadius:2,backgroundColor:'transparent'},

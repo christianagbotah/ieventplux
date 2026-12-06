@@ -34,9 +34,10 @@ test('lightweight discovery and creator screens use native soft cards with acces
    expect(code).toContain('TileGlyph')
    expect(code).toContain('mobileDesign')
    expect(code).toContain('fontScale')
-   expect(code).not.toContain('PremiumBackdrop')
    expect(code).not.toContain('WebView')
  }
+ expect(discover).toContain('PremiumBackdrop mode="midnight"')
+ expect(create).toContain('PremiumBackdrop mode="midnight"')
  expect(discover).toContain("width < 340 || fontScale > 1.25")
  expect(discover).toContain("shortcutFull:{width:'100%'}")
  expect(discover).toContain("shortcutCard:{width:'48.5%'")

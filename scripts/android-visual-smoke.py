@@ -135,6 +135,8 @@ def scenario(tag,width,height,font_scale):
     within(account,width,height)
     root=capture(tag+"-discover",width,height)
     assert find(root,"Search events") is not None
+    within(wait("Find your next experience"),width,height)
+    within(wait("Explore all events"),width,height)
     if tag=="390dp-normal":
         for label in ["For you","All events","Today"]:
             within(wait(label),width,height)
