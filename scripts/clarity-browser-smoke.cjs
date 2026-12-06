@@ -121,8 +121,15 @@ async function main(){
   for(const width of [320,390,1440]){
   const geography=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'})
   await geography.route('**/api/v1/discovery/locations',route=>route.fulfill({json:{countries:[{code:'GH',count:4},{code:'JP',count:2}],categories:[]}}))
+  // Wait for the client-only location fetch before interacting with the
+  // server-rendered trigger. A click before hydration can be lost.
+  const countryResponse=geography.waitForResponse(response=>response.url().endsWith('/api/v1/discovery/locations')&&response.ok())
   await geography.goto(base+'/#/',{waitUntil:'domcontentloaded'})
-  if(width<640)await geography.getByRole('button',{name:'Open event filters',exact:true}).click()
+  await countryResponse
+  if(width<640){
+   await geography.getByRole('button',{name:'Open event filters',exact:true}).click()
+   await geography.getByRole('dialog',{name:'Refine events',exact:true}).waitFor({state:'visible'})
+  }
   const picker=geography.getByRole('button',{name:width<640?'Country or worldwide':'Discover events by country',exact:true})
   await picker.click()
   const countryInput=geography.getByRole('textbox',{name:'Search countries',exact:true})
@@ -143,13 +150,16 @@ async function main(){
   // First-time discovery must expose the most useful choices without opening a modal.
   for(const width of [320,390,1440]){
    const entry=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'})
+   const ready=entry.waitForResponse(response=>response.url().endsWith('/api/v1/discovery/locations')&&response.ok())
    await entry.goto(base+'/#/',{waitUntil:'domcontentloaded'})
+   await ready
    const rail=entry.getByRole('navigation',{name:'Explore events',exact:true})
    const home=rail.getByRole('button',{name:'For you',exact:true})
    const all=rail.getByRole('button',{name:'All events',exact:true})
    const free=rail.getByRole('button',{name:'Free',exact:true})
    await home.waitFor()
    assert.equal(await home.getAttribute('aria-pressed'),'true')
+   await rail.getByRole('button',{name:'Join online',exact:true}).waitFor({state:'visible'})
    const first=await rail.getByRole('button').allTextContents()
    assert.deepEqual(first.slice(0,6),['For you','All events','Today','This weekend','Free','Join online'])
    await all.click()
