@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { io, type Socket } from 'socket.io-client'
 import { db } from '../src/lib/db'
+import { startEventMeeting, endDueEvent } from '../src/server/event-meeting-lifecycle'
 
 const base = 'http://127.0.0.1:3000/api/v1'
 const realtime = 'http://127.0.0.1:3003'
@@ -253,6 +254,37 @@ async function main() {
     assert((await request('GET', `/meetings/${meetingId}/chat`, guest)).status === 403,
       'revoked RSVP loses access to durable group chat')
     console.log('PASS revoked attendee was evicted from a pre-existing private chat socket')
+    // Exercise the real database transition functions on this disposable fixture.
+    // Its scheduled end is in the future, so the background worker will not
+    // race the synthetic cutoff used here.
+    const cutoff = new Date(Date.now() + 3 * 3600_000)
+    const reset = async () => {
+      await db.event.update({ where: { id: eventId }, data: { status: 'PUBLISHED', endsAt: new Date(Date.now() + 2 * 3600_000) } })
+      await db.eventMeeting.update({ where: { id: meetingId }, data: { status: 'ENDED', endedAt: new Date() } })
+    }
+    const terminal = async () => {
+      const state = await db.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true, meeting: { select: { status: true, endedAt: true } } } })
+      assert(state.status === 'ENDED' && state.meeting?.status === 'ENDED' && state.meeting.endedAt, 'completed event and call have coherent durable state')
+    }
+    await reset()
+    assert(await startEventMeeting(eventId, meetingId) === 'started', 'start-first transition opens synthetic meeting')
+    assert(await endDueEvent(eventId, cutoff), 'completion closes a previously live call')
+    await terminal()
+    await reset()
+    assert(await endDueEvent(eventId, cutoff), 'completion-first transition closes event')
+    assert(await startEventMeeting(eventId, meetingId) === 'unavailable', 'completed event cannot restart through service')
+    await terminal()
+    await reset()
+    assert(!await endDueEvent(eventId, new Date()), 'extended event remains published after stale cutoff')
+    assert(await startEventMeeting(eventId, meetingId) === 'started', 'extended event can still host a call')
+    assert(await endDueEvent(eventId, cutoff), 'synthetic completion closes extended fixture')
+    await terminal()
+    for (let i = 0; i < 3; i++) {
+      await reset()
+      const [started, completed] = await Promise.all([startEventMeeting(eventId, meetingId), endDueEvent(eventId, cutoff)])
+      assert(completed && ['started', 'unavailable'].includes(started), 'concurrent start and completion serialize')
+      await terminal()
+    }
     console.log('PASS: full interactive event meeting API + socket authorization smoke.')
   } finally {
     for (const socket of sockets) socket.disconnect()

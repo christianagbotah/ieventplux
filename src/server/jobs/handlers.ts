@@ -1,3 +1,4 @@
+import { endDueEvent } from '../event-meeting-lifecycle'
 import { hasCurrentDemandEntitlement } from '../event-demand-access'
 import { reminderNotice } from '../event-demand-policy'
 import { db } from '../../lib/db'
@@ -306,16 +307,7 @@ async function handleEventLifecycle(): Promise<string> {
   for (const e of toEnd) {
     // Recheck the event inside the transaction: an organizer may have extended
     // or cancelled it since the initial scan. End its call with the event.
-    const ended = await db.$transaction(async tx => {
-      const changed = await tx.event.updateMany({
-        where: { id: e.id, status: { in: ['PUBLISHED', 'LIVE'] }, endsAt: { lt: endedCutoff } },
-        data: { status: 'ENDED' },
-      })
-      if (changed.count !== 1) return false
-      await tx.liveBroadcast.updateMany({ where: { eventId: e.id, status: 'LIVE' }, data: { status: 'ENDED', endedAt: now } })
-      await tx.eventMeeting.updateMany({ where: { eventId: e.id, status: 'LIVE' }, data: { status: 'ENDED', endedAt: now } })
-      return true
-    })
+    const ended = await endDueEvent(e.id, endedCutoff, now)
     if (ended) endedEvents++
   }
   // Promotion schedule transitions.
