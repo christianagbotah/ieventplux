@@ -225,7 +225,7 @@ export default function AppPortal() {
       case 'jobs':
         return <Jobs key={param??'list'} id={param}/>
       case 'job-studio':
-        return <JobStudio key={user?.id??'guest'}/>
+        return <JobStudio key={JSON.stringify([user?.id??'guest',route.query.get('orgId')??''])} initialOrgId={route.query.get('orgId')??''}/>
       case 'shop':
         return param ? <MarketplaceStorefront key={param+':'+(user?.id??'guest')} slug={param} initialCartOpen={route.query.get('cart')==='1'} productId={route.query.get('product')??undefined} /> : <MarketplaceExplore />
       case 'purchase-requests':
