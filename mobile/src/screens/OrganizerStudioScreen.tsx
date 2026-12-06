@@ -10,7 +10,7 @@ import {organizerWebLinks} from '../lib/organizer-web-path'
 import {canManageNativeEvent} from '../lib/organizer-event-form'
 import {useSession} from '../store/session'
 import {theme} from '../theme'
-import {PremiumBackdrop,mobileDesign} from '../ui/PremiumUI'
+import {PremiumBackdrop,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import type {OrganizerStudioScreenProps} from '../navigation'
 
 const WEB='https://ieventplux.lightworldtech.com/#'
@@ -100,9 +100,12 @@ function Studio({navigation}:OrganizerStudioScreenProps){
         <Text style={[styles.orgName,org.orgId===orgId&&styles.orgNameActive]} numberOfLines={1}>{org.orgName}</Text>
         <Text style={[styles.orgRole,org.orgId===orgId&&styles.orgRoleActive]}>{org.role.replaceAll('_',' ')}</Text>
       </Pressable>)}</View>
-      <View style={styles.summaryRow}>
-        <View style={styles.stats}><Text style={styles.statNumber}>{total.toLocaleString('en-US')}</Text><Text style={styles.statCaption}>organization events</Text></View>
-        <View style={styles.stats}><Text style={styles.statNumber}>{items.filter(x=>x.status==='DRAFT').length}</Text><Text style={styles.statCaption}>drafts on this page</Text></View>
+      <View style={styles.overview}>
+        <View style={styles.overviewBanner}><PremiumBackdrop mode="midnight"/><Text style={styles.overviewLabel}>ORGANIZATION EVENTS</Text><Text style={styles.overviewValue}>{loading||listError?'—':total.toLocaleString('en-US')}</Text><Text style={styles.overviewSub}>{selected?.orgName||'Selected organization'}</Text></View>
+        <View style={styles.summaryRow}>
+          {([{label:'Drafts',status:'DRAFT',kind:'event'},{label:'Published',status:'PUBLISHED',kind:'ticket'},{label:'Live',status:'LIVE',kind:'live'}] as const).map(metric=><View key={metric.status} style={styles.stats}><TileGlyph kind={metric.kind} size={30}/><Text style={styles.statNumber}>{loading||listError?'—':items.filter(x=>x.status===metric.status).length}</Text><Text style={styles.statCaption}>{metric.label}</Text></View>)}
+        </View>
+        <Text style={styles.permissionNote}>Status counts reflect loaded events only, not the entire organization.</Text>
       </View>
       {canEdit?<Pressable style={styles.create} accessibilityRole="button" onPress={()=>navigation.navigate('EventEditor',{orgId:orgId!})}><Text style={styles.createText}>＋  Create an event draft</Text></Pressable>:<Text style={styles.permissionNote}>Your {selected?.role.replaceAll('_',' ').toLowerCase()} membership can view its events. Editing requires an organizer or event manager role.</Text>}
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{selected&&['OWNER','ADMIN'].includes(selected.role)?<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('OrganizerProfileEditor',{orgId:selected.orgId,slug:selected.orgSlug})}><Text style={styles.secondaryText}>Edit organization profile & branding</Text></Pressable>:null}
@@ -256,8 +259,9 @@ const baseStyles=StyleSheet.create({
   orgActive:{borderColor:theme.colors.primary,backgroundColor:theme.web.tealSoft},
   orgName:{fontSize:12,fontWeight:'800',color:theme.colors.text},orgNameActive:{color:theme.colors.primary},
   orgRole:{fontSize:10,fontWeight:'700',color:theme.colors.textMuted,marginTop:4},orgRoleActive:{color:theme.colors.primary},
-  summaryRow:{flexDirection:'row',gap:9},stats:{flex:1,padding:10,borderRadius:12,backgroundColor:'#fff',borderWidth:1,borderColor:theme.colors.border},
-  statNumber:{fontSize:20,fontWeight:'900',color:theme.colors.text},statCaption:{fontSize:11,color:theme.colors.textMuted,marginTop:4},
+  overview:{gap:8},overviewBanner:{backgroundColor:'#102b34',overflow:'hidden',borderRadius:16,padding:14,gap:3},overviewLabel:{color:'#b7f5e9',fontSize:11,fontWeight:'700',letterSpacing:.5},overviewValue:{color:'#fff',fontSize:28,fontWeight:'800',lineHeight:34},overviewSub:{color:'#e4f4ef',fontSize:13},
+  summaryRow:{flexDirection:'row',flexWrap:'wrap',gap:8},stats:{flex:1,minWidth:84,padding:10,borderRadius:12,backgroundColor:'#fff',borderWidth:1,borderColor:theme.colors.border},
+  statNumber:{marginTop:5,fontSize:20,fontWeight:'900',color:theme.colors.text},statCaption:{fontSize:11,color:theme.colors.textMuted,marginTop:4},
   create:{backgroundColor:theme.colors.primary,borderRadius:10,minHeight:44,paddingHorizontal:12,alignItems:'center',justifyContent:'center'},
   createText:{fontSize:14,fontWeight:'900',color:'#fff'},permissionNote:{fontSize:12,color:theme.colors.textMuted,lineHeight:19},
   loader:{marginVertical:20},error:{fontSize:12,lineHeight:19,color:theme.colors.danger},alert:{padding:12,backgroundColor:'#fff',borderRadius:12,gap:9},

@@ -121,8 +121,15 @@ async function main(){
   for(const width of [320,390,1440]){
   const geography=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'})
   await geography.route('**/api/v1/discovery/locations',route=>route.fulfill({json:{countries:[{code:'GH',count:4},{code:'JP',count:2}],categories:[]}}))
+  // Wait for the client-only location fetch before interacting with the
+  // server-rendered trigger. A click before hydration can be lost.
+  const countryResponse=geography.waitForResponse(response=>response.url().endsWith('/api/v1/discovery/locations')&&response.ok())
   await geography.goto(base+'/#/',{waitUntil:'domcontentloaded'})
-  if(width<640)await geography.getByRole('button',{name:'Open event filters',exact:true}).click()
+  await countryResponse
+  if(width<640){
+   await geography.getByRole('button',{name:'Open event filters',exact:true}).click()
+   await geography.getByRole('dialog',{name:'Refine events',exact:true}).waitFor({state:'visible'})
+  }
   const picker=geography.getByRole('button',{name:width<640?'Country or worldwide':'Discover events by country',exact:true})
   await picker.click()
   const countryInput=geography.getByRole('textbox',{name:'Search countries',exact:true})
