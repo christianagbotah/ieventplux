@@ -217,3 +217,23 @@ Source coverage: 82/82 routes (including the new promotion history screen; its r
 - [x] Matching [Android QA APK](https://github.com/christianagbotah/ieventplux/releases/tag/android-qa-dbf4683) published by [run 46753328617](https://github.com/christianagbotah/ieventplux/actions/runs/46753328617); live update endpoint advertises the same revision. This is a test-signed QA build, not a Google Play release.
 - [ ] Per-route representative visual and interaction evidence, physical Android/iOS device acceptance, accessibility, camera/mic/call/push verification, and signed store release certification remain open. Source coverage and combined delivery do not certify individual routes or the full commercial launch.
 - [ ] Runtime retention reconciliation: previous active service versions preserved for rollback; validate exact active/rollback manifest and recoverability before any destructive cleanup.
+
+## 2026-12-06 — Premium redesign acceptance evidence
+
+Integrated source revision: `22f7cfd8f8d95081260f8430989bb5b335c78539`.
+This is a source integration checkpoint, not a production activation receipt.
+
+| Scope | Verified evidence | Remaining acceptance |
+|---|---|---|
+| Public routes and desktop header | [PR 382](https://github.com/christianagbotah/ieventplux/pull/382): 52/52 route, viewport, theme and enlarged-text checks across 13 guest routes | Additional screen states and assistive technology |
+| Cart | Exact candidate `38c936a4`: 15/15 isolated synthetic browser checks, no checkout or provider calls | Real device and authorized provider-managed purchase |
+| Organizer and admin workspaces | [PR 384](https://github.com/christianagbotah/ieventplux/pull/384): 8/8 authenticated browser checks | Remaining specialist tabs, permissions and interaction states |
+| Careers | Exact built main `2c78c6e1`: 10/10 isolated browser checks (pagination retry, duplicate prevention, four widths, themes and equal-height cards), zero browser exceptions | Native interaction and physical devices |
+| Administration recovery | [CI 47700463552](https://github.com/christianagbotah/ieventplux/actions/runs/47700463552): ADMIN_READ_RECOVERY_PASS, 52/52 guest and 8/8 workspace checks; marketplace smoke passed after honoring real 429 Retry-After | Integrated revision and broader error-state coverage |
+| Vacancy studio | [CI 47700428278](https://github.com/christianagbotah/ieventplux/actions/runs/47700428278) and [Android 47700428285](https://github.com/christianagbotah/ieventplux/actions/runs/47700428285): all engineering checks, APK build and Android 16 emulator launch passed | Actual native vacancy submission interaction and physical-device testing |
+| Published QA Android | [android-qa-3865b79](https://github.com/christianagbotah/ieventplux/releases/tag/android-qa-3865b79), [run 47699534724](https://github.com/christianagbotah/ieventplux/actions/runs/47699534724), successful build/install/launch/publish | Exact latest integrated QA release, physical Android, iOS, Windows and store signing |
+
+- Previous consolidated CI [47698908395](https://github.com/christianagbotah/ieventplux/actions/runs/47698908395) passed all four engineering jobs. Latest integrated revision requires its own green CI and runtime artifacts.
+- Isolated earlier candidate boot, backup and browser rehearsals do not certify the newer runtime. Production remained on `89ba17ac` at the last observed cutover check; durable live event and personal meeting records were nonzero despite zero realtime connections. Host closure and fresh activity checks are required, not forced database changes.
+- Route-level full acceptance checkboxes remain open wherever required evidence is missing. Emulator launch is not hardware acceptance; provider credentials or successful connectivity do not certify financial settlement.
+- Independent reviewer service reported trial expired; its skipped review is not independent approval.
