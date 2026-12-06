@@ -136,6 +136,15 @@ def scenario(tag,width,height,font_scale):
     root=capture(tag+"-discover",width,height)
     assert find(root,"Search events") is not None
     if tag=="390dp-normal":
+        for label in ["For you","All events","Today"]:
+            within(wait(label),width,height)
+        tap(wait("All events"))
+        within(wait("Matching events"),width,height)
+        tap(wait("For you"))
+        within(wait("Search events"),width,height)
+        capture(tag+"-discovery-first-navigation",width,height)
+        print("ANDROID_DISCOVERY_FIRST_NAVIGATION_PASS",flush=True)
+    if tag=="390dp-normal":
         for first,second in [("View product Visual QA Event Bag","View product Visual QA Professional Lightweight Conference Accessories Bag"),("Request quote from Visual QA Photography","Request quote from Visual QA Professional Event Equipment and Production Services")]:
             scroll_until(first,width,height)
             root=tree()

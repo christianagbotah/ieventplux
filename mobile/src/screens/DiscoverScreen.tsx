@@ -280,22 +280,8 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
             </Pressable>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={styles.categoryRow}>
-            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventCompare')}><Text style={styles.quickText}>Compare events</Text></Pressable>
-            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventRecommendations')}><Text style={styles.quickText}>Event picks</Text></Pressable>
-            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventPlanner')}><Text style={styles.quickText}>Plan events</Text></Pressable>
-            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('Concierge')}><Text style={styles.quickText}>Ask concierge</Text></Pressable>
-            {[{ slug: 'all', name: 'For you' },{slug:'__browse_all',name:'All events'}, ...state.home.categories].map((option) => (
-              <Pressable
-                key={option.slug}
-                onPress={() => {if(option.slug==='__browse_all'){setCategory('all');setBrowseAll(true)}else{setBrowseAll(false);setCategory(option.slug)}listRef.current?.scrollToOffset({offset:0,animated:false})}}
-                style={[styles.categoryPill, (option.slug==='__browse_all'?browseAll&&category==='all':category===option.slug&&!(browseAll&&category==='all')) && styles.categoryPillSelected]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: (option.slug==='__browse_all'?browseAll&&category==='all':category===option.slug&&!(browseAll&&category==='all')) }}
-                accessibilityLabel={option.name}
-              >
-                <Text style={[styles.categoryText, (option.slug==='__browse_all'?browseAll&&category==='all':category===option.slug&&!(browseAll&&category==='all')) && styles.categoryTextSelected]}>{option.name}</Text>
-              </Pressable>
-            ))}
+            <Pressable accessibilityRole="button" accessibilityLabel="For you" accessibilityState={{selected:!filtered}} style={[styles.categoryPill,!filtered&&styles.categoryPillSelected]} onPress={resetFilters}><Text style={[styles.categoryText,!filtered&&styles.categoryTextSelected]}>For you</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="All events" accessibilityState={{selected:browseAll&&activeCount===0}} style={[styles.categoryPill,browseAll&&activeCount===0&&styles.categoryPillSelected]} onPress={()=>{resetFilters();setBrowseAll(true)}}><Text style={[styles.categoryText,browseAll&&activeCount===0&&styles.categoryTextSelected]}>All events</Text></Pressable>
               {([
                 {key:'when' as const,value:'TODAY',label:'Today'},
                 {key:'when' as const,value:'THIS_WEEKEND',label:'This weekend'},
@@ -307,6 +293,18 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
                 onPress={()=>setQuickFilter(item.key,item.value)}>
                 <Text style={[styles.quickText,advanced[item.key]===item.value && styles.quickTextSelected]}>{item.label}</Text>
               </Pressable>)}
+            {state.home.categories.map((option) => (
+              <Pressable
+                key={option.slug}
+                onPress={() => {setBrowseAll(false);setCategory(previous=>previous===option.slug?'all':option.slug);listRef.current?.scrollToOffset({offset:0,animated:false})}}
+                style={[styles.categoryPill, (category===option.slug) && styles.categoryPillSelected]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: (category===option.slug) }}
+                accessibilityLabel={option.name}
+              >
+                <Text style={[styles.categoryText, (category===option.slug) && styles.categoryTextSelected]}>{option.name}</Text>
+              </Pressable>
+            ))}
           </ScrollView>
 
     </View>
@@ -329,6 +327,12 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
           {!filtered&&liveNow.length>0?<View style={styles.liveSection}><SectionHeading title="Live now" action="Watch live" onAction={()=>navigation.navigate('LiveHub')}/><ScrollView horizontal showsHorizontalScrollIndicator={false}>{liveNow.slice(0,8).map(item=><LiveNowCard key={item.id} event={item} onPress={()=>{const live=item.broadcasts.find(b=>b.status==='LIVE');if(live)navigation.navigate('Broadcast',{broadcastId:live.id})}}/>)}</ScrollView></View>:null}
           {!filtered&&state.home.upcoming.length>0?<View style={styles.sectionBlock}><SectionHeading title="Coming up" action="See all" onAction={()=>browse()}/><EventPreviewSection events={state.home.upcoming.slice(0,8)} onOpen={item=>navigation.navigate('EventDetail',{eventId:item.id})}/></View>:null}
           {!filtered?<DiscoverActivity navigation={navigation} {...activity}/>:null}
+          {!filtered?<View style={styles.sectionBlock}><SectionHeading title="Make the most of your plans"/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickFilters}>
+            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventCompare')}><Text style={styles.quickText}>Compare events</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventRecommendations')}><Text style={styles.quickText}>Event picks</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('EventPlanner')}><Text style={styles.quickText}>Plan events</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.quickChip} onPress={()=>navigation.navigate('Concierge')}><Text style={styles.quickText}>Ask concierge</Text></Pressable>
+          </ScrollView></View>:null}
           {!filtered&&(state.home.sponsored??[]).some(row=>row.sponsored)?<View style={styles.sectionBlock}><SectionHeading title="Sponsored events"/><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teaserRail}>{(state.home.sponsored??[]).filter(row=>row.sponsored).slice(0,6).map(row=><View key={row.campaignId} style={{gap:4}}><LabelPill label="Sponsored" tone="cream"/><FeaturedEventCard event={row.event} onPress={()=>navigation.navigate('EventDetail',{eventId:row.event.id})}/></View>)}</ScrollView></View>:null}
           {!filtered ? <View style={styles.shortcutSection}>
             <SectionHeading title="Explore iEventPlux" />
@@ -350,7 +354,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
             <View style={styles.storeShortcutRow}><Pressable accessibilityRole="button" onPress={()=>navigation.navigate(status === 'authenticated' ? 'OrganizerStudio' : 'Login')} style={styles.storeShortcut}><Text style={styles.storeShortcutText}>Host an event ›</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>status==='authenticated'?navigation.navigate('SellerStudio'):navigation.navigate('Login',{returnTo:'SellerStudio'})} style={styles.storeShortcut}><Text style={styles.storeShortcutText}>My stores ›</Text></Pressable></View>
           </View> : null}
           {filtered ? <View style={styles.activeFilterBanner}>
-            <Text style={styles.activeFilterLabel}>{activeCount} active</Text>
+            <Text style={styles.activeFilterLabel}>{activeCount?activeCount+' active filters':'All events worldwide'}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Clear all event filters" onPress={resetFilters}><Text style={styles.clearFilterLabel}>Clear all</Text></Pressable>
           </View> : null}
 
