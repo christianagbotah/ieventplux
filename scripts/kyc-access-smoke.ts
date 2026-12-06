@@ -19,7 +19,18 @@ async function login(email: string): Promise<string> {
   // CI runs other authenticated privacy suites first. Respect the real shared
   // login limiter and its Retry-After instead of weakening production policy.
   for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await fetch(base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+    let response:Response
+    try {
+      response=await fetch(base+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password}),keepalive:false})
+    } catch(error) {
+      // A seeded login may be retried after a transient transport disconnect.
+      // Never retry denied authentication or any KYC mutation.
+      const code=(error as {code?:string;cause?:{code?:string}})?.code??(error as {cause?:{code?:string}})?.cause?.code
+      if(attempt===2||!['ECONNRESET','EPIPE','UND_ERR_SOCKET'].includes(code??''))throw error
+      console.log('CI login transport disconnected; retrying bounded authentication.')
+      await Bun.sleep(1000*(attempt+1))
+      continue
+    }
     if (response.status === 429) {
       const retry = Number(response.headers.get('retry-after') || '60')
       if (attempt === 2 || !Number.isFinite(retry)) throw new Error('Dev-seed login rate limit did not clear.')
