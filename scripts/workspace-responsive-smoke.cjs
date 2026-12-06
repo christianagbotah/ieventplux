@@ -20,8 +20,18 @@ async function main(){
    const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
    const exceptions=[]
    page.on('pageerror',e=>exceptions.push(e.message))
-   const login=await page.request.post(base+'/api/v1/auth/login',{data:{email,password:fixturePassword}})
-   assert(login.ok(),'Synthetic workspace login failed')
+   const signIn=()=>page.request.post(base+'/api/v1/auth/login',{data:{email,password:fixturePassword}})
+   let login=await signIn()
+   if(login.status()===429){
+    const value=login.headers()['retry-after']
+    const delay=value&&/^\d+$/.test(value)?Number(value):0
+    assert(delay>=1&&delay<=60,'Invalid authentication Retry-After')
+    await login.dispose()
+    console.log('CI workspace authentication throttled; honoring Retry-After ('+delay+'s)')
+    await new Promise(resolve=>setTimeout(resolve,delay*1000+250))
+    login=await signIn()
+   }
+   assert(login.ok(),'Synthetic workspace login failed (HTTP '+login.status()+')')
    await page.goto(base+'/#'+route,{waitUntil:'domcontentloaded'})
    await page.getByRole('heading',{name:heading,exact:true}).waitFor({timeout:45000})
    await page.getByText(marker,{exact:true}).first().waitFor({timeout:45000})
