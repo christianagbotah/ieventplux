@@ -1,3 +1,4 @@
+import { endDueEvent } from '../event-meeting-lifecycle'
 import { hasCurrentDemandEntitlement } from '../event-demand-access'
 import { reminderNotice } from '../event-demand-policy'
 import { db } from '../../lib/db'
@@ -302,9 +303,12 @@ async function handleEventLifecycle(): Promise<string> {
   // Auto-end events past their end time (+30 min grace).
   const endedCutoff = new Date(now.getTime() - 30 * 60_000)
   const toEnd = await db.event.findMany({ where: { status: { in: ['PUBLISHED', 'LIVE'] }, endsAt: { lt: endedCutoff } }, select: { id: true } })
+  let endedEvents = 0
   for (const e of toEnd) {
-    await db.event.update({ where: { id: e.id }, data: { status: 'ENDED' } })
-    await db.liveBroadcast.updateMany({ where: { eventId: e.id, status: 'LIVE' }, data: { status: 'ENDED', endedAt: now } })
+    // Recheck the event inside the transaction: an organizer may have extended
+    // or cancelled it since the initial scan. End its call with the event.
+    const ended = await endDueEvent(e.id, endedCutoff, now)
+    if (ended) endedEvents++
   }
   // Promotion schedule transitions.
   const campaigns = await db.promotionCampaign.findMany({ where: { status: 'SCHEDULED', startsAt: { lte: now } }, select: { id: true } })
@@ -315,7 +319,7 @@ async function handleEventLifecycle(): Promise<string> {
   for (const c of doneCampaigns) {
     await db.promotionCampaign.update({ where: { id: c.id }, data: { status: 'COMPLETED' } })
   }
-  return `published=${toPublish.length} ended=${toEnd.length} campaigns=${campaigns.length}`
+  return `published=${toPublish.length} ended=${endedEvents} campaigns=${campaigns.length}`
 }
 
 /** Direct invocation helper for admin "run now" controls. */

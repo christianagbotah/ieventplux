@@ -1,3 +1,4 @@
+import { startEventMeeting } from '@/server/event-meeting-lifecycle'
 import { NextRequest } from 'next/server'
 import { randomBytes } from 'node:crypto'
 import { db } from '@/lib/db'
@@ -129,12 +130,9 @@ export async function POST(req: NextRequest, ctx: Context) {
     if (action === 'start') {
       await rateLimit(req, 'meeting-start', 10, 60_000)
       if (!meetingEventCallOpen(meeting.event)) throw errors.conflict('An ended event cannot start a new meeting. Schedule a new event.')
-      if (meeting.status === 'LIVE') return jsonOk({ status: 'LIVE' })
-      const updated = await db.eventMeeting.updateMany({
-        where: { id, status: { in: ['SCHEDULED', 'ENDED'] } },
-        data: { status: 'LIVE', startedAt: new Date(), endedAt: null },
-      })
-      if (!updated.count) throw errors.conflict('Meeting state changed. Refresh the room.')
+      const result = await startEventMeeting(meeting.eventId, id)
+      if (result === 'already-live') return jsonOk({ status: 'LIVE' })
+      if (result !== 'started') throw errors.conflict('Meeting state changed. Refresh the room.')
       const { audit } = await import('@/server/audit')
       await audit({ actorUserId: user.id, actorLabel: user.email, action: 'meeting.start', entityType: 'EventMeeting', entityId: id })
       return jsonOk({ status: 'LIVE' })
