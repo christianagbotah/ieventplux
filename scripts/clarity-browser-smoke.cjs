@@ -117,6 +117,23 @@ async function main(){
   }
   await preview.close()
   console.log('DISCOVERY_PREVIEW_LAYOUT_BROWSER_PASS')
+  // Verify country selection, filtering and reset from the actual discovery page.
+  const geography=await browser.newPage({viewport:{width:1440,height:1000}})
+  await geography.route('**/api/v1/discovery/locations',route=>route.fulfill({json:{countries:[{code:'GH',count:4},{code:'JP',count:2}],categories:[]}}))
+  await geography.goto(base+'/#/',{waitUntil:'domcontentloaded'})
+  const picker=geography.getByRole('button',{name:'Discover events by country',exact:true})
+  await picker.click()
+  const countryInput=geography.getByRole('textbox',{name:'Search countries',exact:true})
+  await countryInput.fill('Japan')
+  await geography.getByRole('button',{name:'Japan (2)',exact:true}).waitFor()
+  assert.equal(await geography.getByRole('button',{name:'Ghana (4)',exact:true}).count(),0)
+  await geography.getByRole('button',{name:'Japan (2)',exact:true}).click()
+  assert((await picker.innerText()).includes('Japan'),'Desktop country selection')
+  await picker.click()
+  await geography.getByRole('button',{name:'Worldwide',exact:true}).click()
+  assert((await picker.innerText()).includes('Worldwide'),'Desktop worldwide reset')
+  await geography.close()
+  console.log('DISCOVERY_COUNTRY_SELECTION_PASS')
   // Exercise actual shopper controls with a deterministic catalogue fixture.
   const shopper=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
   const shopSlug='ci-cart-fixture'
