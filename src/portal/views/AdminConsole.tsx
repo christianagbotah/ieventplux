@@ -94,7 +94,7 @@ export default function AdminConsole({ route }: { route: Route }) {
 
       {/* Fourteen admin sections require a usable mobile chooser, not a
           horizontally-scrolling row whose most important actions are hidden. */}
-      <div className="sticky top-[52px] z-20 mb-3 rounded-xl border border-border bg-card p-2.5 shadow-sm md:hidden">
+      <div className="sticky top-[calc(3.5rem+1px)] z-20 mb-3 rounded-xl border border-border bg-card p-2.5 shadow-sm md:hidden">
         <label htmlFor="admin-section" className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-muted-foreground">Admin section</label>
         <Select value={section} onValueChange={goSection}>
           <SelectTrigger id="admin-section" aria-label="Choose administration section" className="h-11 w-full rounded-xl">
