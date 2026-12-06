@@ -151,7 +151,7 @@ jobs:
               test -s "android-visual-qa/$tag-$frame.xml"
             done
           done
-          for frame in 390dp-dark-discover 390dp-dark-create 390dp-dark-shop; do test -s "android-visual-qa/$frame.png"; done
+          for frame in 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop; do test -s "android-visual-qa/$frame.png"; done
 
       - name: Upload synthetic native screenshots and accessibility trees
         if: always()

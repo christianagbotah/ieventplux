@@ -117,6 +117,29 @@ async function main(){
   }
   await preview.close()
   console.log('DISCOVERY_PREVIEW_LAYOUT_BROWSER_PASS')
+  // Verify country selection, filtering and reset from the actual discovery page.
+  for(const width of [320,390,1440]){
+  const geography=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'})
+  await geography.route('**/api/v1/discovery/locations',route=>route.fulfill({json:{countries:[{code:'GH',count:4},{code:'JP',count:2}],categories:[]}}))
+  await geography.goto(base+'/#/',{waitUntil:'domcontentloaded'})
+  if(width<640)await geography.getByRole('button',{name:'Open event filters',exact:true}).click()
+  const picker=geography.getByRole('button',{name:width<640?'Country or worldwide':'Discover events by country',exact:true})
+  await picker.click()
+  const countryInput=geography.getByRole('textbox',{name:'Search countries',exact:true})
+  await countryInput.fill('invalid country')
+  await geography.getByText('No matching event countries.',{exact:true}).waitFor()
+  await countryInput.fill('JP')
+  await geography.getByRole('button',{name:'Japan (2)',exact:true}).waitFor()
+  assert.equal(await geography.getByRole('button',{name:'Ghana (4)',exact:true}).count(),0)
+  await geography.getByRole('button',{name:'Japan (2)',exact:true}).click()
+  assert((await picker.innerText()).includes('Japan'),'Country selection at '+width)
+  await picker.click()
+  await geography.getByRole('button',{name:'Worldwide',exact:true}).click()
+  assert((await picker.innerText()).includes('Worldwide'),'Worldwide reset at '+width)
+  await geography.screenshot({path:path.join(output,'country-picker-'+width+'.png'),animations:'disabled'})
+  await geography.close()
+  }
+  console.log('DISCOVERY_COUNTRY_SELECTION_PASS')
   // Exercise actual shopper controls with a deterministic catalogue fixture.
   const shopper=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
   const shopSlug='ci-cart-fixture'

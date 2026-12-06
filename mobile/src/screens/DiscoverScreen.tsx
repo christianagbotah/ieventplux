@@ -4,7 +4,7 @@ import {AppBrand} from '../components/AppBrand'
 import {ThemeToggle} from '../components/ThemeToggle'
 import {useAppearance} from '../ui/AppearanceProvider'
 import {eventSectionLayout} from '../lib/event-section-layout'
-import {useAdaptiveStyles,LightSurface} from '../ui/AppearanceProvider'
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Discover — GET /api/v1/discovery/home.
  *
@@ -393,13 +393,13 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
         <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={theme.colors.primary} />
       }
     />
-    <LightSurface><DiscoverFilterSheet visible={filterOpen} filters={activeFilters} categories={state.home.categories}
+    <DiscoverFilterSheet visible={filterOpen} filters={activeFilters} categories={state.home.categories}
       countries={countries} onClose={()=>setFilterOpen(false)} onApply={next=>{
         setSearch(next.q);setCategory(next.category || 'all')
         setAdvanced({country:next.country,city:next.city,mode:next.mode,price:next.price,when:next.when,sort:next.sort??''})
         setFilterOpen(false)
         listRef.current?.scrollToOffset({offset:0,animated:true})
-      }} /></LightSurface>
+      }} />
     </View>
   )
 }

@@ -21,6 +21,7 @@ import { ForYouRail } from '../components/ForYouRail'
 import { PlannerPanel } from '../components/PlannerPanel'
 import { usePortal } from '../store'
 import { countryLabel } from '../lib/global-locations'
+import { DiscoveryCountryPicker } from '../components/DiscoveryCountryPicker'
 import { HeroSpotlight } from '../components/HeroSpotlight'
 import { DiscoverActivity } from '../components/DiscoverActivity'
 import { useToast } from '@/hooks/use-toast'
@@ -416,18 +417,7 @@ export default function Discover({ route }: { route: Route }) {
           </form>
 
           <div className="hidden sm:block">
-            <Select value={filters.country || 'any'} onValueChange={(value) => applyFilter('country', value === 'any' ? '' : value)}>
-              <SelectTrigger className="h-12 w-[170px] rounded-xl" aria-label="Discover events by country">
-                <Globe2 className="mr-1 size-4 shrink-0" aria-hidden />
-                <SelectValue placeholder="Worldwide" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Worldwide</SelectItem>
-                {countries.map((country) => (
-                  <SelectItem key={country.code} value={country.code}>{countryLabel(country.code)} ({country.count})</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <DiscoveryCountryPicker countries={countries} value={filters.country} onChange={value=>applyFilter('country',value)} label="Discover events by country" compact/>
           </div>
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <div className="hidden flex-wrap items-center gap-1 xl:flex">
@@ -465,15 +455,7 @@ export default function Discover({ route }: { route: Route }) {
                 <div className="space-y-5 px-4 pb-8">
                   <div>
                     <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Country / region</p>
-                    <Select value={filters.country || 'any'} onValueChange={(value) => applyFilter('country', value === 'any' ? '' : value)}>
-                      <SelectTrigger aria-label="Country or worldwide"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Worldwide</SelectItem>
-                        {countries.map((country) => (
-                          <SelectItem key={country.code} value={country.code}>{countryLabel(country.code)} ({country.count})</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <DiscoveryCountryPicker countries={countries} value={filters.country} onChange={value=>applyFilter('country',value)} label="Country or worldwide"/>
                   </div>
                   <div>
                     <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Category</p>
