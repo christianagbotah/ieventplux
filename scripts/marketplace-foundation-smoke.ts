@@ -26,9 +26,21 @@ function assert(condition:unknown,label:string){
   console.log('PASS '+label)
 }
 async function signIn(email:string){
-  const response=await fetch(BASE+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
+  const login=()=>fetch(BASE+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({email,password:'Dev@12345'})})
-  assert(response.status===200,'seeded account login '+email)
+  let response=await login()
+  // Multiple disposable CI smoke suites share the same localhost auth bucket.
+  // Honor the real server limit; never reset buckets or retry credential errors.
+  if(response.status===429){
+    const value=response.headers.get('retry-after')
+    const delay=value&&/^\d+$/.test(value)?Number(value):0
+    assert(delay>=1&&delay<=60,'valid authentication Retry-After')
+    await response.body?.cancel()
+    console.log('CI authentication throttled; honoring Retry-After ('+delay+'s)')
+    await new Promise(resolve=>setTimeout(resolve,delay*1000+250))
+    response=await login()
+  }
+  assert(response.status===200,'seeded account login '+email+' (HTTP '+response.status+')')
   return (response.headers.getSetCookie?.()[0]??response.headers.get('set-cookie')??'').split(';')[0]
 }
 async function send(method:string,path:string,cookie?:string,body?:unknown){
