@@ -44,14 +44,14 @@ async function main() {
   const org = await db.organization.findUniqueOrThrow({ where: { slug: 'accra-events-co' } })
   const chapel = await db.organization.findUniqueOrThrow({ where: { slug: 'lightworld-chapel' } })
   const original = await db.organizerVerification.findUniqueOrThrow({ where: { orgId: org.id } })
-  const [owner, member, unrelated, support, finance, admin] = await Promise.all([
-    login('accra@eventco.dev'),
-    login('media@lightworld.dev'),
-    login('pastor@lightworld.dev'),
-    login('support@ieventplux.dev'),
-    login('finance@ieventplux.dev'),
-    login('admin@ieventplux.dev'),
-  ])
+  // Sequential logins avoid synchronized retries across the same IP limiter.
+  // Each role still must authenticate and satisfy its independent HTTP checks.
+  const owner=await login('accra@eventco.dev')
+  const member=await login('media@lightworld.dev')
+  const unrelated=await login('pastor@lightworld.dev')
+  const support=await login('support@ieventplux.dev')
+  const finance=await login('finance@ieventplux.dev')
+  const admin=await login('admin@ieventplux.dev')
   let documentId: string | null = null
   try {
     check((await call('GET', '/orgs/' + org.id + '/kyc')).status === 401, 'anonymous users cannot list KYC')
