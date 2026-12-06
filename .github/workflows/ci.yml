@@ -52,6 +52,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Persistent media backup and restore safety
+        run: python3 scripts/test-persistent-media-backup.py
+
       - name: Lint (0 errors required; warnings are the documented baseline)
         run: bun run lint
 
