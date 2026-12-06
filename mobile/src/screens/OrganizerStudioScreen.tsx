@@ -31,6 +31,7 @@ function Studio({navigation}:OrganizerStudioScreenProps){
   const [items,setItems]=useState<OrganizerEventCard[]>([])
   const [page,setPage]=useState(1)
   const [total,setTotal]=useState(0)
+  const [loadedOrg,setLoadedOrg]=useState<string|null>(null)
   const [hasMore,setHasMore]=useState(false)
   const [orgError,setOrgError]=useState('')
   const [listError,setListError]=useState('')
@@ -38,6 +39,8 @@ function Studio({navigation}:OrganizerStudioScreenProps){
   const requestRevision=useRef(0)
   const selected=useMemo(()=>orgs.find(o=>o.orgId===orgId),[orgs,orgId])
   const canEdit=selected ? canManageNativeEvent(selected.role) : false
+  const scopeReady=!!orgId&&loadedOrg===orgId&&!orgLoading&&!loading&&!listError
+  const visibleEvents=scopeReady?items.filter(event=>event.org.id===orgId):[]
 
   const refreshOrgs=useCallback(async()=>{
     if(status!=='authenticated')return
@@ -65,13 +68,13 @@ function Studio({navigation}:OrganizerStudioScreenProps){
         const known=new Set(existing.map(x=>x.id))
         return [...existing,...result.items.filter(x=>!known.has(x.id))]
       })
-      setPage(nextPage);setTotal(result.total);setHasMore(result.hasMore);setListError('')
+      setLoadedOrg(orgId);setPage(nextPage);setTotal(result.total);setHasMore(result.hasMore);setListError('')
     }catch(e){if(revision===requestRevision.current)setListError(e instanceof Error?e.message:'Unable to load organizer events.')}
     finally{if(revision===requestRevision.current){setLoading(false);setLoadingMore(false);setRefreshing(false)}}
   },[orgId])
   useFocusEffect(useCallback(()=>{
-    if(orgId){setItems([]);setTotal(0);setHasMore(false);void load(1,true)}
-    else {setItems([]);setTotal(0);setHasMore(false)}
+    if(orgId){setLoadedOrg(null);setItems([]);setTotal(0);setHasMore(false);void load(1,true)}
+    else {setLoadedOrg(null);setItems([]);setTotal(0);setHasMore(false)}
     return()=>{requestRevision.current++}
   },[orgId,load]))
   const openWeb=async(path:string)=>{
@@ -96,15 +99,16 @@ function Studio({navigation}:OrganizerStudioScreenProps){
     {orgs.length>0?<>
       <Text style={styles.sectionLabel}>YOUR ORGANIZATIONS</Text>
       <View style={styles.orgs}>{orgs.map(org=><Pressable accessibilityRole="button" accessibilityState={{selected:org.orgId===orgId}}
-        key={org.orgId} onPress={()=>setOrgId(org.orgId)} style={[styles.orgChip,org.orgId===orgId&&styles.orgActive]}>
+        key={org.orgId} onPress={()=>{if(org.orgId!==orgId){requestRevision.current++;setLoadedOrg(null);setOrgId(org.orgId)}}} style={[styles.orgChip,org.orgId===orgId&&styles.orgActive]}>
         <Text style={[styles.orgName,org.orgId===orgId&&styles.orgNameActive]} numberOfLines={1}>{org.orgName}</Text>
         <Text style={[styles.orgRole,org.orgId===orgId&&styles.orgRoleActive]}>{org.role.replaceAll('_',' ')}</Text>
       </Pressable>)}</View>
       <View style={styles.overview}>
-        <View style={styles.overviewBanner}><PremiumBackdrop mode="midnight"/><Text style={styles.overviewLabel}>ORGANIZATION EVENTS</Text><Text style={styles.overviewValue}>{loading||listError?'—':total.toLocaleString('en-US')}</Text><Text style={styles.overviewSub}>{selected?.orgName||'Selected organization'}</Text></View>
+        <View style={styles.overviewBanner}><PremiumBackdrop mode="midnight"/><Text style={styles.overviewLabel}>ORGANIZATION EVENTS</Text><Text style={styles.overviewValue}>{loading||listError||!scopeReady?'—':total.toLocaleString('en-US')}</Text><Text style={styles.overviewSub}>{selected?.orgName||'Selected organization'}</Text></View>
         <View style={styles.summaryRow}>
-          {([{label:'Drafts',status:'DRAFT',kind:'event'},{label:'Published',status:'PUBLISHED',kind:'ticket'},{label:'Live',status:'LIVE',kind:'live'}] as const).map(metric=><View key={metric.status} style={styles.stats}><TileGlyph kind={metric.kind} size={30}/><Text style={styles.statNumber}>{loading||listError?'—':items.filter(x=>x.status===metric.status).length}</Text><Text style={styles.statCaption}>{metric.label}</Text></View>)}
+          {([{label:'Drafts',status:'DRAFT',kind:'event'},{label:'Published',status:'PUBLISHED',kind:'ticket'},{label:'Live',status:'LIVE',kind:'live'}] as const).map(metric=><View key={metric.status} style={styles.stats}><TileGlyph kind={metric.kind} size={30}/><Text style={styles.statNumber}>{loading||listError||!scopeReady?'—':items.filter(x=>x.org.id===orgId&&x.status===metric.status).length}</Text><Text style={styles.statCaption}>{metric.label}</Text></View>)}
         </View>
+        {scopeReady&&visibleEvents.length>0&&<View style={styles.progressCard}><View style={styles.progressHeading}><Text style={styles.sectionLabel}>EVENTS LOADED</Text><Text style={styles.permissionNote}>{visibleEvents.length} of {total}</Text></View><View style={styles.progressTrack}><View style={[styles.progressFill,{flex:total>0?Math.min(visibleEvents.length/total,1):0}]}/><View style={{flex:total>0?Math.max(1-visibleEvents.length/total,0):1}}/></View></View>}
         <Text style={styles.permissionNote}>Status counts reflect loaded events only, not the entire organization.</Text>
       </View>
       {canEdit?<Pressable style={styles.create} accessibilityRole="button" onPress={()=>navigation.navigate('EventEditor',{orgId:orgId!})}><Text style={styles.createText}>＋  Create an event draft</Text></Pressable>:<Text style={styles.permissionNote}>Your {selected?.role.replaceAll('_',' ').toLowerCase()} membership can view its events. Editing requires an organizer or event manager role.</Text>}
@@ -126,10 +130,10 @@ function Studio({navigation}:OrganizerStudioScreenProps){
     </View>:null}
   </View>
   return <FlatList style={styles.screen} contentContainerStyle={styles.content}
-    data={items} keyExtractor={item=>item.id}
+    data={visibleEvents} keyExtractor={item=>item.id}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void onRefresh()} tintColor={theme.colors.primary}/>}
     ListHeaderComponent={header}
-    ListEmptyComponent={orgId&&!loading&&!listError?<View style={styles.empty}><Text style={styles.emptyTitle}>No events yet</Text><Text style={styles.emptyBody}>Your organization's drafts and published events will appear here when created.</Text></View>:null}
+    ListEmptyComponent={scopeReady?<View style={styles.empty}><Text style={styles.emptyTitle}>No events yet</Text><Text style={styles.emptyBody}>Your organization's drafts and published events will appear here when created.</Text></View>:null}
     renderItem={({item})=><View style={styles.event}>
       <View style={styles.eventMain}>
         {item.coverImageUrl && absoluteUrl(item.coverImageUrl)?<Image source={{uri:absoluteUrl(item.coverImageUrl)!}} style={styles.eventImage} accessibilityLabel={item.title+' artwork'}/>:<View style={[styles.eventImage,styles.eventImagePlaceholder]}><Text style={styles.imagePlaceholderText}>✦</Text></View>}
@@ -144,7 +148,7 @@ function Studio({navigation}:OrganizerStudioScreenProps){
           onPress={()=>navigation.navigate('EventDetail',{eventId:item.id})}><Text style={styles.actionSecondaryText}>Preview event</Text></Pressable>
       </View>
     </View>}
-    ListFooterComponent={hasMore?<Pressable accessibilityRole="button" disabled={loadingMore} onPress={()=>void load(page+1,false)} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore?'Loading…':'Load more events'}</Text></Pressable>:null}
+    ListFooterComponent={scopeReady&&hasMore?<Pressable accessibilityRole="button" disabled={loadingMore} onPress={()=>void load(page+1,false)} style={styles.loadMore}><Text style={styles.loadMoreText}>{loadingMore?'Loading…':'Load more events'}</Text></Pressable>:null}
   />
 }
 /** Private projection only: no provider credentials or simulated start controls. */
@@ -260,6 +264,7 @@ const baseStyles=StyleSheet.create({
   orgName:{fontSize:12,fontWeight:'800',color:theme.colors.text},orgNameActive:{color:theme.colors.primary},
   orgRole:{fontSize:10,fontWeight:'700',color:theme.colors.textMuted,marginTop:4},orgRoleActive:{color:theme.colors.primary},
   overview:{gap:8},overviewBanner:{backgroundColor:'#102b34',overflow:'hidden',borderRadius:16,padding:14,gap:3},overviewLabel:{color:'#b7f5e9',fontSize:11,fontWeight:'700',letterSpacing:.5},overviewValue:{color:'#fff',fontSize:28,fontWeight:'800',lineHeight:34},overviewSub:{color:'#e4f4ef',fontSize:13},
+  progressCard:{padding:10,borderRadius:12,backgroundColor:'#fff',borderWidth:1,borderColor:theme.colors.border,gap:7},progressHeading:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:5},progressTrack:{height:6,borderRadius:6,overflow:'hidden',backgroundColor:mobileDesign.mintSoft,flexDirection:'row'},progressFill:{backgroundColor:mobileDesign.emerald,borderRadius:6},
   summaryRow:{flexDirection:'row',flexWrap:'wrap',gap:8},stats:{flex:1,minWidth:84,padding:10,borderRadius:12,backgroundColor:'#fff',borderWidth:1,borderColor:theme.colors.border},
   statNumber:{marginTop:5,fontSize:20,fontWeight:'900',color:theme.colors.text},statCaption:{fontSize:11,color:theme.colors.textMuted,marginTop:4},
   create:{backgroundColor:theme.colors.primary,borderRadius:10,minHeight:44,paddingHorizontal:12,alignItems:'center',justifyContent:'center'},
