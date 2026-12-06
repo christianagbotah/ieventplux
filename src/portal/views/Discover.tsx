@@ -421,17 +421,6 @@ export default function Discover({ route }: { route: Route }) {
           </div>
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <div className="hidden flex-wrap items-center gap-1 xl:flex">
-              {WHEN_CHIPS.map((chip) => (
-                <button
-                  key={chip.value}
-                  onClick={() => applyFilter('when', chip.value)}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ievx-press ${
-                    filters.when === chip.value ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              ))}
               <button
                 type="button"
                 onClick={() => navigate('/live')}
@@ -533,24 +522,21 @@ export default function Discover({ route }: { route: Route }) {
             </Sheet>
           </div>
         </div>
-        {/* Category chips — icon + brand colour for fast visual navigation */}
-        {home?.categories && !browsing && (
-          <div className="ievx-scrollbar mx-auto flex max-w-6xl items-center gap-2 overflow-x-auto px-4 pb-3 sm:px-6">
-            {home.categories.map((c) => {
-              const Icon = CATEGORY_ICONS[c.icon] ?? SparklesIcon
-              return (
-                <button
-                  key={c.slug}
-                  onClick={() => applyFilter('category', c.slug)}
-                  className="flex shrink-0 items-center gap-1.5 rounded-full border border-border/70 bg-card px-3.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary ievx-press"
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {c.name}
-                </button>
-              )
-            })}
-          </div>
-        )}
+        {/* Discovery-first navigation: immediate choices before category browsing. */}
+        <nav className="ievx-scrollbar mx-auto flex max-w-6xl items-center gap-2 overflow-x-auto px-4 pb-2 sm:px-6" aria-label="Explore events">
+          {[
+            {label:'For you',selected:!browsing,run:clearFilters},
+            {label:'All events',selected:browseAll&&activeFilters.length===0,run:()=>{clearFilters();setBrowseAll(true)}},
+            {label:'Today',selected:filters.when==='TODAY',run:()=>applyFilter('when',filters.when==='TODAY'?'':'TODAY')},
+            {label:'This weekend',selected:filters.when==='THIS_WEEKEND',run:()=>applyFilter('when',filters.when==='THIS_WEEKEND'?'':'THIS_WEEKEND')},
+            {label:'Free',selected:filters.price==='FREE',run:()=>applyFilter('price',filters.price==='FREE'?'':'FREE')},
+            {label:'Join online',selected:filters.mode==='ONLINE',run:()=>applyFilter('mode',filters.mode==='ONLINE'?'':'ONLINE')},
+          ].map(item=><button type="button" key={item.label} aria-pressed={item.selected} onClick={item.run} className={'flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-xs font-semibold transition-colors '+(item.selected?'border-primary bg-primary text-primary-foreground':'border-border bg-card text-muted-foreground hover:border-primary hover:text-primary')}>{item.label}</button>)}
+          {(home?.categories??categories).map(c=>{
+            const Icon=CATEGORY_ICONS[c.icon]??SparklesIcon
+            return <button key={c.slug} type="button" aria-pressed={filters.category===c.slug} onClick={()=>applyFilter('category',filters.category===c.slug?'':c.slug)} className={'flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium '+(filters.category===c.slug?'border-primary bg-primary text-primary-foreground':'border-border bg-card text-muted-foreground hover:border-primary hover:text-primary')}><Icon className="size-3.5" aria-hidden/>{c.name}</button>
+          })}
+        </nav>
         {browsing && activeFilters.length > 0 && (
           <div className="mx-auto flex max-w-6xl items-center gap-2 overflow-x-auto px-4 pb-3 pt-1 sm:px-6" aria-label="Active search filters">
             <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">Active filters</span>
