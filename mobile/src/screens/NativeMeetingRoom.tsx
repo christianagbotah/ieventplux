@@ -292,7 +292,7 @@ export default function NativeMeetingRoom({ navigation, route }: NativeMeetingSc
 }
 
 const styles=StyleSheet.create({
-  screen:{flex:1,backgroundColor:'#091b24'},
+  screen:{flex:1,backgroundColor:'#0b151b'},
   header:{padding:9,flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:'#ffffff22',gap:10,backgroundColor:mobileDesign.forestDeep,overflow:'hidden'},
   headerMark:{width:41,height:41,backgroundColor:'#ffffff25',borderRadius:14,alignItems:'center',justifyContent:'center'},
   headerMarkText:{color:'#c7f8df',fontSize:22},grow:{flex:1},
@@ -302,8 +302,8 @@ const styles=StyleSheet.create({
   participantsHeader:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:9,paddingHorizontal:9,paddingTop:6,paddingBottom:5},
   peopleCount:{color:'#fff',fontSize:14,fontWeight:'900'},tilesCount:{color:'#b5d7ca',fontSize:11,fontWeight:'700'},
   tiles:{paddingHorizontal:8,paddingBottom:16},tileRow:{gap:8,marginBottom:8},
-  tile:{minWidth:0,borderRadius:12,backgroundColor:'#142d36',overflow:'hidden',borderColor:'#ffffff20',borderWidth:1},
-  video:{width:'100%',aspectRatio:16/10,maxHeight:170},placeholder:{backgroundColor:'#14333d',justifyContent:'center',alignItems:'center'},
+  tile:{minWidth:0,borderRadius:14,backgroundColor:'#13242b',overflow:'hidden',borderColor:'#ffffff20',borderWidth:1},
+  video:{width:'100%',aspectRatio:16/10,maxHeight:170},placeholder:{backgroundColor:'#1d3038',justifyContent:'center',alignItems:'center'},
   avatar:{width:36,height:36,borderRadius:18,backgroundColor:'#28504d',alignItems:'center',justifyContent:'center',marginBottom:4},avatarText:{color:'#fff',fontSize:16,fontWeight:'700'},
   placeholderName:{color:'#b7d9d1',fontSize:12,fontWeight:'700'},tileCaption:{color:'#fff',padding:5,fontWeight:'800',fontSize:11},
   empty:{color:'#c9e4dc',padding:24,textAlign:'center',fontSize:13,lineHeight:20},
@@ -311,9 +311,9 @@ const styles=StyleSheet.create({
   pageButton:{borderRadius:10,borderWidth:1,borderColor:'#507a6d',padding:7,minHeight:44,justifyContent:'center'},
   hostSearch:{color:'#fff',borderColor:'#507a6d',borderWidth:1,borderRadius:12,minHeight:44,paddingHorizontal:12},
   pageText:{color:'#e1f7ea',fontSize:12,fontWeight:'800'},
-  controls:{paddingHorizontal:8,paddingVertical:4,borderTopWidth:1,borderColor:'#ffffff2a',backgroundColor:'#0d2732',gap:8},
+  controls:{paddingHorizontal:8,paddingVertical:4,borderTopWidth:1,borderColor:'#30484e',backgroundColor:'#13242b',gap:8},
   buttonRow:{flexDirection:'row',flexWrap:'wrap',gap:6},
-  controlButton:{flex:1,minWidth:64,minHeight:48,borderRadius:10,backgroundColor:'#e4f5ea',alignItems:'center',justifyContent:'center',gap:2,padding:6},
+  controlButton:{flex:1,minWidth:64,minHeight:48,borderRadius:12,backgroundColor:'#e4f5ea',alignItems:'center',justifyContent:'center',gap:2,padding:6},
   controlText:{color:'#0e5b4d',fontSize:11,fontWeight:'900'},controlIcon:{color:'#0e5b4d',fontSize:21,fontWeight:'900'},
   controlOff:{backgroundColor:'#cad5d0'},leave:{backgroundColor:'#b53d3d'},leaveIcon:{color:'#fff',fontSize:22,fontWeight:'900'},
   errorCard:{padding:14,backgroundColor:'#562926',gap:10},error:{color:'#ffe1dd',fontSize:12,lineHeight:20},
