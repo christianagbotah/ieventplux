@@ -4,6 +4,7 @@ import pathlib
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("backup", pathlib.Path(__file__).with_name("backup-persistent-media.py"))
 backup = importlib.util.module_from_spec(spec)
@@ -47,6 +48,30 @@ class BackupTest(unittest.TestCase):
         os.link(outside, self.source / "external")
         with self.assertRaises(ValueError):
             backup.snapshot(self.source, self.dest)
+
+    def test_walk_error_is_not_ignored(self):
+        def failed_walk(*args, **kwargs):
+            kwargs["onerror"](PermissionError("synthetic unreadable directory"))
+        with patch.object(backup.os, "fwalk", failed_walk):
+            with self.assertRaises(PermissionError):
+                backup.snapshot(self.source, self.dest)
+        self.assertEqual(list(self.dest.iterdir()), [])
+
+    def test_inventory_change_rejected(self):
+        file = self.source / "poster.webp"
+        file.write_bytes(b"original")
+        original = backup.inventory
+        calls = 0
+        def changing_inventory(source):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                (self.source / "new.webp").write_bytes(b"new upload")
+            return original(source)
+        with patch.object(backup, "inventory", changing_inventory):
+            with self.assertRaisesRegex(ValueError, "inventory changed"):
+                backup.snapshot(self.source, self.dest)
+        self.assertEqual(list(self.dest.iterdir()), [])
 
     def test_public_backup_directory_rejected(self):
         self.dest.chmod(0o755)

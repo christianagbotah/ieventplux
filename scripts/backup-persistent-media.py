@@ -15,6 +15,25 @@ def signature(s):
     return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
 
 
+def fail_walk(error):
+    raise error
+
+
+def inventory(source):
+    """Fail closed on unreadable directories and reject non-regular media."""
+    result = {}
+    for root, dirs, files, rootfd in os.fwalk(source, follow_symlinks=False, onerror=fail_walk):
+        for name in sorted(dirs + files):
+            st = os.stat(name, dir_fd=rootfd, follow_symlinks=False)
+            rel = (Path(root) / name).relative_to(source).as_posix()
+            if stat.S_ISDIR(st.st_mode):
+                continue
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+                raise ValueError("Unsupported media entry: " + rel)
+            result[rel] = signature(st)
+    return result
+
+
 def snapshot(source, destination):
     source, destination = Path(source), Path(destination)
     for p in (source, destination):
@@ -29,11 +48,12 @@ def snapshot(source, destination):
     archive = destination / (base + ".tar.gz")
     partial = destination / (base + ".partial")
     expected = {}
+    baseline = inventory(source)
     try:
         fd = os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "wb") as raw:
             with tarfile.open(fileobj=raw, mode="w:gz") as tar:
-                for root, dirs, files, rootfd in os.fwalk(source, follow_symlinks=False):
+                for root, dirs, files, rootfd in os.fwalk(source, follow_symlinks=False, onerror=fail_walk):
                     for name in sorted(dirs + files):
                         st = os.stat(name, dir_fd=rootfd, follow_symlinks=False)
                         rel = (Path(root) / name).relative_to(source).as_posix()
@@ -44,7 +64,7 @@ def snapshot(source, destination):
                         filefd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=rootfd)
                         with os.fdopen(filefd, "rb") as f:
                             before = os.fstat(f.fileno())
-                            if signature(before) != signature(st):
+                            if signature(before) != signature(st) or signature(before) != baseline.get(rel):
                                 raise ValueError("Media changed during enumeration")
                             digest = digest_stream(f)
                             f.seek(0)
@@ -58,6 +78,8 @@ def snapshot(source, destination):
                             expected[info.name] = digest
             raw.flush()
             os.fsync(raw.fileno())
+        if inventory(source) != baseline or set(expected) != {"media-uploads/" + rel for rel in baseline}:
+            raise ValueError("Media inventory changed during snapshot")
         verify(partial, expected)
         # Publish only a verified archive. Unique names prevent replacement.
         os.link(partial, archive)
