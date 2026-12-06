@@ -1,0 +1,29 @@
+/* Shared visual direction: retain the official ticket mark and light mode. */
+.dark {
+  --background:#0b151b; --foreground:#f2f7f8;
+  --card:#13242b; --card-foreground:#f2f7f8;
+  --popover:#13242b; --popover-foreground:#f2f7f8;
+  --primary:#54e3ce; --primary-foreground:#0b151b;
+  --secondary:#123b38; --secondary-foreground:#f2f7f8;
+  --muted:#1d3038; --muted-foreground:#b1c6cc;
+  --border:#30484e; --input:#405b63; --ring:#54e3ce;
+  --sidebar:#101e24; --sidebar-foreground:#f2f7f8;
+  --sidebar-primary:#54e3ce; --sidebar-primary-foreground:#0b151b;
+  --sidebar-accent:#123b38; --sidebar-accent-foreground:#f2f7f8;
+  --sidebar-border:#30484e; --sidebar-ring:#54e3ce;
+  --ievx-canvas:#0b151b; --ievx-panel:#13242b; --ievx-ink:#f2f7f8;
+  --ievx-ink-soft:#b1c6cc; --ievx-line:#30484e;
+  --ievx-teal:#54e3ce; --ievx-teal-soft:#123b38;
+  --ievx-shadow:0 4px 18px rgb(0 0 0 / 12%);
+}
+.ievx-brand-mark:has(img) { border:0; background:none; box-shadow:none; }
+.ievx-brand-name { letter-spacing:-.035em; }
+.ievx-public .ievx-event-card { border-radius:16px; box-shadow:none; }
+.ievx-public .ievx-event-card:hover { border-color:color-mix(in srgb,var(--ievx-teal) 42%,var(--ievx-line)); }
+.ievx-public .ievx-discovery-search input { border-radius:12px; }
+.dark .ievx-public .ievx-hero-panel {
+  background:radial-gradient(ellipse at 90% 10%,#125754 0%,transparent 65%),linear-gradient(135deg,#102b34,#101a24 60%,#33232e);
+}
+@media (prefers-reduced-motion:reduce) {
+  .ievx-public .ievx-event-card img { transition:none; }
+}
