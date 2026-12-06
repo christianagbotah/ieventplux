@@ -56,23 +56,15 @@ export default function LiveNow() {
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-3 sm:px-5">
-      <Card className="mb-3 flex flex-wrap items-center justify-between gap-2 p-3"><div><h2 className="font-semibold">Host your own group meeting</h2><p className="text-sm text-muted-foreground">Public rooms, private invitations, voice and video.</p></div><Button onClick={()=>navigate('/personal-meetings')}>Group meetings</Button></Card>
-      <div className="mb-8 flex flex-wrap items-center gap-3">
-        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-destructive/10 text-destructive"><Radio className="h-5 w-5" aria-hidden /></span>
-        <div>
-          <h1 className="ievx-section-title text-2xl">Live & replays</h1>
-          <p className="text-sm text-muted-foreground">Free streams, paid masterclasses and ticket-holder broadcasts.</p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto rounded-full"
-          disabled={refreshing}
-          onClick={() => setRefreshKey((current) => current + 1)}
-        >
-          <RefreshCw className={`mr-1.5 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden /> Refresh
-        </Button>
-      </div>
+      <header className="mb-3 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#102b34] via-[#123b38] to-[#33232e] p-4 text-white sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#b7f5e9]"><Radio className="size-4" aria-hidden/> THE LIVE EXPERIENCE</span><span role="status" className="rounded-full border border-white/20 bg-black/20 px-2.5 py-1 text-xs font-semibold">{summary.label}</span></div>
+        <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Live &amp; replays</h1>
+        <p className="mt-1 text-sm text-[#dfedea]">Watch public and ticketed broadcasts.</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/20 pt-3"><div><p className="text-2xl font-bold tabular-nums">{summary.count===null?'—':summary.count.toLocaleString()}</p><p className="text-xs text-[#dfedea]">Live broadcasts</p></div><Button variant="outline" className="min-h-11 rounded-xl border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white" disabled={refreshing} onClick={()=>setRefreshKey(current=>current+1)}><RefreshCw className={'size-4 '+(refreshing?'animate-spin':'')} aria-hidden/>Refresh</Button></div>
+      </header>
+      <button type="button" className="mb-4 flex min-h-16 w-full items-center gap-3 rounded-xl border bg-card p-3 text-left hover:border-primary/40" onClick={()=>navigate('/personal-meetings')}>
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Users className="size-5" aria-hidden/></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Group meetings</span><span className="block text-xs text-muted-foreground">Host or join a voice or video room.</span></span><span className="text-xl text-primary" aria-hidden>›</span>
+      </button>
 
       {loadError && (
         <div role="alert" className="ievx-surface mb-6 flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
@@ -92,7 +84,7 @@ export default function LiveNow() {
       )}
 
       {live === null || refreshing ? (
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 4 }).map((_, i) => <div key={i} className="ievx-skeleton h-56 rounded-2xl" />)}
         </div>
       ) : live.length === 0 && loadError ? (
@@ -100,11 +92,11 @@ export default function LiveNow() {
       ) : live.length === 0 ? (
         <EmptyState title="No live broadcasts right now" description="Explore upcoming events and check back for new broadcasts." action={<Button className="rounded-full" onClick={() => navigate('/')}>Discover events</Button>} />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {live.map((b, i) => (
-            <Card key={b.id} className="ievx-card-hover group flex h-full flex-col gap-0 overflow-hidden rounded-2xl py-0" style={{ animationDelay: `${i * 60}ms` }}>
+            <Card key={b.id} className="group flex h-full flex-col gap-0 overflow-hidden rounded-2xl py-0 shadow-none hover:border-primary/40" style={{ animationDelay: `${i * 60}ms` }}>
               <button className="block w-full text-left" onClick={() => navigate(`/broadcast/${b.id}`)} aria-label={`Watch ${b.title}`}>
-                <div className="relative aspect-video w-full shrink-0 overflow-hidden bg-muted">
+                <div className="relative aspect-video max-h-64 w-full shrink-0 overflow-hidden bg-muted">
                   {b.event.coverImageUrl && (
                     <img src={b.event.coverImageUrl} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" loading="lazy" />
                   )}
@@ -113,8 +105,8 @@ export default function LiveNow() {
                     <span className="ievx-live-dot" style={{ background: 'white' }} /> {summary.onAir?'Live':'Checking'}
                     <span className="efx-badge-ping__ping" aria-hidden style={{ left: '10px', right: 'auto', top: 'calc(50% - 4px)', width: '8px', height: '8px' }} />
                   </span>
-                  <span className="absolute inset-0 m-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/90 text-primary shadow-lg transition-transform group-hover:scale-110">
-                    <Play className="ml-0.5 h-6 w-6 fill-primary" aria-hidden />
+                  <span className="absolute inset-0 m-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/90 text-[#06594f] shadow-lg transition-transform group-hover:scale-110">
+                    <Play className="ml-0.5 h-6 w-6 fill-[#06594f]" aria-hidden />
                   </span>
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pt-8">
                     <p className="h-12 line-clamp-2 break-words text-base font-semibold leading-6 text-white">{b.title}</p>
