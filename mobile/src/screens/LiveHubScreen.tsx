@@ -43,6 +43,7 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);void refresh()}} tintColor={theme.colors.primary}/>}
     ListHeaderComponent={<View>
       <View style={styles.hero}>
+        <PremiumBackdrop mode="midnight"/>
         <View style={styles.heroKicker}><View style={[styles.signalDot,!summary.onAir&&{backgroundColor:mobileDesign.inkMuted}]}/><Text style={styles.kicker}>THE LIVE EXPERIENCE</Text><Text style={styles.heroSignal}>{summary.label.toUpperCase()}</Text></View>
         <Text style={styles.heroTitle}>Live & replays</Text>
         <Text style={styles.heroBody}>Watch public and ticketed broadcasts.</Text>
@@ -51,7 +52,7 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
           <Pressable style={styles.heroRefresh} accessibilityRole="button" accessibilityLabel="Refresh live broadcasts" onPress={()=>void refresh()}><Text style={styles.heroRefreshText}>Refresh  ↻</Text></Pressable>
         </View>
       </View>
-      <Pressable accessibilityRole="button" style={styles.card} onPress={()=>navigation.navigate('PersonalMeetings')}><View style={styles.cardBody}><Text style={styles.cardTitle}>Group meetings</Text><Text style={styles.cardMeta}>Host your own room or discover public voice and video meetings.</Text></View></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Group meetings" style={[styles.card,styles.meetingShortcut]} onPress={()=>navigation.navigate('PersonalMeetings')}><TileGlyph kind="meeting" size={36}/><View style={styles.meetingCopy}><Text style={styles.meetingTitle}>Group meetings</Text><Text style={styles.meetingDescription}>Host or join a voice or video room.</Text></View><Text style={styles.actionIconText}>›</Text></Pressable>
       <SectionHeading title="Live experiences"/>
       {busy?<ActivityIndicator style={styles.loader} color={theme.colors.primary}/>:null}
       {error?<View style={styles.errorBox}><Text style={styles.error} accessibilityRole="alert">{error}</Text><Pressable style={styles.retry} accessibilityRole="button" onPress={()=>void refresh()}><Text style={styles.retryText}>Try again</Text></Pressable></View>:null}
@@ -79,13 +80,13 @@ export default function LiveHubScreen({navigation}:LiveHubScreenProps){
 }
 const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{paddingHorizontal:mobileDesign.layout.edge,paddingTop:10,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.mintSoft,borderRadius:12,overflow:'hidden',padding:10,marginBottom:6},
+  hero:{backgroundColor:'#102b34',borderRadius:18,overflow:'hidden',padding:12,marginBottom:8},
   heroKicker:{flexDirection:'row',alignItems:'center',gap:8},signalDot:{width:9,height:9,borderRadius:5,backgroundColor:'#fa6464'},
-  kicker:{color:mobileDesign.emerald,fontWeight:'900',fontSize:10,letterSpacing:1,flex:1},heroSignal:{fontSize:9,color:'#a9443e',letterSpacing:1,fontWeight:'900'},
-  heroTitle:{color:mobileDesign.ink,fontSize:20,lineHeight:25,fontWeight:'800',letterSpacing:-.3,marginTop:4},heroTitleAccent:{color:mobileDesign.emerald},
-  heroBody:{fontSize:13,color:mobileDesign.inkMuted,lineHeight:19,marginTop:6},
-  heroBottom:{marginTop:6,paddingTop:4,borderTopWidth:1,borderTopColor:mobileDesign.border,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
-  liveCount:{color:mobileDesign.ink,fontSize:20,fontWeight:'900'},liveCountLabel:{color:mobileDesign.inkMuted,fontSize:11,fontWeight:'700'},
+  kicker:{color:'#b7f5e9',fontWeight:'900',fontSize:10,letterSpacing:1,flex:1},heroSignal:{fontSize:10,color:'#f7e6e3',letterSpacing:1,fontWeight:'900'},
+  heroTitle:{color:'#fff',fontSize:22,lineHeight:25,fontWeight:'800',letterSpacing:-.3,marginTop:4},heroTitleAccent:{color:mobileDesign.emerald},
+  heroBody:{fontSize:13,color:'#dfedea',lineHeight:19,marginTop:6},
+  heroBottom:{marginTop:6,paddingTop:4,borderTopWidth:1,borderTopColor:'#ffffff30',flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+  liveCount:{color:'#fff',fontSize:20,fontWeight:'900'},liveCountLabel:{color:'#dfedea',fontSize:11,fontWeight:'700'},
   heroRefresh:{backgroundColor:'#fff',borderRadius:10,minHeight:44,paddingHorizontal:10,justifyContent:'center'},heroRefreshText:{fontSize:12,fontWeight:'900',color:mobileDesign.emerald},
   loader:{padding:18},errorBox:{backgroundColor:'#fff0ed',padding:13,borderRadius:14,marginBottom:13,gap:8},error:{color:theme.colors.danger,fontSize:12,lineHeight:19},retry:{alignSelf:'flex-start',minHeight:44,justifyContent:'center'},retryText:{color:mobileDesign.emerald,fontWeight:'900'},
   empty:{backgroundColor:'#fff',borderRadius:24,overflow:'hidden',alignItems:'center',borderWidth:1,borderColor:mobileDesign.border,paddingBottom:25},
@@ -93,12 +94,13 @@ const baseStyles=StyleSheet.create({
   emptyTitle:{fontSize:21,fontWeight:'900',color:mobileDesign.ink,textAlign:'center',marginTop:21,paddingHorizontal:17},
   emptyBody:{fontSize:13,lineHeight:21,color:mobileDesign.inkMuted,textAlign:'center',paddingHorizontal:22,marginTop:10},
   cta:{backgroundColor:mobileDesign.emerald,paddingHorizontal:19,minHeight:51,borderRadius:15,justifyContent:'center',marginTop:20},ctaText:{fontSize:13,fontWeight:'900',color:'#fff'},
-  card:{backgroundColor:'#fff',borderRadius:12,overflow:'hidden',borderWidth:1,borderColor:mobileDesign.border,marginBottom:8,
-    shadowColor:mobileDesign.shadow,shadowOpacity:.025,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
+  meetingShortcut:{flexDirection:'row',alignItems:'center',minHeight:64,padding:10,gap:10},meetingCopy:{flex:1,minWidth:0},meetingTitle:{fontSize:14,fontWeight:'800',color:mobileDesign.ink},meetingDescription:{fontSize:12,lineHeight:17,color:mobileDesign.inkMuted},
+  card:{backgroundColor:'#fff',borderRadius:16,overflow:'hidden',borderWidth:1,borderColor:mobileDesign.border,marginBottom:8,
+    shadowColor:mobileDesign.shadow,shadowOpacity:0,shadowRadius:0,shadowOffset:{width:0,height:2},elevation:1},
   imageWrap:{height:158,backgroundColor:mobileDesign.forest,overflow:'hidden'},image:{width:'100%',height:'100%'},
   fallback:{flex:1,alignItems:'center',justifyContent:'center',overflow:'hidden'},fallbackMark:{fontSize:23,color:'#fff',fontWeight:'900',letterSpacing:-.5},
   fallbackTitle:{fontSize:10,color:'#c7f4e4',fontWeight:'900',marginTop:10,letterSpacing:2},
-  liveBadge:{position:'absolute',top:15,left:15,backgroundColor:'#c83137',borderRadius:12,paddingHorizontal:12,paddingVertical:8},
+  liveBadge:{position:'absolute',top:9,left:9,backgroundColor:'#c83137',borderRadius:12,paddingHorizontal:9,paddingVertical:5},
   liveBadgeText:{fontSize:10,fontWeight:'900',letterSpacing:.7,color:'#fff'},
   cardBody:{padding:10},cardTitle:{fontSize:17,lineHeight:22,color:mobileDesign.ink,fontWeight:'900'},
   cardMeta:{fontSize:12,lineHeight:18,color:mobileDesign.inkMuted,marginTop:8},
