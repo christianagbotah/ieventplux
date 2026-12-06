@@ -150,13 +150,16 @@ async function main(){
   // First-time discovery must expose the most useful choices without opening a modal.
   for(const width of [320,390,1440]){
    const entry=await browser.newPage({viewport:{width,height:844},reducedMotion:'reduce'})
+   const ready=entry.waitForResponse(response=>response.url().endsWith('/api/v1/discovery/locations')&&response.ok())
    await entry.goto(base+'/#/',{waitUntil:'domcontentloaded'})
+   await ready
    const rail=entry.getByRole('navigation',{name:'Explore events',exact:true})
    const home=rail.getByRole('button',{name:'For you',exact:true})
    const all=rail.getByRole('button',{name:'All events',exact:true})
    const free=rail.getByRole('button',{name:'Free',exact:true})
    await home.waitFor()
    assert.equal(await home.getAttribute('aria-pressed'),'true')
+   await rail.getByRole('button',{name:'Join online',exact:true}).waitFor({state:'visible'})
    const first=await rail.getByRole('button').allTextContents()
    assert.deepEqual(first.slice(0,6),['For you','All events','Today','This weekend','Free','Join online'])
    await all.click()
@@ -319,6 +322,10 @@ async function main(){
     assert(await page.evaluate(()=>location.hash.slice(1))==='/'+route,'Unexpected route redirect '+route)
     await page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark,theme==='dark')
     await verifyShell(page,width,route)
+    if(theme==='dark'){
+     const colors=await page.evaluate(()=>{const root=getComputedStyle(document.documentElement);return ['--background','--card','--primary','--foreground'].map(name=>root.getPropertyValue(name).trim().toLowerCase())})
+     assert.deepEqual(colors,['#0b151b','#13242b','#54e3ce','#f2f7f8'],'Premium theme tokens '+route+' '+width)
+    }
     // Capture the actual page and accessibility tree for later human review.
     const evidence=path.join(output,'route-'+route.replace(/[^a-z]/g,'-')+'-'+width+'-'+theme)
     await page.screenshot({path:evidence+'.png',fullPage:true,animations:'disabled'})

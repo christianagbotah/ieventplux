@@ -300,9 +300,9 @@ export default function AppPortal() {
 
       <header className="ievx-application-bar sticky top-0 z-30">
         <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-3 sm:px-5 lg:px-7">
-          <button type="button" className="flex shrink-0 items-center gap-2.5 ievx-press" onClick={() => navigate('/')} aria-label="iEventPlux home">
-            <span className="ievx-brand-mark flex h-8 w-8 items-center justify-center rounded-lg">
-              <Ticket className="h-5 w-5" aria-hidden />
+          <button type="button" className="flex shrink-0 items-center gap-2 ievx-press" onClick={() => navigate('/')} aria-label="iEventPlux home">
+            <span className="ievx-brand-mark flex h-8 w-8 items-center justify-center rounded-lg" aria-hidden="true">
+              <img src="/logo.svg" alt="" width={32} height={32} className="h-8 w-8"/>
             </span>
             <span className="ievx-brand-name hidden text-[16px] font-extrabold min-[480px]:inline sm:text-[17px]">
               iEvent<span className="text-primary">Plux</span>

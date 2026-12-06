@@ -11,7 +11,7 @@ import { theme } from '../theme'
 
 export const mobileDesign = {
   ink:'#142231', inkMuted:'#5c6d7e', inkSoft:'#59697b',
-  forest:'#073e3b', forestDeep:'#091f31', emerald:'#087a6d', mint:'#c6f6dd',
+  forest:'#073e3b', forestDeep:'#102b34', emerald:'#087a6d', mint:'#c6f6dd',
   mintSoft:'#e9f7f2', gold:'#f2c879', white:'#ffffff', canvas:'#f5f7fa',
   border:'#e5eaef', shadow:'#11253f',
   radius:{sm:10,md:14,lg:18,xl:24},
@@ -26,9 +26,9 @@ export function PremiumBackdrop({mode='emerald'}:{mode?:'emerald'|'midnight'|'oc
     <Svg width="100%" height="100%" viewBox="0 0 420 420" preserveAspectRatio="xMidYMid slice">
       <Defs>
         <LinearGradient id="ievent-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-          <Stop offset="0" stopColor={dark?'#101d37':blue?'#092f45':'#073a39'}/>
-          <Stop offset="0.52" stopColor={dark?'#193a4d':blue?'#095b6a':'#087a6d'}/>
-          <Stop offset="1" stopColor={dark?'#074a48':blue?'#087a6d':'#0b695d'}/>
+          <Stop offset="0" stopColor={dark?'#0b151b':blue?'#092f45':'#073a39'}/>
+          <Stop offset="0.52" stopColor={dark?'#123b38':blue?'#095b6a':'#087a6d'}/>
+          <Stop offset="1" stopColor={dark?'#33232e':blue?'#087a6d':'#0b695d'}/>
         </LinearGradient>
         <LinearGradient id="ievent-glow" x1="0%" y1="0%" x2="100%" y2="100%">
           <Stop offset="0" stopColor="#c2ffe0" stopOpacity="0.30"/>
