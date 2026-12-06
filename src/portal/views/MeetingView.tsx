@@ -455,8 +455,10 @@ export default function MeetingView({ id }: { id: string }) {
   }
 
   const changeStatus = async (action: 'start' | 'end') => {
-    if (!data?.access.canManage) return
+    if (!data?.access.canManage || !user?.id || busy) return
+    const actorId = user.id
     if (action === 'end' && !(await confirm({ title: 'End meeting for everyone?', description: 'This will disconnect all participants and end the live video session. Participants will not be able to rejoin this call.', confirmLabel: 'End meeting', tone: 'danger' }))) return
+    if (usePortal.getState().user?.id !== actorId) return
     setBusy(true)
     try {
       await api.post(`/meetings/${id}/${action}`)
@@ -603,6 +605,7 @@ export default function MeetingView({ id }: { id: string }) {
         {data?.access.canManage && <span className="inline-flex items-center gap-1 text-primary"><ShieldCheck className="size-4" /> Host controls</span>}
       </div>
 
+      {data?.access.canManage && meeting.status === 'LIVE' && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-2 sm:p-3"><p className="min-w-0 text-sm text-muted-foreground">Host controls work without joining audio or video.</p><Button variant="outline" size="sm" className="min-h-11 border-destructive text-destructive" disabled={busy} onClick={() => void changeStatus('end')}><Square className="mr-2 size-4" /> End live meeting</Button></div>}
       {data?.access.canManage && meeting.status !== 'LIVE' && <Card className="rounded-2xl"><CardContent className="flex flex-wrap items-end gap-3 pt-5">
         <label className="min-w-[190px] flex-1 space-y-1 text-sm"><span className="font-medium">Meeting title</span><Input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="min-w-[128px] space-y-1 text-sm"><span className="font-medium">Participants</span>{meeting.mediaEngine === 'sfu' ? <p className="flex h-10 items-center rounded-lg border bg-background px-3 text-sm">No fixed limit</p> : <select className="h-10 w-full rounded-lg border bg-background px-2" value={capacity} onChange={(e) => setCapacity(e.target.value)}>{[2,3,4,5,6].map((n) => <option value={n} key={n}>{n}</option>)}</select>}</label>

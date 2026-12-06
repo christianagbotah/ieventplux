@@ -131,7 +131,7 @@ export async function POST(req: NextRequest, ctx: Context) {
       if (!meetingEventCallOpen(meeting.event)) throw errors.conflict('An ended event cannot start a new meeting. Schedule a new event.')
       if (meeting.status === 'LIVE') return jsonOk({ status: 'LIVE' })
       const updated = await db.eventMeeting.updateMany({
-        where: { id, status: { in: ['SCHEDULED', 'ENDED'] } },
+        where: { id, status: { in: ['SCHEDULED', 'ENDED'] }, event: { status: { in: ['PUBLISHED', 'LIVE'] }, deletedAt: null, org: { status: 'ACTIVE', deletedAt: null } } },
         data: { status: 'LIVE', startedAt: new Date(), endedAt: null },
       })
       if (!updated.count) throw errors.conflict('Meeting state changed. Refresh the room.')
