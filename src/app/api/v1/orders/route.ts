@@ -42,17 +42,26 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   return handle(async () => {
     const user = await requireUser()
-    void req
+    const params=req.nextUrl.searchParams
+    const expected=params.get('expectedUserId')
+    if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh orders.')
+    const pageSize=Number(params.get('pageSize')??'50')
+    if(!Number.isSafeInteger(pageSize)||pageSize<1||pageSize>50)throw errors.badRequest('Invalid order page size.')
+    const before=params.get('before')
+    if(before!==null&&!/^[A-Za-z0-9_-]{1,128}$/.test(before))throw errors.badRequest('Invalid order cursor.')
+    const anchor=before?await db.order.findFirst({where:{id:before,userId:user.id},select:{id:true,createdAt:true}}):null
+    if(before&&!anchor)throw errors.badRequest('Invalid order cursor.')
     const orders = await db.order.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id,...(anchor?{OR:[{createdAt:{lt:anchor.createdAt}},{createdAt:anchor.createdAt,id:{lt:anchor.id}}]}:{}) },
       include: {
         event: { select: { title: true, slug: true, startsAt: true, coverImageUrl: true, city: true } },
         items: { include: { ticketType: { select: { name: true } } } },
         payments: { select: { status: true, provider: true, attemptNo: true } },
       },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
+      orderBy: [{createdAt:'desc'},{id:'desc'}],
+      take: pageSize+1,
     })
-    return jsonOk({ items: orders })
+    const items=orders.slice(0,pageSize),hasMore=orders.length>pageSize
+    return jsonOk({items,hasMore,nextCursor:hasMore?items[items.length-1]?.id??null:null},{headers:{'Cache-Control':'private, no-store'}})
   })
 }

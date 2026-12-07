@@ -10,9 +10,10 @@ type RouteContext = { params: Promise<{ ref: string }> }
 /** GET /api/v1/orders/[ref] — buyer or org view of one order. */
 export async function GET(req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
-    void req
     const { ref } = await ctx.params
     const user = await requireUser()
+    const expectedUserId=req.nextUrl.searchParams.get('expectedUserId')
+    if(expectedUserId!==null&&expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh the receipt.')
     const order = await db.order.findUnique({
       where: { reference: ref },
       include: {

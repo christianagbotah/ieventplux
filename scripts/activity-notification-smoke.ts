@@ -47,6 +47,29 @@ async function main() {
  const ticket=await db.ticketType.create({data:{orgId:org.id,eventId:event.id,name:'Free RSVP',quota:2}})
  const result=await call('/orders',a,{eventId:event.id,items:[{ticketTypeId:ticket.id,qty:1}]})
  assert(result.response.ok,'synthetic ticket order created')
+ const reference=result.data.orderReference
+ const receipt=await call('/orders/'+reference+'?expectedUserId='+actor.id,a)
+ assert(receipt.response.ok&&receipt.data.order.reference===reference&&receipt.response.headers.get('cache-control')?.includes('no-store'),'buyer reads exact private receipt')
+ assert((await call('/orders/'+reference+'?expectedUserId='+other.id,a)).response.status===409,'stale account cannot retrieve receipt')
+ assert((await call('/orders/'+reference,c)).response.status===403,'unrelated account cannot retrieve receipt')
+ const orderStamp=new Date(Date.now()+30000)
+ const extra=Array.from({length:52},(_,i)=>({id:'order-'+key+'-'+String(i).padStart(2,'0'),reference:'CI-'+key+'-'+i,orgId:org.id,eventId:event.id,userId:actor.id,buyerName:'Synthetic buyer',buyerEmail:actor.email,createdAt:orderStamp}))
+ await db.order.createMany({data:extra})
+ const firstOrders=await call('/orders?pageSize=20&expectedUserId='+actor.id,a)
+ assert(firstOrders.response.ok&&firstOrders.data.items.length===20&&firstOrders.data.hasMore&&firstOrders.response.headers.get('cache-control')?.includes('no-store'),'private order list is bounded and non-cacheable')
+ const allOrders=new Set<string>(firstOrders.data.items.map((x:{id:string})=>x.id))
+ await db.order.create({data:{...extra[0]!,id:'new-order-'+key,reference:'NEW-'+key,createdAt:new Date(+orderStamp+1000)}})
+ let cursor=firstOrders.data.nextCursor
+ assert((await call('/orders?before='+encodeURIComponent(cursor),c)).response.status===400,'foreign order cursor rejected')
+ for(let i=0;cursor&&i<5;i++){
+  const older=await call('/orders?pageSize=20&before='+encodeURIComponent(cursor),a)
+  assert(older.response.ok&&older.data.items.length<=20,'older order page bounded')
+  for(const item of older.data.items){assert(!allOrders.has(item.id),'older order page contains no duplicate');allOrders.add(item.id)}
+  cursor=older.data.nextCursor
+ }
+ assert(!cursor&&extra.every(x=>allOrders.has(x.id))&&allOrders.size===53,'new insertion does not shift order history or hide older records')
+ assert((await call('/orders?expectedUserId='+other.id,a)).response.status===409,'stale order list scope rejected')
+ assert((await call('/orders?pageSize=1.5',a)).response.status===400,'fractional order size rejected')
  const alert=await db.notification.findFirst({where:{userId:org.ownerId,type:'ORDER_CREATED',body:{contains:event.title}}})
  assert(alert&&alert.link?.includes(event.id),'organizer receives reservation alert with event destination')
  assert((await call('/notifications',ownerCookie)).data.items.some((n:{id:string})=>n.id===alert?.id),'organizer can retrieve order alert')

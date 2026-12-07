@@ -31,6 +31,10 @@ test('notification cursor follows the last row and cannot repeat or escape the h
  for(const nextCursor of [null,'a','../x','b?token=x'])expect(()=>nextAlertCursor({...page,nextCursor},null)).toThrow()
  expect(()=>nextAlertCursor(page,'b')).toThrow()
 })
+test('payment and refund alerts target the exact order receipt, not a payment-return banner',()=>{
+ expect(alertDestination('#/order/ORD-012345ABCD')).toEqual({screen:'MyTickets',segment:'orders',receiptRef:'ORD-012345ABCD'})
+ for(const path of ['#/order/ORD-012345ABCD-A1','#/order/ORD-012345ABCD?token=x','#/order/../admin','#/order/ORD-012345ABCD/extra','https://evil.invalid/order/ORD-012345ABCD'])expect(alertDestination(path)).toBeNull()
+})
 test('service alerts open only the exact internal enquiry workspace',()=>{
  expect(alertDestination('/services/enquiries')).toEqual({screen:'ServiceEnquiries'})
  expect(alertDestination('#/services/enquiries')).toEqual({screen:'ServiceEnquiries'})

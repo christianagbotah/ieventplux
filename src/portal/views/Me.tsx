@@ -18,6 +18,7 @@ import { money, dateLong, relative, humanize, statusTone, initials, countdown } 
 import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../../../mobile/src/lib/ticket-artwork'
 import {ticketClaimLink} from '../../../mobile/src/lib/ticket-transfer-link'
 import {appendTicketPage} from '../../../mobile/src/lib/ticket-page'
+import {nextOrderCursor} from '../../../mobile/src/lib/order-history'
 import { EmptyState } from '../components/EventCard'
 import AccountSessionOverview from '../components/AccountSessionOverview'
 import PushDeviceManager from '../components/PushDeviceManager'
@@ -34,6 +35,8 @@ interface TicketRow {
 }
 
 interface OrderRow {
+  id:string
+  currency:string
   reference: string
   status: string
   kind: string
@@ -68,6 +71,8 @@ function AccountView({ route }: { route: Route }) {
   const [tab, setTab] = useState(route.query.get('tab') ?? 'tickets')
   const [tickets, setTickets] = useState<TicketRow[] | null>(null)
   const [orders, setOrders] = useState<OrderRow[] | null>(null)
+  const [orderCursor,setOrderCursor]=useState<string|null>(null),[orderBusy,setOrderBusy]=useState(false),[orderError,setOrderError]=useState(''),[orderPaging,setOrderPaging]=useState(true)
+  const orderLock=useRef(false)
   const [saved, setSaved] = useState<SavedRow[] | null>(null)
   const [following, setFollowing] = useState<{ orgId: string; org: { name: string; slug: string } }[] | null>(null)
   const [notifications, setNotifications] = useState<NotificationRow[] | null>(null)
@@ -162,10 +167,18 @@ function AccountView({ route }: { route: Route }) {
     finally{ticketLock.current=false;if(isCurrent())setTicketBusy(false)}
   }
 
-  const loadOrders = useCallback(async () => {
-    const data = await api.get<{ items: OrderRow[] }>('/orders').catch(() => ({ items: [] }))
-    setOrders(data.items)
-  }, [])
+  const loadOrders = useCallback(async(before:string|null=null)=>{
+    if(!owner||orderLock.current)return
+    orderLock.current=true;setOrderBusy(true);setOrderError('')
+    const current=()=>active.current&&usePortal.getState().user?.id===owner
+    try{
+      const data=await api.get<{items:OrderRow[];hasMore?:boolean;nextCursor?:string|null}>('/orders?'+new URLSearchParams({expectedUserId:owner,pageSize:'20',...(before?{before}:{})}).toString())
+      if(!current())return
+      setOrderCursor(nextOrderCursor(data,before));setOrderPaging(typeof data.hasMore==='boolean')
+      setOrders(prev=>before?Array.from(new Map([...(prev??[]),...data.items].map(row=>[row.reference,row])).values()):data.items)
+    }catch(err){if(current()){setOrderError(err instanceof Error?err.message:'Could not load orders.');if(!before){setOrders([]);setOrderCursor(null)}}}
+    finally{orderLock.current=false;if(current())setOrderBusy(false)}
+  },[owner])
 
   const loadOthers = useCallback(async () => {
     const [savedData, followingData] = await Promise.all([
@@ -472,10 +485,12 @@ function AccountView({ route }: { route: Route }) {
 
         {/* Orders */}
         <TabsContent value="orders" className="space-y-3">
+          <div className="flex justify-end"><Button variant="outline" size="sm" disabled={orderBusy} onClick={()=>void loadOrders()}>Refresh orders</Button></div>
+          {orderError&&<p role="alert" className="text-sm text-destructive">{orderError} <button className="underline" disabled={orderBusy} onClick={()=>void loadOrders(orderCursor)}>Retry</button></p>}
           {orders === null ? (
             Array.from({ length: 3 }).map((_, i) => <div key={i} className="ievx-skeleton h-20 rounded-2xl" />)
           ) : orders.length === 0 ? (
-            <EmptyState title="No orders yet" description="When you book an event, your order history lands here." />
+            orderError?null:<EmptyState title="No orders yet" description="When you book an event, your order history lands here." />
           ) : (
             orders.map((o) => (
               <button key={o.reference} className="flex w-full items-center gap-4 rounded-2xl border border-border/70 bg-card p-4 text-left ievx-card-hover" onClick={() => navigate(`/order/${o.reference}`)}>
@@ -485,12 +500,14 @@ function AccountView({ route }: { route: Route }) {
                   <p className="text-xs text-muted-foreground"><span className="font-mono">{o.reference}</span> · {relative(o.createdAt)}</p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="font-bold text-primary">{o.totalMinor === 0 ? 'Free' : money(o.totalMinor)}</p>
+                  <p className="font-bold text-primary">{o.totalMinor === 0 ? 'Free' : money(o.totalMinor,o.currency)}</p>
                   <Badge variant={statusTone(o.status) === 'success' ? 'default' : 'secondary'} className="capitalize text-[10px]">{humanize(o.status)}</Badge>
                 </div>
               </button>
             ))
           )}
+          {orderCursor&&<Button variant="outline" className="w-full min-h-11" disabled={orderBusy} onClick={()=>void loadOrders(orderCursor)}>{orderBusy?'Loading…':'Load older orders'}</Button>}
+          {!orderPaging&&!orderError&&<p className="text-sm text-muted-foreground">Older orders require the updated server.</p>}
         </TabsContent>
 
         {/* Saved */}

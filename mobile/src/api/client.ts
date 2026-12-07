@@ -1057,7 +1057,8 @@ export const api = {
   },
   orders: {
     create: (payload: CreateOrderPayload) => request<CreateOrderResponse>('POST', '/orders', payload),
-    list: () => request<{ items: OrderSummary[] }>('GET', '/orders'),
+    list: (owner?:string,before?:string|null) => request<{items:OrderSummary[];hasMore?:boolean;nextCursor?:string|null}>('GET','/orders?'+new URLSearchParams({pageSize:'20',...(owner?{expectedUserId:owner}:{}),...(before?{before}:{})}).toString()),
+    receipt:(reference:string,owner:string,signal?:AbortSignal)=>request<{order:OrderSummary&{refundCases?:{id:string;status:string;amountMinor:number;type:string}[]}}>('GET','/orders/'+encodeURIComponent(reference)+'?expectedUserId='+encodeURIComponent(owner),undefined,signal),
   },
   payments: {
     initiate: (orderReference: string) =>

@@ -70,6 +70,7 @@ import {
 import { theme } from '../theme'
 import {ticketClaimLink,ticketTransferTokenFromInput} from '../lib/ticket-transfer-link'
 import {appendTicketPage} from '../lib/ticket-page'
+import {nextOrderCursor} from '../lib/order-history'
 import { PremiumBackdrop, TileGlyph, mobileDesign } from '../ui/PremiumUI'
 import { useSession } from '../store/session'
 import type { MyTicketsScreenProps } from '../navigation'
@@ -110,7 +111,37 @@ export default function MyTicketsScreen(props:MyTicketsScreenProps){
  const {status,user}=useSession()
  const styles=useAdaptiveStyles(baseStyles)
  if(status!=='authenticated'||!user?.id)return <View style={styles.center}><Text style={styles.mutedCenter}>{status==='restoring'?'Restoring your session…':'Sign in to access your tickets.'}</Text>{status!=='restoring'?<Pressable style={styles.retryButton} onPress={()=>props.navigation.navigate('Login',{returnTo:'MyTickets'})} accessibilityRole="button"><Text style={styles.retryButtonText}>Sign in</Text></Pressable>:null}</View>
+ const ref=props.route.params?.receiptRef
+ if(ref)return <PrivateOrderReceipt key={user.id+':'+ref} reference={ref} owner={user.id} onBack={()=>props.navigation.setParams({receiptRef:undefined,segment:'orders',orderRef:undefined})}/>
  return <AccountTicketWallet key={user.id} owner={user.id} {...props}/>
+}
+function PrivateOrderReceipt({reference,owner,onBack}:{reference:string;owner:string;onBack:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
+ const [state,setState]=useState<{status:'loading'}|{status:'error';message:string}|{status:'ready';order:Awaited<ReturnType<typeof api.orders.receipt>>['order']}>({status:'loading'})
+ const [attempt,setAttempt]=useState(0)
+ useEffect(()=>{
+  const controller=new AbortController(),scope=ticketWalletScope(owner)
+  setState({status:'loading'})
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(reference)){setState({status:'error',message:'Invalid order reference.'});return}
+  void api.orders.receipt(reference,owner,controller.signal).then(({order})=>{
+   if(controller.signal.aborted||!isTicketWalletScope(owner,scope))return
+   if(order?.reference!==reference)throw Error('Order receipt not confirmed.')
+   setState({status:'ready',order})
+  }).catch(err=>{
+   if(!controller.signal.aborted&&isTicketWalletScope(owner,scope))setState({status:'error',message:err instanceof Error?err.message:'Could not load the receipt.'})
+  })
+  return()=>controller.abort()
+ },[reference,owner,attempt])
+ return <ScrollView style={styles.screen} contentContainerStyle={styles.listContent}>
+  <Pressable accessibilityRole="button" onPress={onBack} style={[styles.retryButton,{marginBottom:10}]}><Text style={styles.retryButtonText}>All orders</Text></Pressable>
+  <Text style={styles.cardTitle}>Private order receipt</Text>
+  {state.status==='loading'?<ActivityIndicator color={theme.colors.primary}/>:state.status==='error'?<View style={styles.card}><Text accessibilityRole="alert" style={styles.mutedCenter}>{state.message}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={()=>setAttempt(v=>v+1)}><Text style={styles.retryButtonText}>Retry receipt</Text></Pressable></View>:<>
+    <OrderRow order={state.order}/>
+    {state.order.refundCases?.map(refund=><View key={refund.id} style={styles.card}><Text style={styles.cardTitle}>Refund · {refund.status.replaceAll('_',' ')}</Text><Text style={styles.cardMeta}>{formatMinor(refund.amountMinor,state.order.currency)}</Text></View>)}
+    <Text style={styles.cardMeta}>Status is verified by the server. A refund request or approval does not prove funds have been returned.</Text>
+    <Pressable accessibilityRole="button" style={styles.retryButton} onPress={()=>setAttempt(v=>v+1)}><Text style={styles.retryButtonText}>Refresh receipt</Text></Pressable>
+  </>}
+ </ScrollView>
 }
 function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{owner:string}) {
  const styles=useAdaptiveStyles(baseStyles)
@@ -121,6 +152,8 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
   useEffect(()=>{if(route.params?.segment)setSegment(route.params.segment)},[route.params?.segment])
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [orders, setOrders] = useState<OrdersState>({ status: 'loading' })
+  const [orderCursor,setOrderCursor]=useState<string|null>(null),[orderBusy,setOrderBusy]=useState(false),[orderError,setOrderError]=useState(''),[orderPaging,setOrderPaging]=useState(true)
+  const orderLock=useRef(false)
   const [refreshing, setRefreshing] = useState(false)
   const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[pageError,setPageError]=useState('')
   const [listBusy,setListBusy]=useState(false)
@@ -162,19 +195,25 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
     void load()
   }, [load])
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (before:string|null=null) => {
+    if(orderLock.current)return
+    orderLock.current=true;setOrderBusy(true);setOrderError('')
     const scope=ticketWalletScope(owner)
-    setOrders((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     try {
-      const res = await api.orders.list()
+      const res = await api.orders.list(owner,before)
       if(!isTicketWalletScope(owner,scope))return
-      setOrders(res.items.length === 0 ? { status: 'empty' } : { status: 'ready', items: res.items })
-    } catch (err) {
-      setOrders({
-        status: 'error',
-        message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Could not load your orders.',
+      const next=nextOrderCursor(res,before)
+      setOrderCursor(next);setOrderPaging(typeof res.hasMore==='boolean')
+      setOrders(prev=>{
+       const items=before&&prev.status==='ready'?appendTicketPage(prev.items,res.items):res.items
+       return items.length?{status:'ready',items}:{status:'empty'}
       })
-    }
+    } catch (err) {
+      if(!isTicketWalletScope(owner,scope))return
+      const message=err instanceof Error?err.message:'Could not load your orders.'
+      if(before)setOrderError(message)
+      else{setOrderCursor(null);setOrders({status:'error',message})}
+    }finally{orderLock.current=false;if(isTicketWalletScope(owner,scope))setOrderBusy(false)}
   }, [owner])
 
   useEffect(() => {
@@ -341,7 +380,12 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
           contentContainerStyle={styles.listContent}
           data={orders.items}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <OrderRow order={item} />}
+          renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={'View receipt '+item.reference} onPress={()=>navigation.setParams({receiptRef:item.reference,segment:'orders',orderRef:undefined})}><OrderRow order={item}/></Pressable>}
+          ListFooterComponent={<View style={{gap:8,padding:8}}>
+            {orderError?<Text accessibilityRole="alert" style={styles.mutedCenter}>{orderError}</Text>:null}
+            {orderCursor?<Pressable accessibilityRole="button" disabled={orderBusy} style={styles.retryButton} onPress={()=>void loadOrders(orderCursor)}><Text style={styles.retryButtonText}>{orderBusy?'Loading…':orderError?'Retry older orders':'Load older orders'}</Text></Pressable>:null}
+            {!orderPaging?<Text style={styles.cardMeta}>Older orders require the updated server.</Text>:null}
+          </View>}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={theme.colors.primary} />
           }
