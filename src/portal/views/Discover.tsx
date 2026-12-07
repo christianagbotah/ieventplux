@@ -383,6 +383,7 @@ export default function Discover({ route }: { route: Route }) {
   // Featured (or first upcoming) gathering powers the hero CTA.
   const heroEvents = Array.from(new Map([...(home?.featured??[]),...(home?.upcoming??[])].map(e=>[e.id,e])).values()).slice(0,3)
   const primaryEvent = heroEvents[heroIndex%Math.max(1,heroEvents.length)]
+  const referenceEvents=Array.from(new Map([...(home?.featured??[]),...(home?.upcoming??[])].map(event=>[event.id,event])).values()).slice(0,3)
   const otherFeatured = (home?.featured ?? []).filter((event) => event.id !== primaryEvent?.id)
 
   return (
@@ -554,6 +555,7 @@ export default function Discover({ route }: { route: Route }) {
         )}
       </section>
 
+      {!browsing&&referenceEvents.length>0&&<section aria-label="Explore events" className="mx-auto max-w-6xl px-4 pt-3 sm:px-6"><div className="flex items-center justify-between gap-3"><h2 className="text-xl font-extrabold tracking-tight">Explore events</h2><Button variant="ghost" onClick={()=>{setBrowseAll(true);setPage(1)}}>See all <ChevronRight className="size-4"/></Button></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{referenceEvents.map((event,index)=><ReferenceEventTile key={event.id} event={event} index={index}/>)}</div></section>}
       {/* Public entry: real-world discovery first, real featured media second. */}
       {!browsing && (
         <section className="ievx-home-hero" aria-label="Discover events worldwide">
@@ -917,4 +919,17 @@ function EventPreviewSection({events,comparison}:{events:EventCardData[];compari
  // rows; larger sections become a horizontally swipeable event rail on phones.
  const landscape=events.length<=2
  return <div className={`ievx-discovery-grid ievx-discovery-preview ${landscape?'ievx-discovery-preview--landscape':'ievx-discovery-preview--rail'}`}>{events.map((event,i)=><EventCard key={event.id} event={event} index={i} compare={comparison(event)} responsiveLandscape={landscape}/>)}</div>
+}
+
+function ReferenceEventTile({event,index}:{event:EventCardData;index:number}){
+ const [failed,setFailed]=useState(false)
+ const palette=[['#096e78','#a32d60'],['#13583a','#006a76'],['#972f57','#a64f30']][index%3]!
+ return <button type="button" onClick={()=>navigate('/event/'+event.slug)} aria-label={'View event '+event.title} className="group relative flex min-h-[170px] min-w-0 flex-col justify-end overflow-hidden rounded-2xl bg-slate-800 p-3 text-left text-white outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary sm:min-h-[200px]">
+  {event.coverImageUrl&&!failed&&<img src={event.coverImageUrl} onError={()=>setFailed(true)} alt="" className="absolute inset-0 h-full w-full object-cover" loading="eager"/>}
+  <span aria-hidden className="absolute inset-0" style={{background:'linear-gradient(0deg,rgba(8,16,24,.95),rgba(8,16,24,.24) 62%,transparent),linear-gradient(90deg,'+palette[0]+'99,'+palette[1]+'4d)'}}/>
+  <span className="relative mb-auto self-end rounded-full bg-black/50 px-2.5 py-1 text-[10px] font-bold">{event.mode==='ONLINE'||event.mode==='VIRTUAL'?'ONLINE':event.mode==='HYBRID'?'HYBRID':'EVENT'}</span>
+  <span className="relative mt-3 line-clamp-2 text-xl font-extrabold leading-tight tracking-tight">{event.title}</span>
+  <span className="relative mt-1 line-clamp-2 text-xs font-medium text-white/90">{dateShort(event.startsAt)} · {[event.city,event.country?countryLabel(event.country):null].filter(Boolean).join(', ')||'View location'}</span>
+  <span className="relative mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-bold">{priceLabel(event)}</span><span className="inline-flex min-h-11 items-center rounded-full bg-white px-3.5 text-xs font-bold text-slate-900">View event ›</span></span>
+ </button>
 }

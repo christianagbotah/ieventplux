@@ -66,7 +66,9 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
   const [heroIndex, setHeroIndex] = useState(0)
   const [heroPlaying, setHeroPlaying] = useState(true)
   const [reducedMotion, setReducedMotion] = useState(false)
-  const [appActive,setAppActive]=useState(AppState.currentState==='active'),[heroVisible,setHeroVisible]=useState(true)
+  const [appActive,setAppActive]=useState(AppState.currentState==='active'),[heroVisible,setHeroVisible]=useState(false)
+  const heroBounds=useRef<{y:number;height:number}|null>(null),viewport=useRef({offset:0,height:0})
+  const measureHero=()=>{const bounds=heroBounds.current,{offset,height}=viewport.current;setHeroVisible(!!bounds&&height>0&&bounds.y<offset+height&&bounds.y+bounds.height>offset)}
   const [browseAll,setBrowseAll]=useState(false),[activityRevision,setActivityRevision]=useState(0)
   const activity=useDiscoverActivity(activityRevision)
   useEffect(()=>{const sub=AppState.addEventListener('change',v=>setAppActive(v==='active'));return()=>sub.remove()},[])
@@ -316,7 +318,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
       contentContainerStyle={styles.listContent}
       data={visibleUpcoming}
       keyboardShouldPersistTaps="handled"
-      onScroll={e=>setHeroVisible(e.nativeEvent.contentOffset.y<60)} scrollEventThrottle={100}
+      onLayout={e=>{viewport.current.height=e.nativeEvent.layout.height;measureHero()}} onScroll={e=>{viewport.current={offset:e.nativeEvent.contentOffset.y,height:e.nativeEvent.layoutMeasurement.height};measureHero()}} scrollEventThrottle={100}
       keyExtractor={(item) => item.id}
       ListHeaderComponent={
         <View>
@@ -333,7 +335,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Explore all events" onPress={()=>browse()} style={({pressed})=>[styles.welcomeAction,pressed&&styles.cardPressed]}><Text style={styles.welcomeActionText}>Explore events  ›</Text></Pressable>
           </View>:null}
-          {!filtered&&slideCount>0?<View style={styles.heroBlock}>
+          {!filtered&&slideCount>0?<View style={styles.heroBlock} onLayout={e=>{heroBounds.current=e.nativeEvent.layout;measureHero()}}>
             <View style={styles.heroMedia}>
              {playingVideo&&videoClip?<><VerifiedReelMedia clip={videoClip} active={focused&&appActive&&heroVisible&&heroPlaying&&!reducedMotion}/><Pressable style={styles.heroCaption} accessibilityRole="button" onPress={()=>navigation.navigate('EventDetail',{eventId:videoClip.event.id})}><Text style={styles.heroTag}>CREATOR VIDEO</Text><Text numberOfLines={2} style={styles.heroOverlayTitle}>{videoClip.event.title}</Text><Text style={styles.heroCta}>Explore event ›</Text></Pressable></>:featured?<Pressable style={StyleSheet.absoluteFillObject} accessibilityRole="button" accessibilityLabel={'Open featured event: '+featured.title} onPress={()=>navigation.navigate('EventDetail',{eventId:featured.id})}><DiscoveryArtwork uri={featured.coverImageUrl} title={featured.title} style={StyleSheet.absoluteFillObject}/><View style={styles.heroCaption}><Text style={styles.heroTag}>FEATURED EVENT · {formatDate(featured.startsAt)}</Text><Text numberOfLines={2} style={styles.heroOverlayTitle}>{featured.title}</Text><Text style={styles.heroCta}>View event & tickets ›</Text></View></Pressable>:null}
             </View>
@@ -397,8 +399,8 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
           </Pressable> : null}
         </View>
       }
-      renderItem={({ item }) => (
-        <ReferenceEventCard event={item} index={0} onOpen={()=>navigation.navigate('EventDetail',{eventId:item.id})}/>
+      renderItem={({ item,index }) => (
+        <ReferenceEventCard event={item} index={index} onOpen={()=>navigation.navigate('EventDetail',{eventId:item.id})}/>
       )}
       ListFooterComponent={filtered && searchTotal!==null && (serverResults?.length??0)<searchTotal ?
         <View>{loadMoreError ? <Text style={styles.searchError} accessibilityRole="alert">Could not load more events. Your existing results are preserved.</Text> : null}

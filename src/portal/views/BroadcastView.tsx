@@ -234,7 +234,7 @@ function Viewer({id}:{id:string}){
                 <Button variant="outline" className="rounded-full" onClick={() => void startPlayback()}>Retry</Button>
               </div>
             ) : playToken ? (
-              <PlayerSim title={b.title} orgName={b.event.org.name} offline={isReplay} className="aspect-video w-full" />
+              <div className="relative overflow-hidden rounded-2xl bg-black"><PlayerSim title={b.title} orgName={b.event.org.name} offline={isReplay} className="aspect-[3/4] max-h-[68vh] w-full sm:aspect-video"/><div className="pointer-events-none absolute inset-x-0 top-0 bg-black/60 p-3 text-white"><p className="line-clamp-2 text-lg font-extrabold">{b.title}</p><p className="text-xs font-bold text-white/90">Simulated preview · No live video or recording</p></div></div>
             ) : (
               <div className="flex aspect-video w-full items-center justify-center rounded-2xl bg-black text-white/70">
                 <Button disabled={starting} onClick={()=>void startPlayback()}>{starting?'Starting preview…':'Open simulated preview'}</Button>
