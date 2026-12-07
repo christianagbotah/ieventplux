@@ -219,42 +219,48 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
 
     if (action === 'attendees') {
       const user = await requireUser()
+      const expected=url.searchParams.get('expectedUserId')
+      if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh event management.')
       const access = await eventOrgAccess(user.id, id, 'attendees:view')
       if (!access.event) throw errors.notFound('Event not found.')
       if (!access.allowed) throw errors.forbidden('Attendee lists are restricted to the event organization.')
       const { page, pageSize, offset } = pagination(req, 25, 100)
+      if(!Number.isSafeInteger(page)||!Number.isSafeInteger(pageSize)||offset>50000)throw errors.badRequest('Invalid attendee page.')
       const tickets = await db.ticket.findMany({
         where: { eventId: id },
         include: { ticketType: { select: { name: true } }, order: { select: { reference: true, status: true, buyerName: true } } },
-        orderBy: { issuedAt: 'desc' },
+        orderBy: [{issuedAt:'desc'},{id:'desc'}],
         skip: offset,
         take: pageSize,
       })
       const total = await db.ticket.count({ where: { eventId: id } })
-      return jsonList(
-        tickets.map((t) => ({
+      return jsonOk({
+        items:tickets.map((t) => ({
           id: t.id, code: t.code, holderName: t.holderName, ticketType: t.ticketType.name, status: t.status,
           checkedInAt: t.checkedInAt, issuedAt: t.issuedAt, orderRef: t.order?.reference ?? null,
         })),
-        total, page, pageSize
-      )
+        total,page,pageSize,hasMore:page*pageSize<total
+      },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'orders') {
       const user = await requireUser()
+      const expected=url.searchParams.get('expectedUserId')
+      if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh event management.')
       const access = await eventOrgAccess(user.id, id, 'orders:view')
       if (!access.event) throw errors.notFound('Event not found.')
       if (!access.allowed) throw errors.forbidden('Orders are restricted to the event organization.')
       const { page, pageSize, offset } = pagination(req, 25, 100)
+      if(!Number.isSafeInteger(page)||!Number.isSafeInteger(pageSize)||offset>50000)throw errors.badRequest('Invalid order page.')
       const orders = await db.order.findMany({
         where: { eventId: id },
         include: { items: { include: { ticketType: { select: { name: true } } } } },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{createdAt:'desc'},{id:'desc'}],
         skip: offset,
         take: pageSize,
       })
       const total = await db.order.count({ where: { eventId: id } })
-      return jsonList(orders, total, page, pageSize)
+      return jsonOk({items:orders,total,page,pageSize,hasMore:page*pageSize<total},{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'invitations') {
@@ -326,6 +332,8 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
 
     if (action === 'stats') {
       const user = await requireUser()
+      const expected=url.searchParams.get('expectedUserId')
+      if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh event management.')
       const access = await eventOrgAccess(user.id, id, 'orders:view')
       if (!access.event) throw errors.notFound('Event not found.')
       if (!access.allowed) throw errors.forbidden('Event statistics are restricted to the event organization.')
@@ -343,7 +351,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         feesMinor: revenue._sum.platformFeeMinor ?? 0,
         netMinor: (revenue._sum.totalMinor ?? 0) - (revenue._sum.platformFeeMinor ?? 0),
         byType,
-      })
+      },{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'discount-codes') {
