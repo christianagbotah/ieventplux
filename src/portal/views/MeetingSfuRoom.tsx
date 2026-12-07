@@ -156,7 +156,7 @@ function MeetingRoomSession({meetingId,canJoin,canManage,screenSharingEnabled,on
     if (!credentials) return
     let removed = false
     const timer = window.setInterval(() => {
-      void api.get<{ meeting: { status: string }; access: { canJoin: boolean } }>(personalUserId?`/personal-meetings?id=${encodeURIComponent(meetingId)}`:`/meetings/${meetingId}/detail`)
+      void api.get<{ meeting: { status: string }; access: { canJoin: boolean } }>(personalUserId?`/personal-meetings?id=${encodeURIComponent(meetingId)}&expectedUserId=${encodeURIComponent(personalUserId)}`:`/meetings/${meetingId}/detail`)
         .then((data) => {
           if (removed) return
           if (data.meeting.status !== 'LIVE' || !data.access.canJoin) {
@@ -165,7 +165,7 @@ function MeetingRoomSession({meetingId,canJoin,canManage,screenSharingEnabled,on
           }
         }).catch((err) => {
           if (removed) return
-          if (err instanceof ApiClientError && [401, 403, 404, 503].includes(err.status)) {
+          if (err instanceof ApiClientError && [401, 403, 404, 409, 503].includes(err.status)) {
             setCredentials(null)
             setError('Your meeting access has been revoked.')
           }

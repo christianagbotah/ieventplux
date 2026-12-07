@@ -21,6 +21,8 @@ try{
  check((await request('GET','/personal-meetings?id='+id,guest.cookie)).status===404,'uninvited account cannot read room')
  const list=await request('GET','/personal-meetings',guest.cookie);check(!list.data.items.some((r:{id:string})=>r.id===id)&&list.cache?.includes('no-store'),'private room absent from discovery')
  check((await action(host,'start',{id})).status===200,'host starts room')
+ for(const path of ['/personal-meetings?','/personal-meetings?id='+id+'&','/personal-meetings?id='+id+'&waiting=1&']){check((await request('GET',path+'expectedUserId=stale-account',host.cookie)).status===409,'stale account cannot read meeting directory, detail or waiting guests')}
+ const scoped=await request('GET','/personal-meetings?id='+id+'&expectedUserId='+encodeURIComponent(host.id),host.cookie);check(scoped.status===200&&scoped.cache?.includes('no-store'),'current host reads private meeting detail')
  const invite=await action(host,'invite',{id});check(invite.status===200&&typeof invite.data.code==='string','host can generate private invitation')
  const code=invite.data.code;const accepted=await action(guest,'redeem',{code});check(accepted.status===200&&accepted.data.meeting.id===id,'guest redeems invitation')
  check((await action(outsider,'redeem',{code})).status===404,'same invitation cannot admit second account')
