@@ -794,7 +794,7 @@ export const api = {
     archive:(id:string,routeId:string,owner?:string)=>request<{id:string;state:string;cancelledDepartures:number}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/transport-routes/'+encodeURIComponent(routeId)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action:'ARCHIVE'}),
   },
   charterPlans:{
-    list:(owner?:string)=>request<{items:CharterPlan[]}>('GET','/transport-charter-plans'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
+    list:(owner?:string)=>request<{items:CharterPlan[];historyTruncated?:boolean}>('GET','/transport-charter-plans'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
     create:(body:CharterDraft,owner?:string)=>request<{item:CharterPlan}>('POST','/transport-charter-plans'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
     cancel:(id:string,owner?:string)=>request<{id:string;state:string}>('PATCH','/transport-charter-plans/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action:'CANCEL'}),
   },

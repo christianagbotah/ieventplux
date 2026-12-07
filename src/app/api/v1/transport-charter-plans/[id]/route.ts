@@ -13,6 +13,7 @@ export async function PATCH(req:NextRequest,ctx:Context){
   return db.$transaction(async tx=>{
    const row=await tx.transportCharterPlan.findFirst({where:{id,customerId:user.id},select:{state:true}})
    if(!row)throw errors.notFound('Plan unavailable.')
+   if(row.state!=='DRAFT'&&row.state!=='CANCELLED')throw errors.conflict('Plan cannot be cancelled in its current state.')
    const result=await tx.transportCharterPlan.updateMany({where:{id,customerId:user.id,state:'DRAFT'},data:{state:'CANCELLED'}})
    if(result.count)await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'charter-planner',action:'transport-charter.cancel',entityType:'TransportCharterPlan',entityId:id}})
    return jsonOk({id,state:'CANCELLED',bookingEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
