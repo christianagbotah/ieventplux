@@ -67,6 +67,23 @@ try{
   {id:ids.vehicle,providerId:ids.provider,label:'CI bus',labelKey:'ci-bus',vehicleClass:'MINIBUS',passengerSeats:20},
   {id:ids.foreignVehicle,providerId:ids.other,label:'Other bus',labelKey:'other-bus',vehicleClass:'MINIBUS',passengerSeats:20},
  ]})
+ // Charter plans: recover exact lost-response retries without accepting stale new plans.
+ const charterPath='/transport-charter-plans'
+ const past=new Date(Math.floor((Date.now()-2*day)/60000)*60000),planKey=randomUUID()
+ const charter={requestKey:planKey,title:'Synthetic historical draft',originAreaId:ids.origin,destinationAreaId:ids.destination,departureAt:past.toISOString(),returnAt:null,passengers:75}
+ const existing=await db.transportCharterPlan.create({data:{...charter,departureAt:past,customerId:owner.id,createdAt:new Date(Date.now()-3*day)}})
+ await db.transportCharterPlan.createMany({data:Array.from({length:105},()=>({...charter,departureAt:past,requestKey:randomUUID(),customerId:owner.id,state:'CANCELLED'}))})
+ const plans=await send('GET',charterPath+'?expectedUserId='+owner.id,a)
+ check(plans.status===200&&plans.data.items.some((x:{id:string})=>x.id===existing.id)&&plans.data.items[0].state==='DRAFT'&&plans.data.historyTruncated===true,'all drafts visible despite 105 newer historical plans')
+ check(!plans.data.bookingEnabled&&!plans.data.paymentEnabled&&plans.headers.get('cache-control')?.includes('no-store'),'charter inventory is private and noncommercial')
+ const lost=await send('POST',charterPath,a,charter)
+ check(lost.status===200&&lost.data.replayed===true&&lost.data.item.id===existing.id&&lost.data.item.capacityEstimate.length===3,'exact historical plan replay returns original state and estimate')
+ check((await send('POST',charterPath,a,{...charter,passengers:76})).status===409,'changed replay rejected')
+ check((await send('POST',charterPath,a,{...charter,requestKey:randomUUID()})).status===400,'new stale plan rejected')
+ check((await send('POST',charterPath,b,charter)).status===400,'other account cannot replay historical plan')
+ check((await send('PATCH',charterPath+'/'+existing.id,a,{action:'CANCEL'})).status===200,'old visible draft can be cancelled')
+ const cancelledReplay=await send('POST',charterPath,a,charter)
+ check(cancelledReplay.status===200&&cancelledReplay.data.item.state==='CANCELLED','replay never resurrects cancelled draft')
  // Reuse only disposable CI fleet fixtures; no commercial dispatch or real driver.
  const rosterPath='/transport-driver-assignments'
  check((await send('GET',rosterPath+'?expectedUserId='+owner.id,b)).status===409,'stale account roster read rejected')
@@ -134,6 +151,7 @@ try{
  await db.transportDriverAssignment.deleteMany({where:{vehicleId:{in:[ids.vehicle,ids.foreignVehicle]}}})
  await db.transportVehicle.deleteMany({where:{id:{in:[ids.vehicle,ids.foreignVehicle]}}})
  await db.serviceProviderProfile.deleteMany({where:{id:{in:[ids.provider,ids.other]}}})
+ await db.transportCharterPlan.deleteMany({where:{originAreaId:ids.origin,destinationAreaId:ids.destination}})
  await db.serviceArea.deleteMany({where:{id:{in:[ids.origin,ids.destination]}}})
  await db.$disconnect()
 }
