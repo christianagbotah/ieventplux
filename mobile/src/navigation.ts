@@ -28,7 +28,7 @@ export type RootStackParamList = {
   EditProfile: undefined
   Register: undefined
   EventProgramme:{eventId:string;orgId:string}
-  EventManagement:{eventId:string;orgId:string}
+  EventManagement:{eventId:string;orgId:string;initialTab?:'orders'}
   CreateHub: undefined
   SellerStudio: undefined
   SellerPaymentSettings:{slug:string}

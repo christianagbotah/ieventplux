@@ -2,12 +2,16 @@
  * Never open arbitrary URLs, raw HTML, or web redirects from persisted alerts.
  */
 import {meetingLinkId} from './personal-meeting-links'
-export type AlertDestination = {screen:'ServiceEnquiries'}|{screen:'PersonalMeetings';meetingId?:string}|{screen:'EventDetail';eventId:string}|{screen:'MyTickets';segment:'tickets'|'orders';receiptRef?:string}|{screen:'MarketplaceStore';slug:string}|{screen:'DirectMessages';id:string}|{screen:'PurchaseRequests';id:string}
+export type AlertDestination = {screen:'ServiceEnquiries'}|{screen:'PersonalMeetings';meetingId?:string}|{screen:'EventDetail';eventId:string}|{screen:'MyTickets';segment:'tickets'|'orders';receiptRef?:string}|{screen:'MarketplaceStore';slug:string}|{screen:'DirectMessages';id:string}|{screen:'PurchaseRequests';id:string}|{screen:'EventManagement';orgId:string;eventId:string;initialTab:'orders'}
 export function alertDestination(link:string|null|undefined):AlertDestination|null{
  if(!link)return null
  const path=link.startsWith('#')?link.slice(1):link
  const order=/^\/order\/(ORD-[A-F0-9]{10})$/.exec(path)
  if(order?.[1])return {screen:'MyTickets',segment:'orders',receiptRef:order[1]}
+ // A reservation alert opens the organizer's exact event, never an arbitrary
+ // web redirect. Both IDs are rechecked against authenticated membership.
+ const organizer=/^\/organizer\?tab=orders&orgId=([A-Za-z0-9_-]{1,128})&eventId=([A-Za-z0-9_-]{1,128})$/.exec(path)
+ if(organizer?.[1]&&organizer[2])return {screen:'EventManagement',orgId:organizer[1],eventId:organizer[2],initialTab:'orders'}
  if(path==='/services/enquiries')return {screen:'ServiceEnquiries'}
  const purchase=/^\/purchase-requests\/([A-Za-z0-9_-]{1,100})$/.exec(path)
  if(purchase?.[1])return {screen:'PurchaseRequests',id:purchase[1]}

@@ -1,5 +1,5 @@
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
-import {useCallback,useRef,useState} from 'react'
+import {useCallback,useEffect,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
 import {ActivityIndicator,Image,RefreshControl,ScrollView,Text,View,Pressable} from 'react-native'
 import {api,absoluteUrl,formatMinor,type EventDetail,type Membership} from '../api/client'
@@ -27,6 +27,15 @@ function Management({navigation,route}:EventManagementScreenProps){
  const canOrders=!!org&&['OWNER','ADMIN','EVENT_MANAGER','FINANCE','ANALYST'].includes(org.role),canAttendees=!!org&&['OWNER','ADMIN','EVENT_MANAGER','CHECKIN_STAFF'].includes(org.role),canEdit=!!org&&canManageNativeEvent(org.role)
  const load=useCallback(async(n=1)=>{const id=++generation.current;setLoading(true);setError('');try{const groups=await api.organizer.memberships();const member=groups.items.find(x=>x.orgId===orgId);if(!member)throw new Error('This account cannot manage the selected organization.');const result=await api.events.get(eventId);if(result.event.org.id!==orgId)throw new Error('This event belongs to another organization.');const canOrder=['OWNER','ADMIN','EVENT_MANAGER','FINANCE','ANALYST'].includes(member.role),canAttend=['OWNER','ADMIN','EVENT_MANAGER','CHECKIN_STAFF'].includes(member.role);const [summary,orderRows,attendeeRows]=await Promise.all([canOrder?api.organizer.eventStats(eventId):null,canOrder?api.organizer.eventOrders(eventId,n):null,canAttend?api.organizer.eventAttendees(eventId,n):null]);if(active.current&&generation.current===id){setEvent(result.event);setOrg(member);setStats(summary);setOrders(orderRows);setAttendees(attendeeRows);setPage(n)}}catch(e){if(active.current&&generation.current===id){setEvent(null);setOrg(null);setStats(null);setOrders(null);setAttendees(null);setError(e instanceof Error?e.message:'Unable to load event management.')}}finally{if(active.current&&generation.current===id)setLoading(false)}},[eventId,orgId])
  useFocusEffect(useCallback(()=>{active.current=true;void load();return()=>{active.current=false;generation.current++}},[load]))
+ // Navigation requests are merely a tab preference, never permission.
+ // Wait until membership and event identity have actually been validated.
+ const requestedTab=route.params.initialTab
+ useEffect(()=>{
+  if(!requestedTab||!org||!event)return
+  if(requestedTab==='orders'&&canOrders)setTab('orders')
+  else setError('Your current organization role cannot view event orders.')
+  navigation.setParams({initialTab:undefined})
+ },[requestedTab,org,event,canOrders,navigation])
  const fail=(m:string)=>setError(m)
  async function act(fn:()=>Promise<unknown>,message:string,after?:()=>void){if(locked.current||!active.current)return;locked.current=true;setBusy(true);setError('');setNotice('');try{await fn();if(active.current){after?.();setNotice(message);await load(page)}}catch(e){if(active.current)fail(e instanceof Error?e.message:'Could not complete the action.')}finally{locked.current=false;setBusy(false);setPrompt(null)}}
  async function artwork(){
