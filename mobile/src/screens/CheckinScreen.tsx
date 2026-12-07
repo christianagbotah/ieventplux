@@ -39,6 +39,7 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {useFocusEffect,useIsFocused} from '@react-navigation/native'
 import {
   ActivityIndicator,
   AppState,
@@ -112,7 +113,7 @@ const VERDICT_COLORS: Record<OfflineVerdict['verdict'], string> = {
 export default function CheckinScreen(props:CheckinScreenProps){
  const {status,user}=useSession()
  if(status!=='authenticated'||!user)return <CheckinSignIn navigation={props.navigation}/>
- return <AccountCheckin key={user.id} {...props} owner={user.id}/>
+ return <AccountCheckin key={user.id+':'+(props.route.params?.eventId??'choose')} {...props} owner={user.id}/>
 }
 function CheckinSignIn({navigation}:{navigation:CheckinScreenProps['navigation']}){
  const styles=useAdaptiveStyles(baseStyles)
@@ -136,7 +137,10 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   const [reviewOpen, setReviewOpen] = useState(false)
   const [offlineConsent,setOfflineConsent]=useState(false)
   const [legacyPending,setLegacyPending]=useState(false)
-  const syncLock=useRef(false)
+  const syncLock=useRef(false),scanLockRef=useRef(false),captureActive=useRef(false)
+  const focused=useIsFocused(),[appActive,setAppActive]=useState(AppState.currentState==='active'),[scanning,setScanning]=useState(false)
+  useFocusEffect(useCallback(()=>{captureActive.current=true;return()=>{captureActive.current=false}},[]))
+  useEffect(()=>{const sub=AppState.addEventListener('change',state=>setAppActive(state==='active'));return()=>sub.remove()},[])
 
   // Stable per-device id (persisted) — see header for why each scan adds a suffix.
   useEffect(() => {
@@ -189,7 +193,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   }, [refreshPending])
 
   const handleSync = useCallback(async () => {
-    if(syncLock.current)return
+    if(syncLock.current||scanLockRef.current)return
     syncLock.current=true
     setSyncing(true)
     try {
@@ -258,17 +262,17 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   }, [owner,eventId,rosterBusy,offlineConsent])
 
   // Throttle the scanner: expo-camera keeps firing while a code is in view.
-  const scanLockRef = useRef(false)
 
   const handleScan = useCallback(
-    async (payload: string) => {
+    async (payload: string,manual=false) => {
       const trimmed = payload.trim()
-      if (!trimmed || !eventId || !deviceScanId || scanLockRef.current||syncLock.current) return
-      scanLockRef.current = true
+      if (!captureActive.current||AppState.currentState!=='active'||!trimmed || !eventId || !deviceScanId || scanLockRef.current||syncLock.current) return
+      scanLockRef.current = true;setScanning(true)
+      const clearManual=()=>{if(manual)setManualCode(value=>value.trim()===trimmed?'':value)}
       const clientScanId = `${deviceScanId}:${Date.now()}:${randomHex(4)}`
       try {
         const scan = await api.checkin.scan({ eventId,expectedUserId:owner,payload: trimmed, clientScanId, source: 'ONLINE' })
-        setBanner({ kind: 'result', scan })
+        setBanner({ kind: 'result', scan });clearManual()
       } catch (err) {
         if (err instanceof ApiClientError && err.code === 'NETWORK'&&err.status===0) {
           if(!offlineConsent){setBanner({kind:'error',message:'Offline capture is disabled. This scan was NOT saved or admitted. Enable offline capture on a trusted device.'});return}
@@ -279,7 +283,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
             clientScanId,
             capturedOfflineAt: new Date().toISOString(),
           })
-          setPendingCount(outcome.pending)
+          setPendingCount(outcome.pending);clearManual()
           if (outcome.duplicate) {
             setBanner({ kind: 'duplicate', payload: trimmed, pending: outcome.pending })
           } else {
@@ -288,7 +292,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
               payload: trimmed,
               pending: outcome.pending,
               droppedAtCap: outcome.droppedAtCap,
-              verdict: verifyOffline(roster, trimmed),
+              verdict: verifyOffline(roster?.eventId===eventId?roster:null, trimmed),
             })
           }
           setVerdicts(await pendingVerdicts(owner,roster,eventId))
@@ -299,7 +303,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
             message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Scan failed.',
           })
         }
-      }finally{setTimeout(()=>{scanLockRef.current=false},1500)}
+      }finally{setTimeout(()=>{scanLockRef.current=false;setScanning(false)},1500)}
     },
     [owner,eventId,deviceScanId,roster,offlineConsent]
   )
@@ -330,7 +334,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
           <Pressable
             style={[styles.button, manualCode.trim().length === 0 && styles.buttonDisabled]}
             disabled={manualCode.trim().length === 0}
-            onPress={() => setEventId(manualCode.trim())}
+            onPress={() => {setEventId(manualCode.trim());setManualCode('')}}
             accessibilityRole="button"
             accessibilityLabel="Start scanning for this event"
           >
@@ -352,7 +356,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
           <Text style={styles.scanTitle}>Welcome your guests.</Text><Text style={styles.scanSubtitle}>Scan a ticket QR or enter its code securely.</Text></View>
           <TileGlyph kind="scanner" size={48}/></View>
         <View style={styles.cameraWrap}>
-          {permission === null ? (
+          {!focused||!appActive?<View style={styles.center}><Text style={styles.setupBody}>Scanner paused.</Text></View>:permission === null ? (
             <View style={styles.center}>
               <ActivityIndicator color={theme.colors.primary} />
             </View>
@@ -361,7 +365,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
             // not — that requires a development build; see docs/NATIVE_MODULES.md).
             <View style={styles.cameraSurface}>
               <CameraView style={styles.camera} barcodeScannerSettings={{barcodeTypes:['qr']}}
-                onBarcodeScanned={({data})=>{void handleScan(data)}}/>
+                onBarcodeScanned={scanning||syncing?undefined:({data})=>{void handleScan(data)}}/>
               <View style={styles.scanOverlay} pointerEvents="none"><View style={styles.reticle}/></View>
             </View>
           ) : (
@@ -390,11 +394,8 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
           />
           <Pressable
             style={styles.manualSubmit}
-            disabled={manualCode.trim().length === 0}
-            onPress={() => {
-              void handleScan(manualCode.trim())
-              setManualCode('')
-            }}
+            disabled={!focused||!appActive||scanning||syncing||!deviceScanId||manualCode.trim().length === 0}
+            onPress={() => void handleScan(manualCode.trim(),true)}
             accessibilityRole="button"
             accessibilityLabel="Submit manual ticket code"
           >
@@ -503,7 +504,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
         </Text>
         <Pressable
           style={[styles.syncButton, (syncing || pendingCount === 0) && styles.buttonDisabled]}
-          disabled={syncing || pendingCount === 0}
+          disabled={scanning||syncing || pendingCount === 0}
           onPress={() => void handleSync()}
           accessibilityRole="button"
           accessibilityLabel="Sync offline scans now"

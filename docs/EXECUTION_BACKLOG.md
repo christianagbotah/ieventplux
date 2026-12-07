@@ -509,3 +509,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 ## 2026-12-07 — Private messaging connections
 - [ ] Remove the 40-connection search truncation using scoped stable cursor paging on web and native. Retain social-connection eligibility, block exclusions and private field projection. Add isolated HTTP regression over 42 additional connected accounts and foreign cursor refusal. CI and deployed acceptance pending.
+
+## 2026-12-07 — Native venue scanner lifecycle
+- [ ] Scope scanner mounts to event and account, pause camera on background/blur, prevent conflicting scan/sync starts and preserve manual codes until a server response or durable offline enqueue. Reject stale-account queue reads and never use another event roster for advisory verdicts. Focused regression and physical venue UAT pending.

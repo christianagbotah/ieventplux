@@ -147,6 +147,7 @@ function validScan(scan:QueuedScan):boolean{
 export async function readQueue(owner:string):Promise<QueuedScan[]>{
  assertOwner(owner)
  const store=await getStore(),raw=await store.getItem(queueKey(owner))
+ assertOwner(owner)
  if(!raw)return []
  const parsed:unknown=JSON.parse(raw)
  if(!Array.isArray(parsed)||!parsed.every(validScan))throw new Error('Pending scan storage is unreadable. Existing data is preserved; contact support.')
@@ -281,7 +282,7 @@ export async function pendingVerdicts(owner:string,roster: RosterCache | null, e
   return queue
     .filter((s) => s.eventId === eventId)
     .map((s) => {
-      const v = verifyOffline(roster, s.payload)
+      const v = verifyOffline(roster?.eventId===eventId?roster:null, s.payload)
       return { payload: s.payload, verdict: v.verdict, holder: v.holder, note: v.note, capturedOfflineAt: s.capturedOfflineAt }
     })
 }
