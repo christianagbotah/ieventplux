@@ -269,7 +269,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
 
         {/* Player surface */}
         {watching ? (
-          <SimPlayer mode={playState.playback.mode} delivery={delivery} deliveryNote={deliveryNote} onLeave={() => setPlayState({ status: 'idle' })} />
+          <SimPlayer title={broadcast.title} mode={playState.playback.mode} delivery={delivery} deliveryNote={deliveryNote} onLeave={() => setPlayState({ status: 'idle' })} />
         ) : canPreview ? (
           <View style={styles.playCard}>
             {playState.status === 'gate' && (
@@ -398,7 +398,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
 }
 
 /** Animated synthetic-stream surface — the honest stand-in for real HLS. */
-function SimPlayer({ mode, delivery, deliveryNote, onLeave }: { mode: 'LIVE' | 'REPLAY'; delivery: string; deliveryNote: string; onLeave: () => void }) {
+function SimPlayer({ title, mode, delivery, deliveryNote, onLeave }: { title:string;mode: 'LIVE' | 'REPLAY'; delivery: string; deliveryNote: string; onLeave: () => void }) {
  const styles=useAdaptiveStyles(baseStyles)
 
   // State-initialized (stable) Animated.Value — reading an Animated value in
@@ -421,11 +421,11 @@ function SimPlayer({ mode, delivery, deliveryNote, onLeave }: { mode: 'LIVE' | '
       <View style={styles.playerSurface} accessibilityLabel={`Simulated ${mode.toLowerCase()} stream`}>
         <PremiumBackdrop mode="midnight"/>
         <Animated.View style={[styles.playerPulse, { opacity: pulse }]} />
-        <View style={styles.playerTag}>
+        <View style={styles.stageHeader}><View style={{flex:1,gap:5}}><Text style={styles.stageTitle} numberOfLines={2}>{title}</Text><View style={styles.playerTag}>
           <Text style={styles.playerTagText}>
             {mode === 'LIVE' ? 'LIVE' : 'REPLAY'} · Simulated stream
           </Text>
-        </View>
+        </View></View><Pressable style={styles.stageClose} onPress={onLeave} accessibilityRole="button" accessibilityLabel="Close broadcast preview"><Text style={styles.stageCloseText}>×</Text></Pressable></View><View style={styles.stageFooter}><Text style={styles.stageStatus}>Preview only · No live video or recording</Text></View>
       </View>
       <Text style={styles.playerNote} numberOfLines={3}>
         {deliveryNote}
@@ -466,9 +466,9 @@ const baseStyles=StyleSheet.create({
   gateTitle:{color:'#88531b',fontSize:14,fontWeight:'900'},gateBody:{color:'#88531b',fontSize:12,lineHeight:20},
   playerCard:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,padding:10,
     shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:13,shadowOffset:{width:0,height:7},elevation:1},
-  playerSurface:{height:240,borderRadius:19,backgroundColor:mobileDesign.forestDeep,alignItems:'center',justifyContent:'center',overflow:'hidden'},
+  playerSurface:{width:'100%',aspectRatio:3/4,minHeight:300,maxHeight:570,borderRadius:19,backgroundColor:mobileDesign.forestDeep,alignItems:'center',justifyContent:'center',overflow:'hidden'},
   playerPulse:{width:130,height:130,borderRadius:65,backgroundColor:'#69cda8'},
-  playerTag:{position:'absolute',top:13,left:13,backgroundColor:'#0f2636da',borderRadius:12,paddingHorizontal:11,paddingVertical:8,borderColor:'#ffffff4d',borderWidth:1},
+  stageHeader:{position:'absolute',top:0,left:0,right:0,padding:14,flexDirection:'row',alignItems:'flex-start',gap:10,backgroundColor:'#0a142a99'},stageTitle:{fontSize:20,lineHeight:26,fontWeight:'800',color:'#fff'},stageClose:{width:44,height:44,borderRadius:22,backgroundColor:'#d24947',justifyContent:'center',alignItems:'center'},stageCloseText:{color:'#fff',fontSize:25,lineHeight:30},stageFooter:{position:'absolute',bottom:0,left:0,right:0,padding:14,backgroundColor:'#0a142acc'},stageStatus:{fontSize:13,lineHeight:19,textAlign:'center',color:'#fff',fontWeight:'700'},playerTag:{alignSelf:'flex-start',backgroundColor:'#0f2636da',borderRadius:12,paddingHorizontal:11,paddingVertical:8,borderColor:'#ffffff4d',borderWidth:1},
   playerTagText:{color:'#fff',fontSize:10,fontWeight:'900',letterSpacing:.55},
   playerNote:{color:mobileDesign.inkMuted,fontSize:11,lineHeight:18,marginTop:13},
   playerDelivery:{color:mobileDesign.inkMuted,fontSize:10,lineHeight:17,marginTop:5},
