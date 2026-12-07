@@ -66,6 +66,23 @@ async function main() {
   const pastor = await auth('pastor@lightworld.dev')
   if(process.env.CI==='true'&&process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
     const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'},select:{id:true}})
+    const event=await db.event.findFirstOrThrow({where:{orgId:chapel.id,deletedAt:null,status:'PUBLISHED'},select:{id:true}})
+    for(const action of ['orders','attendees','stats']){
+      const path=base+'/events/'+event.id+'/'+action
+      const get=(cookie:string,query:string)=>fetch(path+'?'+query,{headers:{Cookie:cookie}})
+      const good=await get(pastor,'expectedUserId='+staff.id+'&page=1&pageSize=25')
+      assert(good.ok&&good.headers.get('cache-control')?.includes('no-store'),'private '+action+' response is non-cacheable')
+      assert((await get(pastor,'expectedUserId='+ama.id)).status===409,'stale account cannot read '+action)
+      assert((await get(attendee,'expectedUserId='+ama.id)).status===403,'unrelated account cannot read '+action)
+      if(action!=='stats'){
+        const data=await good.json()
+        assert(data.page===1&&data.pageSize===25&&Array.isArray(data.items)&&data.items.length<=25,'bounded '+action+' page')
+        assert((await get(pastor,'page=1.5')).status===400,'fractional '+action+' page denied')
+      }
+    }
+  }
+  if(process.env.CI==='true'&&process.env.IEVENTPLUX_ISOLATED_DB_TEST==='yes'){
+    const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'},select:{id:true}})
     const recommend=async(body:object,cookie?:string)=>{
       const response=await fetch(base+'/ai/recommend',{method:'POST',headers:{...(cookie?{Cookie:cookie}:{}),'Content-Type':'application/json'},body:JSON.stringify(body)})
       return {status:response.status,data:await response.json(),headers:response.headers}
