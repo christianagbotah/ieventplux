@@ -18,6 +18,7 @@ import { money, dateLong, relative, humanize, statusTone, initials, countdown } 
 import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../../../mobile/src/lib/ticket-artwork'
 import {ticketClaimLink} from '../../../mobile/src/lib/ticket-transfer-link'
 import {appendTicketPage} from '../../../mobile/src/lib/ticket-page'
+import {nextOrderCursor} from '../../../mobile/src/lib/order-history'
 import { EmptyState } from '../components/EventCard'
 import AccountSessionOverview from '../components/AccountSessionOverview'
 import PushDeviceManager from '../components/PushDeviceManager'
@@ -34,6 +35,8 @@ interface TicketRow {
 }
 
 interface OrderRow {
+  id:string
+  currency:string
   reference: string
   status: string
   kind: string
@@ -171,10 +174,7 @@ function AccountView({ route }: { route: Route }) {
     try{
       const data=await api.get<{items:OrderRow[];hasMore?:boolean;nextCursor?:string|null}>('/orders?'+new URLSearchParams({expectedUserId:owner,pageSize:'20',...(before?{before}:{})}).toString())
       if(!current())return
-      if(!Array.isArray(data.items))throw Error('Order history unavailable.')
-      if(data.hasMore&&(typeof data.nextCursor!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(data.nextCursor)||data.nextCursor===before))throw Error('Order history changed. Refresh to continue.')
-      if(before&&typeof data.hasMore!=='boolean')throw Error('Older order page not confirmed.')
-      setOrderCursor(data.hasMore?data.nextCursor??null:null);setOrderPaging(typeof data.hasMore==='boolean')
+      setOrderCursor(nextOrderCursor(data,before));setOrderPaging(typeof data.hasMore==='boolean')
       setOrders(prev=>before?Array.from(new Map([...(prev??[]),...data.items].map(row=>[row.reference,row])).values()):data.items)
     }catch(err){if(current()){setOrderError(err instanceof Error?err.message:'Could not load orders.');if(!before){setOrders([]);setOrderCursor(null)}}}
     finally{orderLock.current=false;if(current())setOrderBusy(false)}
@@ -500,7 +500,7 @@ function AccountView({ route }: { route: Route }) {
                   <p className="text-xs text-muted-foreground"><span className="font-mono">{o.reference}</span> · {relative(o.createdAt)}</p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="font-bold text-primary">{o.totalMinor === 0 ? 'Free' : money(o.totalMinor)}</p>
+                  <p className="font-bold text-primary">{o.totalMinor === 0 ? 'Free' : money(o.totalMinor,o.currency)}</p>
                   <Badge variant={statusTone(o.status) === 'success' ? 'default' : 'secondary'} className="capitalize text-[10px]">{humanize(o.status)}</Badge>
                 </div>
               </button>
