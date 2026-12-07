@@ -12,7 +12,12 @@ export async function GET(req:NextRequest){
   const query=req.nextUrl.searchParams
   const expected=query.get('expectedUserId')
   if(expected!==null&&expected!==user.id)throw errors.conflict('The signed-in account changed.')
-  if(query.get('contacts')==='1'){await rateLimit(req,'direct-contact-search',120,60000);return ok(await listDirectContacts(user.id,(query.get('q')??'').trim().slice(0,80)))}
+  if(query.get('contacts')==='1'){
+   await rateLimit(req,'direct-contact-search',120,60000)
+   const after=query.get('after'),limit=Number(query.get('pageSize')??'40')
+   if(!Number.isSafeInteger(limit)||limit<1||limit>40||after!==null&&!validDirectId(after))throw errors.badRequest('Invalid connection page.')
+   return ok(await listDirectContacts(user.id,(query.get('q')??'').trim().slice(0,80),after,limit))
+  }
   const id=query.get('id'),before=query.get('before')
   if(id!==null){
    if(!validDirectId(id)||(before!==null&&!validDirectId(before)))throw errors.badRequest('Invalid conversation or cursor.')
