@@ -503,3 +503,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 ## 2026-12-07 — Marketplace request account isolation
 - [ ] Storefront request history, cross-store activity and cart submission now carry the expected authenticated account; decisions, holds and checkout review/draft actions use the same scope. Currency-aware request activity. Isolated HTTP regressions added; full CI and release acceptance pending. Existing payment gates unchanged.
+
+## 2026-12-07 — Service enquiry history
+- [ ] Add private cursor paging and explicit older/newer/latest controls to web and native quotation history. Appointment choices use the currently viewed page. Scoped HTTP tests added; combined CI and release acceptance pending.

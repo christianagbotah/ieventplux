@@ -12,9 +12,15 @@ export async function GET(req:NextRequest){
   const user=await requireUser()
   const expected=req.nextUrl.searchParams.get('expectedUserId')
   if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the service workspace.')
-  const rows=await db.serviceEnquiry.findMany({where:{OR:[{customerId:user.id},{provider:{ownerId:user.id}}]},select,orderBy:[{createdAt:'desc'},{id:'desc'}],take:100})
-  const items=rows.map(({customerId,...row})=>({...row,role:customerId===user.id?'CUSTOMER':'PROVIDER'}))
-  return jsonOk({items,bookingEnabled:false,paymentEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
+  const params=req.nextUrl.searchParams
+  const limit=Number(params.get('pageSize')??'100'),cursor=params.get('before')
+  if(!Number.isSafeInteger(limit)||limit<1||limit>100||cursor!==null&&!/^[A-Za-z0-9_-]{1,128}$/.test(cursor))throw errors.badRequest('Invalid enquiry page.')
+  const scope:Prisma.ServiceEnquiryWhereInput={OR:[{customerId:user.id},{provider:{ownerId:user.id}}]}
+  const anchor=cursor?await db.serviceEnquiry.findFirst({where:{AND:[scope,{id:cursor}]},select:{id:true,createdAt:true}}):null
+  if(cursor&&!anchor)throw errors.badRequest('Invalid enquiry cursor. Return to latest enquiries.')
+  const rows=await db.serviceEnquiry.findMany({where:anchor?{AND:[scope,{OR:[{createdAt:{lt:anchor.createdAt}},{createdAt:anchor.createdAt,id:{lt:anchor.id}}]}]}:scope,select,orderBy:[{createdAt:'desc'},{id:'desc'}],take:limit+1})
+  const items=rows.slice(0,limit).map(({customerId,...row})=>({...row,role:customerId===user.id?'CUSTOMER':'PROVIDER'}))
+  return jsonOk({items,hasMore:rows.length>limit,nextCursor:rows.length>limit?items[items.length-1]!.id:null,bookingEnabled:false,paymentEnabled:false},{headers:{'Cache-Control':'private, no-store'}})
  })
 }
 export async function POST(req:NextRequest){

@@ -61,6 +61,10 @@ try{
  const providerList=await req('GET',eq+ownerQuery,owner)
  check(providerList.data.items.some((r:{id:string;role:string})=>r.id===enquiryId&&r.role==='PROVIDER'),'provider sees incoming enquiry')
  check(!(await req('GET',eq,admin)).data.items.some((r:{id:string})=>r.id===enquiryId),'unrelated administrator cannot read private enquiry')
+ check((await req('GET',eq+customerQuery+'&pageSize=1.5',visitor)).status===400,'fractional enquiry page rejected')
+ check((await req('GET',eq+'?before='+enquiryId,admin)).status===400,'foreign enquiry cursor rejected')
+ const older=await req('GET',eq+customerQuery+'&before='+enquiryId+'&pageSize=1',visitor)
+ check(older.status===200&&older.data.items.length<=1&&older.data.items.every((r:{id:string})=>r.id!==enquiryId)&&older.cache?.includes('no-store'),'scoped enquiry cursor excludes anchor and preserves privacy')
  const quoteBody={action:'QUOTE',quoteMinor:15000,quoteNote:'Synthetic scope only'}
  check((await req('PATCH',eq+'/'+enquiryId+customerQuery,owner,quoteBody)).status===409,'stale account quotation rejected')
  check((await req('PATCH',eq+'/'+enquiryId+ownerQuery,owner,quoteBody)).data.item?.status==='QUOTED','provider quotation recorded')
