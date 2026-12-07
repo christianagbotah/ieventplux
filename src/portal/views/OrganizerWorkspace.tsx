@@ -2418,6 +2418,7 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
 function StudioView({orgId,owner}:{orgId:string;owner:string}) {
   const { toast } = useToast()
   const [broadcasts, setBroadcasts] = useState<{ id: string; title: string; status: string; accessPolicy: string; accessLabel?: string; providerBound?:boolean; stopState?:'UNBOUND'|'BOUND'|'STOP_PENDING'|'STOPPED'|null; canRequestStop?:boolean; event: { title: string } }[] | null>(null)
+  const [broadcastPage,setBroadcastPage]=useState(1),[broadcastHasMore,setBroadcastHasMore]=useState(false),[broadcastPaging,setBroadcastPaging]=useState(true)
   const [events, setEvents] = useState<OrgEvent[]>([])
   const [newB, setNewB] = useState({ eventId: '', title: '', accessPolicy: 'FREE', price: '50.00', replayPrice: '', capacity: '500' })
   const [ingest, setIngest] = useState<{id:string;url: string; key: string } | null>(null)
@@ -2430,16 +2431,18 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
 
-  const load=useCallback(async()=>{
+  const load=useCallback(async(requested=1)=>{
     const rev=++loadRevision.current
+    setBroadcasts(null);setError('')
     try{
       const [data,evts]=await Promise.all([
-        api.get<{items:NonNullable<typeof broadcasts>}>(`/broadcasts?mine=1&orgId=${encodeURIComponent(orgId)}&expectedUserId=${encodeURIComponent(owner)}`),
+        api.get<{items:NonNullable<typeof broadcasts>;page?:number;hasMore?:boolean}>(`/broadcasts?mine=1&orgId=${encodeURIComponent(orgId)}&expectedUserId=${encodeURIComponent(owner)}&page=${requested}&pageSize=20`),
         api.get<{items:OrgEvent[]}>(`/events?mine=1&orgId=${encodeURIComponent(orgId)}&pageSize=50`)
       ])
       if(!current()||rev!==loadRevision.current)return false
-      setBroadcasts(data.items);setEvents(evts.items.filter(e=>canScheduleBroadcast(e.status)));setError('');return true
-    }catch(e){if(current()&&rev===loadRevision.current){setBroadcasts([]);setEvents([]);setError(e instanceof Error?e.message:'Studio unavailable.')}return false}
+      if(!Array.isArray(data.items)||(data.page===undefined?requested!==1:data.page!==requested||typeof data.hasMore!=='boolean'))throw Error('Broadcast page not confirmed. Refresh studio.')
+      setBroadcasts(data.items);setBroadcastPage(requested);setBroadcastHasMore(data.hasMore===true);setBroadcastPaging(data.page!==undefined);setEvents(evts.items.filter(e=>canScheduleBroadcast(e.status)));setError('');return true
+    }catch(e){if(current()&&rev===loadRevision.current){setBroadcasts([]);setBroadcastHasMore(false);setBroadcastPaging(false);setEvents([]);setError(e instanceof Error?e.message:'Studio unavailable.')}return false}
   },[orgId,owner])
   const releaseCamera=()=>{cameraRevision.current++;streamRef.current?.getTracks().forEach(t=>t.stop());streamRef.current=null;if(videoRef.current)videoRef.current.srcObject=null}
   const stopCamera=()=>{releaseCamera();setCameraOn(false);setHealth(null)}
@@ -2469,7 +2472,7 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
   }
   const paid=newB.accessPolicy==='PAID',price=paid?cediPrice(newB.price):null,replayPrice=paid&&newB.replayPrice.trim()?cediPrice(newB.replayPrice):null
   const capacity=/^\d{2,5}$/.test(newB.capacity)?Number(newB.capacity):NaN
-  const validSchedule=!!newB.title.trim()&&events.some(e=>e.id===newB.eventId)&&validCapacity(capacity)&&(!paid||(price!==null&&(!newB.replayPrice.trim()||replayPrice!==null)))
+  const validSchedule=broadcasts!==null&&!!newB.title.trim()&&events.some(e=>e.id===newB.eventId)&&validCapacity(capacity)&&(!paid||(price!==null&&(!newB.replayPrice.trim()||replayPrice!==null)))
   const run=async(fn:()=>Promise<void>)=>{
     if(lock.current||!current())return
     lock.current=true;setBusy(true);setError('')
@@ -2584,6 +2587,7 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
               <SelectItem value="FREE">Free</SelectItem>
               <SelectItem value="PAID">Paid pass</SelectItem>
               <SelectItem value="TICKET_HOLDERS">Ticket holders</SelectItem>
+              <SelectItem value="INVITED">Invited guests</SelectItem>
             </SelectContent>
           </Select>
           {newB.accessPolicy === 'PAID' && <Input value={newB.price} onChange={(e) => setNewB((s) => ({ ...s, price: e.target.value }))} placeholder="₵" inputMode="decimal" aria-label="Pass price" />}
@@ -2634,6 +2638,13 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
               )}
             </Card>
           ))}
+          {!broadcasts.length&&!error&&<p className="text-sm text-muted-foreground">{broadcastPage===1?'No broadcasts recorded.':'No broadcasts on this page.'}</p>}
+          {broadcastPaging&&!error&&<nav aria-label="Broadcast pages" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2">
+            <Button variant="outline" size="sm" disabled={busy||broadcastPage<=1} onClick={()=>void load(broadcastPage-1)}>Previous</Button>
+            <span role="status" className="text-sm text-muted-foreground">Page {broadcastPage}</span>
+            <Button variant="outline" size="sm" disabled={busy||!broadcastHasMore} onClick={()=>void load(broadcastPage+1)}>Next</Button>
+          </nav>}
+          {!broadcastPaging&&!error&&<p className="text-sm text-muted-foreground">Older broadcast pages require the updated server.</p>}
         </div>
       )}
     </div>

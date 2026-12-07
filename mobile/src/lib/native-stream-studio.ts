@@ -1,4 +1,13 @@
 export type NativeStudioBroadcast={id:string;title:string;status:string;event:{title:string};providerBound?:boolean;stopState?:'UNBOUND'|'BOUND'|'STOP_PENDING'|'STOPPED'|null;canRequestStop?:boolean}
+export type NativeStudioPage={items:NativeStudioBroadcast[];page?:number;pageSize?:number;hasMore?:boolean}
+// Older deployed servers only return items. Never infer that a full first
+// page proves there are more rows, or let a stale server repeat page one.
+export function nativeStudioPage(value:NativeStudioPage,requested:number){
+ if(!Array.isArray(value.items))throw Error('Broadcast list unavailable.')
+ if(value.page===undefined&&requested===1)return {items:value.items,page:1,hasMore:false,paginationAvailable:false}
+ if(value.page!==requested||typeof value.hasMore!=='boolean')throw Error('Broadcast page not confirmed. Refresh the studio.')
+ return {items:value.items,page:requested,hasMore:value.hasMore,paginationAvailable:true}
+}
 export function canRequestNativeStreamStop(row:NativeStudioBroadcast):boolean{
  return row.providerBound===true&&row.canRequestStop===true&&(row.stopState==='BOUND'||row.stopState==='UNBOUND')
 }

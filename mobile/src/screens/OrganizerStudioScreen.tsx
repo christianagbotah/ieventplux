@@ -5,7 +5,7 @@ import {useCallback,useMemo,useRef,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
 import {ActivityIndicator,Alert,FlatList,Image,Linking,Pressable,RefreshControl,StyleSheet,Text,TextInput,View} from 'react-native'
 import {absoluteUrl,api,formatDate,type Membership,type OrganizerEventCard} from '../api/client'
-import {canRequestNativeStreamStop,nativeStreamStatus,nativeStreamStopNotice,BLANK_STUDIO_SCHEDULE,STUDIO_ACCESS_POLICIES,canScheduleNativeBroadcast,nativeSchedulePayload,nativeScheduleAcknowledged,type NativeStudioBroadcast} from '../lib/native-stream-studio'
+import {nativeStudioPage,canRequestNativeStreamStop,nativeStreamStatus,nativeStreamStopNotice,BLANK_STUDIO_SCHEDULE,STUDIO_ACCESS_POLICIES,canScheduleNativeBroadcast,nativeSchedulePayload,nativeScheduleAcknowledged,type NativeStudioBroadcast} from '../lib/native-stream-studio'
 import {organizerWebLinks} from '../lib/organizer-web-path'
 import {canManageNativeEvent} from '../lib/organizer-event-form'
 import {useSession} from '../store/session'
@@ -173,18 +173,19 @@ function Studio({navigation}:OrganizerStudioScreenProps){
 function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:string;events:OrganizerEventCard[];openWeb:()=>void}){
  const styles=useAdaptiveStyles(baseStyles)
  const [expanded,setExpanded]=useState(false),[rows,setRows]=useState<NativeStudioBroadcast[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
+ const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[paginationAvailable,setPaginationAvailable]=useState(true)
  const [draft,setDraft]=useState(BLANK_STUDIO_SCHEDULE),[scheduling,setScheduling]=useState(false)
  const eligibleEvents=events.filter(event=>canScheduleNativeBroadcast(event.status))
  const active=useRef(false),revision=useRef(0),controller=useRef<AbortController|null>(null),mutating=useRef(false)
- const load=useCallback(async()=>{
-  if(!active.current)return
+ const load=useCallback(async(requested=1)=>{
+  if(!active.current||mutating.current)return
   const rev=++revision.current
   controller.current?.abort()
   const c=new AbortController();controller.current=c
   setBusy(true);setRows(null);setError('')
   try{
-   const result=await api.organizer.broadcasts(orgId,owner,c.signal)
-   if(active.current&&revision.current===rev&&!c.signal.aborted)setRows(result.items)
+   const result=nativeStudioPage(await api.organizer.broadcasts(orgId,owner,c.signal,requested),requested)
+   if(active.current&&revision.current===rev&&!c.signal.aborted){setRows(result.items);setPage(result.page);setHasMore(result.hasMore);setPaginationAvailable(result.paginationAvailable)}
   }catch(e){if(active.current&&revision.current===rev&&!c.signal.aborted)setError(e instanceof Error?e.message:'Broadcasts unavailable.')}
   finally{if(active.current&&revision.current===rev)setBusy(false)}
  },[orgId,owner])
@@ -261,12 +262,18 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
     <Pressable accessibilityRole="button" disabled={busy||rows===null||!draft.eventId} accessibilityState={{disabled:busy||rows===null||!draft.eventId}} style={styles.create} onPress={()=>void schedule()}><Text style={styles.createText}>Save broadcast schedule</Text></Pressable>
    </View>}
    {busy?<ActivityIndicator color={theme.colors.primary}/>:null}
-   {rows?.length===0?<Text style={styles.permissionNote}>No broadcasts recorded.</Text>:null}
+   {rows?.length===0?<Text style={styles.permissionNote}>{page===1?'No broadcasts recorded.':'No broadcasts on this page.'}</Text>:null}
    {rows?.map(row=><View key={row.id} style={styles.event}>
     <Text style={styles.eventTitle}>{row.title}</Text><Text style={styles.eventDate}>{row.event.title}</Text>
     <Text style={styles.permissionNote}>{nativeStreamStatus(row)}</Text>
     {canRequestNativeStreamStop(row)?<Pressable accessibilityRole="button" accessibilityLabel={'Request stop for '+row.title} accessibilityState={{disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>stop(row)}><Text style={styles.error}>Request stop</Text></Pressable>:null}
    </View>)}
+   {rows!==null&&paginationAvailable&&<View style={styles.eventActions}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Previous broadcast page" accessibilityState={{disabled:busy||page<=1}} disabled={busy||page<=1} style={styles.actionSecondary} onPress={()=>void load(page-1)}><Text style={styles.actionSecondaryText}>Previous</Text></Pressable>
+    <Text style={styles.permissionNote} accessibilityLiveRegion="polite">Page {page}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="Next broadcast page" accessibilityState={{disabled:busy||!hasMore}} disabled={busy||!hasMore} style={styles.actionSecondary} onPress={()=>void load(page+1)}><Text style={styles.actionSecondaryText}>Next</Text></Pressable>
+   </View>}
+   {rows!==null&&!paginationAvailable&&<Text style={styles.permissionNote}>Older broadcast pages require the updated server.</Text>}
   </>}
  </View>
 }

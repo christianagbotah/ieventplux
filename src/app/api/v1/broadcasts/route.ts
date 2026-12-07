@@ -26,9 +26,13 @@ export async function GET(req: NextRequest) {
       const memberships=await membershipsOf(user.id)
       const myOrgs=memberships.filter(m=>orgCan(m.role,'broadcast:manage')&&m.orgStatus==='ACTIVE').map(m=>m.orgId)
       if(orgId&&!myOrgs.includes(orgId))throw errors.forbidden('Broadcast management requires an accepted organizer role.')
-      const items=await db.liveBroadcast.findMany({where:{event:{orgId:{in:orgId?[orgId]:myOrgs},deletedAt:null,org:{deletedAt:null,status:'ACTIVE'}}},select:{...broadcastMetadataSelect,providerClaim:{select:{state:true,stopRequestedAt:true,inputId:true}},event:{select:{...broadcastMetadataSelect.event.select,org:{select:{...broadcastMetadataSelect.event.select.org.select,ownerId:true}}}}},orderBy:[{status:'asc'},{startedAt:'desc'},{id:'asc'}],take:40})
-      const safeItems=items.map(({providerClaim,event:{org:{ownerId,...org},...event},...item})=>({...item,event:{...event,org},...studioStopProjection(providerClaim,ownerId===user.id)}))
-      return jsonOk({items:safeItems},{headers:{'Cache-Control':'private, no-store'}})
+      const studioPage=pagination(req,40,50)
+      if(!Number.isSafeInteger(studioPage.page)||!Number.isSafeInteger(studioPage.pageSize)||studioPage.offset>50000)throw errors.badRequest('Invalid broadcast page.')
+      const studioWhere={event:{orgId:{in:orgId?[orgId]:myOrgs},deletedAt:null,org:{deletedAt:null,status:'ACTIVE'}}}
+      const items=await db.liveBroadcast.findMany({where:studioWhere,select:{...broadcastMetadataSelect,providerClaim:{select:{state:true,stopRequestedAt:true,inputId:true}},event:{select:{...broadcastMetadataSelect.event.select,org:{select:{...broadcastMetadataSelect.event.select.org.select,ownerId:true}}}}},orderBy:[{status:'asc'},{startedAt:'desc'},{id:'asc'}],skip:studioPage.offset,take:studioPage.pageSize+1})
+      const hasMore=items.length>studioPage.pageSize
+      const safeItems=items.slice(0,studioPage.pageSize).map(({providerClaim,event:{org:{ownerId,...org},...event},...item})=>({...item,event:{...event,org},...studioStopProjection(providerClaim,ownerId===user.id)}))
+      return jsonOk({items:safeItems,page:studioPage.page,pageSize:studioPage.pageSize,hasMore},{headers:{'Cache-Control':'private, no-store'}})
     }
 
     const where = { status: 'LIVE', event: { visibility: 'PUBLIC', status:{in:['PUBLISHED','LIVE']}, deletedAt: null,org:{status:'ACTIVE',deletedAt:null} } }

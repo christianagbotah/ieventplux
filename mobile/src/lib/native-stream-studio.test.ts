@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {canRequestNativeStreamStop,nativeStreamStatus,nativeStreamStopNotice,nativeSchedulePayload,nativeScheduleAcknowledged,BLANK_STUDIO_SCHEDULE,type NativeStudioBroadcast} from './native-stream-studio'
+import {nativeStudioPage,canRequestNativeStreamStop,nativeStreamStatus,nativeStreamStopNotice,nativeSchedulePayload,nativeScheduleAcknowledged,BLANK_STUDIO_SCHEDULE,type NativeStudioBroadcast} from './native-stream-studio'
 const row:NativeStudioBroadcast={id:'b',title:'Broadcast',status:'LIVE',event:{title:'Event'},providerBound:true,stopState:'BOUND',canRequestStop:true}
 test('only an expressly authorized bound or unbound claim permits stop',()=>{
  expect(canRequestNativeStreamStop(row)).toBe(true)
@@ -40,4 +40,11 @@ test('native scheduling matches the server policy and never submits price metada
 test('a schedule success requires exact event identity and scheduled status',()=>{
  expect(nativeScheduleAcknowledged({broadcast:{id:'b',eventId:'event-1',status:'SCHEDULED'}},'event-1')).toBe(true)
  for(const response of [null,{}, {broadcast:{id:'b',eventId:'other',status:'SCHEDULED'}},{broadcast:{id:'b',eventId:'event-1',status:'LIVE'}},{broadcast:{id:'',eventId:'event-1',status:'SCHEDULED'}}])expect(nativeScheduleAcknowledged(response,'event-1')).toBe(false)
+})
+
+test('studio pagination accepts exact pages and remains compatible with older servers',()=>{
+ expect(nativeStudioPage({items:[row],page:2,hasMore:true},2)).toEqual({items:[row],page:2,hasMore:true,paginationAvailable:true})
+ expect(nativeStudioPage({items:[row]},1)).toEqual({items:[row],page:1,hasMore:false,paginationAvailable:false})
+ expect(()=>nativeStudioPage({items:[row]},2)).toThrow()
+ expect(()=>nativeStudioPage({items:[row],page:1,hasMore:false},2)).toThrow()
 })
