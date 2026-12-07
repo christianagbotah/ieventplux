@@ -82,6 +82,7 @@ function Inbox({navigation}:NotificationsScreenProps){
   if(!navigateAfter||current!==revision.current)return
   const target=alertDestination(row?.link)
   if(target?.screen==='ServiceEnquiries')navigation.navigate('ServiceEnquiries')
+  else if(target?.screen==='EventManagement')navigation.navigate('EventManagement',{eventId:target.eventId,orgId:target.orgId,initialTab:target.initialTab})
   else if(target?.screen==='EventDetail')navigation.navigate('EventDetail',{eventId:target.eventId})
   else if(target?.screen==='PersonalMeetings')navigation.navigate('PersonalMeetings',{meetingId:target.meetingId})
   else if(target?.screen==='MyTickets')navigation.navigate('MyTickets',{segment:target.segment,receiptRef:target.receiptRef,orderRef:undefined})
@@ -105,10 +106,10 @@ function Inbox({navigation}:NotificationsScreenProps){
    const actionable=!item.readAt||!!target
    return <Pressable accessibilityRole={actionable?'button':undefined} accessibilityLabel={item.title+(item.readAt?'':', unread')} accessibilityState={{disabled:busy||loading||!actionable}}
     disabled={busy||loading||!actionable} onPress={()=>void mark(item)} style={({pressed})=>[styles.card,!item.readAt&&styles.unread,pressed&&{opacity:.75}]}>
-    <TileGlyph kind={target?.screen==='MyTickets'?'ticket':target?.screen==='MarketplaceStore'||target?.screen==='PurchaseRequests'?'store':target?.screen==='EventDetail'||target?.screen==='PersonalMeetings'?'event':'spark'} size={30}/>
+    <TileGlyph kind={target?.screen==='MyTickets'?'ticket':target?.screen==='MarketplaceStore'||target?.screen==='PurchaseRequests'?'store':target?.screen==='EventDetail'||target?.screen==='EventManagement'||target?.screen==='PersonalMeetings'?'event':'spark'} size={30}/>
     {!item.readAt&&<View style={styles.dot}/>}
     <View style={styles.copy}><Text style={styles.title}>{item.title}</Text><Text style={styles.body}>{item.body}</Text><Text style={styles.meta}>{formatDateTime(item.createdAt)}</Text>
-     {target?<Text style={styles.link}>{target.screen==='PersonalMeetings'?(target.meetingId?'Open meeting ›':'Review invitation ›'):target.screen==='EventDetail'?'View event ›':target.screen==='ServiceEnquiries'?'Open service workspace ›':target.screen==='PurchaseRequests'?'View request details ›':target.screen==='MarketplaceStore'?'View storefront ›':target.screen==='DirectMessages'?'Open conversation ›':target.screen==='MyTickets'&&target.receiptRef?'View order receipt ›':'Open wallet ›'}</Text>:!item.readAt?<Text style={styles.link}>Mark read</Text>:null}
+     {target?<Text style={styles.link}>{target.screen==='PersonalMeetings'?(target.meetingId?'Open meeting ›':'Review invitation ›'):target.screen==='EventManagement'?'View event orders ›':target.screen==='EventDetail'?'View event ›':target.screen==='ServiceEnquiries'?'Open service workspace ›':target.screen==='PurchaseRequests'?'View request details ›':target.screen==='MarketplaceStore'?'View storefront ›':target.screen==='DirectMessages'?'Open conversation ›':target.screen==='MyTickets'&&target.receiptRef?'View order receipt ›':'Open wallet ›'}</Text>:!item.readAt?<Text style={styles.link}>Mark read</Text>:null}
     </View>
    </Pressable>
   }}

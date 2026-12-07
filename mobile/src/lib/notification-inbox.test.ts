@@ -41,3 +41,8 @@ test('service alerts open only the exact internal enquiry workspace',()=>{
  expect(alertDestination('/services/enquiries?provider=untrusted')).toBeNull()
  expect(alertDestination('https://example.invalid/services/enquiries')).toBeNull()
 })
+
+test('organizer reservation alert targets exact organization and event orders',()=>{
+ expect(alertDestination('#/organizer?tab=orders&orgId=org_123&eventId=event-456')).toEqual({screen:'EventManagement',orgId:'org_123',eventId:'event-456',initialTab:'orders'})
+ for(const link of ['#/organizer?tab=orders&orgId=org_123','#/organizer?tab=orders&orgId=org_123&eventId=event-456&orgId=other','#/organizer?tab=orders&orgId=a%2Fb&eventId=event-456','#/organizer?tab=orders&orgId=org_123&eventId=event-456#extra','https://evil.invalid/organizer?tab=orders&orgId=org_123&eventId=event-456','#/organizer?tab=finance&orgId=org_123&eventId=event-456'])expect(alertDestination(link)).toBeNull()
+})
