@@ -12,7 +12,7 @@ const headers={'Cache-Control':'private, no-store'}
 const digest=(code:string)=>createHash('sha256').update(code).digest('hex')
 const requireEnabled=()=>{if(!personalMeetingEnabled())throw errors.unavailable('PERSONAL_MEETINGS_NOT_READY','Personal meetings are not available yet.')}
 export async function GET(req:NextRequest){return handle(async()=>{
- const user=await requireUser();await rateLimit(req,'personal-meeting-read',90,60_000)
+ const user=await requireUser();const expected=req.nextUrl.searchParams.get('expectedUserId');if(expected!==null&&expected!==user.id)throw errors.conflict('The signed-in account changed.');await rateLimit(req,'personal-meeting-read',90,60_000)
  const id=req.nextUrl.searchParams.get('id')
  if(!personalMeetingEnabled()){if(id)requireEnabled();return jsonOk({enabled:false,items:[],nextCursor:null},{headers})}
  if(id){if(!personalMeetingId(id))throw errors.notFound('Meeting unavailable.');const {meeting,access}=await personalMeetingAccess(id,user.id);if(req.nextUrl.searchParams.get('waiting')==='1'){if(!access.canManage)throw errors.forbidden('Only the host can review waiting guests.');const items=meeting.waitingRoom&&meeting.status!=='ENDED'?await db.personalMeetingMember.findMany({where:{meetingId:id,status:'ADMITTED',waitingStatus:'PENDING',user:{status:'ACTIVE',deletedAt:null}},select:{user:{select:{id:true,displayName:true}}},take:100,orderBy:{createdAt:'asc'}}):[];return jsonOk({items:items.map(x=>x.user)},{headers})}return jsonOk({meeting:personalMeetingPublic(meeting),access},{headers})}

@@ -778,9 +778,9 @@ export const api = {
     action:<T>(expectedUserId:string,action:'send'|'accept'|'decline'|'revoke',body:Record<string,unknown>)=>request<T>('POST','/personal-meeting-invitations',{...body,expectedUserId,action}),
   },
   personalMeetings:{
-    waiting:(id:string)=>request<{items:MeetingContact[]}>('GET','/personal-meetings?id='+encodeURIComponent(id)+'&waiting=1'),
-    list:(query='',cursor?:string|null)=>request<{enabled:boolean;items:PersonalMeeting[];nextCursor?:string|null}>('GET',meetingDirectoryPath(query,cursor)),
-    detail:(id:string)=>request<PersonalMeetingDetail>('GET','/personal-meetings?id='+encodeURIComponent(id)),
+    waiting:(id:string,owner?:string)=>request<{items:MeetingContact[]}>('GET','/personal-meetings?id='+encodeURIComponent(id)+'&waiting=1'+(owner?'&expectedUserId='+encodeURIComponent(owner):'')),
+    list:(query='',cursor?:string|null,owner?:string)=>request<{enabled:boolean;items:PersonalMeeting[];nextCursor?:string|null}>('GET',meetingDirectoryPath(query,cursor,owner)),
+    detail:(id:string,owner?:string)=>request<PersonalMeetingDetail>('GET','/personal-meetings?id='+encodeURIComponent(id)+(owner?'&expectedUserId='+encodeURIComponent(owner):'')),
     action:<T>(expectedUserId:string,action:string,body:Record<string,unknown>={})=>request<T>('POST','/personal-meetings',{...body,action,expectedUserId}),
   },
   transportDepartures:{
