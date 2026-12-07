@@ -509,3 +509,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 ## 2026-12-07 — Private messaging connections
 - [ ] Remove the 40-connection search truncation using scoped stable cursor paging on web and native. Retain social-connection eligibility, block exclusions and private field projection. Add isolated HTTP regression over 42 additional connected accounts and foreign cursor refusal. CI and deployed acceptance pending.
+
+## 2026-12-07 — Charter plan lifecycle
+- [ ] Keep all capped private drafts visible ahead of recent history, report truncated history, and resolve exact previously saved requests after their creation window expires without creating or resurrecting plans. Synthetic transport smoke covers 105 historical rows, foreign-account retry, cancellation and changed payload. Full CI and release acceptance pending. No booking/payment activation.
