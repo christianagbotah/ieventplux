@@ -57,6 +57,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { ApiClientError, api, formatDateTime, type ScanResult } from '../api/client'
 import {
   downloadRoster,
+  acknowledgeSyncReview,
   legacyCheckinPendingExists,
   enqueueOfflineScan,
   pendingVerdicts,
@@ -135,6 +136,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   const [report, setReport] = useState<SyncReport | null>(null)
   const [verdicts, setVerdicts] = useState<PendingVerdictRow[]>([])
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [reviewBusy,setReviewBusy]=useState(false),reviewLock=useRef(false)
   const [offlineConsent,setOfflineConsent]=useState(false)
   const [legacyPending,setLegacyPending]=useState(false)
   const syncLock=useRef(false),scanLockRef=useRef(false),captureActive=useRef(false)
@@ -193,7 +195,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   }, [refreshPending])
 
   const handleSync = useCallback(async () => {
-    if(syncLock.current||scanLockRef.current)return
+    if(syncLock.current||scanLockRef.current||reviewLock.current)return
     syncLock.current=true
     setSyncing(true)
     try {
@@ -209,6 +211,12 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
       setSyncing(false)
     }
   }, [owner,refreshPending])
+
+  async function markReviewed(){
+    if(!report||!report.review.length||syncLock.current||scanLockRef.current||reviewLock.current)return
+    reviewLock.current=true;setReviewBusy(true)
+    try{setReport(await acknowledgeSyncReview(owner,report))}catch(e){setBanner({kind:'error',message:e instanceof Error?e.message:'Review could not be acknowledged.'});setReport(await readSyncReport(owner))}finally{reviewLock.current=false;setReviewBusy(false)}
+  }
 
   // Auto-sync triggers (round 30): connectivity regain + app active. The queue
   // is only flushed when there is something to flush — a discrete trigger, so
@@ -461,10 +469,10 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
                 {report.review.length === 0 ? (
                   <Text style={styles.reviewEmpty}>No conflicts, duplicates or invalid codes.</Text>
                 ) : (
-                  report.review.map((r) => (
-                    <View key={`${r.payload}-${r.syncedAt}`} style={styles.reviewItem}>
+                  report.review.map((r,i) => (
+                    <View key={r.clientScanId??`${r.payload}-${r.syncedAt}-${i}`} style={styles.reviewItem}>
                       <Text style={[styles.reviewResult, { color: RESULT_COLORS[r.result] ?? theme.colors.textMuted }]}>
-                        {r.result} · {r.payload}
+                        {r.result} · {r.payload}{r.eventId?' · Event '+r.eventId:''}
                       </Text>
                       <Text style={styles.reviewDetail}>
                         {r.holder ? `${r.holder} — ` : ''}
@@ -473,6 +481,8 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
                     </View>
                   ))
                 )}
+                {report.review.length>=500&&<Text style={styles.reviewDetail}>Review storage is full. Pending scans are preserved. Review these results before syncing more.</Text>}
+                {report.review.length>0&&<Pressable style={styles.syncButton} accessibilityRole="button" disabled={reviewBusy||syncing||scanning} onPress={()=>void markReviewed()}><Text style={styles.syncButtonText}>Mark all displayed exceptions reviewed</Text></Pressable>}
               </>
             ) : (
               <Text style={styles.reviewEmpty}>No sync has run yet.</Text>

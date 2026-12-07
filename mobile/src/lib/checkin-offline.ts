@@ -44,6 +44,8 @@ export interface RosterCache {
 }
 
 export interface SyncReportEntry {
+  clientScanId?:string
+  eventId?:string
   payload: string
   result: ScanResult['result']
   detail: string
@@ -85,7 +87,7 @@ export async function clearCheckinCache(owner:string){
 }
 const MAX_ROSTER_AGE=24*60*60*1000
 const MAX_QUEUE = 500
-const MAX_REPORT = 40
+const MAX_REPORT = 500
 
 // ────────────────────────────── injectable store / transport (test seam) ───
 
@@ -255,16 +257,28 @@ async function writeReport(owner:string,report: SyncReport): Promise<void> {
   await store.setItem(reportKey(owner), JSON.stringify(report))
 }
 
+async function readReportStrict(owner:string):Promise<SyncReport|null>{
+ const store=await getStore()
+ assertOwner(owner)
+ const raw=await store.getItem(reportKey(owner))
+ assertOwner(owner)
+ if(!raw)return null
+ const report=JSON.parse(raw) as SyncReport
+ if(!report||!Array.isArray(report.review)||report.review.length>MAX_REPORT||!report.review.every(r=>r&&typeof r.payload==='string'&&typeof r.detail==='string'&&typeof r.syncedAt==='string'&&['DUPLICATE','INVALID','CONFLICT'].includes(r.result)))throw Error('Sync review storage is unreadable. Pending scans have been preserved.')
+ return report
+}
 export async function readSyncReport(owner:string): Promise<SyncReport | null> {
-  try {
-    const store = await getStore()
-    assertOwner(owner)
-    const raw = await store.getItem(reportKey(owner))
-    assertOwner(owner)
-    return raw ? (JSON.parse(raw) as SyncReport) : null
-  } catch {
-    return null
-  }
+ try{return await readReportStrict(owner)}catch{return null}
+}
+/** Only acknowledge the exact review the staff member saw; never remove server records. */
+export async function acknowledgeSyncReview(owner:string,shown:SyncReport):Promise<SyncReport>{
+ return serializeQueue(async()=>{
+  const current=await readReportStrict(owner)
+  if(!current||JSON.stringify(current)!==JSON.stringify(shown))throw Error('Review changed. Refresh before acknowledging.')
+  const next={...current,review:[]}
+  await writeReport(owner,next)
+  return next
+ })
 }
 
 /** Advisory verdicts from the offline queue (rendered pre-sync). */
@@ -299,31 +313,41 @@ export async function syncOfflineQueue(owner:string):Promise<SyncReport>{
   const transport=await getTransport()
   const queue=await readQueue(owner)
   let remaining=[...queue],synced=0
-  const review:SyncReportEntry[]=[]
+  // Preserve prior unreviewed exceptions; never overwrite a corrupt report.
+  const previous=await readReportStrict(owner)
+  let review:SyncReportEntry[]=[...(previous?.review??[])]
   const byEvent=new Map<string,QueuedScan[]>()
   for(const item of queue){const list=byEvent.get(item.eventId)??[];list.push(item);byEvent.set(item.eventId,list)}
   for(const [eventId,scans] of byEvent){
-   for(let start=0;start<scans.length;start+=200){
-    if(owner!==currentOwner)break
-    const batch=scans.slice(start,start+200)
+   for(let start=0;start<scans.length;){
+    if(owner!==currentOwner||review.length>=MAX_REPORT)break
+    // Reserve enough local review space even if every result is an exception.
+    const batch=scans.slice(start,start+Math.min(200,MAX_REPORT-review.length))
     try{
      const res=await transport.sync({eventId,expectedUserId:owner,scans:batch.map(s=>({payload:s.payload,clientScanId:s.clientScanId,capturedOfflineAt:s.capturedOfflineAt}))})
      // Acknowledgements must identify the exact ordered prefix. An older
      // server without IDs cannot safely confirm removal; retain for retry.
      if(!Number.isSafeInteger(res.synced)||res.synced<1||res.synced>batch.length||!Array.isArray(res.results)||res.results.length!==res.synced||
        !res.results.every((r,i)=>r.clientScanId===batch[i]?.clientScanId&&['ADMITTED','DUPLICATE','CONFLICT','INVALID'].includes(r.result)))break
+     assertOwner(owner)
      const ids=new Set(batch.slice(0,res.synced).map(s=>s.clientScanId))
      const next=remaining.filter(s=>!ids.has(s.clientScanId))
-     await writeQueue(owner,next)
-     remaining=next;synced+=res.synced
-     for(const r of res.results)if(r.result!=='ADMITTED')review.push({
-      payload:r.ticket?.code??'(no ticket)',result:r.result,detail:r.detail,holder:r.ticket?.holderName,syncedAt:new Date().toISOString(),
+     const updated=[...review]
+     for(const r of res.results)if(r.result!=='ADMITTED'&&!updated.some(entry=>entry.clientScanId===r.clientScanId&&entry.eventId===eventId))updated.push({
+      clientScanId:r.clientScanId,eventId,payload:r.ticket?.code??'(no ticket)',result:r.result,detail:r.detail,holder:r.ticket?.holderName,syncedAt:new Date().toISOString(),
      })
+     // Persist exception evidence first. A crash/failure before queue removal
+     // retains the original scan ID; the server replay can be safely deduped.
+     await writeReport(owner,{syncedAt:new Date().toISOString(),synced,retained:remaining.length,droppedAtCap:0,review:updated})
+     review=updated
+     assertOwner(owner)
+     await writeQueue(owner,next)
+     remaining=next;synced+=res.synced;start+=res.synced
      if(res.synced!==batch.length)break
     }catch{break}
    }
   }
-  const report={syncedAt:new Date().toISOString(),synced,retained:remaining.length,droppedAtCap:0,review:review.slice(0,MAX_REPORT)}
+  const report={syncedAt:new Date().toISOString(),synced,retained:remaining.length,droppedAtCap:0,review}
   if(owner===currentOwner)await writeReport(owner,report)
   return report
  })

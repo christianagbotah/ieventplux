@@ -515,3 +515,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 ## 2026-12-07 — Native venue scanner lifecycle
 - [ ] Scope scanner mounts to event and account, pause camera on background/blur, prevent conflicting scan/sync starts and preserve manual codes until a server response or durable offline enqueue. Reject stale-account queue reads and never use another event roster for advisory verdicts. Focused regression and physical venue UAT pending.
+
+- [ ] Preserve all unreviewed native sync exceptions up to 500, persist evidence before removing pending scan IDs, deduplicate exact replay after interrupted storage writes, and require explicit review acknowledgement before further sync at the safety cap. Sign-out privacy policy retained. CI and physical venue acceptance pending.

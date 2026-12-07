@@ -22,6 +22,7 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 
 import {
   downloadRoster,
+  acknowledgeSyncReview,
   enqueueOfflineScan,
   pendingVerdicts,
   readQueue,
@@ -411,7 +412,7 @@ describe('checkin-offline flush + sync report', () => {
     expect(queue[0]?.clientScanId).toBe('scan-event-dead-1')
   })
 
-  test('the review panel is bounded at 40 entries', async () => {
+  test('all 45 exceptions remain reviewable and survive an empty follow-up sync', async () => {
     for (let i = 0; i < 45; i++) await enqueueOfflineScan("staff-a",scan(i, 'event-1'))
     transport.syncResponses.set('event-1', {
       synced: 45,
@@ -419,9 +420,14 @@ describe('checkin-offline flush + sync report', () => {
     })
 
     const report = await syncOfflineQueue("staff-a")
-    expect(report.review).toHaveLength(40)
+    expect(report.review).toHaveLength(45)
     expect(report.review[0]?.payload).toBe('INV-0')
-    expect(report.review[39]?.payload).toBe('INV-39')
+    expect(report.review[44]?.payload).toBe('INV-44')
+    expect((await syncOfflineQueue('staff-a')).review).toEqual(report.review)
+    const shown=(await readSyncReport('staff-a'))!
+    await expect(acknowledgeSyncReview('staff-a',{...shown,syncedAt:'stale'})).rejects.toThrow()
+    expect((await acknowledgeSyncReview('staff-a',shown)).review).toEqual([])
+    expect((await readSyncReport('staff-a'))?.review).toEqual([])
   })
 
   test('readSyncReport is null before the first flush and degrades to null on corrupted storage', async () => {
@@ -487,4 +493,39 @@ test('expired roster is not returned to UI',async()=>{
 test('concurrent writes are serialized and no unacknowledged scan disappears',async()=>{
  await Promise.all([enqueueOfflineScan('staff-a',scan(1)),enqueueOfflineScan('staff-a',scan(2))])
  expect(await readQueue('staff-a')).toEqual([scan(1),scan(2)])
+})
+
+test('full review retains further pending scans until explicit review acknowledgement',async()=>{
+ for(let i=0;i<500;i++)await enqueueOfflineScan('staff-a',scan(i))
+ transport.sync=async req=>({synced:req.scans.length,results:req.scans.map(s=>({result:'INVALID',detail:'invalid',clientScanId:s.clientScanId}))})
+ expect((await syncOfflineQueue('staff-a')).review).toHaveLength(500)
+ await enqueueOfflineScan('staff-a',scan(501))
+ const calls=transport.syncRequests.length
+ const held=await syncOfflineQueue('staff-a')
+ expect(held.synced).toBe(0);expect(held.retained).toBe(1);expect(held.review).toHaveLength(500)
+ expect(transport.syncRequests.length).toBe(calls)
+ await acknowledgeSyncReview('staff-a',held)
+ expect((await syncOfflineQueue('staff-a')).synced).toBe(1)
+})
+test('failed review persistence does not acknowledge or discard a scan',async()=>{
+ const item=scan(1);await enqueueOfflineScan('staff-a',item)
+ transport.syncResponses.set('event-1',{synced:1,results:[nonAdmitted('INVALID','INV-1','invalid')]})
+ const write=storage.setItem.bind(storage)
+ storage.setItem=async(key,value)=>{if(key.endsWith('.report'))throw Error('storage full');await write(key,value)}
+ await expect(syncOfflineQueue('staff-a')).rejects.toThrow()
+ expect(await readQueue('staff-a')).toEqual([item])
+ storage.setItem=write
+ expect((await syncOfflineQueue('staff-a')).review).toHaveLength(1)
+ expect(await readQueue('staff-a')).toEqual([])
+})
+test('failed queue write after review persistence preserves evidence and exact replay is deduped',async()=>{
+ const item=scan(1);await enqueueOfflineScan('staff-a',item)
+ transport.syncResponses.set('event-1',{synced:1,results:[nonAdmitted('INVALID','INV-1','invalid')]})
+ const write=storage.setItem.bind(storage)
+ storage.setItem=async(key,value)=>{if(key.endsWith('.queue'))throw Error('storage full');await write(key,value)}
+ const first=await syncOfflineQueue('staff-a')
+ expect(first.retained).toBe(1);expect(first.review).toHaveLength(1)
+ storage.setItem=write
+ const second=await syncOfflineQueue('staff-a')
+ expect(second.synced).toBe(1);expect(second.review).toHaveLength(1);expect(await readQueue('staff-a')).toEqual([])
 })
