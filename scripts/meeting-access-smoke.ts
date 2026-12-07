@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { io, type Socket } from 'socket.io-client'
 import { db } from '../src/lib/db'
-import { startEventMeeting, endDueEvent } from '../src/server/event-meeting-lifecycle'
+import { startEventMeeting, endDueEvent, reconcileEndedEventMeeting } from '../src/server/event-meeting-lifecycle'
 
 const base = 'http://127.0.0.1:3000/api/v1'
 const realtime = 'http://127.0.0.1:3003'
@@ -285,6 +285,15 @@ async function main() {
       assert(completed && ['started', 'unavailable'].includes(started), 'concurrent start and completion serialize')
       await terminal()
     }
+    await reset()
+    assert(await startEventMeeting(eventId,meetingId)==='started','synthetic live call starts')
+    assert(!await reconcileEndedEventMeeting(eventId,cutoff),'reconciliation refuses an open parent even beyond cutoff')
+    await db.event.update({where:{id:eventId},data:{status:'ENDED'}})
+    assert(!await reconcileEndedEventMeeting(eventId,new Date()),'reconciliation observes scheduled end grace')
+    assert(await reconcileEndedEventMeeting(eventId,cutoff),'legacy terminal parent inconsistency reconciled')
+    await terminal()
+    assert(!await reconcileEndedEventMeeting(eventId,cutoff),'reconciliation is idempotent')
+    assert(await db.auditLog.count({where:{entityType:'EventMeeting',entityId:meetingId,action:'meeting.reconcile.ended-event'}})===1,'one audited reconciliation')
     console.log('PASS: full interactive event meeting API + socket authorization smoke.')
   } finally {
     for (const socket of sockets) socket.disconnect()

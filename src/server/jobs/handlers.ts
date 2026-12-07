@@ -1,4 +1,4 @@
-import { endDueEvent } from '../event-meeting-lifecycle'
+import { endDueEvent, reconcileEndedEventMeeting } from '../event-meeting-lifecycle'
 import { hasCurrentDemandEntitlement } from '../event-demand-access'
 import { reminderNotice } from '../event-demand-policy'
 import { db } from '../../lib/db'
@@ -310,6 +310,11 @@ async function handleEventLifecycle(): Promise<string> {
     const ended = await endDueEvent(e.id, endedCutoff, now)
     if (ended) endedEvents++
   }
+  // Historical releases could leave a LIVE call under an already ENDED event.
+  // Recheck the terminal parent under the same lock as call start; bounded batch.
+  const staleCalls=await db.event.findMany({where:{status:'ENDED',endsAt:{lt:endedCutoff},meeting:{is:{status:'LIVE'}}},select:{id:true},orderBy:[{endsAt:'asc'},{id:'asc'}],take:100})
+  let reconciledCalls=0
+  for(const e of staleCalls)if(await reconcileEndedEventMeeting(e.id,endedCutoff,now))reconciledCalls++
   // Promotion schedule transitions.
   const campaigns = await db.promotionCampaign.findMany({ where: { status: 'SCHEDULED', startsAt: { lte: now } }, select: { id: true } })
   for (const c of campaigns) {
@@ -319,7 +324,7 @@ async function handleEventLifecycle(): Promise<string> {
   for (const c of doneCampaigns) {
     await db.promotionCampaign.update({ where: { id: c.id }, data: { status: 'COMPLETED' } })
   }
-  return `published=${toPublish.length} ended=${endedEvents} campaigns=${campaigns.length}`
+  return `published=${toPublish.length} ended=${endedEvents} reconciledCalls=${reconciledCalls} campaigns=${campaigns.length}`
 }
 
 /** Direct invocation helper for admin "run now" controls. */
