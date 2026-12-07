@@ -500,3 +500,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [ ] Payment/refund alerts and order history open exact authenticated receipt details, with account-switch fencing, explicit server status, refund status and retry. Source regression and exact CI/release acceptance pending. No payment or refund execution.
 
 - [ ] Order history: private cursor paging, no-store, stale-account refusal, visible retry instead of misleading empty history, legacy compatibility and exact receipt authorization/52-record isolated HTTP acceptance. CI pending.
+
+## 2026-12-07 — Marketplace request account isolation
+- [ ] Storefront request history, cross-store activity and cart submission now carry the expected authenticated account; decisions, holds and checkout review/draft actions use the same scope. Currency-aware request activity. Isolated HTTP regressions added; full CI and release acceptance pending. Existing payment gates unchanged.

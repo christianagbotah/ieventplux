@@ -30,11 +30,11 @@ export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInve
   if(!active.current||(background&&(locked.current||inFlight.current)))return
   inFlight.current=true;setNow(Date.now());setReview(null)
   const generation=++epoch.current;if(!background)setLoading(true);setError('')
-  try{const result=await api.marketplace.purchaseRequests(slug)
+  try{const result=await api.marketplace.purchaseRequests(slug,userId)
    if(active.current&&generation===epoch.current){if(result.seller!==seller)throw new Error('Session changed. Refresh the storefront.');const signature=inventoryHoldFingerprint(result);const changed=lastInventory.current!==null&&lastInventory.current!==signature;lastInventory.current=signature;setHistory(result);if(changed)onInventoryChanged()}
   }catch(e){if(generation===epoch.current){setHistory(null);setError(e instanceof Error?e.message:'Could not load requests.')}}
   finally{if(generation===epoch.current){inFlight.current=false;setLoading(false)}}
- },[slug,seller,onInventoryChanged])
+ },[slug,seller,userId,onInventoryChanged])
  const focused=useIsFocused()
  useEffect(()=>{active.current=true;lastInventory.current=null;void load();return()=>{active.current=false;epoch.current++;inFlight.current=false}},[load])
  useEffect(()=>{if(!focused)return;const wake=()=>{if(AppState.currentState==='active'){setNow(Date.now());void load(true)}};const sub=AppState.addEventListener('change',state=>{if(state==='active')wake()});const unsubscribe=subscribeActivity(userId,wake);const timer=setInterval(wake,15000);wake();return()=>{unsubscribe();clearInterval(timer);sub.remove();setReview(null);epoch.current++;inFlight.current=false}},[focused,load,userId])
@@ -45,7 +45,7 @@ export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInve
    const fingerprint=purchaseRequestFingerprint(pending)
    // Idempotency identifier, not an authentication or security token.
    if(!retry.current.has(fingerprint))retry.current.set(fingerprint,'request-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2))
-   const result=await api.marketplace.createPurchaseRequest(slug,purchaseRequestBody(pending,retry.current.get(fingerprint)!))
+   const result=await api.marketplace.createPurchaseRequest(slug,purchaseRequestBody(pending,retry.current.get(fingerprint)!),userId)
    if(result.checkoutEnabled!==false||result.inventoryReserved!==false)throw new Error('Unexpected purchase request response.')
    if(!active.current)return
    retry.current.delete(fingerprint);setNotice('Purchase request received. Reference: '+result.request.id);onSubmitted(pending);await load()
@@ -56,7 +56,7 @@ export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInve
   if(!decision||locked.current)return
   locked.current=true;setSubmitting(true);setSubmissionError('');setNotice('')
   try{
-   const result=await api.marketplace.decidePurchaseRequest(decision.id,decision.status)
+   const result=await api.marketplace.decidePurchaseRequest(decision.id,decision.status,userId)
    if(result.checkoutEnabled!==false||result.inventoryReserved!==false)throw new Error('Unexpected purchase request response.')
    if(!active.current)return
    setNotice(requestStatusLabel(result.request.status));await load()
@@ -68,18 +68,18 @@ export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInve
   setHoldPrompt({title:release?'Release stock hold?':'Hold requested stock?',description:release?'Held quantities become available for other buyers.':'Hold the reviewed quantities for 30 minutes. No payment or confirmed order is created.',confirmLabel:release?'Release hold':'Hold stock',onConfirm:()=>void (async()=>{
    if(locked.current||!active.current)return
    locked.current=true;setSubmitting(true);setSubmissionError('');setNotice('')
-   try{if(release)await api.marketplace.releasePurchaseStock(id);else await api.marketplace.reservePurchaseStock(id);if(active.current){setNotice(release?'Stock hold ended.':'Stock hold request processed.');await load()}}
+   try{if(release)await api.marketplace.releasePurchaseStock(id,userId);else await api.marketplace.reservePurchaseStock(id,userId);if(active.current){setNotice(release?'Stock hold ended.':'Stock hold request processed.');await load()}}
    catch(e){if(active.current){setSubmissionError(e instanceof Error?e.message:'Could not update stock hold.');await load()}}
    finally{locked.current=false;if(active.current){setSubmitting(false);setHoldPrompt(null)}}
   })()})
  }
  function prepare(row:PurchaseRequestRow){
   if(locked.current||!canPrepareCheckout(history,row))return
-  setHoldPrompt({title:'Review reserved items?',description:'Prepare a checkout draft for '+formatMinor(row.totalMinor,row.currency)+'. No charge, confirmed order or delivery fee is created.',confirmLabel:'Prepare draft',onConfirm:()=>void (async()=>{if(locked.current||!active.current)return;locked.current=true;setSubmitting(true);setSubmissionError('');setNotice('');try{const result=await api.marketplace.preparePurchaseCheckout(row.id,row.totalMinor);if(result.checkoutEnabled!==false||result.paymentCollected!==false)throw new Error('Unexpected checkout draft response.');if(active.current){setNotice('Checkout draft prepared. No payment collected.');await load()}}catch(e){if(active.current){setSubmissionError(e instanceof Error?e.message:'Could not prepare checkout.');await load()}}finally{locked.current=false;if(active.current){setSubmitting(false);setHoldPrompt(null)}}})()})
+  setHoldPrompt({title:'Review reserved items?',description:'Prepare a checkout draft for '+formatMinor(row.totalMinor,row.currency)+'. No charge, confirmed order or delivery fee is created.',confirmLabel:'Prepare draft',onConfirm:()=>void (async()=>{if(locked.current||!active.current)return;locked.current=true;setSubmitting(true);setSubmissionError('');setNotice('');try{const result=await api.marketplace.preparePurchaseCheckout(row.id,row.totalMinor,userId);if(result.checkoutEnabled!==false||result.paymentCollected!==false)throw new Error('Unexpected checkout draft response.');if(active.current){setNotice('Checkout draft prepared. No payment collected.');await load()}}catch(e){if(active.current){setSubmissionError(e instanceof Error?e.message:'Could not prepare checkout.');await load()}}finally{locked.current=false;if(active.current){setSubmitting(false);setHoldPrompt(null)}}})()})
  }
  async function inspect(row:PurchaseRequestRow){
   if(locked.current||inFlight.current||!active.current||!focused)return;locked.current=true;setSubmitting(true);setReview(null);setSubmissionError('');const generation=epoch.current
-  try{const data=await api.marketplace.checkoutReview(row.id);if(data.checkoutEnabled!==false||data.seller!==seller||data.totalMinor!==row.totalMinor)throw new Error('Checkout review changed. Refresh the request.');if(active.current&&generation===epoch.current)setReview({id:row.id,data,at:Date.now()})}catch(e){if(active.current)setSubmissionError(e instanceof Error?e.message:'Could not load checkout review.')}finally{locked.current=false;setSubmitting(false)}
+  try{const data=await api.marketplace.checkoutReview(row.id,userId);if(data.checkoutEnabled!==false||data.seller!==seller||data.totalMinor!==row.totalMinor)throw new Error('Checkout review changed. Refresh the request.');if(active.current&&generation===epoch.current)setReview({id:row.id,data,at:Date.now()})}catch(e){if(active.current)setSubmissionError(e instanceof Error?e.message:'Could not load checkout review.')}finally{locked.current=false;setSubmitting(false)}
  }
  return <View style={styles.panel}>
   <Text style={styles.eyebrow}>MARKETPLACE REQUESTS</Text>
