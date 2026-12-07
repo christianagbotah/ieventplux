@@ -196,6 +196,8 @@ try{
    'public storefront never exposes private owner and inventory reservation fields')
  const third=await signIn('kojo@example.dev')
  const requestPath='/marketplace/stores/'+slug+'/requests'
+ assert((await send('GET',requestPath+'?expectedUserId=stale-account',stranger)).status===409,'stale storefront request history rejected')
+ assert((await send('POST',requestPath+'?expectedUserId=stale-account',stranger,{})).status===409,'stale storefront submission rejected before mutation')
  const orderBody={requestKey:'purchase-request-'+unique,expectedTotalMinor:70000,
    items:[{variantId,quantity:2,expectedUnitPriceMinor:35000}]}
  assert((await send('POST',requestPath,undefined,orderBody)).status===401,'anonymous purchase request denied')
@@ -233,6 +235,7 @@ try{
  assert((await send('GET',requestPath,third)).data.requests.length===0,'other buyer cannot see private requests')
  assert((await send('GET',requestPath)).status===401,'anonymous purchase history denied')
  const activity='/marketplace/activity'
+ assert((await send('GET',activity+'?expectedUserId=stale-account',stranger)).status===409,'stale cross-store activity account rejected')
  assert((await send('GET',activity)).status===401,'anonymous cross-store activity denied')
  assert((await send('GET',activity+'?role=admin',stranger)).status===400,'unknown marketplace activity role rejected')
  const buyerActivity=await send('GET',activity+'?role=buyer',stranger)

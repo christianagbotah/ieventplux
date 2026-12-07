@@ -6,6 +6,7 @@ type Context={params:Promise<{slug:string}>}
 export async function GET(req:NextRequest,ctx:Context){
   return handle(async()=>{
     const user=await requireUser()
+    const expected=req.nextUrl.searchParams.get('expectedUserId');if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh purchase requests.')
     await rateLimit(req,'marketplace-request-list',60,60000)
     const {slug}=await ctx.params
     return jsonOk(await listPurchaseRequests(slug,user.id),{headers:{'Cache-Control':'private, no-store'}})
@@ -14,6 +15,7 @@ export async function GET(req:NextRequest,ctx:Context){
 export async function POST(req:NextRequest,ctx:Context){
   return handle(async()=>{
     const user=await requireUser()
+    const expected=req.nextUrl.searchParams.get('expectedUserId');if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh purchase requests.')
     await rateLimit(req,'marketplace-request-create',15,60000)
     const {slug}=await ctx.params
     try{
