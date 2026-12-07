@@ -137,6 +137,19 @@ async function main(){
   check((await safety(b,'block',false)).status===200,'recipient unblocks contact')
   check((await call(a,'?id='+id)).body.conversation.canSend===true,'conversation sending resumes only after actual block removed')
   await db.moderationReport.deleteMany({where:{id:reportId}})
+  const extra=await Promise.all(Array.from({length:42},()=>make()))
+  await db.follow.createMany({data:extra.map(x=>({followerId:a.id,userId:x.id}))})
+  const seen=new Set<string>();let after:string|null=null
+  for(let i=0;i<5;i++){
+   const result=await call(a,'?contacts=1&q=synthetic&pageSize=20'+(after?'&after='+encodeURIComponent(after):''))
+   check(result.status===200&&result.body.items.length<=20&&result.headers.get('cache-control')?.includes('no-store'),'bounded private connection page')
+   for(const p of result.body.items){check(!seen.has(p.id)&&!('email' in p),'connection page has unique public projection');seen.add(p.id)}
+   after=result.body.nextCursor
+   if(!after)break
+  }
+  check(!after&&extra.every(x=>seen.has(x.id)),'all 42 additional connections reachable across pages')
+  check((await call(c,'?contacts=1&after='+extra[0]!.id)).status===400,'unconnected account cannot use another account cursor')
+  check((await call(a,'?contacts=1&pageSize=1.5')).status===400,'fractional contact page rejected')
   console.log('DIRECT_MESSAGING_SMOKE_PASS')
  }finally{await db.moderationReport.deleteMany({where:{reporterId:{in:users},targetType:'DIRECT_MESSAGE'}});await db.user.deleteMany({where:{id:{in:users}}})}
 }

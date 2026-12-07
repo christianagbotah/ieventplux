@@ -136,15 +136,20 @@ export async function getDirectConversation(id:string,userId:string,before:strin
  return {conversation:{id:c.id,status:c.status,requesterId:c.requesterId,peer:other,canSend:c.status==='ACCEPTED'&&!block&&active===1,blockedByMe:!!blockedByMe,mutedByMe:!!muted},items:rows.slice(0,30).map(m=>m.removedAt?{...m,body:removedMessageBody,attachment:null}:m),nextCursor:rows.length>30?rows[29]?.id??null:null}
 }
 
-export async function listDirectContacts(userId:string,query:string){
+export async function listDirectContacts(userId:string,query:string,after:string|null=null,limit=40){
  const blocks=await db.userBlock.findMany({where:{OR:[{blockerId:userId},{blockedId:userId}]},select:{blockerId:true,blockedId:true}})
  const excluded=[userId,...blocks.map(b=>b.blockerId===userId?b.blockedId:b.blockerId)]
- return {items:await db.user.findMany({
-  where:{id:{notIn:excluded},status:'ACTIVE',deletedAt:null,
-   ...(query?{displayName:{contains:query,mode:'insensitive' as const}}:{}),
-   OR:[{followsGiven:{some:{userId}}},{followsReceived:{some:{followerId:userId}}}]},
-  orderBy:[{displayName:'asc'},{id:'asc'}],take:40,select:profile,
- })}
+ const scope:Prisma.UserWhereInput={id:{notIn:excluded},status:'ACTIVE',deletedAt:null,
+  ...(query?{displayName:{contains:query,mode:'insensitive' as const}}:{}),
+  OR:[{followsGiven:{some:{userId}}},{followsReceived:{some:{followerId:userId}}}]}
+ const anchor=after?await db.user.findFirst({where:{AND:[scope,{id:after}]},select:{displayName:true,id:true}}):null
+ if(after&&!anchor)throw errors.badRequest('Connection list changed. Restart the search.')
+ const rows=await db.user.findMany({
+  where:anchor?{AND:[scope,{OR:[{displayName:{gt:anchor.displayName}},{displayName:anchor.displayName,id:{gt:anchor.id}}]}]}:scope,
+  orderBy:[{displayName:'asc'},{id:'asc'}],take:limit+1,select:profile,
+ })
+ const items=rows.slice(0,limit),hasMore=rows.length>limit
+ return {items,hasMore,nextCursor:hasMore?items[items.length-1]!.id:null}
 }
 
 /** Presence is "active in this chat", not a global online/last-seen tracker.

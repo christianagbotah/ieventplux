@@ -12,6 +12,7 @@ import ChatVoicePlayer from '../components/ChatVoicePlayer'
 import DirectCallControls from '../components/DirectCallControls'
 import {api,ApiClientError} from '../api'
 import {inboxReadPath,shouldClearDirectRead} from '../../../mobile/src/lib/direct-inbox-read'
+import {nextOrderCursor} from '../../../mobile/src/lib/order-history'
 import {readTextRetry,saveTextRetry,clearTextRetry} from '../lib/direct-text-retry'
 import {validPendingText,type PendingText} from '../lib/direct-text-retry-policy'
 import {navigate} from '../router'
@@ -35,6 +36,7 @@ function Inbox({userId,id}:{userId:string;id?:string}){
  const [conversations,setConversations]=useState<Conversation[]|null>(null)
  const [contacts,setContacts]=useState<Contact[]|null>(null)
  const [query,setQuery]=useState(''),[searching,setSearching]=useState(false),[searchError,setSearchError]=useState(''),[searchRetry,setSearchRetry]=useState(0)
+ const [contactPages,setContactPages]=useState<string[]>([]),[contactCursor,setContactCursor]=useState<string|null>(null)
  const searchRevision=useRef(0)
  const [detail,setDetail]=useState<Detail|null>(null)
  const [older,setOlder]=useState<Message[]>([])
@@ -129,14 +131,14 @@ function Inbox({userId,id}:{userId:string;id?:string}){
   const timer=window.setInterval(refresh,5000)
   return()=>{active.current=false;version.current++;readController.current?.abort();readController.current=null;window.clearInterval(timer);window.removeEventListener('ievx:direct-changed',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}
  },[load])
- const changeQuery=(value:string)=>{searchRevision.current++;setQuery(value);setContacts(null);setSearchError('');setSearching(value.trim().length>=2)}
+ const changeQuery=(value:string)=>{searchRevision.current++;setQuery(value);setContactPages([]);setContactCursor(null);setContacts(null);setSearchError('');setSearching(value.trim().length>=2)}
  useEffect(()=>{
-  const q=query.trim(),rev=++searchRevision.current,c=new AbortController()
+  const q=query.trim(),rev=++searchRevision.current,c=new AbortController(),after=contactPages.at(-1)??null
   if(q.length<2){setContacts(null);setSearching(false);return()=>c.abort()}
-  setSearching(true);setSearchError('');setContacts(null)
-  const timer=setTimeout(()=>{void api.get<{items:Contact[]}>(inboxReadPath(userId,{contacts:'1',q}),{signal:c.signal}).then(r=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setContacts(r.items)}).catch(e=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearchError(e instanceof Error?e.message:'Could not find contacts.')}).finally(()=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearching(false)})},250)
+  setSearching(true);setSearchError('');setContacts(null);setContactCursor(null)
+  const timer=setTimeout(()=>{void api.get<{items:Contact[];hasMore?:boolean;nextCursor?:string|null}>(inboxReadPath(userId,{contacts:'1',q,pageSize:'20',...(after?{after}:{})}),{signal:c.signal}).then(r=>{if(!c.signal.aborted&&rev===searchRevision.current&&current()){const next=nextOrderCursor(r,after);setContacts(r.items);setContactCursor(next)}}).catch(e=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearchError(e instanceof Error?e.message:'Could not find contacts.')}).finally(()=>{if(!c.signal.aborted&&rev===searchRevision.current&&current())setSearching(false)})},250)
   return()=>{c.abort();clearTimeout(timer);searchRevision.current++}
- },[query,userId,searchRetry,current])
+ },[query,userId,searchRetry,current,contactPages])
  const visibleConversations=conversations?.filter(r=>(inboxFilter==='all'||(inboxFilter==='unread'?!!r.unread:r.status==='PENDING'))&&(!query.trim()||(r.peer?.displayName??'').toLowerCase().includes(query.trim().toLowerCase())))
  const mutate=async(payload:Record<string,unknown>)=>{
   if(!current()||busy)return
@@ -229,7 +231,7 @@ function Inbox({userId,id}:{userId:string;id?:string}){
    <aside className={`min-w-0 rounded-2xl border bg-card p-3 ${id?'hidden md:block':''}`}>
     <div className="mb-3 flex gap-2"><Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={80} placeholder="Find a connection" aria-label="Find a connection"/>{query&&<Button variant="outline" size="sm" onClick={()=>changeQuery('')}>Clear</Button>}</div>
     {query.trim().length===1&&<p className="text-xs text-muted-foreground">Type one more character to find connections.</p>}{searching&&<p role="status" className="text-xs text-muted-foreground">Finding connections…</p>}{searchError&&<p role="alert" className="text-sm">{searchError} <button className="underline" onClick={()=>setSearchRetry(v=>v+1)}>Retry</button></p>}
-    {contacts&&<div className="mb-4 border-b pb-3"><p className="mb-2 text-xs font-semibold text-muted-foreground">Your connections</p>{contacts.length===0?<p className="text-sm text-muted-foreground">No matching connections.</p>:contacts.map(p=><button key={p.id} disabled={busy} onClick={()=>void mutate({action:'request',userId:p.id})} className="flex w-full items-center gap-2 rounded-xl p-2 text-left hover:bg-muted"><Avatar contact={p}/><span className="min-w-0 flex-1 truncate text-sm font-medium">{p.displayName}</span><UserPlus className="size-4 shrink-0"/></button>)}</div>}
+    {contacts&&<div className="mb-4 border-b pb-3"><p className="mb-2 text-xs font-semibold text-muted-foreground">Your connections</p>{contacts.length===0?<p className="text-sm text-muted-foreground">No matching connections.</p>:contacts.map(p=><button key={p.id} disabled={busy} onClick={()=>void mutate({action:'request',userId:p.id})} className="flex w-full items-center gap-2 rounded-xl p-2 text-left hover:bg-muted"><Avatar contact={p}/><span className="min-w-0 flex-1 truncate text-sm font-medium">{p.displayName}</span><UserPlus className="size-4 shrink-0"/></button>)}<div className="mt-2 flex flex-wrap gap-2">{contactPages.length>0&&<Button size="sm" variant="outline" disabled={searching||busy} onClick={()=>{searchRevision.current++;setSearching(true);setContactPages(p=>p.slice(0,-1))}}>Previous connections</Button>}{contactCursor&&<Button size="sm" variant="outline" disabled={searching||busy} onClick={()=>{searchRevision.current++;setSearching(true);setContactPages(p=>[...p,contactCursor])}}>More connections</Button>}</div></div>}{searchError&&contactPages.length>0&&<Button size="sm" variant="ghost" onClick={()=>{searchRevision.current++;setContactPages([])}}>Restart search</Button>}
     <div role="group" aria-label="Filter conversations on this page" className="mb-3 flex flex-wrap gap-1.5">{(['all','unread','requests'] as const).map(filter=><button key={filter} type="button" aria-pressed={inboxFilter===filter} onClick={()=>setInboxFilter(filter)} className={'min-h-11 rounded-full border px-3 text-xs font-semibold '+(inboxFilter===filter?'bg-primary text-primary-foreground border-primary':'bg-card text-muted-foreground')}>{filter==='all'?'All':filter==='unread'?'Unread':'Requests'}</button>)}</div>
     <p className="mb-2 text-xs font-semibold text-muted-foreground">{inboxFilter==='all'?'Conversations':'Showing matches on this page'}</p>
     {!conversations?<p className="p-3 text-sm text-muted-foreground">Loading…</p>:conversations.length===0?<p className="p-3 text-sm text-muted-foreground">No conversations yet. Find a connection to start.</p>:!visibleConversations?.length?<p className="p-3 text-sm text-muted-foreground">No matching conversations on this page.</p>:visibleConversations.map(row=><button key={row.id} onClick={()=>navigate('/messages/'+row.id)} className={`flex w-full items-center gap-2 rounded-xl p-2 text-left hover:bg-muted ${id===row.id?'bg-primary/10':''}`}><Avatar contact={row.peer}/><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{row.peer?.displayName??'Member'}</span><span className="block text-xs text-muted-foreground">{row.status==='PENDING'?'Message request':row.status==='DECLINED'?'Request declined':row.updatedAt?relative(row.updatedAt):'Conversation'}</span></span>{!!row.unread&&<span className="rounded-full bg-primary px-2 py-1 text-xs text-primary-foreground">{row.unread}</span>}</button>)}

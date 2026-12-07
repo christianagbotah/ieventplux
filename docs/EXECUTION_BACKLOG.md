@@ -506,3 +506,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 ## 2026-12-07 — Service enquiry history
 - [ ] Add private cursor paging and explicit older/newer/latest controls to web and native quotation history. Appointment choices use the currently viewed page. Scoped HTTP tests added; combined CI and release acceptance pending.
+
+## 2026-12-07 — Private messaging connections
+- [ ] Remove the 40-connection search truncation using scoped stable cursor paging on web and native. Retain social-connection eligibility, block exclusions and private field projection. Add isolated HTTP regression over 42 additional connected accounts and foreign cursor refusal. CI and deployed acceptance pending.
