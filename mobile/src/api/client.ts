@@ -828,7 +828,7 @@ export const api = {
   },
   serviceEnquiries:{
     options:(id:string,owner:string)=>request<{items:ServiceEnquiryOption[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/enquiry-options?expectedUserId='+encodeURIComponent(owner)),
-    list:(owner?:string)=>request<{items:ServiceEnquiry[]}>('GET','/service-enquiries'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
+    list:(owner?:string,before?:string|null)=>request<{items:ServiceEnquiry[];hasMore?:boolean;nextCursor?:string|null}>('GET','/service-enquiries?'+new URLSearchParams({pageSize:'30',...(owner?{expectedUserId:owner}:{}),...(before?{before}:{})}).toString()),
     create:(body:{providerId:string;requestKey:string;description:string;community:string},owner?:string)=>request<{id:string;status:string}>('POST','/service-enquiries'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
     decide:(id:string,body:{action:string;quoteMinor?:number;quoteNote?:string},owner?:string)=>request<{item:{id:string;status:string}}>('PATCH','/service-enquiries/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
   },
