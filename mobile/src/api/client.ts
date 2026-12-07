@@ -1058,6 +1058,7 @@ export const api = {
   orders: {
     create: (payload: CreateOrderPayload) => request<CreateOrderResponse>('POST', '/orders', payload),
     list: () => request<{ items: OrderSummary[] }>('GET', '/orders'),
+    receipt:(reference:string,owner:string,signal?:AbortSignal)=>request<{order:OrderSummary&{refundCases?:{id:string;status:string;amountMinor:number;type:string}[]}}>('GET','/orders/'+encodeURIComponent(reference)+'?expectedUserId='+encodeURIComponent(owner),undefined,signal),
   },
   payments: {
     initiate: (orderReference: string) =>

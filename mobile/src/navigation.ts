@@ -44,7 +44,7 @@ export type RootStackParamList = {
    *  deep link (payment return) — the screen then surfaces a status banner and
    *  refreshes. The offline wallet (cached tickets + opened QR credentials)
    *  keeps the door credential alive without connectivity. */
-  MyTickets: { orderRef?: string; segment?: 'tickets'|'orders' } | undefined
+  MyTickets: { orderRef?: string; receiptRef?:string; segment?: 'tickets'|'orders' } | undefined
   /** Venue check-in scanner. `eventId` comes from the event detail screen for
    *  staff (canManage) or is entered manually on the scanner itself. */
   Checkin: { eventId?: string } | undefined

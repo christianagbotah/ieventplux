@@ -491,3 +491,6 @@ Implement database/API/web/native changes as applicable; run focused and regress
 - [x] Preserve event timezone, country, status, start date and actual ticket currencies on public discovery cards, including live homepage rows. Native cards distinguish country and city and mixed free/paid inventory; add isolated HTTP and native regression cases.
 - [ ] Verify combined CI and deploy tested candidate. Keep viewer-local discovery date windows, explicit event timezone, and currency-specific price sorting; do not imply foreign-currency settlement is available.
 - [ ] International rollout: review translated UI and RTL layouts, international account/phone validation, local accessibility and time-zone display, currency minor-unit ledger contract, country-specific payment and refund certification, privacy/legal requirements and staged regional pilots. Ghana payment certification does not authorize any other market.
+
+## 2026-12-07 — Native order receipt navigation
+- [ ] Payment/refund alerts and order history open exact authenticated receipt details, with account-switch fencing, explicit server status, refund status and retry. Source regression and exact CI/release acceptance pending. No payment or refund execution.

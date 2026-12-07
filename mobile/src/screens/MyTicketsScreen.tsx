@@ -110,7 +110,37 @@ export default function MyTicketsScreen(props:MyTicketsScreenProps){
  const {status,user}=useSession()
  const styles=useAdaptiveStyles(baseStyles)
  if(status!=='authenticated'||!user?.id)return <View style={styles.center}><Text style={styles.mutedCenter}>{status==='restoring'?'Restoring your session…':'Sign in to access your tickets.'}</Text>{status!=='restoring'?<Pressable style={styles.retryButton} onPress={()=>props.navigation.navigate('Login',{returnTo:'MyTickets'})} accessibilityRole="button"><Text style={styles.retryButtonText}>Sign in</Text></Pressable>:null}</View>
+ const ref=props.route.params?.receiptRef
+ if(ref)return <PrivateOrderReceipt key={user.id+':'+ref} reference={ref} owner={user.id} onBack={()=>props.navigation.setParams({receiptRef:undefined,segment:'orders',orderRef:undefined})}/>
  return <AccountTicketWallet key={user.id} owner={user.id} {...props}/>
+}
+function PrivateOrderReceipt({reference,owner,onBack}:{reference:string;owner:string;onBack:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
+ const [state,setState]=useState<{status:'loading'}|{status:'error';message:string}|{status:'ready';order:Awaited<ReturnType<typeof api.orders.receipt>>['order']}>({status:'loading'})
+ const [attempt,setAttempt]=useState(0)
+ useEffect(()=>{
+  const controller=new AbortController(),scope=ticketWalletScope(owner)
+  setState({status:'loading'})
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(reference)){setState({status:'error',message:'Invalid order reference.'});return}
+  void api.orders.receipt(reference,owner,controller.signal).then(({order})=>{
+   if(controller.signal.aborted||!isTicketWalletScope(owner,scope))return
+   if(order?.reference!==reference)throw Error('Order receipt not confirmed.')
+   setState({status:'ready',order})
+  }).catch(err=>{
+   if(!controller.signal.aborted&&isTicketWalletScope(owner,scope))setState({status:'error',message:err instanceof Error?err.message:'Could not load the receipt.'})
+  })
+  return()=>controller.abort()
+ },[reference,owner,attempt])
+ return <ScrollView style={styles.screen} contentContainerStyle={styles.listContent}>
+  <Pressable accessibilityRole="button" onPress={onBack} style={[styles.retryButton,{marginBottom:10}]}><Text style={styles.retryButtonText}>All orders</Text></Pressable>
+  <Text style={styles.cardTitle}>Private order receipt</Text>
+  {state.status==='loading'?<ActivityIndicator color={theme.colors.primary}/>:state.status==='error'?<View style={styles.card}><Text accessibilityRole="alert" style={styles.mutedCenter}>{state.message}</Text><Pressable accessibilityRole="button" style={styles.retryButton} onPress={()=>setAttempt(v=>v+1)}><Text style={styles.retryButtonText}>Retry receipt</Text></Pressable></View>:<>
+    <OrderRow order={state.order}/>
+    {state.order.refundCases?.map(refund=><View key={refund.id} style={styles.card}><Text style={styles.cardTitle}>Refund · {refund.status.replaceAll('_',' ')}</Text><Text style={styles.cardMeta}>{formatMinor(refund.amountMinor,state.order.currency)}</Text></View>)}
+    <Text style={styles.cardMeta}>Status is verified by the server. A refund request or approval does not prove funds have been returned.</Text>
+    <Pressable accessibilityRole="button" style={styles.retryButton} onPress={()=>setAttempt(v=>v+1)}><Text style={styles.retryButtonText}>Refresh receipt</Text></Pressable>
+  </>}
+ </ScrollView>
 }
 function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{owner:string}) {
  const styles=useAdaptiveStyles(baseStyles)
@@ -341,7 +371,7 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
           contentContainerStyle={styles.listContent}
           data={orders.items}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <OrderRow order={item} />}
+          renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={'View receipt '+item.reference} onPress={()=>navigation.setParams({receiptRef:item.reference,segment:'orders',orderRef:undefined})}><OrderRow order={item}/></Pressable>}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={theme.colors.primary} />
           }
