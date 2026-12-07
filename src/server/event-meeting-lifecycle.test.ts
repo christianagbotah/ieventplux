@@ -27,3 +27,15 @@ test('web hosts have an independent end action outside media with explicit confi
  expect(event).toContain("data?.access.canManage && meeting.status === 'LIVE'")
  expect(personal).toContain("detail.access.canManage&&detail.meeting.status==='LIVE'")
 })
+
+test('historical reconciliation requires an already ended parent and locks before changing its call',()=>{
+ const source=read('./event-meeting-lifecycle.ts').split('export async function reconcileEndedEventMeeting')[1]!
+ expect(source.indexOf('FOR UPDATE')).toBeLessThan(source.indexOf('tx.event.findFirst'))
+ expect(source).toContain("status:'ENDED',endsAt:{lt:cutoff}")
+ expect(source).toContain("event.meeting.status!=='LIVE'")
+ expect(source).toContain("where:{id:event.meeting.id,eventId,status:'LIVE'}")
+ expect(source).toContain("action:'meeting.reconcile.ended-event'")
+ expect(source).not.toContain('tx.personalMeeting')
+ expect(source).not.toContain('tx.liveBroadcast')
+ expect(read('./jobs/handlers.ts')).toContain('await reconcileEndedEventMeeting(e.id,endedCutoff,now)')
+})
