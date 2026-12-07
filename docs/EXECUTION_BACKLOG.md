@@ -494,3 +494,5 @@ Implement database/API/web/native changes as applicable; run focused and regress
 
 ## 2026-12-07 — Native order receipt navigation
 - [ ] Payment/refund alerts and order history open exact authenticated receipt details, with account-switch fencing, explicit server status, refund status and retry. Source regression and exact CI/release acceptance pending. No payment or refund execution.
+
+- [ ] Order history: private cursor paging, no-store, stale-account refusal, visible retry instead of misleading empty history, legacy compatibility and exact receipt authorization/52-record isolated HTTP acceptance. CI pending.

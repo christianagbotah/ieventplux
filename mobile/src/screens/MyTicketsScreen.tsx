@@ -70,6 +70,7 @@ import {
 import { theme } from '../theme'
 import {ticketClaimLink,ticketTransferTokenFromInput} from '../lib/ticket-transfer-link'
 import {appendTicketPage} from '../lib/ticket-page'
+import {nextOrderCursor} from '../lib/order-history'
 import { PremiumBackdrop, TileGlyph, mobileDesign } from '../ui/PremiumUI'
 import { useSession } from '../store/session'
 import type { MyTicketsScreenProps } from '../navigation'
@@ -151,6 +152,8 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
   useEffect(()=>{if(route.params?.segment)setSegment(route.params.segment)},[route.params?.segment])
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [orders, setOrders] = useState<OrdersState>({ status: 'loading' })
+  const [orderCursor,setOrderCursor]=useState<string|null>(null),[orderBusy,setOrderBusy]=useState(false),[orderError,setOrderError]=useState(''),[orderPaging,setOrderPaging]=useState(true)
+  const orderLock=useRef(false)
   const [refreshing, setRefreshing] = useState(false)
   const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[pageError,setPageError]=useState('')
   const [listBusy,setListBusy]=useState(false)
@@ -192,19 +195,25 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
     void load()
   }, [load])
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (before:string|null=null) => {
+    if(orderLock.current)return
+    orderLock.current=true;setOrderBusy(true);setOrderError('')
     const scope=ticketWalletScope(owner)
-    setOrders((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     try {
-      const res = await api.orders.list()
+      const res = await api.orders.list(owner,before)
       if(!isTicketWalletScope(owner,scope))return
-      setOrders(res.items.length === 0 ? { status: 'empty' } : { status: 'ready', items: res.items })
-    } catch (err) {
-      setOrders({
-        status: 'error',
-        message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Could not load your orders.',
+      const next=nextOrderCursor(res,before)
+      setOrderCursor(next);setOrderPaging(typeof res.hasMore==='boolean')
+      setOrders(prev=>{
+       const items=before&&prev.status==='ready'?appendTicketPage(prev.items,res.items):res.items
+       return items.length?{status:'ready',items}:{status:'empty'}
       })
-    }
+    } catch (err) {
+      if(!isTicketWalletScope(owner,scope))return
+      const message=err instanceof Error?err.message:'Could not load your orders.'
+      if(before)setOrderError(message)
+      else{setOrderCursor(null);setOrders({status:'error',message})}
+    }finally{orderLock.current=false;if(isTicketWalletScope(owner,scope))setOrderBusy(false)}
   }, [owner])
 
   useEffect(() => {
@@ -372,6 +381,11 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
           data={orders.items}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={'View receipt '+item.reference} onPress={()=>navigation.setParams({receiptRef:item.reference,segment:'orders',orderRef:undefined})}><OrderRow order={item}/></Pressable>}
+          ListFooterComponent={<View style={{gap:8,padding:8}}>
+            {orderError?<Text accessibilityRole="alert" style={styles.mutedCenter}>{orderError}</Text>:null}
+            {orderCursor?<Pressable accessibilityRole="button" disabled={orderBusy} style={styles.retryButton} onPress={()=>void loadOrders(orderCursor)}><Text style={styles.retryButtonText}>{orderBusy?'Loading…':orderError?'Retry older orders':'Load older orders'}</Text></Pressable>:null}
+            {!orderPaging?<Text style={styles.cardMeta}>Older orders require the updated server.</Text>:null}
+          </View>}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={theme.colors.primary} />
           }
