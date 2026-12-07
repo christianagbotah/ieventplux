@@ -13,3 +13,5 @@ test('vacancy studios distinguish failed reads from empty submissions and gate a
  expect(web).toContain('usePortal.getState().user?.id!==actorId')
  expect(native).toContain('key={user.id}')
 })
+
+test('vacancy submissions expose older pages and use expected account fences',()=>{for(const source of [web,native]){expect(source).toContain('nextOrderCursor(');expect(source).toContain('Older submissions');expect(source).toContain('Latest submissions')}expect(web).toContain('expectedUserId=');expect(native).toContain('api.vacancies.mine(c.signal,owner,before)')})
