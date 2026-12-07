@@ -130,8 +130,9 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
    const fingerprint=purchaseRequestFingerprint(quote)
    if(!retries.current.has(fingerprint))retries.current.set(fingerprint,crypto.randomUUID())
    try{
-     const result=await api.post<PurchaseRequestResponse>('/marketplace/stores/'+encodeURIComponent(slug)+'/requests',purchaseRequestBody(quote,retries.current.get(fingerprint)!))
+     const result=await api.post<PurchaseRequestResponse>('/marketplace/stores/'+encodeURIComponent(slug)+'/requests?expectedUserId='+encodeURIComponent(user.id),purchaseRequestBody(quote,retries.current.get(fingerprint)!))
      if(result.checkoutEnabled!==false||result.inventoryReserved!==false)throw new Error('Unexpected purchase request response.')
+     if(usePortal.getState().user?.id!==user.id)return
      retries.current.delete(fingerprint)
      setBasket(prev=>{const next={...prev};for(const item of quote.items){if((next[item.variantId]??0)<=item.quantity)delete next[item.variantId];else next[item.variantId]-=item.quantity}return next})
      setQuote(null);setSubmitted(result.request.id)

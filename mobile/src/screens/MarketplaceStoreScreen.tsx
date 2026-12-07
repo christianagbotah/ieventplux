@@ -94,8 +94,9 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
     const fingerprint=purchaseRequestFingerprint(quote)
     if(!retries.current.has(fingerprint))retries.current.set(fingerprint,Crypto.randomUUID())
     try{
-      const result=await api.marketplace.createPurchaseRequest(slug,purchaseRequestBody(quote,retries.current.get(fingerprint)!))
+      const result=await api.marketplace.createPurchaseRequest(slug,purchaseRequestBody(quote,retries.current.get(fingerprint)!),user.id)
       if(result.checkoutEnabled!==false||result.inventoryReserved!==false)throw new Error('Unexpected purchase request response.')
+      if(activeScope.current!==identity)return
       setBasket(prev=>{const next={...prev};for(const item of quote.items){if((next[item.variantId]??0)<=item.quantity)delete next[item.variantId];else next[item.variantId]=(next[item.variantId]??0)-item.quantity}return next})
       if(activeScope.current!==identity)return
       retries.current.delete(fingerprint);setQuote(null);setSubmitted(result.request.id);setCartNotice('')
