@@ -115,6 +115,22 @@ async function main(){
   check(!('providerClaim'in safeRow)&&!('ownerId'in safeRow.event.org)&&!JSON.stringify(safeRow).includes(pending.operationId),'private studio excludes raw claim and owner identifiers')
   const unrelated=await fetch(base+'/broadcasts?mine=1&orgId='+org.id,{headers:{Cookie:visitor.cookie}})
   check(unrelated.status===403,'unrelated viewer cannot inspect organizer stop state')
+  // Same-time scheduled records exceed the legacy 40-row limit. The
+  // private paginated endpoint must expose them without duplicate IDs.
+  const extra=Array.from({length:43},(_,i)=>({id:randomUUID(),eventId,title:'Studio page fixture '+i,status:'SCHEDULED',viewerCapacity:50}))
+  await db.liveBroadcast.createMany({data:extra});fixtureIds.push(...extra.map(x=>x.id))
+  const collected=new Set<string>()
+  let reachedEnd=false
+  for(let page=1;page<=20;page++){
+   const r=await fetch(base+'/broadcasts?mine=1&orgId='+org.id+'&expectedUserId='+owner.id+'&pageSize=20&page='+page,{headers:{Cookie:owner.cookie}})
+   const data=await r.json()
+   check(r.status===200&&data.page===page&&data.pageSize===20&&data.items.length<=20&&typeof data.hasMore==='boolean'&&r.headers.get('cache-control')?.includes('no-store'),'private broadcast page '+page+' is bounded and non-cacheable')
+   for(const item of data.items){check(!collected.has(item.id),'broadcast is not repeated across pages');collected.add(item.id);check(!('providerClaim'in item)&&!('ownerId'in item.event.org),'page omits private provider identity')}
+   if(!data.hasMore){reachedEnd=true;break}
+  }
+  check(reachedEnd&&extra.every(x=>collected.has(x.id)),'all 43 additional broadcast fixtures are reachable')
+  const invalidPage=await fetch(base+'/broadcasts?mine=1&orgId='+org.id+'&page=1.5',{headers:{Cookie:owner.cookie}})
+  check(invalidPage.status===400,'fractional studio page rejected')
   // Exercise real DB CAS and the worker against an injected fake transport.
   // The web/worker subprocesses are not reconfigured and no network calls occur.
   const flags={CF_STREAM_ACCOUNT_ID:pending.accountId,CF_STREAM_API_TOKEN:'synthetic_mock_token_only',IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_STOP_RECONCILIATION_ENABLED:'yes',IEVENTPLUX_STREAM_STOP_WORKER_ENABLED:'yes'}
