@@ -1,4 +1,5 @@
 import {textSlot} from '../lib/card-slots'
+import {ReferenceEventCard} from '../components/ReferenceEventCard'
 import Svg,{Path,Circle} from 'react-native-svg'
 import {AppBrand} from '../components/AppBrand'
 import {ThemeToggle} from '../components/ThemeToggle'
@@ -65,7 +66,9 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
   const [heroIndex, setHeroIndex] = useState(0)
   const [heroPlaying, setHeroPlaying] = useState(true)
   const [reducedMotion, setReducedMotion] = useState(false)
-  const [appActive,setAppActive]=useState(AppState.currentState==='active'),[heroVisible,setHeroVisible]=useState(true)
+  const [appActive,setAppActive]=useState(AppState.currentState==='active'),[heroVisible,setHeroVisible]=useState(false)
+  const heroBounds=useRef<{y:number;height:number}|null>(null),viewport=useRef({offset:0,height:0})
+  const measureHero=()=>{const bounds=heroBounds.current,{offset,height}=viewport.current;setHeroVisible(!!bounds&&height>0&&bounds.y<offset+height&&bounds.y+bounds.height>offset)}
   const [browseAll,setBrowseAll]=useState(false),[activityRevision,setActivityRevision]=useState(0)
   const activity=useDiscoverActivity(activityRevision)
   useEffect(()=>{const sub=AppState.addEventListener('change',v=>setAppActive(v==='active'));return()=>sub.remove()},[])
@@ -249,6 +252,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
   const visibleUpcoming = filtered ? (serverResults ?? []) : []
   const featured = slides[heroIndex-(videoClip?1:0)]??slides[0]
   const playingVideo=!!videoClip&&heroIndex===0
+  const leadEvents=Array.from(new Map([...state.home.featured,...state.home.upcoming].map(item=>[item.id,item])).values()).slice(0,3)
   const browse=(slug='all')=>{setCategory(slug);setBrowseAll(true);listRef.current?.scrollToOffset({offset:0,animated:false})}
 
   return (
@@ -314,11 +318,15 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
       contentContainerStyle={styles.listContent}
       data={visibleUpcoming}
       keyboardShouldPersistTaps="handled"
-      onScroll={e=>setHeroVisible(e.nativeEvent.contentOffset.y<60)} scrollEventThrottle={100}
+      onLayout={e=>{viewport.current.height=e.nativeEvent.layout.height;measureHero()}} onScroll={e=>{viewport.current={offset:e.nativeEvent.contentOffset.y,height:e.nativeEvent.layoutMeasurement.height};measureHero()}} scrollEventThrottle={100}
       keyExtractor={(item) => item.id}
       ListHeaderComponent={
         <View>
-          {!filtered?<View style={styles.discoveryWelcome}>
+          {!filtered&&leadEvents.length>0?<View style={styles.referenceFeed}>
+            <View style={styles.referenceFeedHeading}><Text accessibilityRole="header" style={styles.referenceFeedTitle}>Explore events</Text><Pressable accessibilityRole="button" onPress={()=>browse()} style={styles.referenceSeeAll}><Text style={styles.referenceSeeAllText}>See all ›</Text></Pressable></View>
+            {leadEvents.map((item,index)=><ReferenceEventCard key={item.id} event={item} index={index} onOpen={()=>navigation.navigate('EventDetail',{eventId:item.id})}/>)}
+          </View>:null}
+          {!filtered&&leadEvents.length===0?<View style={styles.discoveryWelcome}>
             <PremiumBackdrop mode="midnight"/>
             <View style={styles.welcomeCopy}>
               <Text style={styles.welcomeKicker}>DISCOVER · CONNECT · EXPERIENCE</Text>
@@ -327,7 +335,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Explore all events" onPress={()=>browse()} style={({pressed})=>[styles.welcomeAction,pressed&&styles.cardPressed]}><Text style={styles.welcomeActionText}>Explore events  ›</Text></Pressable>
           </View>:null}
-          {!filtered&&slideCount>0?<View style={styles.heroBlock}>
+          {!filtered&&slideCount>0?<View style={styles.heroBlock} onLayout={e=>{heroBounds.current=e.nativeEvent.layout;measureHero()}}>
             <View style={styles.heroMedia}>
              {playingVideo&&videoClip?<><VerifiedReelMedia clip={videoClip} active={focused&&appActive&&heroVisible&&heroPlaying&&!reducedMotion}/><Pressable style={styles.heroCaption} accessibilityRole="button" onPress={()=>navigation.navigate('EventDetail',{eventId:videoClip.event.id})}><Text style={styles.heroTag}>CREATOR VIDEO</Text><Text numberOfLines={2} style={styles.heroOverlayTitle}>{videoClip.event.title}</Text><Text style={styles.heroCta}>Explore event ›</Text></Pressable></>:featured?<Pressable style={StyleSheet.absoluteFillObject} accessibilityRole="button" accessibilityLabel={'Open featured event: '+featured.title} onPress={()=>navigation.navigate('EventDetail',{eventId:featured.id})}><DiscoveryArtwork uri={featured.coverImageUrl} title={featured.title} style={StyleSheet.absoluteFillObject}/><View style={styles.heroCaption}><Text style={styles.heroTag}>FEATURED EVENT · {formatDate(featured.startsAt)}</Text><Text numberOfLines={2} style={styles.heroOverlayTitle}>{featured.title}</Text><Text style={styles.heroCta}>View event & tickets ›</Text></View></Pressable>:null}
             </View>
@@ -391,11 +399,8 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
           </Pressable> : null}
         </View>
       }
-      renderItem={({ item }) => (
-        <EventRow
-          event={item}
-          onPress={() => navigation.navigate('EventDetail', { eventId: item.id })}
-        />
+      renderItem={({ item,index }) => (
+        <ReferenceEventCard event={item} index={index} onOpen={()=>navigation.navigate('EventDetail',{eventId:item.id})}/>
       )}
       ListFooterComponent={filtered && searchTotal!==null && (serverResults?.length??0)<searchTotal ?
         <View>{loadMoreError ? <Text style={styles.searchError} accessibilityRole="alert">Could not load more events. Your existing results are preserved.</Text> : null}
@@ -495,6 +500,7 @@ function EventRow({ event, onPress,featured=false }: { event: DiscoveryEventCard
 const baseStyles=StyleSheet.create({
   searchBar:{flexDirection:'row',alignItems:'center',gap:7,marginBottom:5},
   stickyControls:{backgroundColor:theme.colors.bg,paddingHorizontal:12,paddingTop:6,paddingBottom:4,borderBottomWidth:1,borderColor:theme.colors.border,zIndex:2},
+  referenceFeed:{gap:9,marginBottom:14},referenceFeedHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},referenceFeedTitle:{fontSize:21,lineHeight:27,fontWeight:'800',color:mobileDesign.ink,letterSpacing:-.6},referenceSeeAll:{minHeight:44,justifyContent:'center',paddingHorizontal:4},referenceSeeAllText:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},
   discoveryWelcome:{position:'relative',overflow:'hidden',borderRadius:20,backgroundColor:mobileDesign.forestDeep,padding:14,marginBottom:12,gap:10},
   welcomeCopy:{gap:4},welcomeKicker:{color:'#b7f5e9',fontSize:10,lineHeight:15,fontWeight:'700',letterSpacing:.9},
   welcomeTitle:{color:'#fff',fontSize:25,lineHeight:30,fontWeight:'800',letterSpacing:-.65},
