@@ -905,10 +905,10 @@ export const api = {
     questionAction:(id:string,action:'upvote'|'answer'|'hide'|'unhide'|'pin'|'unpin',answer?:string)=>request<unknown>('POST','/questions/'+encodeURIComponent(id)+'/'+action,answer===undefined?{}:{answer}),
   },
   vacancies: {
-    report: (id:string,reason:string)=>request<{reported:boolean}>('POST','/discovery/jobs/'+encodeURIComponent(id)+'/report',{reason}),
-    mine: (signal?:AbortSignal)=>request<{items:OwnedJob[]}>('GET','/job-listings',undefined,signal),
-    submit: (body:JobSubmission)=>request<{item:OwnedJob}>('POST','/job-listings',body),
-    withdraw: (id:string)=>request<{item:OwnedJob}>('PATCH','/job-listings/'+encodeURIComponent(id),{action:'WITHDRAW'}),
+    report: (id:string,reason:string,owner?:string)=>request<{reported:boolean}>('POST','/discovery/jobs/'+encodeURIComponent(id)+'/report'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{reason}),
+    mine: (signal?:AbortSignal,owner?:string,before?:string|null)=>request<{items:OwnedJob[];hasMore?:boolean;nextCursor?:string|null}>('GET','/job-listings?'+new URLSearchParams({pageSize:'20',...(owner?{expectedUserId:owner}:{}),...(before?{before}:{})}).toString(),undefined,signal),
+    submit: (body:JobSubmission,owner?:string)=>request<{item:OwnedJob}>('POST','/job-listings'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
+    withdraw: (id:string,owner?:string)=>request<{item:OwnedJob}>('PATCH','/job-listings/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action:'WITHDRAW'}),
   },
   organizer: {
     broadcasts:(orgId:string,owner:string,signal?:AbortSignal,page=1)=>request<import('../lib/native-stream-studio').NativeStudioPage>('GET','/broadcasts?'+new URLSearchParams({mine:'1',orgId,expectedUserId:owner,page:String(page),pageSize:'20'}).toString(),undefined,signal),

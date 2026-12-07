@@ -7,6 +7,8 @@ type Context={params:Promise<{id:string}>}
 export async function POST(req:NextRequest,ctx:Context){
  return handle(async()=>{
   const user=await requireUser()
+  const expected=req.nextUrl.searchParams.get('expectedUserId')
+  if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the vacancy workspace.')
   await rateLimit(req,'job-report',8,60000)
   const {id}=await ctx.params,body=await readJson(req)
   if(!body||Object.keys(body).some(k=>k!=='reason')||typeof body.reason!=='string'||!['FRAUD','SPAM','OFFENSIVE','OTHER'].includes(body.reason))throw errors.badRequest('Choose a report reason.')
