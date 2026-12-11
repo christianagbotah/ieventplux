@@ -1,0 +1,11 @@
+[Unit]
+Description=iEventPlux bounded consumed-artifact retention and workspace review
+After=network-online.target
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=360
+ExecStart=/usr/bin/python3 -u /usr/local/libexec/ieventplux-daily-retention-review.py --apply-consumed
