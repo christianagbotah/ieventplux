@@ -1,4 +1,5 @@
 'use client'
+import {PrivateEncoderPreparation} from '../components/PrivateEncoderPreparation'
 import {PrivateStreamStart} from '../components/PrivateStreamStart'
 import {PrivateRecordingStudio} from '../components/PrivateRecordingStudio'
 import {useConfirm} from '@/components/ui/confirm-dialog-provider'
@@ -2662,6 +2663,7 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
                   <Button size="sm" variant="outline" className="rounded-full" onClick={() => navigate(`/broadcast/${b.id}`)}>Preview</Button>
                 </div>
               </CardContent>
+              {b.status==='SCHEDULED'&&b.accessPolicy==='FREE'&&<PrivateEncoderPreparation key={'encoder:'+owner+':'+b.id} id={b.id} owner={owner} busy={busy} onPrepared={()=>void load(broadcastPage)}/>}
               {b.providerBound&&b.accessPolicy==='FREE'&&<PrivateStreamStart key={owner+':'+b.id} id={b.id} owner={owner} busy={busy}/>}
     {b.providerBound&&b.accessPolicy==='FREE'&&b.stopState==='STOPPED'&&<PrivateRecordingStudio key={'recording:'+owner+':'+b.id} id={b.id} owner={owner} busy={busy}/>} 
               {b.accessPolicy==='INVITED'&&invitationId===b.id&&<div className="min-w-0 space-y-3 border-t p-3 sm:p-4">
