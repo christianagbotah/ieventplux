@@ -1,0 +1,3 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS "StreamStopWorkerReceipt" ("accountId" TEXT PRIMARY KEY, "observedAt" TIMESTAMP(3) NOT NULL, "healthy" BOOLEAN NOT NULL);
+COMMIT;
