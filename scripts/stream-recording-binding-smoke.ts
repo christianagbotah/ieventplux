@@ -40,7 +40,18 @@ async function main(){
   foreign=true;await rejects(run,'foreign input refused');foreign=false
   calls=0;race=true;await rejects(run,'stale claim refused');race=false
   check((await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:b.id}})).recordingId===null,'failed evidence not persisted')
-  calls=0;check((await run()).state==='RECORDING_VERIFIED'&&calls===3,'recording verified between exact shutdown reads')
+  await db.liveBroadcast.update({where:{id:b.id},data:{status:'SCHEDULED',accessPolicy:'FREE'}})
+  await db.streamProviderClaim.update({where:{broadcastId:b.id},data:{startRequestedAt:new Date(Date.now()-240000),startDeadlineAt:new Date(Date.now()-60000)}})
+  calls=0
+  await rejects(()=>bindVerifiedStreamRecording(b.id,recordingId,c,fetcher,org.ownerId),'private recording binding requires operator scope')
+  process.env.IEVENTPLUX_STREAM_STUDIO_CERTIFICATION_ENABLED='yes'
+  process.env.IEVENTPLUX_STREAM_CERTIFICATION_BROADCAST_ID=b.id
+  process.env.IEVENTPLUX_STREAM_CERTIFICATION_OWNER_ID=org.ownerId
+  await rejects(()=>bindVerifiedStreamRecording(b.id,recordingId,c,fetcher,'foreign-owner'),'foreign owner cannot bind recording')
+  check(calls===0,'unscoped recording binding has no provider reads')
+  check((await bindVerifiedStreamRecording(b.id,recordingId,c,fetcher,org.ownerId)).state==='RECORDING_VERIFIED'&&calls===3,'scoped recording verified between exact shutdown reads')
+  process.env.IEVENTPLUX_STREAM_STUDIO_CERTIFICATION_ENABLED='no'
+  await db.liveBroadcast.update({where:{id:b.id},data:{status:'ENDED'}})
   const saved=await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:b.id}})
   check(saved.recordingId===recordingId&&saved.recordingDurationSeconds===90&&!!saved.recordingVerifiedAt&&saved.reservedMinutes===10&&saved.reservedViewerMinutes===500,'private evidence saved without budget release')
   const unchanged=await db.liveBroadcast.findUniqueOrThrow({where:{id:b.id}})
