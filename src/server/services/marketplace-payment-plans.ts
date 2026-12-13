@@ -43,3 +43,20 @@ async function recordIntent(draftId:string,buyerId:string,sandbox:boolean){
   return {intentId:planned.id,totalMinor:planned.totalMinor,platformMinor:planned.platformGrossMinor,sellerMinor:planned.beneficiaryGrossMinor,replayed:false,executionEnabled:false as const}
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e&&typeof e==='object'&&'code' in e&&['P2034','P2002'].includes(String(e.code)))throw errors.conflict('Payment planning conflicted. Refresh and retry.');throw e}
 }
+
+/** Recheck a bound marketplace test intent immediately before initialization.
+ * Historical reconciliation deliberately does not call this: expired holds must
+ * never prevent independently observing an already attempted collection. */
+export async function revalidateMarketplaceSandboxInitialization(intentId:string,email:string){
+ const intent=await db.platformPaymentIntent.findUniqueOrThrow({where:{id:intentId},select:{id:true,purpose:true,sourceId:true,reference:true}})
+ const bound=intent.reference.startsWith('TEST-MARKET-')||intent.sourceId.startsWith('sandbox:')
+ if(!bound)return
+ if(intent.purpose!=='MARKETPLACE_GOODS'||!intent.reference.startsWith('TEST-MARKET-')||!intent.sourceId.startsWith('sandbox:'))throw Error('Marketplace sandbox identity mismatch.')
+ const draft=await db.marketplaceCheckoutDraft.findUnique({where:{id:intent.sourceId.slice(8)},select:{id:true,hold:{select:{request:{select:{buyerId:true}}}}}})
+ if(!draft)throw Error('Marketplace checkout draft not found.')
+ const buyerId=draft.hold.request.buyerId
+ const buyer=await db.user.findFirst({where:{id:buyerId,status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}},select:{email:true}})
+ if(!buyer||buyer.email!==email)throw Error('Current verified buyer identity required.')
+ const checked=await recordMarketplaceSandboxIntent(draft.id,buyerId)
+ if(checked.intentId!==intentId||!checked.replayed)throw Error('Marketplace test intent changed.')
+}
