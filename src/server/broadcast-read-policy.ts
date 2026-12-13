@@ -10,3 +10,12 @@ export const broadcastMetadataSelect={
  event:{select:{id:true,title:true,slug:true,startsAt:true,endsAt:true,coverImageUrl:true,org:{select:{name:true,slug:true}}}}
 } as const
 export function liveOrReplay(status:string,recordingStatus:string){return status==='LIVE'||(status==='ENDED'&&recordingStatus==='AVAILABLE')}
+
+/** A persisted entitlement cannot override the broadcast's current access policy. */
+export function restrictedEntitlementKind(policy:string,kind:string|null):'STAFF'|'INVITED'|'PURCHASED'|'TICKET'|'DENY'{
+ if(!['PAID','TICKET_HOLDERS','INVITED'].includes(policy))return 'DENY'
+ if(kind==='ORG_STAFF')return 'STAFF'
+ if(policy==='INVITED')return kind==='INVITED'?'INVITED':'DENY'
+ if(policy==='PAID'&&kind==='PURCHASED')return 'PURCHASED'
+ return kind===null||kind==='TICKET_BENEFIT'?'TICKET':'DENY'
+}
