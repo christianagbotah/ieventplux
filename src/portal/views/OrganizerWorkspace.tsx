@@ -2428,6 +2428,7 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
   const [cameraOn, setCameraOn] = useState(false)
   const [health, setHealth] = useState<{ resolution?: string; fps?: number; label?: string } | null>(null)
   const [moderatingId, setModeratingId] = useState<string | null>(null)
+  const [invitationId,setInvitationId]=useState<string|null>(null),[invitationEmail,setInvitationEmail]=useState(''),[invitationNotice,setInvitationNotice]=useState('')
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
 
@@ -2509,6 +2510,15 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
       toast({title:result.state==='STOPPED'?'Provider shutdown verified':'Stop request recorded',description:result.state==='STOPPED'?'Provider disconnection confirmed.':'Awaiting provider verification.'})
       await load()
     }
+  })
+  const changeInvitation=(id:string,action:'GRANT'|'REVOKE')=>run(async()=>{
+    const email=invitationEmail.trim().toLowerCase()
+    if(!broadcasts?.some(b=>b.id===id&&b.accessPolicy==='INVITED')||invitationId!==id||!email)return
+    if(!await confirm({title:action==='GRANT'?'Grant viewing access?':'Revoke viewing access?',description:action==='GRANT'?'The registered account may view this broadcast subject to event admission. No email or payment will be sent.':'The account loses its invitation and existing playback sessions.',confirmLabel:action==='GRANT'?'Grant access':'Revoke access',tone:action==='REVOKE'?'warning':undefined})||!current())return
+    setInvitationNotice('')
+    const result=await api.post<{state:string}>(`/broadcasts/${encodeURIComponent(id)}/invitation`,{expectedUserId:owner,email,action})
+    if(result.state!==(action==='GRANT'?'ACTIVE':'REVOKED'))throw Error('Invitation change not confirmed.')
+    if(current()){setInvitationEmail('');setInvitationNotice(action==='GRANT'?'Viewing access granted.':'Viewing access revoked.')}
   })
   const rotateKey=(id:string)=>run(async()=>{
     if(!broadcasts?.some(b=>b.id===id&&b.status==='LIVE'&&!b.providerBound))return
@@ -2628,9 +2638,17 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
                       <Button size="sm" variant="destructive" className="rounded-full" disabled={busy} onClick={() => void endLive(b.id)}><Square className="mr-1 h-3.5 w-3.5" /> End</Button>
                     </>
                   )}
+                  {b.accessPolicy==='INVITED'&&<Button size="sm" variant="outline" disabled={busy} aria-expanded={invitationId===b.id} onClick={()=>{setInvitationId(v=>v===b.id?null:b.id);setInvitationEmail('');setInvitationNotice('')}}>Viewer access</Button>}
                   <Button size="sm" variant="outline" className="rounded-full" onClick={() => navigate(`/broadcast/${b.id}`)}>Preview</Button>
                 </div>
               </CardContent>
+              {b.accessPolicy==='INVITED'&&invitationId===b.id&&<div className="space-y-3 border-t p-4">
+                <p className="text-sm font-semibold">Invitation-only viewer access</p>
+                <p className="text-xs text-muted-foreground">Use an existing verified account email. Private events also require approved event admission. This grants viewing access only; no invitation message is sent.</p>
+                <Input type="email" maxLength={254} autoComplete="off" aria-label="Invited viewer email" placeholder="Registered email address" value={invitationEmail} disabled={busy} onChange={e=>{setInvitationEmail(e.target.value);setInvitationNotice('')}}/>
+                <div className="flex flex-wrap gap-2"><Button disabled={busy||!invitationEmail.trim()} onClick={()=>void changeInvitation(b.id,'GRANT')}>Grant access</Button><Button variant="outline" disabled={busy||!invitationEmail.trim()} onClick={()=>void changeInvitation(b.id,'REVOKE')}>Revoke access</Button></div>
+                {invitationNotice&&<p role="status" className="text-sm text-muted-foreground">{invitationNotice}</p>}
+              </div>}
               {b.status === 'LIVE' && moderatingId === b.id && (
                 <div className="border-t border-border/60 p-4">
                   <ChatModerationPanel broadcastId={b.id} title={b.title} />

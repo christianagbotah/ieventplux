@@ -3,6 +3,7 @@ import { handle, jsonOk, requireUser, readJson, errors, rateLimit, jsonList, pag
 import { db } from '@/lib/db'
 import { eventOrgAccess } from '@/server/permissions'
 import { issuePlayback, verifyPlayback, startBroadcast, endBroadcast, rotateStreamKey, resolveEntitlement, moderateChatMessage } from '@/server/services/broadcasts'
+import {changeBroadcastInvitation} from '@/server/services/broadcast-invitations'
 import {requestOwnedStreamStop,StreamStopRequestError} from '@/server/services/stream-stop'
 import { realtimeEmit } from '@/server/services/realtime'
 import { env } from '@/server/env'
@@ -28,6 +29,7 @@ async function requireBroadcastManage(broadcastId: string, userId: string) {
  *  POST heartbeat      → keep playback session alive
  *  POST chat-moderate  → organizer hide/flag/restore a chat message
  *  POST start / end / rotate-key → organizer studio operations (org-gated)
+ *  POST invitation → grant/revoke invitation-only viewer access
  *  POST request-stop → current owner persists private provider-stop intent
  */
 export async function GET(req: NextRequest, ctx: RouteContext) {
@@ -138,6 +140,13 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       return jsonOk({ message: relayed },{headers:{'Cache-Control':'private, no-store'}})
     }
 
+
+    if (action === 'invitation') {
+      if(body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh the studio.')
+      await rateLimit(req,'broadcast-invitation',15,60_000)
+      const result=await changeBroadcastInvitation({broadcastId:id,actorId:user.id,email:body.email,action:body.action})
+      return jsonOk(result,{headers:{'Cache-Control':'private, no-store'}})
+    }
 
     if (action === 'request-stop') {
       // Stop is a safety operation, including after ownership transfer. It

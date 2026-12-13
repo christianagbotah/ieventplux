@@ -90,6 +90,40 @@ async function main(){
   check(!!(await db.playbackSession.findUniqueOrThrow({where:{id:session.id}})).revokedAt,'ending preview revokes playback sessions')
   check((await db.event.findUniqueOrThrow({where:{id:eventId}})).status==='PUBLISHED','ending preview does not end the actual event')
   check((await action('rotate-key')).status===409&&(await action('start')).status===409,'ended broadcast cannot rotate or restart')
+  // Invitation-only access must be a real, revocable entitlement. Create a
+  // disposable verified viewer, not a change to any shared seed identity.
+  const invitationEmail='ci-viewer-'+randomUUID()+'@example.invalid'
+  const invitationViewer=await db.user.create({data:{email:invitationEmail,displayName:'Disposable invited viewer',passwordHash:'not-a-login-credential',emailVerifiedAt:new Date()}})
+  try{
+   const guest=await actor(invitationEmail)
+   const createdInvite=await call('',owner,{...body,title:'Invitation fixture',accessPolicy:'INVITED'})
+   check(createdInvite.status===200,'invitation-only broadcast scheduled')
+   const inviteId=createdInvite.data.broadcast.id as string;fixtureIds.push(inviteId)
+   const invite=(action:string,actor=owner,expected=actor.id)=>call('/'+inviteId+'/invitation',actor,{expectedUserId:expected,email:invitationEmail,action})
+   check((await invite('GRANT',visitor)).status===403,'unrelated user cannot grant viewing access')
+   check((await invite('GRANT',owner,visitor.id)).status===409,'stale account cannot grant viewing access')
+   await db.event.update({where:{id:eventId},data:{visibility:'INVITE_ONLY'}})
+   check((await invite('GRANT')).status===400,'private event admission required before grant')
+   await db.rsvp.create({data:{eventId,userId:guest.id,name:'Disposable invited viewer',status:'APPROVED'}})
+   await db.viewingEntitlement.create({data:{broadcastId:inviteId,userId:guest.id,kind:'PURCHASED',status:'ACTIVE'}})
+   check((await invite('REVOKE')).status===409,'paid entitlement protected against invitation revocation')
+   await db.viewingEntitlement.delete({where:{userId_broadcastId:{userId:guest.id,broadcastId:inviteId}}})
+   check((await invite('GRANT')).status===200,'authorized grant recorded')
+   check((await invite('GRANT')).data.state==='ACTIVE','repeat grant idempotent')
+   check((await call('/'+inviteId+'/start',owner,{expectedUserId:owner.id})).status===200,'invitation fixture starts synthetic session')
+   const play=await call('/'+inviteId+'/play',guest,{expectedUserId:guest.id})
+   check(play.status===200&&typeof play.data.playbackToken==='string','invited viewer can obtain protected playback')
+   const revoked=await invite('REVOKE')
+   check(revoked.status===200&&revoked.data.state==='REVOKED'&&revoked.headers.get('cache-control')?.includes('no-store'),'revocation acknowledged privately')
+   check((await call('/'+inviteId+'/heartbeat',guest,{token:play.data.playbackToken})).status===403,'revocation invalidates existing playback')
+   check((await call('/'+inviteId+'/play',guest,{})).status===403,'revoked viewer cannot obtain new playback')
+   check((await invite('REVOKE')).data.state==='REVOKED','repeat revocation idempotent')
+   check(await db.auditLog.count({where:{entityType:'LiveBroadcast',entityId:inviteId,action:{in:['broadcast.invitation_granted','broadcast.invitation_revoked']}}})===2,'exact grant and revoke audit records')
+   console.log('BROADCAST_INVITATION_HTTP_PASS')
+  }finally{
+   await db.user.delete({where:{id:invitationViewer.id}})
+   await db.event.update({where:{id:eventId},data:{visibility:'PUBLIC'}})
+  }
   // Provider-bound fixture, with the recorded original claimant differing
   // from the current organizer. No provider API calls are allowed in CI.
   const second=await call('',owner,{...body,title:'Synthetic stop intent fixture'})

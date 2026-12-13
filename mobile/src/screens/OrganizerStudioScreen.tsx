@@ -175,6 +175,7 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
  const [expanded,setExpanded]=useState(false),[rows,setRows]=useState<NativeStudioBroadcast[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[paginationAvailable,setPaginationAvailable]=useState(true)
  const [draft,setDraft]=useState(BLANK_STUDIO_SCHEDULE),[scheduling,setScheduling]=useState(false)
+ const [invitationId,setInvitationId]=useState<string|null>(null),[invitationEmail,setInvitationEmail]=useState('')
  const eligibleEvents=events.filter(event=>canScheduleNativeBroadcast(event.status))
  const active=useRef(false),revision=useRef(0),controller=useRef<AbortController|null>(null),mutating=useRef(false)
  const load=useCallback(async(requested=1)=>{
@@ -190,7 +191,7 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
   finally{if(active.current&&revision.current===rev)setBusy(false)}
  },[orgId,owner])
  useFocusEffect(useCallback(()=>{
-  active.current=true;setNotice('');setBusy(mutating.current);if(expanded&&!mutating.current)void load()
+  active.current=true;setNotice('');setInvitationId(null);setInvitationEmail('');setBusy(mutating.current);if(expanded&&!mutating.current)void load()
   return()=>{active.current=false;revision.current++;controller.current?.abort();setRows(null)}
  },[expanded,load]))
  const schedule=async()=>{
@@ -210,6 +211,23 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
    mutating.current=false
    if(active.current){setBusy(false);setRows(null);if(revision.current!==rev)void load()}
   }
+ }
+ const changeInvitation=(row:NativeStudioBroadcast,action:'GRANT'|'REVOKE')=>{
+  const email=invitationEmail.trim().toLowerCase(),rev=revision.current
+  if(!active.current||mutating.current||busy||!email||row.accessPolicy!=='INVITED'||invitationId!==row.id)return
+  Alert.alert(action==='GRANT'?'Grant viewing access?':'Revoke viewing access?',action==='GRANT'?'Grant access to this registered account, subject to event admission. No message or payment will be sent.':'Revoke this invitation and its existing playback sessions.',[
+   {text:'Cancel',style:'cancel'},
+   {text:action==='GRANT'?'Grant access':'Revoke access',style:action==='REVOKE'?'destructive':'default',onPress:()=>{void (async()=>{
+    if(!active.current||mutating.current||revision.current!==rev)return
+    mutating.current=true;setBusy(true);setError('');setNotice('')
+    try{
+     const result=await api.organizer.changeBroadcastInvitation(row.id,owner,email,action)
+     if(result.state!==(action==='GRANT'?'ACTIVE':'REVOKED'))throw Error('Invitation change not confirmed.')
+     if(active.current&&revision.current===rev){setInvitationEmail('');setNotice(action==='GRANT'?'Viewing access granted.':'Viewing access revoked.')}
+    }catch(e){if(active.current&&revision.current===rev)setError(e instanceof Error?e.message:'Invitation change unavailable.')}
+    finally{mutating.current=false;if(active.current){setBusy(false);if(revision.current!==rev)void load()}}
+   })()}}
+  ])
  }
  const stop=(row:NativeStudioBroadcast)=>{
   const rev=revision.current
@@ -266,6 +284,7 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
    {rows?.map(row=><View key={row.id} style={styles.event}>
     <Text style={styles.eventTitle}>{row.title}</Text><Text style={styles.eventDate}>{row.event.title}</Text>
     <Text style={styles.permissionNote}>{nativeStreamStatus(row)}</Text>
+    {row.accessPolicy==='INVITED'&&<><Pressable accessibilityRole="button" accessibilityState={{expanded:invitationId===row.id,disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>{setInvitationId(v=>v===row.id?null:row.id);setInvitationEmail('');setNotice('')}}><Text style={styles.actionSecondaryText}>Viewer access</Text></Pressable>{invitationId===row.id&&<View style={{gap:8}}><Text style={styles.permissionNote}>Use a registered verified email. Private events also require event admission. No invitation message is sent.</Text><TextInput accessibilityLabel="Invited viewer email" autoCapitalize="none" keyboardType="email-address" autoCorrect={false} maxLength={254} editable={!busy} style={styles.studioInput} value={invitationEmail} onChangeText={setInvitationEmail}/><View style={styles.eventActions}><Pressable accessibilityRole="button" disabled={busy||!invitationEmail.trim()} accessibilityState={{disabled:busy||!invitationEmail.trim()}} style={styles.actionSecondary} onPress={()=>changeInvitation(row,'GRANT')}><Text style={styles.actionSecondaryText}>Grant access</Text></Pressable><Pressable accessibilityRole="button" disabled={busy||!invitationEmail.trim()} accessibilityState={{disabled:busy||!invitationEmail.trim()}} style={styles.actionSecondary} onPress={()=>changeInvitation(row,'REVOKE')}><Text style={styles.error}>Revoke access</Text></Pressable></View></View>}</>}
     {canRequestNativeStreamStop(row)?<Pressable accessibilityRole="button" accessibilityLabel={'Request stop for '+row.title} accessibilityState={{disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>stop(row)}><Text style={styles.error}>Request stop</Text></Pressable>:null}
    </View>)}
    {rows!==null&&paginationAvailable&&<View style={styles.eventActions}>

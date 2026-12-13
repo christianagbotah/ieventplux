@@ -64,3 +64,10 @@ test('studio copies display fields only and old server rows never permit shutdow
  expect(canRequestNativeStreamStop(first)).toBe(false)
  expect(nativeStudioPage({items:[{...row,privateField:'unexpected'}],page:1,pageSize:40,hasMore:false},1).items).toEqual([row])
 })
+
+test('invitation controls require an explicitly validated access policy',()=>{
+ const result=nativeStudioPage({items:[{...row,accessPolicy:'INVITED'}],page:1,hasMore:false},1)
+ expect(result.items[0]?.accessPolicy).toBe('INVITED')
+ expect(nativeStudioPage({items:[row]},1).items[0]?.accessPolicy).toBeUndefined()
+ for(const value of [null,42,'UNKNOWN',['INVITED']])expect(()=>nativeStudioPage({items:[{...row,accessPolicy:value}]},1)).toThrow()
+})
