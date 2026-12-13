@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {broadcastEventReadable,broadcastMetadataSelect,liveOrReplay} from './broadcast-read-policy'
+import {broadcastEventReadable,broadcastMetadataSelect,liveOrReplay,restrictedEntitlementKind} from './broadcast-read-policy'
 const publicEvent={visibility:'PUBLIC',status:'PUBLISHED',deletedAt:null,org:{status:'ACTIVE',deletedAt:null}}
 test('broadcast detail follows event visibility and active organization lifecycle',()=>{
  expect(broadcastEventReadable(publicEvent,false,false)).toBe(true)
@@ -17,4 +17,16 @@ test('metadata is explicit and excludes stream keys, recording origins and inter
  expect(liveOrReplay('ENDED','AVAILABLE')).toBe(true)
  expect(liveOrReplay('ENDED','PROCESSING')).toBe(false)
  expect(liveOrReplay('SCHEDULED','AVAILABLE')).toBe(false)
+})
+
+test('restricted access cannot be bypassed by an entitlement from another policy',()=>{
+ expect(restrictedEntitlementKind('INVITED','INVITED')).toBe('INVITED')
+ for(const kind of ['PURCHASED','TICKET_BENEFIT',null,'UNKNOWN'])expect(restrictedEntitlementKind('INVITED',kind)).toBe('DENY')
+ expect(restrictedEntitlementKind('PAID','PURCHASED')).toBe('PURCHASED')
+ expect(restrictedEntitlementKind('PAID','INVITED')).toBe('DENY')
+ expect(restrictedEntitlementKind('TICKET_HOLDERS','PURCHASED')).toBe('DENY')
+ expect(restrictedEntitlementKind('TICKET_HOLDERS','TICKET_BENEFIT')).toBe('TICKET')
+ expect(restrictedEntitlementKind('PAID',null)).toBe('TICKET')
+ expect(restrictedEntitlementKind('INVITED','ORG_STAFF')).toBe('STAFF')
+ expect(restrictedEntitlementKind('UNKNOWN','ORG_STAFF')).toBe('DENY')
 })

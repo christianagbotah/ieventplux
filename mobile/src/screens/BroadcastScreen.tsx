@@ -1,5 +1,6 @@
 import {broadcastPhase,previewSessionAllowed} from '../lib/broadcast-viewer-state'
 import {useFocusEffect} from '@react-navigation/native'
+import {PrivateReplayCertification} from '../components/PrivateReplayCertification'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /**
  * Broadcast viewer — live + replay, entitlement-honest.
@@ -82,7 +83,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
  const styles=useAdaptiveStyles(baseStyles)
 
   const broadcastId = route.params.broadcastId
-  const { status: sessionStatus } = useSession()
+  const { status: sessionStatus,user } = useSession()
   const [detailState, setDetailState] = useState<DetailState>({ status: 'loading' })
   const [refreshing, setRefreshing] = useState(false)
   const [playState, setPlayState] = useState<PlayState>({ status: 'idle' })
@@ -268,7 +269,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
         </View>
 
         {/* Player surface */}
-        {watching ? (
+        {delivery==='CLOUDFLARE_STREAM'&&broadcast.status==='ENDED'&&user&&access.allowed?<PrivateReplayCertification key={user.id+':'+broadcastId} id={broadcastId} owner={user.id} onRefresh={()=>void refresh()}/>:watching ? (
           <SimPlayer title={broadcast.title} mode={playState.playback.mode} delivery={delivery} deliveryNote={deliveryNote} onLeave={() => setPlayState({ status: 'idle' })} />
         ) : canPreview ? (
           <View style={styles.playCard}>
@@ -341,7 +342,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
         )}
 
         {/* Delivery honesty label */}
-        <Text style={styles.deliveryNote}>{delivery==='SYNTHETIC'?deliveryNote:'Real video playback is not implemented in this viewer.'}</Text>
+        <Text style={styles.deliveryNote}>{delivery==='SYNTHETIC'?deliveryNote:'Real delivery requires private provider certification; public streaming is not enabled.'}</Text>
 
         {/* Chat / transcript */}
         <View style={styles.chatCard}>

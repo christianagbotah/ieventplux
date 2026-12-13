@@ -378,6 +378,63 @@ async function main(){
   assert(await guest.getByRole('button',{name:'Edit banner'}).count()===0,'Guest cannot edit banner')
   await guest.close()
   console.log('ORGANIZER_PROFILE_OWNER_BROWSER_PASS')
+  // Organizer roster UX on a synthetic network boundary; the real HTTP/DB
+  // authorization and entitlement mutation are independently covered by
+  // broadcast-studio-smoke.ts.
+  // Use an already accepted seeded organizer, not the organization just
+  // created through the request context (whose membership may not have been
+  // refreshed in the SPA).
+  const organizerMemberships=await page.request.get(base+'/api/v1/orgs')
+  assert(organizerMemberships.ok(),'Seeded organizer memberships available')
+  const studioMembership=(await organizerMemberships.json()).items.find(m=>m.orgSlug==='lightworld-chapel'&&['OWNER','ADMIN','EVENT_MANAGER'].includes(m.role))
+  assert(studioMembership,'Seeded studio organizer membership required')
+  const rosterBroadcast='qa-invitation-broadcast'
+  let rosterState='ACTIVE',rosterOwner='',rosterMutation=null
+  await page.route(url=>url.pathname==='/api/v1/broadcasts'&&url.searchParams.get('mine')==='1',route=>route.fulfill({json:{items:[{id:rosterBroadcast,title:'Private viewing QA',status:'SCHEDULED',accessPolicy:'INVITED',providerBound:false,stopState:null,canRequestStop:false,event:{title:'Synthetic QA event'}}],page:1,pageSize:20,hasMore:false}}))
+  await page.route(url=>url.pathname==='/api/v1/broadcasts/'+rosterBroadcast+'/invitation',async route=>{
+   if(route.request().method()==='GET'){
+    rosterOwner=new URL(route.request().url()).searchParams.get('expectedUserId')
+    assert(rosterOwner,'Roster requires current account fence')
+    await route.fulfill({json:{page:1,pageSize:20,hasMore:false,items:[{id:'qa-invite',displayName:'QA invited viewer',email:'viewer@example.invalid',state:rosterState,accountEligible:true}]}})
+   }else{
+    rosterMutation=route.request().postDataJSON()
+    assert.equal(rosterMutation.expectedUserId,rosterOwner)
+    assert.equal(rosterMutation.email,'viewer@example.invalid')
+    assert.equal(rosterMutation.action,'REVOKE')
+    rosterState='REVOKED'
+    await route.fulfill({json:{state:rosterState}})
+   }
+  })
+  for(const [width,theme] of [[320,'light'],[390,'dark'],[1440,'dark']]){
+   await page.setViewportSize({width,height:844})
+   await page.goto(base+'/#/organizer?tab=studio&orgId='+encodeURIComponent(studioMembership.orgId),{waitUntil:'domcontentloaded'})
+   await page.reload({waitUntil:'domcontentloaded'})
+   await page.locator('h1.iefx-page-title').filter({hasText:/^Streaming Studio$/}).waitFor({state:'visible',timeout:45000})
+   const isDark=await page.evaluate(()=>document.documentElement.classList.contains('dark'))
+   if(isDark!==(theme==='dark'))await page.getByRole('button',{name:theme==='dark'?'Switch to dark theme':'Switch to light theme'}).click()
+   const access=page.getByRole('button',{name:'Viewer access',exact:true})
+   await access.click()
+   await page.getByRole('heading',{name:'Invited accounts',exact:true}).waitFor()
+   await page.getByText('viewer@example.invalid',{exact:true}).waitFor()
+   await page.getByRole('button',{name:'Select account',exact:true}).click()
+   assert.equal(await page.getByRole('textbox',{name:'Invited viewer email'}).inputValue(),'viewer@example.invalid')
+   const overflow=await page.evaluate(()=>({extra:document.documentElement.scrollWidth-innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>innerWidth+2}).slice(0,12).map(el=>({tag:el.tagName,classes:el.getAttribute('class'),right:Math.round(el.getBoundingClientRect().right)}))}))
+   if(overflow.extra>2)await page.screenshot({path:path.join(output,'organizer-invitation-overflow-'+width+'-'+theme+'.png'),fullPage:true,animations:'disabled'})
+   assert(overflow.extra<=2,'Invitation roster viewport overflow '+width+' '+JSON.stringify(overflow))
+   if(width===390){
+    await page.getByRole('button',{name:'Revoke access',exact:true}).click()
+    const confirmDialog=page.getByRole('alertdialog',{name:'Revoke viewing access?'})
+    await confirmDialog.waitFor()
+    await confirmDialog.getByRole('button',{name:'Revoke access',exact:true}).click()
+    await page.getByText('Viewing access revoked.',{exact:true}).waitFor()
+    await page.getByText('revoked',{exact:true}).waitFor()
+    assert.equal(rosterMutation?.action,'REVOKE')
+   }
+   const evidence=path.join(output,'organizer-invitation-roster-'+width+'-'+theme)
+   await page.screenshot({path:evidence+'.png',fullPage:true,animations:'disabled'})
+   fs.writeFileSync(evidence+'.aria.txt',await page.locator('#main').ariaSnapshot())
+  }
+  console.log('BROADCAST_INVITATION_ROSTER_BROWSER_PASS')
   await page.close()
  }finally{await browser.close()}
 }

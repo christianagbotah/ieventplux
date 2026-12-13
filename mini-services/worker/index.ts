@@ -10,6 +10,7 @@ import { runJob } from '../../src/server/jobs/handlers'
 import { db } from '../../src/lib/db'
 import {runPushDeliveryTick} from '../../src/server/services/push-delivery'
 import {runStreamStopTick} from '../../src/server/services/stream-stop-worker'
+import {recordStopWorkerReceipt} from '../../src/server/services/stream-stop-worker-receipt'
 import {configuredStopWorker} from '../../src/server/stream-stop-policy'
 import {pushTransportConfigured} from '../../src/server/push-delivery-policy'
 
@@ -150,8 +151,16 @@ httpServer.listen(PORT, process.env.NODE_ENV === 'production' ? '127.0.0.1' : '0
     const stopTick=async()=>{
       if(stopping)return
       stopping=true
-      try{await runStreamStopTick()}
-      catch{console.error('[worker] stream stop tick failed')}
+      const config=configuredStopWorker(process.env)
+      try{
+        if(config){
+          const result=await runStreamStopTick()
+          await recordStopWorkerReceipt(config.accountId,result.attempted===result.stopped)
+        }
+      }catch{
+        if(config)await recordStopWorkerReceipt(config.accountId,false).catch(()=>{})
+        console.error('[worker] stream stop tick failed')
+      }
       finally{stopping=false}
     }
     void stopTick()

@@ -12,6 +12,7 @@ export async function initializePreparedSandboxCheckout(intentId:string,email:st
  const key=sandboxTransportKey(process.env)
  await revalidateMarketplaceSandboxInitialization(intentId,email)
  const {attemptId,plan,recipientReview}=await prepareSandboxAttempt(intentId,email)
+ if(await db.platformSandboxCollectionEvidence.findUnique({where:{attemptId},select:{attemptId:true}}))throw new Error('Collection already verified. Do not reopen checkout.')
  // Verify before claiming or making a new provider initialization request.
  // A failed GET has no uncertain collection side effect.
  if(plan.subaccount){
@@ -28,6 +29,7 @@ export async function initializePreparedSandboxCheckout(intentId:string,email:st
   if(!e||typeof e!=='object'||!('code' in e)||e.code!=='P2002')throw e
   const existing=await db.platformSandboxCheckout.findUniqueOrThrow({where:{attemptId}})
   if(existing.requestHash!==requestHash||existing.status!=='REDIRECTED'||!existing.checkoutUrl)throw new Error('Checkout already claimed or uncertain; reconciliation required.')
+  if(await db.platformSandboxCollectionEvidence.findUnique({where:{attemptId},select:{attemptId:true}}))throw new Error('Collection already verified. Do not reopen checkout.')
   return {attemptId,checkoutUrl:existing.checkoutUrl,environment:'test' as const,fulfillmentEnabled:false as const}
  }
  try{
