@@ -1,5 +1,5 @@
 import {test,expect} from 'bun:test'
-import {validVoiceFile,voiceFileExtension,MAX_VOICE_BYTES,MAX_VOICE_DURATION_MS,voiceTurnCurrent} from './concierge-voice-policy'
+import {validVoiceFile,voiceFileExtension,MAX_VOICE_BYTES,MAX_VOICE_DURATION_MS,voiceTurnCurrent,validVoiceContainer,validVoiceContentLength,MAX_VOICE_MULTIPART_BYTES} from './concierge-voice-policy'
 test('bounded supported audio uploads only',()=>{
  expect(voiceFileExtension('audio/webm;codecs=opus')).toBe('webm')
  expect(voiceFileExtension('audio/mp4')).toBe('m4a')
@@ -30,4 +30,18 @@ test('catalogue chat stays available independently of model voice',()=>{
  expect(source).toContain('status.available===true||status.catalogueChat===true')
  expect(source).toContain('voiceAvailable&&!micDenied')
  expect(source).toContain('Catalogue / local guidance')
+})
+
+test('declared voice type must match the container signature and size',()=>{
+ const bytes=(prefix:number[],offset=0)=>{const data=new Uint8Array(16);data.set(prefix,offset);return data}
+ expect(validVoiceContainer('audio/webm;codecs=opus',bytes([0x1a,0x45,0xdf,0xa3]))).toBe(true)
+ expect(validVoiceContainer('audio/mp4',bytes([0x66,0x74,0x79,0x70],4))).toBe(true)
+ expect(validVoiceContainer('audio/ogg',bytes([0x4f,0x67,0x67,0x53]))).toBe(true)
+ const wav=bytes([0x52,0x49,0x46,0x46]);wav.set([0x57,0x41,0x56,0x45],8)
+ expect(validVoiceContainer('audio/wav',wav)).toBe(true)
+ expect(validVoiceContainer('audio/mp4',wav)).toBe(false)
+ expect(validVoiceContainer('audio/wav',new Uint8Array(4))).toBe(false)
+ expect(validVoiceContainer('audio/wav',new Uint8Array(MAX_VOICE_BYTES+1))).toBe(false)
+ expect(validVoiceContentLength(String(MAX_VOICE_MULTIPART_BYTES))).toBe(true)
+ for(const length of ['0','-1','1e6','abc',String(MAX_VOICE_MULTIPART_BYTES+1)])expect(validVoiceContentLength(length)).toBe(false)
 })
