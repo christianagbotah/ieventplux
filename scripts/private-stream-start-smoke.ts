@@ -23,7 +23,9 @@ async function main(){
   for(const ambiguous of [false,true]){
    const b=await db.liveBroadcast.create({data:{eventId:event.id,title:'Private test',status:'SCHEDULED',accessPolicy:'FREE',viewerCapacity:50}})
    ids.push(b.id)
-   // Separate HTTP process retains default disabled provider configuration.
+   // Exercise HTTP policy once; both synthetic provider cases below remain independent.
+   // Repeated HTTP checks would exhaust the real three-request rate limit.
+   if(!ambiguous){
    const authToken=randomBytes(24).toString('hex')
    const session=await db.session.create({data:{userId:org.ownerId,tokenHash:createHash('sha256').update(authToken).digest('hex'),expiresAt:new Date(Date.now()+120000)}})
    try{
@@ -41,8 +43,12 @@ async function main(){
     const encoderRoute=route.replace('/start-certification','/encoder-certification')
     const encoderView=await fetch(encoderRoute+'?expectedUserId='+encodeURIComponent(org.ownerId),{headers})
     check(encoderView.status===200&&(await encoderView.json()).available===false&&encoderView.headers.get('cache-control')?.includes('no-store'),'encoder preparation disabled by default')
-    for(const action of ['PROVISION','REVEAL'])check((await fetch(encoderRoute,{method:'POST',headers,body:JSON.stringify({action,expectedUserId:org.ownerId,acknowledgePrivateTest:true})})).status===404,'disabled encoder cannot contact provider')
+    for(const action of ['PROVISION','REVEAL']){
+     const response=await fetch(encoderRoute,{method:'POST',headers,body:JSON.stringify({action,expectedUserId:org.ownerId,acknowledgePrivateTest:true})})
+     check(response.status===404,'disabled encoder '+action+' cannot contact provider; status='+response.status)
+    }
    }finally{await db.session.delete({where:{id:session.id}})}
+   }
 
    process.env.IEVENTPLUX_STREAM_CERTIFICATION_BROADCAST_ID=b.id
    const inputId=(ambiguous?'d':'f').repeat(32)
