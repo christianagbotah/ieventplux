@@ -554,6 +554,17 @@ export default function Discover({ route }: { route: Route }) {
         )}
       </section>
 
+      {!browsing&&heroEvents.length>0&&<section aria-label="Featured events" className="mx-auto max-w-6xl px-3 pt-4 sm:px-6">
+        <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Discover events</h2><Button variant="ghost" size="sm" onClick={()=>{setBrowseAll(true);setPage(1)}}>See all <ChevronRight className="size-4"/></Button></div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{heroEvents.map((event,index)=><button key={event.id} type="button" onClick={()=>navigate('/event/'+event.slug)} aria-label={'View event '+event.title+', '+priceLabel(event)} className="group relative isolate flex min-h-44 min-w-0 flex-col justify-end overflow-hidden rounded-2xl bg-slate-900 p-3 text-left text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-52">
+          {event.coverImageUrl&&<img src={event.coverImageUrl} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" onError={e=>{e.currentTarget.hidden=true}}/>}
+          <div aria-hidden className={'absolute inset-0 -z-10 bg-gradient-to-tr from-slate-950 via-slate-950/80 '+(['to-teal-600/20','to-sky-600/20','to-rose-600/20'][index%3])}/>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-teal-100">{event.mode?humanize(event.mode):'Event'}</span>
+          <h3 className="mt-1 line-clamp-2 text-xl font-extrabold leading-tight">{event.title}</h3>
+          <p className="mt-1 truncate text-xs text-slate-200">{dateShort(event.startsAt)} · {[event.city,event.country?countryLabel(event.country):null].filter(Boolean).join(', ')||'View location'}</p>
+          <div className="mt-2 flex items-center gap-2"><div className="min-w-0 flex-1"><p className="truncate text-xs text-slate-200">{event.org?.name??'Event organizer'}</p><p className="truncate text-sm font-bold text-teal-100">{priceLabel(event)}</p></div><span className="flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-teal-50 px-3 text-xs font-bold text-teal-950">View event <ChevronRight className="size-3.5"/></span></div>
+        </button>)}</div>
+      </section>}
       {/* Public entry: real-world discovery first, real featured media second. */}
       {!browsing && (
         <section className="ievx-home-hero" aria-label="Discover events worldwide">
