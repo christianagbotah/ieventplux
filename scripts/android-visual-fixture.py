@@ -20,6 +20,18 @@ if len(set(EVENT_PHOTOS.values())) != 3 or not all(
     photo.startswith(b"\xff\xd8\xff") for photo in EVENT_PHOTOS.values()
 ):
     raise ValueError("Discovery fixtures require three distinct JPEG banners")
+PRODUCT_PHOTO_ROUTES = {
+    "visual-product": "/fixtures/shop-event-bag.jpg",
+    "visual-long-product": "/fixtures/shop-accessories-case.jpg",
+}
+PRODUCT_PHOTOS = {
+    route: (ASSET_DIR / route.rsplit("/", 1)[-1]).read_bytes()
+    for route in PRODUCT_PHOTO_ROUTES.values()
+}
+if len(set(PRODUCT_PHOTOS.values())) != 2 or not all(
+    photo.startswith(b"\xff\xd8\xff") for photo in PRODUCT_PHOTOS.values()
+):
+    raise ValueError("Shop fixtures require two distinct product JPEGs")
 NOW = dt.datetime.now(dt.timezone.utc)
 START = (NOW + dt.timedelta(days=14)).isoformat()
 END = (NOW + dt.timedelta(days=14, hours=3)).isoformat()
@@ -75,7 +87,7 @@ POSTER=png()
 def marketplace_catalogue(raw_query):
     query=raw_query.strip().lower()
     return {"items":[{"storeSlug":STORE["slug"],"storeName":STORE["name"],"product":{
-        "id":row["id"],"name":row["name"],"images":row["images"],
+        "id":row["id"],"name":row["name"],"images":[PRODUCT_PHOTO_ROUTES[row["id"]]],
         "variants":[{key:v[key] for key in ("priceMinor","currency","active")} for v in row["variants"] if v["active"]],
     }} for row in PRODUCTS if any(query in value.lower() for value in (row["name"],row["category"],STORE["name"]))],
         "nextCursor":None}
@@ -105,8 +117,8 @@ class Fixture(BaseHTTPRequestHandler):
             data=POSTER
             self.send_response(200)
             self.send_header("Content-Type","image/png")
-        elif route in EVENT_PHOTOS:
-            data=EVENT_PHOTOS[route]
+        elif route in EVENT_PHOTOS or route in PRODUCT_PHOTOS:
+            data=EVENT_PHOTOS[route] if route in EVENT_PHOTOS else PRODUCT_PHOTOS[route]
             self.send_response(200)
             self.send_header("Content-Type","image/jpeg")
         elif route in routes:

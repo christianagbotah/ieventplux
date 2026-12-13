@@ -146,7 +146,7 @@ jobs:
           python3 scripts/android-visual-smoke.py
           grep -F 'GET /api/v1/discovery/home' android-visual-qa/fixture.log
           grep -F 'GET /api/v1/events/visual-event' android-visual-qa/fixture.log
-          for photo in city-culture-weekend creative-technology-conference art-day; do
+          for photo in city-culture-weekend creative-technology-conference art-day shop-event-bag shop-accessories-case; do
             grep -F "GET /fixtures/$photo.jpg HTTP/1.1\" 200" android-visual-qa/fixture.log
           done
           # Require exact expected evidence, not a count inflated by failure diagnostics.
