@@ -24,7 +24,7 @@ export function PrivateRecordingStudio({id,owner,busy:parentBusy}:{id:string;own
   read();const sub=AppState.addEventListener('change',read)
   return()=>{alive=false;active.current=false;revision.current++;sub.remove();setPassword('');setPrompt(null);setData(null)}
  },[id,owner,refresh]))
- const action=async(kind:'START'|'ELEVATE')=>{
+ const action=async(kind:'VERIFY'|'ELEVATE')=>{
   if(lock.current||parentBusy||!active.current||AppState.currentState!=='active'||user?.id!==owner||!data?.canVerify)return
   lock.current=true;setBusy(true);setNotice('');setPrompt(null);const rev=revision.current
   const current=()=>active.current&&revision.current===rev&&AppState.currentState==='active'
@@ -37,7 +37,7 @@ export function PrivateRecordingStudio({id,owner,busy:parentBusy}:{id:string;own
     const raw=await api.organizer.verifyPrivateRecording(id,owner)
     if(current()){if(!privateRecordingVerified(raw))throw Error('Recording verification not confirmed.');setNotice('Private recording verified. Public replay remains disabled.');setData(null);setRefresh(v=>v+1)}
    }
-  }catch(e){if(current()){if(e instanceof ApiClientError&&e.code==='ELEVATION_REQUIRED'){setElevate(true);setNotice('Confirm your current password first.')}else{setNotice('Action not confirmed. Refresh status before another verification.');if(kind==='START'){setData(null);setRefresh(v=>v+1)}}}}
+  }catch(e){if(current()){if(e instanceof ApiClientError&&e.code==='ELEVATION_REQUIRED'){setElevate(true);setNotice('Confirm your current password first.')}else{setNotice('Action not confirmed. Refresh status before another verification.');if(kind==='VERIFY'){setData(null);setRefresh(v=>v+1)}}}}
   finally{setPassword('');lock.current=false;if(active.current)setBusy(false)}
  }
  if(!data&&!notice)return null
@@ -45,7 +45,7 @@ export function PrivateRecordingStudio({id,owner,busy:parentBusy}:{id:string;own
   <Text accessibilityRole="header" style={s.heading}>Private recording certification</Text>
   <Text style={s.note}>Verify the independently selected recording after confirmed provider shutdown. No public replay is enabled.</Text>
   {data&&<Text accessibilityLiveRegion="polite" style={s.note}>{privateRecordingLabel(data.state)}</Text>}
-  {data?.canVerify&&!elevate&&<PremiumButton disabled={busy||parentBusy} label="Verify private recording" onPress={()=>setPrompt({title:'Verify private recording?',description:'Verify the independently selected recording. The provider must confirm disconnection and private recording identity. No public replay will be enabled.',confirmLabel:'Verify private recording',onConfirm:()=>void action('START')})}/>}
+  {data?.canVerify&&!elevate&&<PremiumButton disabled={busy||parentBusy} label="Verify private recording" onPress={()=>{const rev=revision.current;setPrompt({title:'Verify private recording?',description:'Verify the independently selected recording. The provider must confirm disconnection and private recording identity. No public replay will be enabled.',confirmLabel:'Verify private recording',onConfirm:()=>{if(rev===revision.current)void action('VERIFY')}})}}/>}
   {data?.canVerify&&elevate&&<><Text style={s.note}>Current password</Text><TextInput accessibilityLabel="Current password" secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" style={s.input} value={password} onChangeText={setPassword}/><PremiumButton disabled={!password||busy||parentBusy} label="Confirm identity" onPress={()=>void action('ELEVATE')}/><PremiumButton secondary disabled={busy} label="Cancel" onPress={()=>{setElevate(false);setPassword('')}}/></>}
   <PremiumButton secondary disabled={busy||parentBusy} label="Refresh private status" onPress={()=>setRefresh(v=>v+1)}/>
   {data?.state==='RECORDING_VERIFIED'&&<PrivateReplayCertification key={owner+':'+id} id={id} owner={owner} onRefresh={()=>setRefresh(v=>v+1)}/>}
