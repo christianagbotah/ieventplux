@@ -8,7 +8,7 @@ import {validReplayPlayerGrant,type ReplayPlayerGrant} from '../lib/private-repl
 
 export function PrivateReplayCertification({id,owner,onRefresh}:{id:string;owner:string;onRefresh:()=>void}){
  const styles=useAdaptiveStyles(baseStyles)
- const [available,setAvailable]=useState(false),[grant,setGrant]=useState<ReplayPlayerGrant|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [available,setAvailable]=useState(false),[grant,setGrant]=useState<ReplayPlayerGrant|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0)
  const generation=useRef(0),active=useRef(false),lock=useRef(false)
  useFocusEffect(useCallback(()=>{
   let alive=true
@@ -21,7 +21,7 @@ export function PrivateReplayCertification({id,owner,onRefresh}:{id:string;owner
   check()
   const sub=AppState.addEventListener('change',check)
   return()=>{alive=false;active.current=false;generation.current++;sub.remove();setGrant(null)}
- },[id,owner]))
+ },[id,owner,reload]))
  useEffect(()=>{
   if(!grant)return
   const timer=setTimeout(()=>{setGrant(null);setError('Private playback window ended.')},Math.max(0,Date.parse(grant.expiresAt)-Date.now()))
@@ -40,7 +40,7 @@ export function PrivateReplayCertification({id,owner,onRefresh}:{id:string;owner
   finally{lock.current=false;if(active.current)setBusy(false)}
  }
  return <View style={styles.card}>
-  {grant?<ReplayVideo source={grant.hlsUrl} onError={()=>{setGrant(null);setError('Private video could not play. No automatic retry.')}}/>:<View style={styles.stage}><Text style={styles.stageText}>{available?'Verified recording: private organizer test':'Real replay is not available for this account.'}</Text><Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy} style={styles.button} onPress={available?()=>void start():onRefresh}><Text style={styles.buttonText}>{available?(busy?'Requesting player…':'Test private replay'):'Refresh status'}</Text></Pressable></View>}
+  {grant?<ReplayVideo source={grant.hlsUrl} onError={()=>{setGrant(null);setError('Private video could not play. No automatic retry.')}}/>:<View style={styles.stage}><Text style={styles.stageText}>{available?'Verified recording: private organizer test':'Real replay is not available for this account.'}</Text><Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy} style={styles.button} onPress={available?()=>void start():()=>{setReload(v=>v+1);onRefresh()}}><Text style={styles.buttonText}>{available?(busy?'Requesting player…':'Test private replay'):'Refresh status'}</Text></Pressable></View>}
   <Text style={styles.note}>Private certification only. No public replay is enabled. Authorization expires after at most two minutes; actual provider delivery and billing are not yet certified.</Text>
   {grant&&<Pressable accessibilityRole="button" style={styles.button} onPress={()=>{generation.current++;setGrant(null)}}><Text style={styles.buttonText}>Close private player</Text></Pressable>}
   {error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
