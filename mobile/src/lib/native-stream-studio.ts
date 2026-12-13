@@ -2,11 +2,29 @@ export type NativeStudioBroadcast={id:string;title:string;status:string;event:{t
 export type NativeStudioPage={items:NativeStudioBroadcast[];page?:number;pageSize?:number;hasMore?:boolean}
 // Older deployed servers only return items. Never infer that a full first
 // page proves there are more rows, or let a stale server repeat page one.
-export function nativeStudioPage(value:NativeStudioPage,requested:number){
- if(!Array.isArray(value.items))throw Error('Broadcast list unavailable.')
- if(value.page===undefined&&requested===1)return {items:value.items,page:1,hasMore:false,paginationAvailable:false}
- if(value.page!==requested||typeof value.hasMore!=='boolean')throw Error('Broadcast page not confirmed. Refresh the studio.')
- return {items:value.items,page:requested,hasMore:value.hasMore,paginationAvailable:true}
+function studioRecord(value:unknown):Record<string,unknown>|null{
+ return value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null
+}
+export function nativeStudioPage(value:unknown,requested:number){
+ const page=studioRecord(value)
+ if(!Number.isSafeInteger(requested)||requested<1||!page||!Array.isArray(page.items)||page.items.length>50)throw Error('Broadcast list unavailable.')
+ const ids=new Set<string>()
+ const items:NativeStudioBroadcast[]=page.items.map((raw:unknown)=>{
+  const row=studioRecord(raw),event=studioRecord(row?.event)
+  if(!row||!event||typeof row.id!=='string'||!row.id.trim()||ids.has(row.id)||typeof row.title!=='string'||typeof row.status!=='string'||typeof event.title!=='string')throw Error('Broadcast status could not be verified. Refresh the studio.')
+  ids.add(row.id)
+  if((row.providerBound!==undefined&&typeof row.providerBound!=='boolean')||(row.canRequestStop!==undefined&&typeof row.canRequestStop!=='boolean')||(row.stopState!==undefined&&row.stopState!==null&&(typeof row.stopState!=='string'||!['UNBOUND','BOUND','STOP_PENDING','STOPPED'].includes(row.stopState))))throw Error('Broadcast status could not be verified. Refresh the studio.')
+  // Copy only the display projection. Older servers lacking stop evidence
+  // remain readable but can never enable stop controls.
+  return {id:row.id,title:row.title,status:row.status,event:{title:event.title},
+   ...(typeof row.providerBound==='boolean'?{providerBound:row.providerBound}:{}),
+   ...(row.stopState!==undefined?{stopState:row.stopState as NativeStudioBroadcast['stopState']}:{}),
+   ...(typeof row.canRequestStop==='boolean'?{canRequestStop:row.canRequestStop}:{})}
+ })
+ if(page.page===undefined&&requested===1&&page.hasMore===undefined)return {items,page:1,hasMore:false,paginationAvailable:false}
+ if(page.page!==requested||typeof page.hasMore!=='boolean'||(page.hasMore&&items.length===0))throw Error('Broadcast page not confirmed. Refresh the studio.')
+ if(page.pageSize!==undefined&&(typeof page.pageSize!=='number'||!Number.isSafeInteger(page.pageSize)||page.pageSize<1||page.pageSize>50||items.length>page.pageSize))throw Error('Broadcast page not confirmed. Refresh the studio.')
+ return {items,page:requested,hasMore:page.hasMore,paginationAvailable:true}
 }
 export function canRequestNativeStreamStop(row:NativeStudioBroadcast):boolean{
  return row.providerBound===true&&row.canRequestStop===true&&(row.stopState==='BOUND'||row.stopState==='UNBOUND')
