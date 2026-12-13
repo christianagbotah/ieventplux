@@ -9,6 +9,12 @@ on:
       - '.github/workflows/android-visual-qa.yml'
       - 'scripts/android-visual-fixture.py'
       - 'scripts/android-visual-smoke.py'
+      - 'mobile/src/screens/DiscoverScreen.tsx'
+      - 'mobile/src/screens/MarketplaceStoreScreen.tsx'
+      - 'mobile/src/screens/MeetingAccessScreen.tsx'
+      - 'mobile/src/components/EventProgrammeSections.tsx'
+      - 'mobile/src/components/EventLiveEngagement.tsx'
+      - 'mobile/src/lib/appearance-policy.ts'
 
 permissions:
   contents: read
@@ -151,7 +157,7 @@ jobs:
               test -s "android-visual-qa/$tag-$frame.xml"
             done
           done
-          for frame in 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop; do test -s "android-visual-qa/$frame.png"; done
+          for frame in 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop 390dp-dark-event-polls 390dp-dark-event-speaker 390dp-dark-event-agenda 390dp-normal-reference-feed 390dp-normal-catalogue 390dp-normal-catalogue-filter; do test -s "android-visual-qa/$frame.png"; test -s "android-visual-qa/$frame.xml"; done
 
       - name: Upload synthetic native screenshots and accessibility trees
         if: always()

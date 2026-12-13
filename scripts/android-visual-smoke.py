@@ -135,8 +135,7 @@ def scenario(tag,width,height,font_scale):
     within(account,width,height)
     root=capture(tag+"-discover",width,height)
     assert find(root,"Search events") is not None
-    within(wait("Find your next experience"),width,height)
-    within(wait("Explore all events"),width,height)
+    within(scroll_until("View featured event City Culture Weekend",width,height),width,height)
     if tag=="390dp-normal":
         for label in ["For you","All events","Today"]:
             within(wait(label),width,height)
@@ -166,14 +165,14 @@ def scenario(tag,width,height,font_scale):
     featured=scroll_until("View featured event City Culture Weekend",width,height)
     within(wait("Search events"),width,height)
     if tag=="390dp-normal":
-        root=tree()
-        first=find(root,"View featured event City Culture Weekend")
-        second=find(root,"View featured event International Creative Technology and Community Leadership Conference")
-        if first is None or second is None:raise AssertionError("Mixed-length card fixture not visible")
-        a,b=bounds(first),bounds(second)
-        if abs(a[1]-b[1])>2 or abs(a[3]-b[3])>2 or a[2]>b[0]:
-            raise AssertionError("Teaser cards differ in height or baseline: "+str((a,b)))
-        print("ANDROID_EQUAL_EVENT_CARD_GEOMETRY_PASS",flush=True)
+        a=bounds(featured)
+        second=scroll_until("View featured event International Creative Technology and Community Leadership Conference",width,height)
+        b=bounds(second)
+        if a[2]-a[0]<width*.80 or b[2]-b[0]<width*.80 or abs(a[0]-b[0])>4 or abs(a[2]-b[2])>4:
+            raise AssertionError("Reference landscape cards must fill the same content width: "+str((a,b)))
+        capture(tag+"-reference-feed",width,height)
+        featured=scroll_until("View featured event City Culture Weekend",width,height,up=True)
+        print("ANDROID_REFERENCE_FEED_GEOMETRY_PASS",flush=True)
     tap(featured)
     wait("City Culture Weekend",contains=True)
     capture(tag+"-event",width,height)
@@ -192,6 +191,13 @@ def scenario(tag,width,height,font_scale):
         raise AssertionError("Storefront cover is not compact: "+str(bounds(cover)))
     within(wait("Create"),width,height)
     capture(tag+"-storefront",width,height)
+    if tag=="390dp-normal":
+        scroll_until("Search store products",width,height)
+        capture(tag+"-catalogue",width,height)
+        tap(scroll_until("Technology",width,height))
+        scroll_until("View product Visual QA Professional Lightweight Conference Accessories Bag",width,height)
+        capture(tag+"-catalogue-filter",width,height)
+        print("ANDROID_REFERENCE_CATALOGUE_PASS",flush=True)
     # Exercise only the native camera diagnostic with the emulator's synthetic
     # camera; no meeting token, server media, recording or live upload.
     shell("pm","grant",PACKAGE,"android.permission.CAMERA")
@@ -204,7 +210,7 @@ def scenario(tag,width,height,font_scale):
     within(preview,width,height)
     root=capture(tag+"-camera-preview",width,height)
     assert find(root,"Local preview ready",True) is not None, "Camera never reported ready or failed before capture"
-    tap(scroll_until("Stop local camera preview",width,height,up=True))
+    tap(scroll_until("Close local camera preview",width,height,up=True))
     wait("Start local camera preview")
 
     # Creator entry must remain visible in the bottom navigation and not hide
@@ -283,6 +289,22 @@ def assert_surface_color(rgb,width,height):
         time.sleep(1)
     raise AssertionError("Expected surface color not visible: "+rgb.hex())
 
+def assert_dark_panel(label,width,height):
+    node=scroll_until(label,width,height)
+    x1,y1,x2,y2=bounds(node)
+    # Sample the actual framebuffer around the section's text, not source CSS.
+    # Allow light glyphs and small icons, but reject a white card behind them.
+    raw=adb("exec-out","screencap")
+    w,h,fmt=struct.unpack("<III",raw[:12])
+    header=len(raw)-w*h*4
+    if (w,h)!=(width,height) or fmt not in (1,2) or header not in (12,16):
+        raise AssertionError("Unsupported framebuffer")
+    colors=[raw[header+(y*w+x)*4:header+(y*w+x)*4+3] for y in range(max(100,y1),min(h-160,y2+48),4) for x in range(48,w-48,4)]
+    if not colors:raise AssertionError("Empty panel sample: "+label)
+    light=sum(min(p)>=225 for p in colors)/len(colors)
+    dark=sum(p in (bytes.fromhex("13242b"),bytes.fromhex("0b151b")) for p in colors)/len(colors)
+    if light>.16 or dark<.15:raise AssertionError("Dark panel contrast failed: "+label+" light="+str(light)+" dark="+str(dark))
+
 def dark_appearance_scenario():
     width,height=780,1688
     shell("wm","size",f"{width}x{height}")
@@ -293,6 +315,12 @@ def dark_appearance_scenario():
     wait("Search events")
     assert_surface_color(bytes.fromhex("0b151b"),width,height)
     capture("390dp-dark-discover",width,height)
+    tap(scroll_until("View featured event City Culture Weekend",width,height))
+    for label,frame in [("No polls are available yet.","polls"),("Visual QA Speaker","speaker"),("Visual QA Community Design Session","agenda")]:
+        assert_dark_panel(label,width,height)
+        capture("390dp-dark-event-"+frame,width,height)
+    launch()
+    wait("Search events")
     tap(wait("Open advanced event filters"))
     within(wait("Discover filters"),width,height)
     within(wait("Close filters"),width,height)
