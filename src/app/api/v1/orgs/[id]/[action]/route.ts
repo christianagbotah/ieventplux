@@ -113,6 +113,8 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
     }
 
     if (action === 'overview') {
+      const expectedUserId = req.nextUrl.searchParams.get('expectedUserId')
+      if (expectedUserId !== null && expectedUserId !== user.id) throw errors.forbidden('Account changed. Reopen the organizer workspace.')
       const financeAllowed = orgCan(membership.role, 'org:view_finance')
       const ordersAllowed = orgCan(membership.role, 'orders:view')
       const now = new Date()
@@ -149,7 +151,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
           evidenceCount,
           ticketTypeCount,
         },
-      })
+      }, { headers: { 'Cache-Control': 'private, no-store' } })
     }
 
     if (action === 'insights') {
