@@ -176,13 +176,14 @@ function ProductCard({item,onPress}:{item:NativeMarketplaceCatalogueItem;onPress
   const range=cataloguePrice(item.product.variants)
   const price=range?(range.from?'From ':'')+formatMinor(range.minor,range.currency):null
   return <Pressable accessibilityRole="button" accessibilityLabel={'View product '+item.product.name}
-    accessibilityHint={price?price+' from '+item.storeName:item.storeName} onPress={onPress}
+    accessibilityHint={(price?price+' from '+item.storeName:item.storeName)+'. Choose product options and add eligible items to your cart.'} onPress={onPress}
     style={({pressed})=>[styles.card,pressed&&{opacity:.82}]}>
     <DiscoveryArtwork uri={item.product.images[0]} title={item.product.name} kind="store" style={styles.productImage} resizeMode="contain"/>
     <View style={styles.productCopy}>
       <Text style={[styles.productPrice,{minHeight:textSlot(2,18,fontScale)}]} numberOfLines={2}>{price??'See product'}</Text>
       <Text style={[styles.cardTitle,{minHeight:textSlot(2,19,fontScale),lineHeight:19}]} numberOfLines={2} ellipsizeMode="tail">{item.product.name}</Text>
       <Text style={styles.cartSub} numberOfLines={1}>{item.storeName}</Text>
+      <View style={styles.productAction}><Text style={styles.productActionText}>Choose &amp; add ›</Text></View>
     </View>
   </Pressable>
 }
@@ -223,6 +224,8 @@ const baseStyles=StyleSheet.create({
   cartState:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18,paddingVertical:4,paddingHorizontal:6,alignSelf:'center'},
   productImage:{width:'100%',aspectRatio:1},
   productCopy:{padding:9,gap:2,flex:1},
+  productAction:{marginTop:6,minHeight:44,borderWidth:1,borderColor:mobileDesign.emerald,borderRadius:10,alignItems:'center',justifyContent:'center',paddingHorizontal:4,paddingVertical:6},
+  productActionText:{fontSize:12,lineHeight:17,color:mobileDesign.emerald,fontWeight:'800',textAlign:'center'},
   productPrice:{color:mobileDesign.emerald,fontSize:14,fontWeight:'800',lineHeight:18},
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24},
   hero:{backgroundColor:mobileDesign.white,borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,overflow:'hidden',padding:8,marginBottom:4},
