@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {SvgUri} from 'react-native-svg'
 /**
  * Native representation of the exact public event-detail sections on web.
@@ -15,6 +16,7 @@ import { SouvenirRequests } from './SouvenirRequests'
 function Section({ title, subtitle, count, children }: {
   title: string; subtitle?: string; count?: number; children: ReactNode
 }) {
+  const styles=useAdaptiveStyles(baseStyles)
   return <View style={styles.section}>
     <View style={styles.headingRow}>
       <Text style={styles.heading}>{title}</Text>
@@ -26,6 +28,7 @@ function Section({ title, subtitle, count, children }: {
 }
 
 function CoverThumb({ url, title }: { url?: string | null; title: string }) {
+  const styles=useAdaptiveStyles(baseStyles)
   const source = url ? absoluteUrl(url) : null
   if(source&&url&&/^\/images\/qa-speakers\/speaker-[1-4]\.svg$/.test(url))return <View style={styles.thumb}><SvgUri uri={source} width="100%" height="100%" /></View>
   return source ? <Image source={{uri:source}} style={styles.thumb} accessibilityLabel={`${title} photo`} /> :
@@ -36,6 +39,7 @@ export function EventProgrammeSections({ event, onOpenProgramme }: {
   event: EventDetail
   onOpenProgramme: (path: string) => void
 }) {
+  const styles=useAdaptiveStyles(baseStyles)
   const [expanded,setExpanded]=useState<string|null>(null)
   const lineup = event.contributors ?? []
   const agenda = sortedAgenda(event.agenda ?? [])
@@ -74,7 +78,7 @@ export function EventProgrammeSections({ event, onOpenProgramme }: {
         {person.topic ? <Text style={styles.topic}>Topic / appearance: {person.topic}</Text> : null}
         {person.startsAt ? <Text style={styles.secondary}>Scheduled: {eventTimeLabel(person.startsAt,event.timezone)}</Text> : null}
         {person.professionalTitle||person.affiliation?<Text style={styles.topic}>{[person.professionalTitle,person.affiliation].filter(Boolean).join(' · ')}</Text>:null}
-        <Pressable accessibilityRole="button" accessibilityState={{expanded:expanded===person.id}} onPress={()=>setExpanded(expanded===person.id?null:person.id)} style={{borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,minHeight:44}}><Text style={styles.role}>{expanded===person.id?'Hide details':'View details'}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{expanded:expanded===person.id}} onPress={()=>setExpanded(expanded===person.id?null:person.id)} style={styles.profileDetails}><Text style={styles.role}>{expanded===person.id?'Hide details':'View details'}</Text></Pressable>
         {expanded===person.id&&<View style={{gap:8}}><Text style={styles.body}>{person.bio||'Biography not yet provided.'}</Text>{([['Website',person.websiteUrl],['Portfolio',person.portfolioUrl],['LinkedIn',person.linkedinUrl],['Facebook',person.facebookUrl],['Instagram',person.instagramUrl],['YouTube',person.youtubeUrl],['Email',person.contactEmail?'mailto:'+person.contactEmail:null],['Phone',person.contactPhone?'tel:'+person.contactPhone.replace(/[^+0-9]/g,''):null]] as const).filter(([label,url])=>url&&(label==='Email'||label==='Phone'||url.startsWith('https://'))).map(([label,url])=><Pressable key={label} accessibilityRole="link" onPress={()=>void Linking.openURL(url!).catch(()=>Alert.alert('Unable to open link','Check your device or try again.'))}><Text style={styles.role}>{label}{label==='Email'?' · '+person.contactEmail:label==='Phone'?' · '+person.contactPhone:''}</Text></Pressable>)}</View>}
       </View>)}
     </Section> : null}
@@ -136,7 +140,7 @@ export function EventProgrammeSections({ event, onOpenProgramme }: {
   </View>
 }
 
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
   section:{marginTop:20,padding:14,backgroundColor:theme.colors.card,borderWidth:1,borderColor:theme.colors.border,borderRadius:20},
   headingRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},
   heading:{flex:1,fontSize:18,fontWeight:'700',lineHeight:24,color:theme.colors.text},
@@ -144,6 +148,7 @@ const styles=StyleSheet.create({
   subtitle:{fontSize:14,lineHeight:21,color:theme.colors.textMuted,marginTop:7},
   sectionContent:{marginTop:14,gap:12},
   profile:{padding:13,borderWidth:1,borderColor:theme.colors.border,borderRadius:14,backgroundColor:'#fff',gap:9},
+  profileDetails:{borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,minHeight:44},
   profileHeader:{flexDirection:'row',alignItems:'center',gap:12},
   thumb:{width:59,height:59,borderRadius:12,backgroundColor:theme.web.tealSoft},
   thumbPlaceholder:{alignItems:'center',justifyContent:'center'},

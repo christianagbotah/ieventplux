@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,Pressable,StyleSheet,Text,TextInput,View} from 'react-native'
 import {api,ApiClientError,type EventDetail,type EventReminderState,type EventWaitlistState,type User} from '../api/client'
@@ -15,6 +16,7 @@ export function EventDemandCard({event,canManage}:{event:EventDetail;canManage:b
  return <DemandControls key={event.id+':'+user.id} event={event} user={user}/>
 }
 function DemandControls({event,user}:{event:EventDetail;user:User}){
+ const styles=useAdaptiveStyles(baseStyles)
  const open=eventDemandOpen(event.status,event.startsAt)
  const soldOut=allTicketsSoldOut(event.ticketTypes)
  const [state,setState]=useState<DemandState>({kind:'loading'})
@@ -92,7 +94,7 @@ function DemandControls({event,user}:{event:EventDetail;user:User}){
   </View>
  </View>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
  section:{marginTop:24},
  card:{borderRadius:16,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:'#fff',padding:14,gap:10},
  block:{gap:10},
