@@ -307,6 +307,14 @@ try{
  assert(preparedActivity.data.requests.some((r:Row)=>r.id===hId&&r.stockHold?.checkoutDraft?.status==='PREPARED'),'cross-store activity includes active reservation and checkout draft')
  const checkoutReplay=await prepareMarketplaceCheckout(hId,buyerUser.id,{expectedTotalMinor:70000})
  assert(checkoutReplay.replayed&&checkoutReplay.draft.id===prepared.draft.id,'checkout replay returns original draft')
+ await db.marketplaceVariant.update({where:{id:variantId},data:{priceMinor:35001}})
+ try{
+  assert(await prepareMarketplaceCheckout(hId,buyerUser.id,{expectedTotalMinor:70000}).then(()=>false,e=>e.status===409),'existing draft replay revalidates current catalogue price')
+ }finally{await db.marketplaceVariant.update({where:{id:variantId},data:{priceMinor:35000}})}
+ await db.marketplaceCheckoutDraft.update({where:{id:prepared.draft.id},data:{status:'RELEASED',closedAt:new Date()}})
+ try{
+  assert(await prepareMarketplaceCheckout(hId,buyerUser.id,{expectedTotalMinor:70000}).then(()=>false,e=>e.status===409),'closed draft cannot be replayed as active checkout')
+ }finally{await db.marketplaceCheckoutDraft.update({where:{id:prepared.draft.id},data:{status:'PREPARED',closedAt:null}})}
  assert(await db.platformPaymentIntent.count({where:{sourceId:prepared.draft.id}})===0,'review never creates a payment intent')
  plannedSource=prepared.draft.id
  assert(await recordMarketplacePaymentPlan(prepared.draft.id,buyerUser.id).then(()=>false,e=>e.status===503),'payment planning independently gated')
