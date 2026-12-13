@@ -2392,3 +2392,10 @@ model StreamProviderClaim {
   broadcast LiveBroadcast @relation(fields: [broadcastId], references: [id], onDelete: Restrict)
   @@index([accountId, state])
 }
+
+// Independent stop-loop observation. Not a guarantee of future provider shutdown.
+model StreamStopWorkerReceipt {
+  accountId String @id
+  observedAt DateTime
+  healthy Boolean
+}

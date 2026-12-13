@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto'
 import {inputClaimTag} from '../src/server/cloudflare-stream-input'
 import {startPrivateStreamCertification} from '../src/server/services/stream-private-start'
 import {runStreamStopTick} from '../src/server/services/stream-stop-worker'
+import {recordStopWorkerReceipt,freshStopWorkerReceipt} from '../src/server/services/stream-stop-worker-receipt'
 if(process.env.CI!=='true'||process.env.IEVENTPLUX_ISOLATED_DB_TEST!=='yes'||process.env.NODE_ENV==='production')throw Error('Isolated CI only.')
 const url=new URL(process.env.DATABASE_URL??'')
 if(!['localhost','127.0.0.1'].includes(url.hostname)||url.port!=='5432'||url.pathname!=='/ieventplux')throw Error('Unexpected test database.')
@@ -39,6 +40,18 @@ async function main(){
    process.env.IEVENTPLUX_STREAM_STOP_WORKER_ENABLED='no'
    await rejects(start,'no start without stop worker configured');check(reads===0&&writes===0,'disabled path has no provider calls')
    process.env.IEVENTPLUX_STREAM_STOP_WORKER_ENABLED='yes'
+   await db.streamStopWorkerReceipt.deleteMany({where:{accountId:c.accountId}})
+   await rejects(start,'missing worker receipt prevents start')
+   await recordStopWorkerReceipt(c.accountId,false)
+   await rejects(start,'unhealthy worker receipt prevents start')
+   await recordStopWorkerReceipt(c.accountId,true)
+   await db.streamStopWorkerReceipt.update({where:{accountId:c.accountId},data:{observedAt:new Date(Date.now()-61000)}})
+   await rejects(start,'stale worker receipt prevents start')
+   await db.streamStopWorkerReceipt.update({where:{accountId:c.accountId},data:{observedAt:new Date(Date.now()+10000)}})
+   await rejects(start,'future worker receipt prevents start')
+   check(writes===0&&reads===0,'invalid receipts cannot contact provider')
+   await recordStopWorkerReceipt(c.accountId,true)
+   check(freshStopWorkerReceipt(await db.streamStopWorkerReceipt.findUnique({where:{accountId:c.accountId}})),'fresh worker receipt accepted')
    await rejects(()=>startPrivateStreamCertification(b.id,'foreign-owner',3,c,fetcher),'foreign owner rejected')
    const result=await start()
    check(result.state===(ambiguous?'STOP_PENDING':'INPUT_ENABLED')&&writes===1,'one bounded provider enable')
@@ -54,6 +67,7 @@ async function main(){
   console.log('PRIVATE_STREAM_START_DB_PASS')
  }finally{
   for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}
+  await db.streamStopWorkerReceipt.deleteMany({where:{accountId:c.accountId}})
   await db.streamProviderClaim.deleteMany({where:{broadcastId:{in:ids}}})
   await db.event.delete({where:{id:event.id}})
  }
