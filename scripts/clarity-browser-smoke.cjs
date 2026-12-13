@@ -418,7 +418,9 @@ async function main(){
    await page.getByText('viewer@example.invalid',{exact:true}).waitFor()
    await page.getByRole('button',{name:'Select account',exact:true}).click()
    assert.equal(await page.getByRole('textbox',{name:'Invited viewer email'}).inputValue(),'viewer@example.invalid')
-   assert(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth<=2),'Invitation roster viewport overflow '+width)
+   const overflow=await page.evaluate(()=>({extra:document.documentElement.scrollWidth-innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>innerWidth+2}).slice(0,12).map(el=>({tag:el.tagName,classes:el.getAttribute('class'),right:Math.round(el.getBoundingClientRect().right)}))}))
+   if(overflow.extra>2)await page.screenshot({path:path.join(output,'organizer-invitation-overflow-'+width+'-'+theme+'.png'),fullPage:true,animations:'disabled'})
+   assert(overflow.extra<=2,'Invitation roster viewport overflow '+width+' '+JSON.stringify(overflow))
    if(width===390){
     await page.getByRole('button',{name:'Revoke access',exact:true}).click()
     const confirmDialog=page.getByRole('alertdialog',{name:'Revoke viewing access?'})
