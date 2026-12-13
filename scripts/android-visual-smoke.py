@@ -95,6 +95,11 @@ def scroll_until(label,w,h,up=False):
         time.sleep(.5)
     raise AssertionError("Unable to find scrollable content: "+label)
 
+def reference_card(title,w,h,up=False):
+    # Lead feed and category rails share event titles. Only lead cards have
+    # the ticket price in the accessibility label.
+    return scroll_until("View featured event "+title+", ",w,h,up=up)
+
 def launch():
     shell("am","force-stop",PACKAGE)
     # Explicit activity launch avoids monkey's extra launcher navigation.
@@ -135,7 +140,7 @@ def scenario(tag,width,height,font_scale):
     within(account,width,height)
     root=capture(tag+"-discover",width,height)
     assert find(root,"Search events") is not None
-    within(scroll_until("View featured event City Culture Weekend",width,height),width,height)
+    within(reference_card("City Culture Weekend",width,height),width,height)
     if tag=="390dp-normal":
         for label in ["For you","All events","Today"]:
             within(wait(label),width,height)
@@ -162,16 +167,19 @@ def scenario(tag,width,height,font_scale):
     shell("input","keyevent","4")
     wait("Search events")
     # Scroll to the actual feature card (not a rotating hero shortcut).
-    featured=scroll_until("View featured event City Culture Weekend",width,height)
+    # Return from login can preserve the previous scroll offset.
+    launch()
+    wait("Search events")
+    featured=reference_card("City Culture Weekend",width,height)
     within(wait("Search events"),width,height)
     if tag=="390dp-normal":
         a=bounds(featured)
-        second=scroll_until("View featured event International Creative Technology and Community Leadership Conference",width,height)
+        second=reference_card("International Creative Technology and Community Leadership Conference",width,height)
         b=bounds(second)
         if a[2]-a[0]<width*.80 or b[2]-b[0]<width*.80 or abs(a[0]-b[0])>4 or abs(a[2]-b[2])>4:
             raise AssertionError("Reference landscape cards must fill the same content width: "+str((a,b)))
         capture(tag+"-reference-feed",width,height)
-        featured=scroll_until("View featured event City Culture Weekend",width,height,up=True)
+        featured=reference_card("City Culture Weekend",width,height,up=True)
         print("ANDROID_REFERENCE_FEED_GEOMETRY_PASS",flush=True)
     tap(featured)
     wait("City Culture Weekend",contains=True)
@@ -202,7 +210,7 @@ def scenario(tag,width,height,font_scale):
     # camera; no meeting token, server media, recording or live upload.
     shell("pm","grant",PACKAGE,"android.permission.CAMERA")
     launch()
-    tap(scroll_until("View featured event City Culture Weekend",width,height))
+    tap(reference_card("City Culture Weekend",width,height))
     tap(scroll_until("Open this event's group meeting and device permissions",width,height))
     test_camera=scroll_until("Request native camera permission",width,height)
     tap(test_camera)
@@ -315,7 +323,7 @@ def dark_appearance_scenario():
     wait("Search events")
     assert_surface_color(bytes.fromhex("0b151b"),width,height)
     capture("390dp-dark-discover",width,height)
-    tap(scroll_until("View featured event City Culture Weekend",width,height))
+    tap(reference_card("City Culture Weekend",width,height))
     for label,frame in [("No polls are available yet.","polls"),("Visual QA Speaker","speaker"),("Visual QA Community Design Session","agenda")]:
         assert_dark_panel(label,width,height)
         capture("390dp-dark-event-"+frame,width,height)
