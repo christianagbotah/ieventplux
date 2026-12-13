@@ -14,7 +14,7 @@ test('basket endpoint does not create orders or reserve stock; validates server-
 test('web storefront uses server basket quote with explicit non-payment review',()=>{
  const page=contents('portal/views/MarketplaceStorefront.tsx')
  expect(page).toContain("+'/quote',{items:lines}")
- expect(page).toContain('Proceed to checkout')
+ expect(page).toContain('Review purchase request')
  expect(page).toContain('No inventory is held and no order or payment will be created')
  expect(page).toContain('result.checkoutEnabled!==false')
 })
@@ -64,7 +64,7 @@ test('cart review is visible and checkout submits only a server-reviewed non-pay
   expect(page).toContain('submitLock.current')
   expect(page).toContain('Estimated subtotal')
  }
- expect(web).toContain('Proceed to checkout')
+ expect(web).toContain('Review purchase request')
  expect(native).toContain('Review purchase request')
  expect(native).toContain('No payment has been collected')
  expect(native).toContain('View request details')
