@@ -258,7 +258,16 @@ def scenario(tag,width,height,font_scale):
     root=capture(tag+"-camera-preview",width,height)
     assert find(root,"Local preview ready",True) is not None, "Camera never reported ready or failed before capture"
     tap(scroll_until("Close local camera preview",width,height,up=True))
-    wait("Start local camera preview")
+    # Closing the preview collapses its height and may leave the toggle
+    # above the current scroll offset, especially at 320dp.
+    try:
+        within(scroll_until("Start local camera preview",width,height,up=True),width,height)
+        root=capture(tag+"-camera-closed",width,height)
+        assert find(root,"Local preview ready",True) is None, "Camera preview remained active after close"
+        assert find(root,"Close local camera preview") is None, "Camera close control remained after close"
+    except AssertionError:
+        capture(tag+"-camera-close-failure",width,height)
+        raise
 
     # Creator entry must remain visible in the bottom navigation and not hide
     # behind an external browser. All of these routes are anonymous/read-only.
