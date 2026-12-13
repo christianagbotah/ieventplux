@@ -379,6 +379,7 @@ jobs:
         run: |
           bash scripts/verify-stream-recording-migration.sh
           bun run scripts/stream-recording-binding-smoke.ts
+          bun run scripts/private-stream-start-smoke.ts
 
       - name: Ticket transfer ownership and admission concurrency
         env:

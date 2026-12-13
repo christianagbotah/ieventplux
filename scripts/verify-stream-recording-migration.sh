@@ -47,3 +47,19 @@ DO $$ BEGIN
 END $$;
 SQL
 echo STREAM_REPLAY_MIGRATION_PASS
+
+# Legacy rows remain unstarted. Reapplication preserves the shutdown deadline.
+for i in 1 2; do psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f ops/migrations/20261213_stream_start_deadline.sql; done
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" <<'SQL'
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM "StreamProviderClaim" WHERE "startRequestedAt" IS NOT NULL OR "startDeadlineAt" IS NOT NULL) THEN RAISE EXCEPTION 'Legacy start state changed'; END IF;
+END $$;
+UPDATE "StreamProviderClaim" SET "startRequestedAt"='2026-12-13 12:00:00',"startDeadlineAt"='2026-12-13 12:03:00' WHERE "broadcastId"='verified';
+SQL
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f ops/migrations/20261213_stream_start_deadline.sql
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" <<'SQL'
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM "StreamProviderClaim" WHERE "broadcastId"='verified' AND "startDeadlineAt"='2026-12-13 12:03:00' AND "replayReservedViewerMinutes"=4) THEN RAISE EXCEPTION 'Existing deadline or replay reservation lost'; END IF;
+END $$;
+SQL
+echo STREAM_START_DEADLINE_MIGRATION_PASS

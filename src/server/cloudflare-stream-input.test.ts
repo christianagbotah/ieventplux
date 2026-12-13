@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {inputClaimTag,provisionDisabledInput,observeBoundInput,disableBoundInput,readDisabledIngestCredentials} from './cloudflare-stream-input'
+import {inputClaimTag,provisionDisabledInput,observeBoundInput,disableBoundInput,readDisabledIngestCredentials,enableBoundPrivateInput} from './cloudflare-stream-input'
 const config={accountId:'a'.repeat(32),apiToken:'synthetic_mock_token_only',certificationEnabled:true}
 const claim={accountId:config.accountId,broadcastId:'fixture-broadcast',operationId:'fixture-operation'}
 const bound={...claim,inputId:'b'.repeat(32)}
@@ -57,4 +57,14 @@ test('provider status follows documented connection values; ambiguous states nev
  for(const status of ['connected','reconnected'])expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status}))))).toMatchObject({ok:true,evidence:{status:'CONNECTED'}})
  expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status:'client_disconnect'}))))).toMatchObject({ok:true,evidence:{status:'NOT_CONNECTED'}})
  for(const status of [null,'disconnected','reconnecting','new_configuration_accepted','ttl_exceeded','failed_to_connect','failed_to_reconnect',undefined])expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status}))))).toMatchObject({ok:true,evidence:{status:'UNKNOWN'}})
+})
+
+test('private enable independently checks identity and a fresh write fence before one PUT',async()=>{
+ let calls=0
+ const f=fake((url,init)=>{expect(url).toBe(base+'/'+bound.inputId);calls++;expect(init.method).toBe(calls===2?'PUT':'GET');if(calls===2)expect(JSON.parse(init.body as string)).toMatchObject({enabled:true,recording:{mode:'automatic',requireSignedURLs:true}});return envelope(input(calls>1))})
+ expect(await enableBoundPrivateInput(config,bound,async()=>true,f)).toMatchObject({ok:true,evidence:{enabled:true}})
+ expect(calls).toBe(3)
+ calls=0;expect((await enableBoundPrivateInput(config,bound,async()=>false,f)).ok).toBe(false);expect(calls).toBe(1)
+ calls=0;expect((await enableBoundPrivateInput(config,bound,async()=>true,fake(()=>{calls++;return envelope(input(false,{meta:{ieventpluxClaim:'other'}}))}))).ok).toBe(false);expect(calls).toBe(1)
+ calls=0;expect((await enableBoundPrivateInput(config,bound,async()=>true,fake(()=>++calls===1?envelope(input()):new Response('',{status:503})))).ok).toBe(false);expect(calls).toBe(2)
 })
