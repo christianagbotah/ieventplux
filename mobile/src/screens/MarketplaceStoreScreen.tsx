@@ -18,6 +18,7 @@ import {marketplaceBasketSelection,canAddBasketUnit} from '../lib/marketplace-ba
 import {useNativeBasket,useNativeCart,countNativeCart} from '../lib/shop-cart'
 import {ProductGallery} from '../components/ProductGallery'
 import {productSpecifications} from '../lib/product-detail'
+import {nativeCartScope} from '../lib/cart-state'
 import {purchaseRequestBody,purchaseRequestFingerprint} from '../lib/marketplace-requests'
 import {theme} from '../theme'
 import {useSession} from '../store/session'
@@ -32,7 +33,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   const [catalogueQuery,setCatalogueQuery]=useState(''),[catalogueCategory,setCatalogueCategory]=useState('')
   useEffect(()=>{setCatalogueQuery('');setCatalogueCategory('')},[slug])
   useEffect(()=>setFocusedProduct(route.params.productId),[slug,route.params.productId])
-  const {user}=useSession()
+  const {user,status:sessionStatus}=useSession()
   const [detail,setDetail]=useState<NativeStoreDetail|null>(null)
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
@@ -45,9 +46,9 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   const [manageBusy,setManageBusy]=useState(false),[manageError,setManageError]=useState(''),[manageNotice,setManageNotice]=useState('')
   const [prompt,setPrompt]=useState<ActionPrompt|null>(null)
   const stockKey=useRef(''),manageLock=useRef(false),scrollRef=useRef<ScrollView>(null)
-  const scope=user?'user:'+user.id:'guest'
+  const scope=nativeCartScope(sessionStatus,user?.id)
   const [basket,setBasket,cartReady]=useNativeBasket(scope,slug)
-  const {cart:allCarts}=useNativeCart(scope)
+  const {cart:allCarts,error:cartError,retry:retryCart}=useNativeCart(scope)
   const allCartCount=countNativeCart(allCarts)
   const otherCarts=Object.entries(allCarts).filter(([key])=>key!==slug)
   const [cartOpen,setCartOpen]=useState(!!route.params.cart)
@@ -167,6 +168,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
     {loading&&!detail?<ActivityIndicator size="large" color={theme.colors.primary} style={styles.loader}/>:null}
     {error?<View style={styles.errorBox}><Text style={styles.error} accessibilityRole="alert">{error}</Text>
       <Pressable accessibilityRole="button" onPress={()=>void load()} style={styles.retry}><Text style={styles.retryText}>Try again  ↗</Text></Pressable></View>:null}
+    {cartError?<View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{cartError}</Text><PremiumButton secondary label="Retry saved cart" onPress={()=>void retryCart()}/></View>:null}
     <StudioFeedback onDismiss={()=>{setManageError('');setQuoteError('');setManageNotice('')}} error={manageError||quoteError} notice={manageNotice} blocked={!!prompt||!!stockVariant||!!priceVariant}/>
     {detail&&store?<>
       <View style={[styles.hero,!detail.canManage&&styles.buyerHero]}>
@@ -204,12 +206,11 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
       <ScrollView contentContainerStyle={styles.content}><View style={styles.basketPanel}>
       {(selected.length>0||!!submitted)&&<View accessibilityRole="summary" accessibilityLabel={'Purchase request progress: '+(submitted?'Request sent':quote?'Review':'Cart')} style={styles.cartSteps}>{['Cart','Review','Request'].map((step,index)=><View key={step} style={[styles.cartStep,index===(submitted?2:quote?1:0)&&styles.cartStepActive]}><Text style={[styles.cartStepText,index===(submitted?2:quote?1:0)&&styles.cartStepActiveText]}>{index+1}. {step}</Text></View>)}</View>}
       {submitted?<View accessibilityLiveRegion="polite" style={styles.successPanel}><View style={styles.successIcon}><Text style={styles.successTick}>✓</Text></View><Text style={styles.basketTitle}>Purchase request sent</Text><LabelPill label="Awaiting seller confirmation" tone="mint"/><Text style={styles.basketInfo}>Your request is saved under My purchase requests. No payment has been collected.</Text><Text style={styles.basketKicker}>REFERENCE</Text><Text selectable style={styles.basketInfo}>{submitted}</Text><PremiumButton label="View request details" onPress={()=>{setCartOpen(false);navigation.navigate('PurchaseRequests',{id:submitted})}}/><PremiumButton secondary label="All purchase requests" onPress={()=>{setCartOpen(false);navigation.navigate('PurchaseRequests')}}/></View>:null}
-      {selected.length>0?<>
-      
       <Text style={styles.basketKicker}>YOUR CART</Text>
       <Text style={styles.basketTitle}>Review your cart</Text>
       <Text style={styles.basketInfo}>{allCartCount} items across all sellers · {cartCount} from this seller. No stock is held.</Text>
-      {otherCarts.length>0&&<View style={styles.specs}><Text accessibilityRole="header" style={styles.specTitle}>Other seller baskets</Text>{otherCarts.map(([key,lines])=><Pressable key={key} accessibilityRole="button" style={styles.reload} disabled={submitting} onPress={()=>{setCartOpen(false);navigation.push('MarketplaceStore',{slug:key,cart:true})}}><Text style={styles.reloadText}>{key} · {Object.values(lines).reduce((n,q)=>n+q,0)} items · View basket ›</Text></Pressable>)}</View>}
+      {otherCarts.length>0&&<View style={styles.specs}><Text accessibilityRole="header" style={styles.specTitle}>Other seller baskets</Text>{otherCarts.map(([key,lines])=><Pressable key={key} accessibilityRole="button" style={styles.reload} disabled={submitting} onPress={()=>{setCartOpen(false);navigation.navigate('MarketplaceStore',{slug:key,cart:true,productId:undefined})}}><Text style={styles.reloadText}>{key} · {Object.values(lines).reduce((n,q)=>n+q,0)} items · View basket ›</Text></Pressable>)}</View>}
+      {selected.length>0?<>
       <Text style={styles.basketInfo}>Up to 15 options and 50 units per review.</Text>
       {selected.length>0?<Pressable accessibilityRole="button" disabled={checkoutLocked} style={[styles.reload,checkoutLocked&&styles.quoteDisabled]} onPress={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}><Text style={styles.reloadText}>Clear this seller's basket</Text></Pressable>:null}
       {selected.map(line=>{
