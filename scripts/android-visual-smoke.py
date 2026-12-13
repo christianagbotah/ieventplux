@@ -176,8 +176,8 @@ def scenario(tag,width,height,font_scale):
         a=bounds(featured)
         second=reference_card("International Creative Technology and Community Leadership Conference",width,height)
         b=bounds(second)
-        if a[2]-a[0]<width*.80 or b[2]-b[0]<width*.80 or abs(a[0]-b[0])>4 or abs(a[2]-b[2])>4:
-            raise AssertionError("Reference landscape cards must fill the same content width: "+str((a,b)))
+        if a[2]-a[0]<width*.80 or b[2]-b[0]<width*.80 or abs(a[0]-b[0])>4 or abs(a[2]-b[2])>4 or abs((a[3]-a[1])-(b[3]-b[1]))>4:
+            raise AssertionError("Reference landscape cards must have equal widths and heights: "+str((a,b)))
         capture(tag+"-reference-feed",width,height)
         featured=reference_card("City Culture Weekend",width,height,up=True)
         print("ANDROID_REFERENCE_FEED_GEOMETRY_PASS",flush=True)
