@@ -26,3 +26,5 @@ test('successful request hides empty review form and links exact request details
  expect(detail).toContain('api.marketplace.decidePurchaseRequest(id,action,owner)')
  expect(detail).toContain('<ActionDialog')
 })
+
+test('reference catalogue uses square photography, live search categories and aligned prices',()=>{const s=read('MarketplaceStoreScreen');for(const token of ['catalogueQuery','catalogueCategory','Search products','resizeMode="contain"','aspectRatio:1','cataloguePrice(variants)','textSlot(2,20,fontScale)','textSlot(2,18,fontScale)'])expect(s).toContain(token)})

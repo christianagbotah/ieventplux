@@ -1,5 +1,5 @@
 import {textSlot} from '../lib/card-slots'
-import Svg,{Path,Circle} from 'react-native-svg'
+import Svg,{Path,Circle,Defs,LinearGradient,Stop,Rect} from 'react-native-svg'
 import {AppBrand} from '../components/AppBrand'
 import {ThemeToggle} from '../components/ThemeToggle'
 import {useAppearance} from '../ui/AppearanceProvider'
@@ -318,15 +318,7 @@ export default function DiscoverScreen({ navigation }: DiscoverScreenProps) {
       keyExtractor={(item) => item.id}
       ListHeaderComponent={
         <View>
-          {!filtered?<View style={styles.discoveryWelcome}>
-            <PremiumBackdrop mode="midnight"/>
-            <View style={styles.welcomeCopy}>
-              <Text style={styles.welcomeKicker}>DISCOVER · CONNECT · EXPERIENCE</Text>
-              <Text accessibilityRole="header" style={styles.welcomeTitle}>Find your next experience</Text>
-              <Text style={styles.welcomeSubtitle}>Events, people and opportunities — all in one place.</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Explore all events" onPress={()=>browse()} style={({pressed})=>[styles.welcomeAction,pressed&&styles.cardPressed]}><Text style={styles.welcomeActionText}>Explore events  ›</Text></Pressable>
-          </View>:null}
+          {!filtered&&slides.length>0?<View style={styles.referenceFeed}><SectionHeading title="Discover events" action="See all" onAction={()=>browse()}/>{slides.slice(0,3).map((event,index)=><EventRow key={event.id} event={event} featured artworkTone={index} onPress={()=>navigation.navigate('EventDetail',{eventId:event.id})}/>)}</View>:null}
           {!filtered&&slideCount>0?<View style={styles.heroBlock}>
             <View style={styles.heroMedia}>
              {playingVideo&&videoClip?<><VerifiedReelMedia clip={videoClip} active={focused&&appActive&&heroVisible&&heroPlaying&&!reducedMotion}/><Pressable style={styles.heroCaption} accessibilityRole="button" onPress={()=>navigation.navigate('EventDetail',{eventId:videoClip.event.id})}><Text style={styles.heroTag}>CREATOR VIDEO</Text><Text numberOfLines={2} style={styles.heroOverlayTitle}>{videoClip.event.title}</Text><Text style={styles.heroCta}>Explore event ›</Text></Pressable></>:featured?<Pressable style={StyleSheet.absoluteFillObject} accessibilityRole="button" accessibilityLabel={'Open featured event: '+featured.title} onPress={()=>navigation.navigate('EventDetail',{eventId:featured.id})}><DiscoveryArtwork uri={featured.coverImageUrl} title={featured.title} style={StyleSheet.absoluteFillObject}/><View style={styles.heroCaption}><Text style={styles.heroTag}>FEATURED EVENT · {formatDate(featured.startsAt)}</Text><Text numberOfLines={2} style={styles.heroOverlayTitle}>{featured.title}</Text><Text style={styles.heroCta}>View event & tickets ›</Text></View></Pressable>:null}
@@ -465,34 +457,31 @@ function LiveNowCard({ event, onPress }: { event: DiscoveryHome['liveNow'][numbe
   )
 }
 
-function EventRow({ event, onPress,featured=false }: { event: DiscoveryEventCard; onPress: () => void;featured?:boolean }) {
- const styles=useAdaptiveStyles(baseStyles)
-  const priceLabel = discoveryPriceLabel(event.ticketTypes??[],formatMinor)
-  return <Pressable style={({pressed}) => [styles.card,pressed && styles.cardPressed]}
-    onPress={onPress} accessibilityRole="button" accessibilityLabel={(featured?'View featured event ':'Open event ') + event.title}>
-    <View style={styles.eventPosterWrap}>
-      <DiscoveryArtwork uri={event.coverImageUrl} title={event.title} style={styles.poster}/>
-
-
-    </View>
-    <View style={styles.cardBody}>
-      <Text style={styles.eventDate}>{formatDate(event.startsAt)} · {discoveryLocation(event)}</Text>
-      <View style={styles.eventTextRow}>
-        <View style={{flex:1}}>
-          <Text style={styles.title} numberOfLines={2}>{event.title}</Text>
-          <Text style={styles.meta} numberOfLines={1}>{event.org.name}</Text>
-        </View>
-        <View style={styles.arrowBox}><Text style={styles.arrowText}>↗</Text></View>
-      </View>
-      <View style={styles.cardFooter}>
-        <LabelPill label={event.mode === 'VIRTUAL' || event.mode === 'ONLINE' ? 'Online event' : event.mode === 'HYBRID' ? 'Hybrid experience' : 'In person'} />
-        <Text style={styles.price}>{priceLabel}</Text>
-      </View>
-    </View>
-  </Pressable>
+// Image-led landscape cards inspired by the owner's reference. All captions,
+// locations, prices and destinations are sourced from the actual event.
+function EventRow({event,onPress,featured=false,artworkTone=0}:{event:DiscoveryEventCard;onPress:()=>void;featured?:boolean;artworkTone?:number}){
+ const styles=useAdaptiveStyles(baseStyles),{fontScale}=useWindowDimensions()
+ const priceLabel=discoveryPriceLabel(event.ticketTypes??[],formatMinor)
+ const tone=['#0a685f','#18536e','#a13f58'][artworkTone%3]!
+ return <Pressable style={({pressed})=>[styles.referenceEvent,{minHeight:Math.max(154,Math.ceil(112*fontScale)+44)},pressed&&styles.cardPressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={(featured?'View featured event ':'Open event ')+event.title+', '+priceLabel}>
+  <DiscoveryArtwork uri={event.coverImageUrl} title={event.title} style={StyleSheet.absoluteFillObject}/>
+  <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+   <Svg width="100%" height="100%" viewBox="0 0 400 200" preserveAspectRatio="none">
+    <Defs><LinearGradient id="event-shade" x1="0%" y1="100%" x2="100%" y2="0%"><Stop offset="0" stopColor="#07151d" stopOpacity="1"/><Stop offset=".56" stopColor="#07151d" stopOpacity=".78"/><Stop offset="1" stopColor={tone} stopOpacity=".19"/></LinearGradient></Defs>
+    <Rect width="400" height="200" fill="url(#event-shade)"/>
+   </Svg>
+  </View>
+  <View style={styles.referenceEventContent}>
+   <Text style={styles.referenceMode} numberOfLines={1}>{event.mode==='VIRTUAL'||event.mode==='ONLINE'?'ONLINE EVENT':event.mode==='HYBRID'?'HYBRID EVENT':'IN PERSON'}</Text>
+   <Text style={styles.referenceEventTitle} numberOfLines={2} ellipsizeMode="tail">{event.title}</Text>
+   <Text style={styles.referenceEventMeta} numberOfLines={1}>{formatDate(event.startsAt)} · {discoveryLocation(event)}</Text>
+   <View style={styles.referenceEventBottom}><View style={styles.referenceEventIdentity}><Text style={styles.referenceOrganizer} numberOfLines={1}>{event.org.name}</Text><Text style={styles.referencePrice} numberOfLines={1}>{priceLabel}</Text></View><View style={styles.referenceJoin}><Text style={styles.referenceJoinText}>View event ›</Text></View></View>
+  </View>
+ </Pressable>
 }
 
 const baseStyles=StyleSheet.create({
+  referenceFeed:{marginBottom:12},referenceEvent:{position:'relative',borderRadius:16,overflow:'hidden',backgroundColor:'#102b34',marginBottom:8,justifyContent:'flex-end'},referenceEventContent:{padding:12,gap:4},referenceMode:{color:'#b7f5e9',fontSize:10,fontWeight:'800',letterSpacing:.7},referenceEventTitle:{color:'#fff',fontSize:19,lineHeight:24,fontWeight:'800'},referenceEventMeta:{color:'#e6f3f2',fontSize:12,lineHeight:17},referenceEventBottom:{flexDirection:'row',alignItems:'center',gap:8,marginTop:2},referenceEventIdentity:{flex:1,minWidth:0},referenceOrganizer:{color:'#e6f3f2',fontSize:12,lineHeight:16},referencePrice:{color:'#c6f6dd',fontSize:12,lineHeight:17,fontWeight:'700'},referenceJoin:{backgroundColor:'#e1f7ef',borderRadius:22,paddingHorizontal:12,minHeight:44,alignItems:'center',justifyContent:'center'},referenceJoinText:{color:'#073e3b',fontSize:12,fontWeight:'800'},
   searchBar:{flexDirection:'row',alignItems:'center',gap:7,marginBottom:5},
   stickyControls:{backgroundColor:theme.colors.bg,paddingHorizontal:12,paddingTop:6,paddingBottom:4,borderBottomWidth:1,borderColor:theme.colors.border,zIndex:2},
   discoveryWelcome:{position:'relative',overflow:'hidden',borderRadius:20,backgroundColor:mobileDesign.forestDeep,padding:14,marginBottom:12,gap:10},

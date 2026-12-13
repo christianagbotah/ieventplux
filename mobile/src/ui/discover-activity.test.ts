@@ -21,3 +21,5 @@ test('category and upcoming previews reuse approved landscape row for one or two
  const s=read('screens/DiscoverScreen.tsx')
  for(const v of ['eventSectionLayout(events.length)',"layout==='landscape'",'<EventRow key={event.id}', '<EventPreviewSection events={state.home.upcoming.filter'])expect(s).toContain(v)
 })
+
+test('owner reference uses real artwork-led event cards before secondary discovery content',()=>{const s=read('screens/DiscoverScreen.tsx');expect(s.indexOf('slides.slice(0,3)')).toBeLessThan(s.indexOf('<DiscoverActivity navigation='));for(const token of ['styles.referenceEvent','LinearGradient','styles.referenceEventTitle','styles.referenceJoin','discoveryPriceLabel(event.ticketTypes??[],formatMinor)','event.org.name'])expect(s).toContain(token)})
