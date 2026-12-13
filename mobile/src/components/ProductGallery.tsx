@@ -10,7 +10,7 @@ import {DiscoveryArtwork} from './DiscoveryArtwork'
 import {clampProductZoom,nextProductPhoto,productPhotos} from '../lib/product-detail'
 type Point={x:number;y:number}
 export function ProductGallery({images,name}:{images:unknown;name:string}){
- const s=useAdaptiveStyles(base),{width,height}=useWindowDimensions()
+ const s=useAdaptiveStyles(base),{height}=useWindowDimensions()
  const photos=productPhotos(images),photoKey=JSON.stringify(photos)
  const [index,setIndex]=useState(0),[open,setOpen]=useState(false),[zoom,setZoom]=useState(1),[offset,setOffset]=useState<Point>({x:0,y:0})
  const frame=useRef({width:1,height:1}),live=useRef({zoom:1,offset:{x:0,y:0}}),gesture=useRef({distance:0,zoom:1,offset:{x:0,y:0},pinched:false})
