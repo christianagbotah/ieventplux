@@ -381,6 +381,13 @@ async function main(){
   // Organizer roster UX on a synthetic network boundary; the real HTTP/DB
   // authorization and entitlement mutation are independently covered by
   // broadcast-studio-smoke.ts.
+  // Use an already accepted seeded organizer, not the organization just
+  // created through the request context (whose membership may not have been
+  // refreshed in the SPA).
+  const organizerMemberships=await page.request.get(base+'/api/v1/orgs')
+  assert(organizerMemberships.ok(),'Seeded organizer memberships available')
+  const studioMembership=(await organizerMemberships.json()).items.find(m=>m.orgSlug==='lightworld-chapel'&&['OWNER','ADMIN','EVENT_MANAGER'].includes(m.role))
+  assert(studioMembership,'Seeded studio organizer membership required')
   const rosterBroadcast='qa-invitation-broadcast'
   let rosterState='ACTIVE',rosterOwner='',rosterMutation=null
   await page.route(url=>url.pathname==='/api/v1/broadcasts'&&url.searchParams.get('mine')==='1',route=>route.fulfill({json:{items:[{id:rosterBroadcast,title:'Private viewing QA',status:'SCHEDULED',accessPolicy:'INVITED',providerBound:false,stopState:null,canRequestStop:false,event:{title:'Synthetic QA event'}}],page:1,pageSize:20,hasMore:false}}))
@@ -400,7 +407,8 @@ async function main(){
   })
   for(const [width,theme] of [[320,'light'],[390,'dark'],[1440,'dark']]){
    await page.setViewportSize({width,height:844})
-   await page.goto(base+'/#/organizer?tab=studio&orgId='+encodeURIComponent(org.id),{waitUntil:'domcontentloaded'})
+   await page.goto(base+'/#/organizer?tab=studio&orgId='+encodeURIComponent(studioMembership.orgId),{waitUntil:'domcontentloaded'})
+   await page.reload({waitUntil:'domcontentloaded'})
    await page.getByRole('heading',{name:'Streaming Studio',exact:true}).waitFor({state:'visible',timeout:45000})
    const isDark=await page.evaluate(()=>document.documentElement.classList.contains('dark'))
    if(isDark!==(theme==='dark'))await page.getByRole('button',{name:theme==='dark'?'Switch to dark theme':'Switch to light theme'}).click()
