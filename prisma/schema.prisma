@@ -2383,6 +2383,7 @@ model StreamProviderClaim {
   recordingId String? @unique // independently verified private recording, not public playback authority
   recordingDurationSeconds Float?
   recordingVerifiedAt DateTime?
+  replayReservedViewerMinutes Int @default(0) // cumulative token-window reservation; not provider billing evidence
   stopRequestedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -3,6 +3,7 @@ import {db} from '../src/lib/db'
 import {randomUUID} from 'node:crypto'
 import {inputClaimTag} from '../src/server/cloudflare-stream-input'
 import {bindVerifiedStreamRecording} from '../src/server/services/stream-recording'
+import {issuePrivateReplayGrant} from '../src/server/services/stream-replay-grant'
 if(process.env.CI!=='true'||process.env.IEVENTPLUX_ISOLATED_DB_TEST!=='yes'||process.env.NODE_ENV==='production')throw Error('Isolated CI only.')
 const url=new URL(process.env.DATABASE_URL??'')
 if(!['localhost','127.0.0.1'].includes(url.hostname)||url.port!=='5432'||url.pathname!=='/ieventplux')throw Error('Unexpected test database.')
@@ -12,7 +13,7 @@ async function rejects(fn:()=>Promise<unknown>,label:string){let failed=false;tr
 async function main(){
  const org=await db.organization.findUniqueOrThrow({where:{slug:'lightworld-chapel'},select:{id:true,ownerId:true}})
  const event=await db.event.create({data:{orgId:org.id,title:'Recording certification fixture',slug:'recording-ci-'+randomUUID(),description:'Disposable recording evidence test.',categorySlug:'community',visibility:'PUBLIC',status:'PUBLISHED',startsAt:new Date(Date.now()+3600000),endsAt:new Date(Date.now()+7200000)}})
- const flags={CF_STREAM_ACCOUNT_ID:accountId,IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_RECORDING_BIND_ENABLED:'yes'}
+ const flags={CF_STREAM_ACCOUNT_ID:accountId,IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_RECORDING_BIND_ENABLED:'yes',IEVENTPLUX_STREAM_REPLAY_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_REPLAY_MAX_VIEWER_MINUTES:'4'}
  const previous=Object.fromEntries(Object.keys(flags).map(k=>[k,process.env[k]]))
  let broadcastId=''
  try{
@@ -46,6 +47,31 @@ async function main(){
   check(unchanged.recordingStatus==='PROCESSING'&&unchanged.recordingUrl===null,'no public playback activation')
   calls=0;await rejects(run,'existing recording cannot be overwritten');check(calls===0,'no repeat provider read')
   console.log('STREAM_RECORDING_BINDING_DB_PASS')
+  const viewer=await db.user.findFirstOrThrow({where:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}},select:{id:true}})
+  await db.liveBroadcast.update({where:{id:b.id},data:{accessPolicy:'FREE'}})
+  let minted=0,uncertain=false
+  const replayFetcher=(async(url:string,init:RequestInit)=>{
+   if(url.endsWith('/stream/'+recordingId+'/token')){
+    minted++;check(init.method==='POST','exact recording token request')
+    if(uncertain)return new Response('',{status:503})
+    const exp=JSON.parse(init.body as string).exp
+    return Response.json({success:true,errors:[],result:{token:'e30.'+Buffer.from(JSON.stringify({sub:recordingId,exp})).toString('base64url')+'.fixture'}})
+   }
+   return fetcher(url,init)
+  }) as unknown as typeof fetch
+  const grant=()=>issuePrivateReplayGrant(b.id,viewer.id,c,replayFetcher)
+  process.env.IEVENTPLUX_STREAM_REPLAY_CERTIFICATION_ENABLED='no'
+  await rejects(grant,'disabled replay refused');check(minted===0,'no disabled mint')
+  process.env.IEVENTPLUX_STREAM_REPLAY_CERTIFICATION_ENABLED='yes'
+  await db.liveBroadcast.update({where:{id:b.id},data:{accessPolicy:'PAID'}})
+  await rejects(grant,'paid replay not certified');check(minted===0,'no paid mint')
+  await db.liveBroadcast.update({where:{id:b.id},data:{accessPolicy:'FREE'}})
+  check((await grant()).delivery==='PROVIDER_CERTIFICATION'&&minted===1,'verified private replay token issued')
+  uncertain=true;await rejects(grant,'uncertain provider result denied')
+  check((await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:b.id}})).replayReservedViewerMinutes===4,'uncertain token retains reservation')
+  await rejects(grant,'replay budget exhausted');check(minted===2,'exhausted budget prevents further mint')
+  check((await db.liveBroadcast.findUniqueOrThrow({where:{id:b.id}})).recordingStatus==='PROCESSING','private test grant does not publish replay')
+  console.log('STREAM_REPLAY_GRANT_DB_PASS')
  }finally{
   for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}
   if(broadcastId)await db.streamProviderClaim.deleteMany({where:{broadcastId}})

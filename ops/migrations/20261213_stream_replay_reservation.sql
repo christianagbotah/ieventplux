@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE "StreamProviderClaim" ADD COLUMN IF NOT EXISTS "replayReservedViewerMinutes" INTEGER NOT NULL DEFAULT 0;
+COMMIT;

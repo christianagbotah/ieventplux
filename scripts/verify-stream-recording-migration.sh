@@ -31,3 +31,19 @@ DO $$ BEGIN
 END $$;
 SQL
 echo STREAM_RECORDING_MIGRATION_PASS
+
+# Rehearse the separate replay counter against legacy and bound recordings.
+for i in 1 2; do psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f ops/migrations/20261213_stream_replay_reservation.sql; done
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" <<'SQL'
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM "StreamProviderClaim" WHERE "replayReservedViewerMinutes"<>0) THEN RAISE EXCEPTION 'Unexpected initial replay reservation'; END IF;
+END $$;
+UPDATE "StreamProviderClaim" SET "replayReservedViewerMinutes"=4 WHERE "broadcastId"='verified';
+SQL
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f ops/migrations/20261213_stream_replay_reservation.sql
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" <<'SQL'
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM "StreamProviderClaim" WHERE "broadcastId"='verified' AND "replayReservedViewerMinutes"=4 AND "recordingId"='recording' AND "reservedMinutes"=10) THEN RAISE EXCEPTION 'Replay migration lost reservation or recording evidence'; END IF;
+END $$;
+SQL
+echo STREAM_REPLAY_MIGRATION_PASS
