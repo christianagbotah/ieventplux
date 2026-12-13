@@ -1087,6 +1087,8 @@ export const api = {
   broadcasts: {
     /** Detail + viewer access verdict + replay surface + delivery mode. */
     detail: (id: string) => request<BroadcastDetailResponse>('GET', `/broadcasts/${encodeURIComponent(id)}/detail`),
+    replayCertificationStatus:(id:string,owner:string)=>request<{available:boolean}>('GET','/broadcasts/'+encodeURIComponent(id)+'/replay-certification?expectedUserId='+encodeURIComponent(owner)),
+    replayCertificationGrant:(id:string,owner:string)=>request<unknown>('POST','/broadcasts/'+encodeURIComponent(id)+'/replay-certification',{expectedUserId:owner}),
     /** Entitlement check → short-lived playback token (10 min; live or replay). */
     play: (id: string) => request<PlaybackIssueResponse>('POST', `/broadcasts/${encodeURIComponent(id)}/play`, {}),
     /** Keep the playback session alive (server revokes stale sessions). */
