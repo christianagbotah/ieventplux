@@ -1,3 +1,4 @@
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {AppState,Pressable,StyleSheet,Text,View} from 'react-native'
 import {useIsFocused} from '@react-navigation/native'
@@ -9,6 +10,7 @@ import {mobileDesign} from '../ui/PremiumUI'
 import {type CheckoutReview,checkoutMethodLabel,stockHoldLabel,inventoryHoldFingerprint,canPrepareCheckout,purchaseRequestBody,purchaseRequestFingerprint,requestStatusLabel,availableRequestDecisions,decisionLabel,type PurchaseRequestRow,type RequestDecision,type ReviewedBasket,type PurchaseRequestHistory} from '../lib/marketplace-requests'
 
 export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInventoryChanged}:{userId:string;slug:string;seller:boolean;quote:ReviewedBasket|null;onSubmitted:(submitted:ReviewedBasket)=>void;onInventoryChanged:()=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
  const [review,setReview]=useState<{id:string;data:CheckoutReview;at:number}|null>(null)
  const [history,setHistory]=useState<PurchaseRequestHistory|null>(null)
  const [loading,setLoading]=useState(false)
@@ -108,7 +110,7 @@ export function MarketplaceRequests({userId,slug,seller,quote,onSubmitted,onInve
   <ActionDialog prompt={holdPrompt??(decision?{title:decisionLabel(decision.status)+'?',description:'This changes request status only. No order confirmation, stock reservation or payment is created.',confirmLabel:decisionLabel(decision.status),onConfirm:()=>void decide()}:pending?{title:'Submit purchase request?',description:'Send this reviewed merchandise selection to the seller. No payment, stock reservation or confirmed order is created.',confirmLabel:'Submit request',onConfirm:()=>void submit()}:null)} busy={submitting} onDismiss={()=>{setPending(null);setDecision(null);setHoldPrompt(null)}}/>
  </View>
 }
-const styles=StyleSheet.create({
+const baseStyles=StyleSheet.create({
  panel:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:23,padding:19,gap:12},
  eyebrow:{fontSize:10,fontWeight:'900',letterSpacing:1.1,color:mobileDesign.emerald},title:{fontSize:19,fontWeight:'900',color:mobileDesign.ink},
  muted:{fontSize:12,lineHeight:19,color:mobileDesign.inkMuted},error:{color:'#b34843',fontSize:12,lineHeight:19},

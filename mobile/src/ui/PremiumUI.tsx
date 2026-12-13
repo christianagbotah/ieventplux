@@ -78,8 +78,10 @@ export function PremiumButton({label,onPress,secondary=false,disabled=false,wide
 }
 
 export function LabelPill({label,tone='mint'}:{label:string;tone?:'mint'|'cream'|'light'|'red'}){
-  return <View style={[styles.label,{backgroundColor:tone==='cream'?'#fff4da':tone==='light'?'#eef1f7':tone==='red'?'#ffedeb':mobileDesign.mintSoft}]}>
-    <Text style={[styles.labelText,{color:tone==='red'?'#af3e39':tone==='cream'?'#8d5f14':tone==='light'?mobileDesign.inkMuted:mobileDesign.emerald}]}>{label}</Text>
+  const themed=useAdaptiveStyles(styles)
+  const tones={mint:[themed.labelMint,themed.labelMintText],cream:[themed.labelCream,themed.labelCreamText],light:[themed.labelLight,themed.labelLightText],red:[themed.labelRed,themed.labelRedText]} as const
+  return <View style={[themed.label,tones[tone][0]]}>
+    <Text style={[themed.labelText,tones[tone][1]]}>{label}</Text>
   </View>
 }
 
@@ -124,5 +126,9 @@ const styles=StyleSheet.create({
   buttonFull:{alignSelf:'stretch'},buttonText:{color:'#fff',fontSize:theme.typography.action,fontWeight:'700',textAlign:'center'},buttonAltText:{color:mobileDesign.emerald},
   label:{paddingHorizontal:7,paddingVertical:3,borderRadius:999,alignSelf:'flex-start'},
   labelText:{fontSize:theme.typography.caption,fontWeight:'700',letterSpacing:.25},
+  labelMint:{backgroundColor:mobileDesign.mintSoft},labelMintText:{color:mobileDesign.emerald},
+  labelCream:{backgroundColor:'#fff4da'},labelCreamText:{color:'#8d5f14'},
+  labelLight:{backgroundColor:'#eef1f7'},labelLightText:{color:mobileDesign.inkMuted},
+  labelRed:{backgroundColor:'#ffedeb'},labelRedText:{color:'#af3e39'},
   glyphBox:{backgroundColor:mobileDesign.mintSoft,alignItems:'center',justifyContent:'center',borderWidth:0},
 })
