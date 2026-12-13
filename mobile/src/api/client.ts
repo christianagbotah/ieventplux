@@ -211,6 +211,7 @@ export interface NativeMarketplaceVariant {
   active: boolean
 }
 export interface NativeMarketplaceProduct {
+  detailsRevision?:string
   productKind: string
   status: string
   id: string
@@ -974,6 +975,7 @@ export const api = {
     createStore:(body:unknown)=>request<{store:{id:string;slug:string;name:string;status:string}}>('POST','/marketplace/stores',body),
     updateStore:(slug:string,body:unknown)=>request<{store:{id:string;slug:string;status:string}}>('PATCH','/marketplace/stores/'+encodeURIComponent(slug),body),
     createProduct:(slug:string,body:unknown)=>request<{product:{id:string;slug:string;name:string;status:string}}>('POST','/marketplace/stores/'+encodeURIComponent(slug)+'/products',body),
+    updateProductDetails:(id:string,body:unknown)=>request<{product:{id:string;updated:boolean}}>('PATCH','/marketplace/products/'+encodeURIComponent(id)+'/details',body),
     publishProduct:(id:string,status:'ACTIVE'|'DRAFT'|'ARCHIVED')=>request<unknown>('PATCH','/marketplace/products/'+encodeURIComponent(id),{status}),
     adjustStock:(id:string,body:{delta:number;reason:string;requestKey:string})=>request<unknown>('POST','/marketplace/variants/'+encodeURIComponent(id)+'/stock',body),
     stores: (q = '') => request<{ stores: NativeMarketplaceStore[]; checkoutEnabled: false }>(
