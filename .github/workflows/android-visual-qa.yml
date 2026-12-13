@@ -9,6 +9,11 @@ on:
       - '.github/workflows/android-visual-qa.yml'
       - 'scripts/android-visual-fixture.py'
       - 'scripts/android-visual-smoke.py'
+      - 'scripts/android-studio-visual-*.py'
+      - 'mobile/src/screens/OrganizerStudioScreen.tsx'
+      - 'mobile/src/components/CreatorStudioSummary.tsx'
+      - 'mobile/src/components/StudioCameraPreview.tsx'
+      - 'mobile/src/lib/creator-dashboard.ts'
       - 'mobile/src/screens/DiscoverScreen.tsx'
       - 'mobile/src/screens/MarketplaceStoreScreen.tsx'
       - 'mobile/src/screens/MeetingAccessScreen.tsx'
@@ -158,6 +163,26 @@ jobs:
             done
           done
           for frame in 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop 390dp-dark-event-polls 390dp-dark-event-speaker 390dp-dark-event-agenda 390dp-normal-reference-feed 390dp-normal-catalogue 390dp-normal-catalogue-filter; do test -s "android-visual-qa/$frame.png"; test -s "android-visual-qa/$frame.xml"; done
+
+          kill "$fixture_pid"
+          wait "$fixture_pid" || true
+          for studio_role in OWNER EVENT_MANAGER; do
+            python3 scripts/android-studio-visual-fixture.py "$studio_role" > "android-visual-qa/studio-$studio_role.log" 2>&1 &
+            fixture_pid=$!
+            for i in $(seq 1 20); do
+              if curl -fsS http://127.0.0.1:3137/api/v1/health | grep -F "$studio_role"; then break; fi
+              sleep 1
+            done
+            curl -fsS http://127.0.0.1:3137/api/v1/health | grep -F "$studio_role"
+            python3 scripts/android-studio-visual-smoke.py "$studio_role"
+            grep -F 'GET /api/v1/orgs/studio-visual-org/overview?expectedUserId=' "android-visual-qa/studio-$studio_role.log"
+            kill "$fixture_pid"
+            wait "$fixture_pid" || true
+          done
+          for frame in studio-owner studio-event-manager studio-local-camera; do
+            test -s "android-visual-qa/390dp-$frame.png"
+            test -s "android-visual-qa/390dp-$frame.xml"
+          done
 
       - name: Upload synthetic native screenshots and accessibility trees
         if: always()
