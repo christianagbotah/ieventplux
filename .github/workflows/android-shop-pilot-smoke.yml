@@ -1,0 +1,151 @@
+name: Android Shop on existing pilot
+on:
+  push:
+    branches: [qa/android-shop-pilot-smoke-20261213]
+    paths: [.github/workflows/android-shop-pilot-smoke.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  native-shop:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Verify and download the exact reviewed, unreleased Android APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=5e8d960e9f4fe486fc2d1f4d0eb81bd1b0ed6de5
+          run=49158040303
+          artifact=16694129212
+          digest=5d16f5985fec21afa102889bb853b00b833b432ba5fea670042e0297d59e01c3
+          api="repos/$GITHUB_REPOSITORY/actions"
+          test "$(gh api "$api/runs/$run" --jq '.head_sha+"|"+.conclusion')" = "$expected|success"
+          test "$(gh api "$api/artifacts/$artifact" --jq '.name+"|"+.digest+"|"+(.workflow_run.id|tostring)')" = "ieventplux-android-standalone-qa-apk|sha256:$digest|$run"
+          gh api "$api/artifacts/$artifact/zip" > "$RUNNER_TEMP/qa-apk.zip"
+          printf '%s  %s\n' "$digest" "$RUNNER_TEMP/qa-apk.zip" | sha256sum -c -
+          test "$(unzip -Z1 "$RUNNER_TEMP/qa-apk.zip")" = app-release.apk
+          unzip -p "$RUNNER_TEMP/qa-apk.zip" app-release.apk > "$RUNNER_TEMP/qa-app.apk"
+          test -s "$RUNNER_TEMP/qa-app.apk"
+          echo "Reviewed source: $expected, APK artifact: $artifact"
+
+      - name: Prepare a disposable Android 15 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/emulator" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          echo no | "$(dirname "$SDKMANAGER")/avdmanager" create avd --force -n shop-pilot-api35 -k 'system-images;android-35;google_apis;x86_64'
+
+      - name: Test Shop entry, products, search, no matches and storefront mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pilot-shop-proof
+          emulator -avd shop-pilot-api35 -accel on -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none > "$RUNNER_TEMP/emu.log" 2>&1 &
+          EMU=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$EMU" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          for n in $(seq 1 100); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell service check input | grep -q ': found'; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell wm size 1080x2340
+          adb shell wm density 440
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install --no-streaming "$RUNNER_TEMP/qa-app.apk"
+          python3 - <<'PY'
+          import pathlib,re,subprocess,time,xml.etree.ElementTree as ET
+
+          pkg='com.lightworld.ieventplux'
+          out=pathlib.Path('pilot-shop-proof')
+          def adb(*args):
+              return subprocess.check_output(['adb',*args],timeout=25)
+          def sh(*args):
+              return adb('shell',*args)
+          def tree():
+              sh('uiautomator','dump','/sdcard/shop-pilot.xml')
+              return ET.fromstring(adb('exec-out','cat','/sdcard/shop-pilot.xml'))
+          def center(node):
+              x,y,r,b=map(int,re.findall(r'\d+',node.get('bounds','')))
+              assert r>x and b>y
+              return str((x+r)//2),str((y+b)//2)
+          def find(root,label,partial=False):
+              for node in root.iter('node'):
+                  vals=(node.get('text',''),node.get('content-desc',''))
+                  if any(label in v if partial else label==v for v in vals):
+                      try: center(node)
+                      except (TypeError,ValueError,AssertionError): continue
+                      return node
+          def wait(label,partial=False,seconds=76):
+              end=time.monotonic()+seconds
+              dismissed=False
+              while time.monotonic()<end:
+                  try:
+                      root=tree()
+                      if find(root,"Pixel Launcher isn't responding") is not None and not dismissed:
+                          close=find(root,'Close app')
+                          assert close is not None
+                          sh('input','tap',*center(close))
+                          sh('am','start','-W','-n',pkg+'/.MainActivity')
+                          dismissed=True
+                          continue
+                      node=find(root,label,partial)
+                      if node is not None: return node
+                  except (ET.ParseError,subprocess.SubprocessError): pass
+                  time.sleep(1)
+              raise AssertionError('Missing Android control or result: '+label)
+          def tap(label,partial=False):
+              sh('input','tap',*center(wait(label,partial)))
+          def record(label):
+              png=adb('exec-out','screencap','-p')
+              assert png.startswith(bytes.fromhex('89504e470d0a1a0a'))
+              (out/(label+'.png')).write_bytes(png)
+          def query(label, term):
+              tap(label)
+              sh('input','text',term)
+              sh('input','keyevent','4')
+
+          sh('am','start','-W','-n',pkg+'/.MainActivity')
+          wait('Search events')
+          tap('Shop')
+          wait('Search marketplace products')
+          wait('View product [QA]',True)
+          query('Search marketplace products','Laptop')
+          wait('1 product')
+          wait('View product [QA] Laptop sleeve')
+          assert find(tree(),'View product [QA] Mouse pad') is None
+          record('filtered-qa-product')
+          tap('Clear marketplace search')
+          query('Search marketplace products','zqnotfoundprobe20261213')
+          wait('No matching products')
+          record('empty-search')
+          tap('Browse storefronts')
+          wait('Search store names or categories')
+          query('Search store names or categories','Digital')
+          wait('Explore QA Digital Accessories storefront',True)
+          record('filtered-qa-storefront')
+          print('ANDROID_PILOT_SHOP_VERIFIED: native entry, listing, product search, empty state and storefront search')
+          PY
+
+      - name: Save screenshots from the pilot smoke
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-shop-pilot-evidence
+          path: pilot-shop-proof/*.png
+          if-no-files-found: ignore
+          retention-days: 7
