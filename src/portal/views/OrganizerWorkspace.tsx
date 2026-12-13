@@ -2426,7 +2426,7 @@ function BroadcastInvitationRoster({id,owner,refresh,onSelect}:{id:string;owner:
   }).catch(e=>{if(alive)setError(e instanceof Error?e.message:'Invitation roster unavailable.')})
   return()=>{alive=false}
  },[id,owner,page,refresh,reload])
- return <div className="space-y-2 rounded-xl border p-3">
+ return <div className="min-w-0 space-y-2 rounded-xl border p-2 sm:p-3">
   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Invited accounts</h3><Button size="sm" variant="outline" onClick={()=>setReload(v=>v+1)}>Refresh roster</Button></div>
   {error?<p role="alert" className="text-sm text-destructive">{error}</p>:!data?<p role="status" className="text-sm text-muted-foreground">Loading invitations…</p>:data.items.length===0?<p className="text-sm text-muted-foreground">No invitations on this page.</p>:<ul className="divide-y">{data.items.map(row=><li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{row.displayName}</p><p className="break-all text-xs text-muted-foreground">{row.email}</p><p className="text-xs text-muted-foreground">{row.state.toLowerCase()}{!row.accountEligible?' · Account not eligible':''}</p></div><Button size="sm" variant="outline" onClick={()=>onSelect(row.email)}>Select account</Button></li>)}</ul>}
   {data&&<div className="flex flex-wrap items-center justify-between gap-2"><Button size="sm" variant="outline" disabled={page<=1} onClick={()=>setPage(v=>v-1)}>Previous</Button><span className="text-xs text-muted-foreground">Page {page}</span><Button size="sm" variant="outline" disabled={!data.hasMore} onClick={()=>setPage(v=>v+1)}>Next</Button></div>}
@@ -2547,14 +2547,14 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
   })
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-4">
       <div>
         <h1 className="efx-animated-gradient-text iefx-page-title font-extrabold">Streaming Studio</h1>
         <p className="text-sm text-muted-foreground">Local camera preview and simulated broadcast scheduling. Real video delivery remains unavailable.</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" disabled={busy} onClick={()=>void load()}>Refresh studio</Button>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}</div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
         <Card className="rounded-2xl">
           <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Camera className="h-4 w-4 text-primary" /> Local camera preview</CardTitle></CardHeader>
           <CardContent className="space-y-3">
@@ -2603,7 +2603,7 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
 
       <Card className="rounded-2xl">
         <CardHeader className="pb-2"><CardTitle className="text-base">Schedule a broadcast</CardTitle></CardHeader>
-        <CardContent className="grid gap-2 md:grid-cols-[1fr_1fr_130px_100px_110px_auto]">
+        <CardContent className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] [&>*]:min-w-0">
           <Select value={newB.eventId} onValueChange={(v) => setNewB((s) => ({ ...s, eventId: v }))}>
             <SelectTrigger aria-label="Event"><SelectValue placeholder="Event" /></SelectTrigger>
             <SelectContent>{events.map((e) => <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>)}</SelectContent>
@@ -2622,7 +2622,7 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
           {newB.accessPolicy === 'PAID' && (
             <Input value={newB.replayPrice} onChange={(e) => setNewB((s) => ({ ...s, replayPrice: e.target.value }))} placeholder="Replay ₵" inputMode="decimal" aria-label="Replay price (blank = same as pass)" />
           )}
-          <Input value={newB.capacity} onChange={(e) => setNewB((s) => ({ ...s, capacity: e.target.value }))} placeholder="500" inputMode="numeric" aria-label="Viewer capacity (50–20000)" className="md:col-span-2" />
+          <Input value={newB.capacity} onChange={(e) => setNewB((s) => ({ ...s, capacity: e.target.value }))} placeholder="500" inputMode="numeric" aria-label="Viewer capacity (50–20000)" className="w-full min-w-0" />
           <Button className="rounded-full" disabled={busy||!validSchedule} onClick={() => void createBroadcast()}>Schedule</Button>
         </CardContent>
         <p className="px-6 pb-4 text-[11px] text-muted-foreground">
@@ -2635,17 +2635,17 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
       ) : (
         <div className="space-y-3">
           {broadcasts.map((b) => (
-            <Card key={b.id} className="rounded-2xl">
-              <CardContent className="flex flex-wrap items-center gap-3 p-4">
+            <Card key={b.id} className="min-w-0 rounded-2xl">
+              <CardContent className="flex min-w-0 flex-col items-stretch gap-3 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:p-4">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate font-semibold">{b.title}</p>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <p className="min-w-0 break-words font-semibold">{b.title}</p>
                     <Badge variant={b.status === 'LIVE' ? 'destructive' : 'secondary'} className="capitalize text-[10px]">{b.status==='LIVE'&&!b.providerBound?'Simulated session':humanize(b.status)}</Badge>
                     <Badge variant="outline" className="text-[10px] capitalize">{humanize(b.accessPolicy)}</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">{b.event.title}</p>
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 [&>button]:max-w-full [&>button]:whitespace-normal">
                   {!b.providerBound&&b.status === 'SCHEDULED' && <Button size="sm" className="rounded-full ievx-press" disabled={busy} onClick={() => void goLive(b.id)}><Play className="mr-1 h-3.5 w-3.5" /> Start preview</Button>}
                   {b.providerBound&&<span className="self-center text-xs text-muted-foreground" role="status">{b.stopState==='STOPPED'?'Provider disconnected':b.stopState==='STOP_PENDING'?'Stop pending verification':b.stopState==='UNBOUND'?'Input reconciliation required':'Provider input bound'}</span>}
                   {b.providerBound&&b.canRequestStop&&<Button size="sm" variant="destructive" className="rounded-full" disabled={busy} onClick={()=>void requestStop(b.id)}><Square className="mr-1 h-3.5 w-3.5" /> Request stop</Button>}
@@ -2660,9 +2660,9 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
                   <Button size="sm" variant="outline" className="rounded-full" onClick={() => navigate(`/broadcast/${b.id}`)}>Preview</Button>
                 </div>
               </CardContent>
-              {b.accessPolicy==='INVITED'&&invitationId===b.id&&<div className="space-y-3 border-t p-4">
+              {b.accessPolicy==='INVITED'&&invitationId===b.id&&<div className="min-w-0 space-y-3 border-t p-3 sm:p-4">
                 <p className="text-sm font-semibold">Invitation-only viewer access</p>
-                <p className="text-xs text-muted-foreground">Use an existing verified account email. Private events also require approved event admission. This grants viewing access only; no invitation message is sent.</p>
+                <p className="text-xs text-muted-foreground">Use an existing verified account email. Private events also require approved event admission. This grants viewing access and creates an in-app notification. No email or SMS is sent.</p>
                 <Input type="email" maxLength={254} autoComplete="off" aria-label="Invited viewer email" placeholder="Registered email address" value={invitationEmail} disabled={busy} onChange={e=>{setInvitationEmail(e.target.value);setInvitationNotice('')}}/>
                 <div className="flex flex-wrap gap-2"><Button disabled={busy||!invitationEmail.trim()} onClick={()=>void changeInvitation(b.id,'GRANT')}>Grant access</Button><Button variant="outline" disabled={busy||!invitationEmail.trim()} onClick={()=>void changeInvitation(b.id,'REVOKE')}>Revoke access</Button></div>
                 {invitationNotice&&<p role="status" className="text-sm text-muted-foreground">{invitationNotice}</p>}
