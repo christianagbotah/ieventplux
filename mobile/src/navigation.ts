@@ -32,7 +32,7 @@ export type RootStackParamList = {
   CreateHub: undefined
   SellerStudio: undefined
   SellerPaymentSettings:{slug:string}
-  SellerProduct: {slug:string}
+  SellerProduct: {slug:string;productId?:string}
   OrganizerStudio: undefined
   CreatorReview:{orgId:string;orgName:string}
   PromotionOverview:{orgId:string}
