@@ -158,12 +158,25 @@ try{
  const created=await send('POST','/marketplace/stores/'+slug+'/products',owner,product)
  assert(created.status===201,'seller creates product draft with SKU')
  const productId=created.data.product.id as string
+ const cataloguePath='/marketplace/catalogue?q='+encodeURIComponent('handwoven ghanaian')
+ const draftSearch=await send('GET',cataloguePath)
+ assert(draftSearch.status===200&&!draftSearch.data.items.some((item:Row)=>item.product.id===productId),'public marketplace search never exposes drafts')
  let publicData=await send('GET','/marketplace/stores/'+slug)
  assert(publicData.status===200&&publicData.data.products.length===0,'public cannot see product drafts')
  assert((await send('PATCH','/marketplace/products/'+productId,stranger,{status:'ACTIVE'})).status===403,
    'unrelated account cannot publish product')
  assert((await send('PATCH','/marketplace/products/'+productId,owner,{status:'ACTIVE'})).status===200,
    'seller publishes item independently of any event')
+ const publishedSearch=await send('GET',cataloguePath)
+ const matching=publishedSearch.data.items?.find((item:Row)=>item.product.id===productId)
+ assert(publishedSearch.status===200&&matching?.storeSlug===slug&&matching.product.variants[0].priceMinor===35000,
+   'public catalogue finds published products by case-insensitive name and projects the real price')
+ const byCategory=await send('GET','/marketplace/catalogue?q=Textiles')
+ assert(byCategory.status===200&&byCategory.data.items.some((item:Row)=>item.product.id===productId),'public catalogue search finds published product categories')
+ assert(!JSON.stringify(matching).includes('stockOnHand')&&!JSON.stringify(matching).includes('ownerId')&&!JSON.stringify(matching).includes('sku'),
+   'product grid data omits private seller and inventory fields')
+ assert((await send('GET','/marketplace/catalogue?cursor=not-a-cursor')).status===400,
+   'public catalogue rejects malformed pagination cursors')
  const owned=await send('GET','/marketplace/stores/'+slug,owner)
  const variantId=owned.data.products[0].variants[0].id as string
  const key='stock-received-'+unique
