@@ -18,7 +18,9 @@ import { navigate } from '../router'
 import {isEmailVerificationRequired,shopVerificationHref} from '../lib/shop-verification'
 import {basketSelection,canAddBasketUnit,type StoreQuote} from '../lib/marketplace-basket'
 import { usePortal } from '../store'
-import {useShopBasket} from '../lib/shop-cart'
+import {useShopBasket,useShopCart,countCart} from '../lib/shop-cart'
+import {ProductGallery} from '../components/ProductGallery'
+import {productSpecifications} from '../../../mobile/src/lib/product-detail'
 import {purchaseRequestBody,purchaseRequestFingerprint,type PurchaseRequestResponse} from '../lib/marketplace-requests'
 import { MARKETPLACE_CATEGORIES } from '@/lib/marketplace-options'
 import { MarketplaceSelect } from '../components/MarketplaceSelect'
@@ -80,6 +82,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
  const [reason,setReason]=useState('New stock received from supplier')
  const scope=booted?(user?'user:'+user.id:'guest'):''
  const [basket,setBasket]=useShopBasket(scope,slug)
+ const allCarts=useShopCart(scope),totalCartCount=countCart(allCarts),otherCarts=Object.entries(allCarts).filter(([key])=>key!==slug)
  const [cartOpen,setCartOpen]=useState(initialCartOpen)
  const [submitted,setSubmitted]=useState('')
  const requestsRef=useRef<HTMLDivElement>(null)
@@ -98,7 +101,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
  const openCart=()=>{setCartOpen(true);setSubmitted('')}
  const estimate=lines.reduce((sum,line)=>{const v=data?.products.flatMap(p=>p.variants).find(v=>v.id===line.variantId);return sum+(v?.priceMinor??0)*line.quantity},0)
  const selectionKey=JSON.stringify(lines)
- useEffect(()=>{quoteEpoch.current++;setQuote(null);setQuoteError('');setQuoteLoading(false)},[selectionKey])
+ useEffect(()=>{quoteEpoch.current++;setQuote(null);setQuoteError('');setQuoteLoading(false)},[scope,slug,selectionKey])
  const checkoutLocked=submitting||quoteLoading||loading||!scope
  const unavailableLines=lines.filter(line=>!data?.products.some(p=>p.variants.some(v=>v.id===line.variantId&&v.available>=line.quantity)))
  const selectQty=(variantId:string,next:number,available:number)=>{
@@ -335,7 +338,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
         <div><h2 className="text-xl font-extrabold sm:text-2xl">{productId?"Product details":"Product catalogue"}</h2>{productId&&<Button variant="link" onClick={()=>navigate('/shop/'+encodeURIComponent(slug))}>All products</Button>}
           <p className="mt-1 text-sm text-muted-foreground">{data.canManage?"Detailed goods, seller-defined variants and current available stock.":"Request products from the seller. Online payment and delivery are not yet available."}</p>
         </div>
-        {data.canManage?<Button onClick={()=>{setCategory(data.store.category);setFormError('');setProductOpen(true)}}><Plus className="mr-2 size-4"/>Add product</Button>:<Button type="button" variant="outline" onClick={openCart}><ShoppingCart className="size-4"/> View cart <span aria-live="polite">({cartCount})</span></Button>}
+        {data.canManage?<Button onClick={()=>{setCategory(data.store.category);setFormError('');setProductOpen(true)}}><Plus className="mr-2 size-4"/>Add product</Button>:<Button type="button" variant="outline" onClick={openCart}><ShoppingCart className="size-4"/> View cart <span aria-live="polite">({totalCartCount})</span></Button>}
       </div>
       {!productId&&!data.canManage&&<div className="space-y-3">
         <Input value={catalogueQuery} onChange={e=>setCatalogueQuery(e.target.value)} aria-label="Search store products" placeholder="Search products…" maxLength={100} className="min-h-11 rounded-xl"/>
@@ -346,19 +349,14 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
  const variants=product.variants.filter(v=>v.active),v=variants.length===1?variants[0]:undefined,min=cataloguePrice(variants)
  const open=()=>navigate('/shop/'+encodeURIComponent(slug)+'?product='+encodeURIComponent(product.id))
  return <Card key={product.id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border-border/70"><button type="button" onClick={open} className="w-full text-left" aria-label={'View product '+product.name}><div className="m-2 grid aspect-square place-items-center overflow-hidden rounded-lg bg-muted">{product.images[0]?<img src={product.images[0]} alt="" loading="lazy" className="h-full w-full object-contain"/>:<Package className="size-9 text-primary/50"/>}</div><div className="space-y-1 p-3"><p className="ievx-grid-price break-all text-sm font-bold text-primary">{min?(min.from?'From ':'')+(min.currency==='GHS'?price(min.minor):min.currency+' '+(min.minor/100).toFixed(2)):'View details'}</p><h3 className="ievx-grid-two-line line-clamp-2 text-sm font-medium">{product.name}</h3></div></button><div className="mt-auto px-3 pb-3">{v&&product.productKind==='GOODS'?<Button type="button" size="sm" className="min-h-10 max-w-full rounded-full px-2" disabled={checkoutLocked||!canAddBasketUnit(basket,v.id,v.available)} onClick={()=>addToCart(v)} aria-label={'Add to cart: '+product.name+', '+v.title}>{v.available<=0?'Out of stock':basket[v.id]?'Add another':'Add to cart'}</Button>:<Button type="button" variant="outline" size="sm" className="min-h-10 rounded-full" onClick={open}>View details ›</Button>}</div></Card>
- })}</div>:shownProducts.length?<div className="grid min-w-0 items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {shownProducts.map(product=><Card key={product.id} className="overflow-hidden rounded-2xl border-border/70">
-          <div className="grid h-44 place-items-center bg-gradient-to-br from-muted via-background to-muted">
-            {product.images[0]?<img src={product.images[0]} alt={product.name} loading="lazy" className="h-full w-full object-cover"/>:<Package className="size-11 text-primary/40"/>}
-          </div>
+ })}</div>:shownProducts.length?<div className={'grid min-w-0 items-start gap-5 '+(productId?'grid-cols-1':'sm:grid-cols-2 lg:grid-cols-3')}>
+        {shownProducts.map(product=><Card key={product.id} className={'min-w-0 overflow-hidden rounded-2xl border-border/70 '+(productId?'grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]':'')}>
+          <ProductGallery key={product.id} images={product.images} name={product.name}/>
           <CardContent className="space-y-3 p-4">
-            {product.images.length>1&&<div className="flex gap-2 overflow-x-auto">{product.images.slice(1).map((url,i)=><a key={i} href={url} target="_blank" rel="noreferrer"><img src={url} alt={product.name+' gallery '+(i+1)} className="size-16 rounded-md object-cover"/></a>)}</div>}
             <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{product.category}</Badge>{data.canManage&&<Badge variant="outline">{product.status}</Badge>}</div>
-            <h3 className="line-clamp-2 text-base font-extrabold">{product.name}</h3>
-            <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{product.description}</p>
-            {Object.keys(product.specifications).length>0&&<div className="space-y-1 rounded-xl bg-muted/40 p-3 text-xs">
-              {Object.entries(product.specifications).slice(0,8).map(([k,v])=><div className="flex gap-2" key={k}><span className="min-w-0 flex-1 text-muted-foreground">{k}</span><span className="min-w-0 flex-1 text-right font-semibold">{v}</span></div>)}
-            </div>}
+            <h3 className="break-words text-xl font-extrabold">{product.name}</h3>
+            <section className="space-y-2 rounded-xl border p-3"><h4 className="font-semibold">Product description</h4><p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{product.description?.trim()||product.shortDesc?.trim()||'The seller has not provided a product description.'}</p></section>
+            <section className="space-y-2 rounded-xl border p-3"><h4 className="font-semibold">Product specifications</h4><dl className="divide-y text-sm">{productSpecifications(product).map(([k,v])=><div className="grid grid-cols-2 gap-2 py-2" key={k}><dt className="min-w-0 break-words text-muted-foreground">{k}</dt><dd className="min-w-0 break-words font-medium">{v}</dd></div>)}</dl>{!productSpecifications(product).some(([key])=>!['Brand','Category'].includes(key))&&<p className="text-sm text-muted-foreground">No additional technical specifications supplied by the seller.</p>}</section>
             <div className="space-y-2">
               {product.variants.map(v=><div key={v.id} className="rounded-xl border bg-card p-3 text-xs">
                 <div className="flex items-center justify-between gap-2"><span className="font-semibold">{v.title}</span><span className="text-base font-extrabold text-primary">{price(v.priceMinor)}</span></div>
@@ -387,7 +385,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
       </div>:<div className="rounded-2xl border border-dashed px-5 py-14 text-center"><Box className="mx-auto size-12 text-primary/30"/><h3 className="mt-3 font-bold">No published products yet</h3><p className="mt-2 text-sm text-muted-foreground">{data.canManage?'Add your first product and its variants to begin.':'Check this store again as it adds products.'}</p></div>}
     </section>
     {!data.canManage&&data.store.description&&<section className="rounded-xl border bg-card p-3"><h2 className="font-semibold">About this store</h2><p className="mt-1 max-w-3xl whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{data.store.description}</p></section>}
-    {!data.canManage&&<><div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-30 md:bottom-6 md:right-6"><Button onClick={openCart} className="gap-2 shadow-lg" aria-label={'Open shopping cart ('+cartCount+')'}><ShoppingCart className="size-5"/><span>Cart ({cartCount})</span>{cartCount>0&&<span className="border-l border-primary-foreground/30 pl-2">{price(estimate)}</span>}</Button></div>
+    {!data.canManage&&<><div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-30 md:bottom-6 md:right-6"><Button onClick={openCart} className="gap-2 shadow-lg" aria-label={'Open shopping cart ('+totalCartCount+')'}><ShoppingCart className="size-5"/><span>Cart ({totalCartCount})</span>{cartCount>0&&<span className="border-l border-primary-foreground/30 pl-2">This seller: {price(estimate)}</span>}</Button></div>
     <Dialog open={cartOpen} onOpenChange={open=>{if(!submitting)setCartOpen(open)}}>
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-lg flex-col gap-3 overflow-y-auto rounded-2xl">
       <DialogHeader><DialogTitle><ShoppingCart className="mr-2 inline size-5"/>{submitted&&!lines.length?"Request submitted":"Your cart"} · {data.store.name}</DialogTitle></DialogHeader>
@@ -397,7 +395,8 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
       {lines.length>0?<>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-lg font-extrabold">Your cart</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{cartCount} units across {lines.length} options · Stock and prices checked on the server</p></div>
+          <p className="mt-1 text-xs text-muted-foreground">{totalCartCount} items across all sellers · {cartCount} from this seller. Stock and prices checked on the server.</p></div>
+        {otherCarts.length>0&&<section className="rounded-xl border p-3"><h3 className="font-semibold">Other seller baskets</h3>{otherCarts.map(([key,b])=><Button key={key} variant="ghost" className="h-auto min-h-11 w-full justify-start whitespace-normal break-all text-left" disabled={submitting} onClick={()=>{setCartOpen(false);navigate('/shop/'+encodeURIComponent(key)+'?cart=1')}}>{key} · {Object.values(b).reduce((n,q)=>n+q,0)} items · View basket ›</Button>)}</section>}
         <Button disabled={!lines.length||unavailableLines.length>0||checkoutLocked} onClick={()=>void reviewBasket()}>
           {quoteLoading?<Loader2 className="mr-2 size-4 animate-spin"/>:<CheckCircle2 className="mr-2 size-4"/>}
           {quoteLoading?'Checking catalogue…':'Review purchase request'}
@@ -405,7 +404,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">Up to 15 options and 50 units per review.</p>
-        {lines.length>0&&<Button variant="outline" size="sm" disabled={checkoutLocked} onClick={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}>Clear cart</Button>}
+        {lines.length>0&&<Button variant="outline" size="sm" disabled={checkoutLocked} onClick={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}>Clear this seller's basket</Button>}
       </div>
       {lines.length>0&&<div className="mt-3 space-y-1" aria-label="Cart items">{lines.map(line=>{
         const product=data.products.find(p=>p.variants.some(v=>v.id===line.variantId))
