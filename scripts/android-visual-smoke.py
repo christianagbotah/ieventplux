@@ -200,8 +200,12 @@ def scenario(tag,width,height,font_scale):
     within(wait("Create"),width,height)
     capture(tag+"-storefront",width,height)
     if tag=="390dp-normal":
-        scroll_until("Search store products",width,height)
+        catalogue_search=wait("Search store products")
+        within(catalogue_search,width,height)
+        if bounds(catalogue_search)[1]>height*.55:
+            raise AssertionError("Buyer catalogue search must be visible in the initial storefront viewport")
         capture(tag+"-catalogue",width,height)
+        print("ANDROID_COMPACT_STOREFRONT_PASS",flush=True)
         tap(scroll_until("Technology",width,height))
         scroll_until("View product Visual QA Professional Lightweight Conference Accessories Bag",width,height)
         capture(tag+"-catalogue-filter",width,height)
