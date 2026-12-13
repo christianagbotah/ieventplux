@@ -24,7 +24,7 @@ EVENT = {"id":"visual-event","slug":"visual-event","title":"City Culture Weekend
                          "priceMinor":5000,"currency":"GHS","quota":100,"soldCount":15,"reservedCount":0,
                          "perBuyerLimit":5,"includesVirtualAccess":False,"active":True,"sortOrder":0}],
          "venue":{"id":"visual-venue","name":"Community Arts Centre","city":"Accra","address":"Synthetic fixture venue"},
-         "agenda":[],"contributors":[],"programmes":[],"souvenirs":[],"updates":[],"gallery":[]}
+         "agenda":[{"id":"visual-session-1","title":"Visual QA Community Design Session","startsAt":START,"endsAt":END,"speaker":"Visual QA Speaker","description":"Synthetic programme details for contrast testing."}],"contributors":[{"id":"visual-speaker","name":"Visual QA Speaker","role":"SPEAKER","topic":"Community design","bio":"Synthetic biography for visual testing."}],"programmes":[],"souvenirs":[],"updates":[],"gallery":[]}
 LONG_EVENT={**EVENT,"id":"visual-long-event","slug":"visual-long-event","title":"International Creative Technology and Community Leadership Conference"}
 SHORT_EVENT={**EVENT,"id":"visual-short-event","slug":"visual-short-event","title":"Art Day"}
 HOME = {"featured":[EVENT],"upcoming":[EVENT,LONG_EVENT,SHORT_EVENT],"liveNow":[],"categories":[{"id":"culture","slug":"culture","name":"Culture"}],
@@ -32,8 +32,12 @@ HOME = {"featured":[EVENT],"upcoming":[EVENT,LONG_EVENT,SHORT_EVENT],"liveNow":[
 DETAIL = {"event":EVENT,"stats":{"followers":4,"going":15,"comments":0},
           "mine":{"saved":False,"going":False,"following":False},"canManage":False}
 
-STORE={"id":"visual-store","slug":"visual-boutique","name":"Visual QA Boutique","tagline":"Style for every occasion","category":"Fashion","logoUrl":BASE+"/fixtures/cover.png","coverUrl":BASE+"/fixtures/cover.png","country":"GH","city":"Accra","verificationState":"UNVERIFIED","productCount":0,"status":"ACTIVE","description":"Synthetic visual QA storefront"}
+STORE={"id":"visual-store","slug":"visual-boutique","name":"Visual QA Boutique","tagline":"Style for every occasion","category":"Fashion","logoUrl":BASE+"/fixtures/cover.png","coverUrl":BASE+"/fixtures/cover.png","country":"GH","city":"Accra","verificationState":"UNVERIFIED","productCount":2,"status":"ACTIVE","description":"Synthetic visual QA storefront"}
 
+PRODUCTS=[
+    {"id":"visual-product","slug":"event-bag","name":"Visual QA Event Bag","shortDesc":"Conference bag","description":"Synthetic catalogue product","brand":None,"category":"Accessories","productKind":"GOODS","specifications":{},"images":["/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-variant","sku":"QA-BAG","title":"Standard","priceMinor":4500,"currency":"GHS","active":True,"available":8}]},
+    {"id":"visual-long-product","slug":"long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","shortDesc":"Professional bag","description":"Synthetic long-title product","brand":None,"category":"Technology","productKind":"GOODS","specifications":{},"images":["/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-long-variant","sku":"QA-LONG","title":"Standard","priceMinor":6900,"currency":"GHS","active":True,"available":5}]},
+]
 STORE_TWO={**STORE,"id":"visual-store-two","slug":"visual-crafts","name":"Visual QA Crafts","category":"Arts and crafts"}
 
 def png():
@@ -69,9 +73,11 @@ class Fixture(BaseHTTPRequestHandler):
             "/api/v1/discovery/locations":{"countries":[{"code":"GH","count":1}]},
             "/api/v1/events":{"items":[EVENT],"total":1,"page":1,"pageSize":12},
             "/api/v1/events/visual-event":DETAIL,
+            "/api/v1/events/visual-event/polls":{"polls":[],"isOrg":False},
+            "/api/v1/events/visual-event/questions":{"questions":[],"isOrg":False},
             "/api/v1/events/visual-event/meeting":{"enabled":True,"canManage":False,"meeting":{"id":"visual-meeting","title":"Visual fixture meeting","status":"SCHEDULED","mediaEngine":"sfu","screenShareEnabled":False}},
             "/api/v1/marketplace/stores":{"stores":[STORE,STORE_TWO],"checkoutEnabled":False},
-            "/api/v1/marketplace/stores/visual-boutique":{"store":STORE,"products":[],"canManage":False,"checkoutEnabled":False},
+            "/api/v1/marketplace/stores/visual-boutique":{"store":STORE,"products":PRODUCTS,"canManage":False,"checkoutEnabled":False},
             "/api/v1/health":{"status":"fixture-only"}
         }
         if route=="/fixtures/cover.png":

@@ -23,3 +23,5 @@ test('category and upcoming previews reuse approved landscape row for one or two
 })
 
 test('owner reference uses real artwork-led event cards before secondary discovery content',()=>{const s=read('screens/DiscoverScreen.tsx');expect(s.indexOf('slides.slice(0,3)')).toBeLessThan(s.indexOf('<DiscoverActivity navigation='));for(const token of ['styles.referenceEvent','LinearGradient','styles.referenceEventTitle','styles.referenceJoin','discoveryPriceLabel(event.ticketTypes??[],formatMinor)','event.org.name'])expect(s).toContain(token)})
+
+test('reference feed reserves equal two-line title slots at accessibility font scales',()=>{const s=read('screens/DiscoverScreen.tsx');expect(s).toContain('height:Math.ceil(48*Math.max(1,fontScale))');expect(s).toContain('styles.referenceEventTitle')})

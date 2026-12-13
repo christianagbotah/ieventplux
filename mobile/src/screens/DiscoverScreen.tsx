@@ -476,7 +476,7 @@ function EventRow({event,onPress,featured=false,artworkTone=0}:{event:DiscoveryE
   </View>
   <View style={styles.referenceEventContent}>
    <Text style={styles.referenceMode} numberOfLines={1}>{event.mode==='VIRTUAL'||event.mode==='ONLINE'?'ONLINE EVENT':event.mode==='HYBRID'?'HYBRID EVENT':'IN PERSON'}</Text>
-   <Text style={styles.referenceEventTitle} numberOfLines={2} ellipsizeMode="tail">{event.title}</Text>
+   <Text style={[styles.referenceEventTitle,{height:Math.ceil(48*Math.max(1,fontScale))}]} numberOfLines={2} ellipsizeMode="tail">{event.title}</Text>
    <Text style={styles.referenceEventMeta} numberOfLines={1}>{formatDate(event.startsAt)} · {discoveryLocation(event)}</Text>
    <View style={styles.referenceEventBottom}><View style={styles.referenceEventIdentity}><Text style={styles.referenceOrganizer} numberOfLines={1}>{event.org.name}</Text><Text style={styles.referencePrice} numberOfLines={1}>{priceLabel}</Text></View><View style={styles.referenceJoin}><Text style={styles.referenceJoinText}>View event ›</Text></View></View>
   </View>
