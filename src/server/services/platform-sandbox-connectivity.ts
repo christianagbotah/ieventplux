@@ -4,11 +4,13 @@ import {bindSandboxTransaction} from './sandbox-transaction-binding'
 import {createHash} from 'node:crypto'
 import {db} from '@/lib/db'
 import {prepareSandboxAttempt} from './platform-sandbox-attempts'
+import {revalidateMarketplaceSandboxInitialization} from './marketplace-payment-plans'
 import {initializeTestCheckout,verifyTestCollection,sandboxTransportKey} from '../platform-paystack-transport'
 /** Internal certification entry point only. No HTTP route; no live credentials.
  * Never retry an ambiguous initialization automatically. */
 export async function initializePreparedSandboxCheckout(intentId:string,email:string){
  const key=sandboxTransportKey(process.env)
+ await revalidateMarketplaceSandboxInitialization(intentId,email)
  const {attemptId,plan,recipientReview}=await prepareSandboxAttempt(intentId,email)
  // Verify before claiming or making a new provider initialization request.
  // A failed GET has no uncertain collection side effect.
@@ -19,6 +21,7 @@ export async function initializePreparedSandboxCheckout(intentId:string,email:st
   if(fresh.attemptId!==attemptId||JSON.stringify(fresh.plan)!==JSON.stringify(plan))throw new Error('Payment plan changed.')
   assertFreshRecipientReview(recipientReview,observed,fresh.recipientReview)
  }
+ await revalidateMarketplaceSandboxInitialization(intentId,email)
  const requestHash=createHash('sha256').update(JSON.stringify(plan)).digest('hex')
  try{await db.platformSandboxCheckout.create({data:{attemptId,requestHash,status:'INITIALIZING'}})}
  catch(e){

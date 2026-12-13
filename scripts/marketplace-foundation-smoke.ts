@@ -7,7 +7,7 @@ import {unlink} from 'node:fs/promises'
 import sharp from 'sharp'
 import {mediaFilePath,isPublicUploadName} from '../src/server/media-storage'
 import { db } from '../src/lib/db'
-import {recordMarketplacePaymentPlan} from '../src/server/services/marketplace-payment-plans'
+import {recordMarketplacePaymentPlan,recordMarketplaceSandboxIntent,revalidateMarketplaceSandboxInitialization} from '../src/server/services/marketplace-payment-plans'
 import {prepareSandboxAttempt} from '../src/server/services/platform-sandbox-attempts'
 import {prepareMarketplaceCheckout} from '../src/server/services/marketplace-checkout-drafts'
 import {reserveMarketplaceRequest,releaseMarketplaceRequest,expireMarketplaceHolds} from '../src/server/services/marketplace-holds'
@@ -55,6 +55,7 @@ let storeId:string|undefined
 let notificationLink:string|undefined
 let intentSource:string|undefined
 let plannedSource:string|undefined
+let sandboxSource:string|undefined
 const testMedia:string[]=[]
 try{
  const owner=await signIn('pastor@lightworld.dev')
@@ -334,6 +335,21 @@ try{
  assert(planReplay.replayed&&planReplay.intentId===plan.intentId,'plan is idempotent')
  assert(await prepareSandboxAttempt(plan.intentId,'buyer@example.invalid').then(()=>false,()=>true),'PLAN reference cannot enter sandbox execution')
  assert(await db.platformSandboxAttempt.count({where:{intentId:plan.intentId}})===0,'planning produces no provider attempt')
+ assert(await recordMarketplaceSandboxIntent(prepared.draft.id,buyerUser.id).then(()=>false,e=>e.status===503),'test intent independently gated')
+ process.env.IEVENTPLUX_MARKETPLACE_SANDBOX_INTENT_ENABLED='true'
+ assert(await recordMarketplaceSandboxIntent(prepared.draft.id,buyerUser.id).then(()=>false,e=>e.status===409),'test intent requires independent recipient review')
+ await db.marketplaceSettlementOnboarding.update({where:{storeId},data:{recipientFingerprint:'a'.repeat(64),bankName:'Synthetic bank',maskedAccount:'•••• 1234',reviewedBy:buyerUser.id,reviewedAt:new Date()}})
+ assert(await recordMarketplaceSandboxIntent(prepared.draft.id,sellerUser.id).then(()=>false,e=>e.status===404),'seller cannot create buyer test intent')
+ sandboxSource='sandbox:'+prepared.draft.id
+ const testIntent=await recordMarketplaceSandboxIntent(prepared.draft.id,buyerUser.id)
+ const sandboxRecord=await db.platformPaymentIntent.findUniqueOrThrow({where:{id:testIntent.intentId}})
+ assert(testIntent.intentId!==plan.intentId&&sandboxRecord.sourceId===sandboxSource&&sandboxRecord.reference.startsWith('TEST-MARKET-')&&!testIntent.executionEnabled,'test intent does not convert planning record')
+ assert((await recordMarketplaceSandboxIntent(prepared.draft.id,buyerUser.id)).replayed,'test intent replay is idempotent')
+ const buyerEmail=(await db.user.findUniqueOrThrow({where:{id:buyerUser.id},select:{email:true}})).email
+ await revalidateMarketplaceSandboxInitialization(testIntent.intentId,buyerEmail)
+ assert(await revalidateMarketplaceSandboxInitialization(testIntent.intentId,'unrelated@example.invalid').then(()=>false,()=>true),'test initialization requires verified buyer email')
+ assert(await db.platformSandboxAttempt.count({where:{intentId:testIntent.intentId}})===0,'test preparation creates no provider attempt')
+
  await db.marketplaceCommissionRule.update({where:{key:'store:'+storeId},data:{basisPoints:300}})
  assert(await recordMarketplacePaymentPlan(prepared.draft.id,buyerUser.id).then(()=>false,e=>e.status===409),'changed commission cannot overwrite immutable plan')
 
@@ -345,6 +361,8 @@ try{
  const r=await releaseMarketplaceRequest(hId,buyerUser.id)
  assert(r.hold.status==='RELEASED','buyer can release their hold')
  assert(await recordMarketplacePaymentPlan(prepared.draft.id,buyerUser.id).then(()=>false,e=>e.status===409),'released hold cannot be planned')
+ assert(await revalidateMarketplaceSandboxInitialization(testIntent.intentId,buyerEmail).then(()=>false,()=>true),'released reservation cannot initialize a sandbox payment')
+ delete process.env.IEVENTPLUX_MARKETPLACE_SANDBOX_INTENT_ENABLED
  delete process.env.IEVENTPLUX_MARKETPLACE_PAYMENT_PLAN_ENABLED
  assert((await db.marketplaceCheckoutDraft.findUniqueOrThrow({where:{id:prepared.draft.id}})).status==='RELEASED','release closes checkout draft atomically')
  const holdAlerts=await db.notification.findMany({where:{link:'#/purchase-requests/'+hId,type:'MARKETPLACE_REQUEST'}})
@@ -404,6 +422,7 @@ try{
 }finally{
  if(notificationLink)await db.notification.deleteMany({where:{link:notificationLink,type:'MARKETPLACE_REQUEST'}})
  if(intentSource)await db.platformPaymentIntent.deleteMany({where:{sourceId:intentSource,purpose:'MARKETPLACE_GOODS'}})
+ if(sandboxSource)await db.platformPaymentIntent.deleteMany({where:{sourceId:sandboxSource,purpose:'MARKETPLACE_GOODS'}})
  if(plannedSource)await db.platformPaymentIntent.deleteMany({where:{sourceId:plannedSource,purpose:'MARKETPLACE_GOODS'}})
  if(storeId){
    const requestIds=await db.marketplacePurchaseRequest.findMany({where:{storeId},select:{id:true}})
