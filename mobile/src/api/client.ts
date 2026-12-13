@@ -223,6 +223,14 @@ export interface NativeMarketplaceProduct {
   specifications: Record<string,string>
   variants: NativeMarketplaceVariant[]
 }
+export type NativeMarketplaceCatalogueItem = {
+  storeSlug: string
+  storeName: string
+  product: Pick<NativeMarketplaceProduct, 'id'|'name'|'images'> & {
+    variants: Pick<NativeMarketplaceVariant, 'priceMinor'|'currency'|'active'>[]
+  }
+}
+
 export interface NativeMarketplaceQuote {
   storeSlug: string
   quotedAt: string
@@ -949,6 +957,9 @@ export const api = {
     ),
   },
   marketplace: {
+    catalogue:(query:string,cursor:string|null)=>request<{items:NativeMarketplaceCatalogueItem[];nextCursor:string|null}>(
+      'GET','/marketplace/catalogue?q='+encodeURIComponent(query)+(cursor?'&cursor='+encodeURIComponent(cursor):'')
+    ),
     paymentSettings:(slug:string)=>request<NativeSellerPaymentSettings>('GET','/marketplace/stores/'+encodeURIComponent(slug)+'/payment-settings'),
     savePaymentSettings:(slug:string,body:NativeSellerPaymentPreferences)=>request<NativeSellerPaymentSettings>('PATCH','/marketplace/stores/'+encodeURIComponent(slug)+'/payment-settings',body),
     requestSettlement:(slug:string)=>request<{settlementStatus:string;checkoutEnabled:false}>('POST','/marketplace/stores/'+encodeURIComponent(slug)+'/settlement-onboarding',{}),

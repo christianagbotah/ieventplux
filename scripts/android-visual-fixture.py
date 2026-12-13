@@ -7,16 +7,26 @@ import json
 import struct
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 BASE = "http://127.0.0.1:3137"
+ASSET_DIR = Path(__file__).with_name("android-visual-assets")
+EVENT_PHOTOS = {
+    f"/fixtures/{name}": (ASSET_DIR / name).read_bytes()
+    for name in ("city-culture-weekend.jpg", "creative-technology-conference.jpg", "art-day.jpg")
+}
+if len(set(EVENT_PHOTOS.values())) != 3 or not all(
+    photo.startswith(b"\xff\xd8\xff") for photo in EVENT_PHOTOS.values()
+):
+    raise ValueError("Discovery fixtures require three distinct JPEG banners")
 NOW = dt.datetime.now(dt.timezone.utc)
 START = (NOW + dt.timedelta(days=14)).isoformat()
 END = (NOW + dt.timedelta(days=14, hours=3)).isoformat()
 ORG = {"id":"visual-org","name":"Visual QA Studio","slug":"visual-qa-studio"}
 EVENT = {"id":"visual-event","slug":"visual-event","title":"City Culture Weekend",
          "summary":"An afternoon of music, art and community.","description":"Discover local creators, exhibitions and performances.",
-         "coverImageUrl":"/fixtures/cover.png","startsAt":START,"endsAt":END,
+         "coverImageUrl":"/fixtures/city-culture-weekend.jpg","startsAt":START,"endsAt":END,
          "city":"Accra","country":"GH","timezone":"Africa/Accra","mode":"PHYSICAL",
          "categorySlug":"culture","status":"PUBLISHED","visibility":"PUBLIC","org":ORG,
          "ticketTypes":[{"id":"visual-pass","eventId":"visual-event","name":"General admission",
@@ -25,8 +35,9 @@ EVENT = {"id":"visual-event","slug":"visual-event","title":"City Culture Weekend
                          "perBuyerLimit":5,"includesVirtualAccess":False,"active":True,"sortOrder":0}],
          "venue":{"id":"visual-venue","name":"Community Arts Centre","city":"Accra","address":"Synthetic fixture venue"},
          "agenda":[{"id":"visual-session-1","title":"Visual QA Community Design Session","startsAt":START,"endsAt":END,"speaker":"Visual QA Speaker","description":"Synthetic programme details for contrast testing."}],"contributors":[{"id":"visual-speaker","name":"Visual QA Speaker","role":"SPEAKER","topic":"Community design","bio":"Synthetic biography for visual testing."}],"programmes":[],"souvenirs":[],"updates":[],"gallery":[]}
-LONG_EVENT={**EVENT,"id":"visual-long-event","slug":"visual-long-event","title":"International Creative Technology and Community Leadership Conference"}
-SHORT_EVENT={**EVENT,"id":"visual-short-event","slug":"visual-short-event","title":"Art Day"}
+LONG_EVENT={**EVENT,"id":"visual-long-event","slug":"visual-long-event","title":"International Creative Technology and Community Leadership Conference",
+            "coverImageUrl":"/fixtures/creative-technology-conference.jpg"}
+SHORT_EVENT={**EVENT,"id":"visual-short-event","slug":"visual-short-event","title":"Art Day","coverImageUrl":"/fixtures/art-day.jpg"}
 HOME = {"featured":[EVENT],"upcoming":[EVENT,LONG_EVENT,SHORT_EVENT],"liveNow":[],"categories":[{"id":"culture","slug":"culture","name":"Culture"}],
         "sponsored":[],"stats":{"upcomingEvents":3,"organizers":1,"liveNow":0}}
 DETAIL = {"event":EVENT,"stats":{"followers":4,"going":15,"comments":0},
@@ -61,9 +72,18 @@ def png():
 
 POSTER=png()
 
+def marketplace_catalogue(raw_query):
+    query=raw_query.strip().lower()
+    return {"items":[{"storeSlug":STORE["slug"],"storeName":STORE["name"],"product":{
+        "id":row["id"],"name":row["name"],"images":row["images"],
+        "variants":[{key:v[key] for key in ("priceMinor","currency","active")} for v in row["variants"] if v["active"]],
+    }} for row in PRODUCTS if any(query in value.lower() for value in (row["name"],row["category"],STORE["name"]))],
+        "nextCursor":None}
+
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
-        route=urlsplit(self.path).path
+        parsed=urlsplit(self.path)
+        route=parsed.path
         routes={
             "/api/v1/auth/me":{"user":None,"memberships":[]},
             "/api/v1/discovery/home":HOME,
@@ -76,6 +96,7 @@ class Fixture(BaseHTTPRequestHandler):
             "/api/v1/events/visual-event/polls":{"polls":[],"isOrg":False},
             "/api/v1/events/visual-event/questions":{"questions":[],"isOrg":False},
             "/api/v1/events/visual-event/meeting":{"enabled":True,"canManage":False,"meeting":{"id":"visual-meeting","title":"Visual fixture meeting","status":"SCHEDULED","mediaEngine":"sfu","screenShareEnabled":False}},
+            "/api/v1/marketplace/catalogue":marketplace_catalogue(parse_qs(parsed.query).get("q",[""])[0]),
             "/api/v1/marketplace/stores":{"stores":[STORE,STORE_TWO],"checkoutEnabled":False},
             "/api/v1/marketplace/stores/visual-boutique":{"store":STORE,"products":PRODUCTS,"canManage":False,"checkoutEnabled":False},
             "/api/v1/health":{"status":"fixture-only"}
@@ -84,6 +105,10 @@ class Fixture(BaseHTTPRequestHandler):
             data=POSTER
             self.send_response(200)
             self.send_header("Content-Type","image/png")
+        elif route in EVENT_PHOTOS:
+            data=EVENT_PHOTOS[route]
+            self.send_response(200)
+            self.send_header("Content-Type","image/jpeg")
         elif route in routes:
             data=json.dumps(routes[route]).encode()
             self.send_response(200)

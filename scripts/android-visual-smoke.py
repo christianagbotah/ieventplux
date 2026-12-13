@@ -127,6 +127,25 @@ def capture_launcher_anr(root):
     (OUT/"launcher-anr.png").write_bytes(adb("exec-out","screencap","-p"))
     print("ANDROID_INFRASTRUCTURE_LAUNCHER_ANR",flush=True)
 
+def open_marketplace_stores(width,height):
+    # Product catalogue is the default Shop tab; the explicit seller tab preserves browsing.
+    tap(scroll_until("Browse storefronts",width,height,up=True))
+    return scroll_until("Explore Visual QA Boutique storefront",width,height)
+
+def marketplace_grid(width,height):
+    search=wait("Search marketplace products")
+    within(search,width,height)
+    first=wait("View product Visual QA Event Bag")
+    second=wait("View product Visual QA Professional Lightweight Conference Accessories Bag")
+    within(first,width,height)
+    within(second,width,height)
+    a,b=bounds(first),bounds(second)
+    if a[1]>height*.42 or b[1]>height*.42:
+        raise AssertionError("Products must lead the Shop viewport: "+str((a,b)))
+    if abs(a[1]-b[1])>8 or a[2]>b[0] or a[2]-a[0]>width*.57:
+        raise AssertionError("Product cards are not side by side: "+str((a,b)))
+    return search
+
 def scenario(tag,width,height,font_scale):
     shell("wm","size",f"{width}x{height}")
     shell("wm","density","320")
@@ -190,8 +209,24 @@ def scenario(tag,width,height,font_scale):
     # fixture store and measure the actual rendered cover using its a11y bounds.
     within(wait("Shop"),width,height)
     tap(wait("Shop"))
-    store=scroll_until("Explore Visual QA Boutique storefront",width,height)
-    tap(store)
+    if tag=="390dp-normal":
+        search=marketplace_grid(width,height)
+        capture(tag+"-shop-products",width,height)
+        tap(search)
+        shell("input","text","Technology")
+        shell("input","keyevent","4")
+        wait("1 product")
+        long_product=wait("View product Visual QA Professional Lightweight Conference Accessories Bag")
+        assert find(tree(),"View product Visual QA Event Bag") is None,"Product search did not filter the catalogue"
+        capture(tag+"-shop-search",width,height)
+        tap(long_product)
+        wait("Visual QA Boutique storefront cover")
+        scroll_until("Product details",width,height)
+        shell("input","keyevent","4")
+        tap(scroll_until("Clear marketplace search",width,height,up=True))
+        wait("View product Visual QA Event Bag")
+        print("ANDROID_SHOP_PRODUCT_SEARCH_AND_DETAIL_PASS",flush=True)
+    tap(open_marketplace_stores(width,height))
     cover=wait("Visual QA Boutique storefront cover")
     within(cover,width,height)
     x1,y1,x2,y2=bounds(cover)
@@ -274,7 +309,9 @@ def additional_viewport_scenario(tag,width,height):
     within(wait("Create"),width,height)
     capture(tag+"-discover",width,height)
     tap(wait("Shop"))
-    store=scroll_until("Explore Visual QA Boutique storefront",width,height)
+    marketplace_grid(width,height)
+    capture(tag+"-shop-products",width,height)
+    store=open_marketplace_stores(width,height)
     within(store,width,height)
     capture(tag+"-shop",width,height)
     tap(wait("Create"))
@@ -346,8 +383,10 @@ def dark_appearance_scenario():
     capture("390dp-dark-create",width,height)
     # Verify the same global selection in another route, including two-column cards.
     tap(wait("Shop"))
-    scroll_until("Explore Visual QA Boutique storefront",width,height)
-    first=wait("Explore Visual QA Boutique storefront")
+    marketplace_grid(width,height)
+    assert_surface_color(bytes.fromhex("0b151b"),width,height)
+    capture("390dp-dark-shop-products",width,height)
+    first=open_marketplace_stores(width,height)
     second=wait("Explore Visual QA Crafts storefront")
     a,b=bounds(first),bounds(second)
     if abs(a[1]-b[1])>8 or a[2]>b[0] or a[2]-a[0]>width*.57:
@@ -363,7 +402,7 @@ def dark_appearance_scenario():
     tap(wait("Switch to dark theme"))
     wait("Switch to light theme")
     tap(wait("Shop"))
-    scroll_until("Explore Visual QA Boutique storefront",width,height)
+    open_marketplace_stores(width,height)
     assert_surface_color(bytes.fromhex("0b151b"),width,height)
     # Switch the system to light so persistence cannot pass merely by following the device.
     shell("cmd","uimode","night","no")

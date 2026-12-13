@@ -1,10 +1,12 @@
+import {cataloguePrice} from '../lib/catalogue-price'
+import {DiscoveryArtwork} from '../components/DiscoveryArtwork'
 import {textSlot} from '../lib/card-slots'
 import {useCatalogueColumns} from '../ui/CatalogueGrid'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 /** Native premium marketplace discovery; all seller data is from the live server. */
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,FlatList,Image,Pressable,RefreshControl,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native'
-import {absoluteUrl,api,ApiClientError,type NativeMarketplaceStore} from '../api/client'
+import {absoluteUrl,api,ApiClientError,formatMinor,type NativeMarketplaceCatalogueItem,type NativeMarketplaceStore} from '../api/client'
 import {PremiumBackdrop,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import {theme} from '../theme'
 import {useSession} from '../store/session'
@@ -13,72 +15,173 @@ import {MarketplaceActivity} from '../components/MarketplaceActivity'
 import {CompactAction,CompactActionRow} from '../ui/CompactActions'
 import type {MarketplaceScreenProps} from '../navigation'
 
+type ShopMode='products'|'stores'
+
 export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
- const styles=useAdaptiveStyles(baseStyles)
+  const styles=useAdaptiveStyles(baseStyles)
   const columns=useCatalogueColumns()
   const {user}=useSession()
   const {cart,ready:cartReady}=useNativeCart(user?'user:'+user.id:'guest')
+  const [mode,setMode]=useState<ShopMode>('products')
   const [stores,setStores]=useState<NativeMarketplaceStore[]>([])
+  const [products,setProducts]=useState<NativeMarketplaceCatalogueItem[]>([])
   const [search,setSearch]=useState('')
+  const [cartExpanded,setCartExpanded]=useState(false)
+  useEffect(()=>setCartExpanded(false),[user?.id])
   const [loading,setLoading]=useState(true)
+  const [paging,setPaging]=useState(false)
   const [refreshing,setRefreshing]=useState(false)
   const [error,setError]=useState('')
+  const [pageError,setPageError]=useState('')
+  const [nextCursor,setNextCursor]=useState<string|null>(null)
   const revision=useRef(0)
-  const load=useCallback(async(query:string)=>{
+  const pending=useRef(false)
+
+  const load=useCallback(async(view:ShopMode,query:string,cursor:string|null=null)=>{
+    if(cursor&&pending.current)return
     const current=++revision.current
-    setLoading(true)
+    pending.current=true
+    if(cursor){setPaging(true);setPageError('')}
+    else{setLoading(true);setPaging(false);setError('');setPageError('');setNextCursor(null)}
     try{
-      const result=await api.marketplace.stores(query)
-      if(current!==revision.current)return
-      setStores(result.stores);setError('')
+      if(view==='products'){
+        const result=await api.marketplace.catalogue(query,cursor)
+        if(current!==revision.current)return
+        setProducts(previous=>{
+          const byId=new Map((cursor?previous:[]).map(item=>[item.product.id,item]))
+          for(const item of result.items)byId.set(item.product.id,item)
+          return [...byId.values()]
+        })
+        setNextCursor(result.nextCursor===cursor?null:result.nextCursor)
+      }else{
+        const result=await api.marketplace.stores(query)
+        if(current===revision.current)setStores(result.stores)
+      }
     }catch(reason){
       if(current!==revision.current)return
-      setError(reason instanceof ApiClientError?reason.message:'Cannot load stores right now.')
-    }finally{if(current===revision.current){setLoading(false);setRefreshing(false)}}
+      const message=reason instanceof ApiClientError&&reason.status!==404?reason.message:view==='products'?'Cannot load products right now. You can still browse storefronts.':'Cannot load storefronts right now.'
+      if(cursor)setPageError(message);else setError(message)
+    }finally{
+      if(current===revision.current){
+        pending.current=false;setLoading(false);setRefreshing(false);setPaging(false)
+      }
+    }
   },[])
-  const changeSearch=(value:string)=>{revision.current++;setSearch(value);setLoading(true);setError('')}
-  useEffect(()=>{const timer=setTimeout(()=>void load(search.trim()),250);return()=>{clearTimeout(timer);revision.current++}},[load,search])
+  const resetResults=()=>{
+    revision.current++;pending.current=false
+    setProducts([]);setStores([]);setNextCursor(null);setLoading(true)
+    setPaging(false);setRefreshing(false);setError('');setPageError('')
+  }
+  const changeSearch=(value:string)=>{
+    if(value!==search){resetResults();setSearch(value)}
+  }
+  const changeMode=(value:ShopMode)=>{
+    if(value!==mode){resetResults();setSearch('');setMode(value)}
+  }
+  useEffect(()=>{
+    const timer=setTimeout(()=>void load(mode,search.trim()),250)
+    return()=>{clearTimeout(timer);revision.current++}
+  },[load,mode,search])
+  const productMode=mode==='products'
+  const results=productMode?products:stores
+  const storeCarts=Object.entries(cart)
+  const cartCount=countNativeCart(cart)
+  const openCart=()=>{
+    const [firstCart]=storeCarts
+    if(firstCart&&storeCarts.length===1)navigation.navigate('MarketplaceStore',{slug:firstCart[0],cart:true})
+    else if(storeCarts.length>1)setCartExpanded(value=>!value)
+  }
   const header=<View>
     <View style={styles.hero}>
-      <View style={styles.marketIntro}><View style={{flex:1,minWidth:0}}><Text style={styles.heroTitle}>Marketplace</Text><Text style={styles.heroDescription}>Find independent stores and services.</Text></View><TileGlyph kind="store" size={38}/></View>
       <View style={styles.searchRow}>
         <Text style={styles.searchIcon}>⌕</Text>
         <TextInput style={styles.search} value={search} onChangeText={changeSearch} maxLength={90}
-          placeholder="Search stores or categories" placeholderTextColor={styles.cartSub.color}
-          accessibilityLabel="Search store names or categories" returnKeyType="search"/>
+          placeholder={productMode?'Search products or sellers':'Search stores or categories'} placeholderTextColor={styles.cartSub.color}
+          accessibilityLabel={productMode?'Search marketplace products':'Search store names or categories'} returnKeyType="search"/>
         {search.length>0&&<Pressable accessibilityRole="button" accessibilityLabel="Clear marketplace search" style={styles.find} onPress={()=>changeSearch('')}><Text style={styles.findText}>Clear</Text></Pressable>}
+      </View>
+      <View style={styles.modeRow}>
+        <Pressable accessibilityRole="tab" accessibilityLabel="Browse products" accessibilityState={{selected:productMode}}
+          style={[styles.modeButton,productMode&&styles.modeSelected]} onPress={()=>changeMode('products')}>
+          <Text style={productMode?styles.findText:styles.modeText}>Products</Text>
+        </Pressable>
+        <Pressable accessibilityRole="tab" accessibilityLabel="Browse storefronts" accessibilityState={{selected:!productMode}}
+          style={[styles.modeButton,!productMode&&styles.modeSelected]} onPress={()=>changeMode('stores')}>
+          <Text style={!productMode?styles.findText:styles.modeText}>Storefronts</Text>
+        </Pressable>
       </View>
     </View>
     <View style={styles.cartSummary}>
-      <View style={styles.cartHeading}><TileGlyph kind="store" size={30}/><View style={{flex:1}}><Text style={styles.cardTitle}>My cart</Text><Text style={styles.cartSub}>{!cartReady?"Loading…":countNativeCart(cart)===0?"Your cart is empty.":countNativeCart(cart)+" items · "+Object.keys(cart).length+" stores"}</Text></View></View>
-      {!cartReady||Object.keys(cart).length===0?null:Object.entries(cart).map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true})} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:6}}><Text style={{flex:1,color:styles.cardTitle.color}}>{stores.find(store=>store.slug===slug)?.name??slug} · {Object.values(basket).reduce((n,q)=>n+q,0)} items</Text><Text style={{color:styles.cardFooterText.color,fontWeight:'700'}}>View cart ›</Text></Pressable>)}
+      <View style={styles.commerceLinks}>
+        <Pressable accessibilityRole="button" accessibilityLabel="My cart" accessibilityState={{disabled:!cartReady||cartCount===0,expanded:storeCarts.length>1?cartExpanded:undefined}}
+          disabled={!cartReady||cartCount===0} onPress={openCart} style={styles.commerceLink}>
+          <Text style={styles.cardFooterText}>{!cartReady?'My cart · Loading…':cartCount===0?'My cart · Empty':`My cart · ${cartCount} ${cartCount===1?'item':'items'} ›`}</Text>
+        </Pressable>
+        {user?<Pressable accessibilityRole="button" accessibilityLabel="My purchase requests" onPress={()=>navigation.navigate('PurchaseRequests')} style={styles.commerceLink}>
+          <Text style={styles.cardFooterText}>Purchase requests ›</Text>
+        </Pressable>:null}
+      </View>
+      {cartReady&&cartExpanded&&storeCarts.length>1?storeCarts.map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true})} style={styles.cartLink}>
+        <Text style={{flex:1,color:styles.cardTitle.color}}>{stores.find(store=>store.slug===slug)?.name??products.find(item=>item.storeSlug===slug)?.storeName??slug} · {Object.values(basket).reduce((n,q)=>n+q,0)} items</Text>
+        <Text style={styles.cardFooterText}>View cart ›</Text>
+      </Pressable>):null}
     </View>
-    {user?<MarketplaceActivity key={user.id} userId={user.id} requestsLabel="My purchase requests" onRequests={()=>navigation.navigate('PurchaseRequests')} onOpen={(_slug,id)=>navigation.navigate('PurchaseRequests',{id})}/>:null}
-    <View style={styles.quickLinks}><CompactActionRow>
+    {!productMode?<View style={styles.quickLinks}><CompactActionRow>
       <CompactAction label="Sell on iEventPlux" onPress={()=>navigation.navigate('SellerStudio')}/>
       <CompactAction label="Find local services" onPress={()=>navigation.navigate('Services')}/>
-    </CompactActionRow></View>
+    </CompactActionRow></View>:null}
     <View style={styles.advisory}><Text style={styles.advisoryIcon}>ⓘ</Text><Text style={styles.advisoryText}>Online checkout and delivery are not yet enabled.</Text></View>
-    <SectionHeading title="Explore storefronts"
-      subtitle={loading?'Finding published sellers…':`${stores.length} ${stores.length===1?'store':'stores'} in this view`}/>
+    <SectionHeading title={productMode?'Browse products':'Explore storefronts'}
+      subtitle={loading?(productMode?'Finding published products…':'Finding published sellers…'):productMode&&nextCursor?`${results.length} products loaded`:productMode?`${results.length} ${results.length===1?'product':'products'}`:`${results.length} ${results.length===1?'store':'stores'} in this view`}/>
     {loading?<ActivityIndicator color={theme.colors.primary} style={styles.loader}/>:null}
     {error?<View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
-      <Pressable accessibilityRole="button" style={styles.tryAgain} onPress={()=>void load(search.trim())}><Text style={styles.tryAgainText}>Try again  ↗</Text></Pressable></View>:null}
+      <Pressable accessibilityRole="button" style={styles.tryAgain} onPress={()=>void load(mode,search.trim())}><Text style={styles.tryAgainText}>Try again  ↗</Text></Pressable></View>:null}
   </View>
-  return <FlatList key={columns} numColumns={columns} columnWrapperStyle={columns>1?styles.gridRow:undefined} style={styles.screen} contentContainerStyle={styles.content}
-    data={stores} keyExtractor={item=>item.id} ListHeaderComponent={header}
+  const footer=<View>
+    {productMode&&nextCursor?<View style={styles.more}>
+      {pageError?<Text accessibilityRole="alert" style={styles.error}>{pageError}</Text>:null}
+      <Pressable accessibilityRole="button" accessibilityState={{disabled:paging,busy:paging}} disabled={paging} style={styles.tryAgain}
+        onPress={()=>void load(mode,search.trim(),nextCursor)}><Text style={styles.tryAgainText}>{paging?'Loading products…':pageError?'Retry loading products':'Load more products'}</Text></Pressable>
+    </View>:null}
+    {productMode?<View style={styles.quickLinks}><CompactActionRow>
+      <CompactAction label="Sell on iEventPlux" onPress={()=>navigation.navigate('SellerStudio')}/>
+      <CompactAction label="Find local services" onPress={()=>navigation.navigate('Services')}/>
+    </CompactActionRow></View>:null}
+    {user?<MarketplaceActivity key={user.id} userId={user.id} requestsLabel="My purchase requests" onRequests={()=>navigation.navigate('PurchaseRequests')} onOpen={(_slug,id)=>navigation.navigate('PurchaseRequests',{id})}/>:null}
+  </View>
+  return <FlatList<NativeMarketplaceCatalogueItem|NativeMarketplaceStore> key={columns} numColumns={columns} columnWrapperStyle={columns>1?styles.gridRow:undefined} style={styles.screen} contentContainerStyle={styles.content}
+    data={results} keyExtractor={item=>'product' in item?'product:'+item.product.id:'store:'+item.id} ListHeaderComponent={header} ListFooterComponent={footer}
+    keyboardShouldPersistTaps="handled"
     refreshControl={<RefreshControl refreshing={refreshing} tintColor={theme.colors.primary}
-      onRefresh={()=>{setRefreshing(true);void load(search.trim())}}/>}
+      onRefresh={()=>{setRefreshing(true);void load(mode,search.trim())}}/>}
     ListEmptyComponent={!loading&&!error?<View style={styles.empty}>
-      <TileGlyph kind="store" size={68}/>
-      <Text style={styles.emptyTitle}>No matching storefronts yet</Text>
-      <Text style={styles.emptyBody}>New independent sellers will appear here when they publish their stores.</Text>
+      <TileGlyph kind="store" size={58}/>
+      <Text style={styles.emptyTitle}>{productMode?'No matching products':'No matching storefronts yet'}</Text>
+      <Text style={styles.emptyBody}>{productMode?(search?'Try another product, category or seller name.':'Published products will appear here.'):'New independent sellers will appear here when they publish their stores.'}</Text>
       {search?<Pressable accessibilityRole="button" style={styles.clearSearch} onPress={()=>changeSearch('')}>
         <Text style={styles.clearText}>Clear search</Text>
       </Pressable>:null}
     </View>:null}
-    renderItem={({item})=><View style={{width:columns===1?'100%':columns===2?'48.5%':columns===3?'32%':'24%',alignSelf:'stretch'}}><StoreCard item={item} onPress={()=>navigation.navigate('MarketplaceStore',{slug:item.slug})}/></View>}
+    renderItem={({item})=><View style={{width:columns===1?'100%':columns===2?'48.5%':columns===3?'32%':'24%',alignSelf:'stretch'}}>
+      {'product' in item?<ProductCard item={item} onPress={()=>navigation.navigate('MarketplaceStore',{slug:item.storeSlug,productId:item.product.id})}/>:
+        <StoreCard item={item} onPress={()=>navigation.navigate('MarketplaceStore',{slug:item.slug})}/>}
+    </View>}
   />
+}
+function ProductCard({item,onPress}:{item:NativeMarketplaceCatalogueItem;onPress:()=>void}){
+  const styles=useAdaptiveStyles(baseStyles),{fontScale}=useWindowDimensions()
+  const range=cataloguePrice(item.product.variants)
+  const price=range?(range.from?'From ':'')+formatMinor(range.minor,range.currency):null
+  return <Pressable accessibilityRole="button" accessibilityLabel={'View product '+item.product.name}
+    accessibilityHint={price?price+' from '+item.storeName:item.storeName} onPress={onPress}
+    style={({pressed})=>[styles.card,pressed&&{opacity:.82}]}>
+    <DiscoveryArtwork uri={item.product.images[0]} title={item.product.name} kind="store" style={styles.productImage} resizeMode="contain"/>
+    <View style={styles.productCopy}>
+      <Text style={[styles.productPrice,{minHeight:textSlot(2,18,fontScale)}]} numberOfLines={2}>{price??'See product'}</Text>
+      <Text style={[styles.cardTitle,{minHeight:textSlot(2,19,fontScale),lineHeight:19}]} numberOfLines={2} ellipsizeMode="tail">{item.product.name}</Text>
+      <Text style={styles.cartSub} numberOfLines={1}>{item.storeName}</Text>
+    </View>
+  </Pressable>
 }
 function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}){
  const styles=useAdaptiveStyles(baseStyles),{fontScale}=useWindowDimensions()
@@ -107,14 +210,18 @@ function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}
 }
 const baseStyles=StyleSheet.create({
   gridRow:{gap:8},
+  modeRow:{flexDirection:'row',gap:8,marginTop:6,flexWrap:'wrap'},
+  modeButton:{flexGrow:1,paddingHorizontal:10,paddingVertical:8,minHeight:44,borderColor:mobileDesign.border,borderWidth:1,borderRadius:12,alignItems:'center',justifyContent:'center'},
+  modeSelected:{backgroundColor:mobileDesign.emerald,borderColor:mobileDesign.emerald},
+  modeText:{color:mobileDesign.ink,fontSize:13,fontWeight:'700'},
+  more:{alignItems:'center',paddingVertical:4},
+  productImage:{width:'100%',aspectRatio:1},
+  productCopy:{padding:9,gap:2,flex:1},
+  productPrice:{color:mobileDesign.emerald,fontSize:14,fontWeight:'800',lineHeight:18},
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.white,borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,overflow:'hidden',padding:12,marginBottom:8},marketIntro:{flexDirection:'row',alignItems:'center',gap:8},
-  cartSummary:{padding:8,borderRadius:12,backgroundColor:'#fff',marginBottom:6,gap:2},cartHeading:{flexDirection:'row',alignItems:'center',gap:10},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},
-  kickerRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
-  kicker:{fontSize:10,fontWeight:'900',letterSpacing:1.2,color:mobileDesign.emerald},kickerBadge:{fontSize:22,color:mobileDesign.emerald},
-  heroTitle:{fontSize:21,fontWeight:'800',letterSpacing:-.3,lineHeight:24,color:mobileDesign.ink},
-  heroAccent:{color:'#c6f6dd'},heroDescription:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:18,marginTop:2,maxWidth:340},
-  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:mobileDesign.canvas,paddingHorizontal:10,marginTop:10,minHeight:44},
+  hero:{backgroundColor:mobileDesign.white,borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,overflow:'hidden',padding:8,marginBottom:4},
+  cartSummary:{paddingHorizontal:4,borderRadius:10,marginBottom:2},commerceLinks:{flexDirection:'row',flexWrap:'wrap',gap:8},commerceLink:{minHeight:44,justifyContent:'center',paddingHorizontal:6},cartLink:{minHeight:44,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:6},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},
+  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:mobileDesign.canvas,paddingHorizontal:10,minHeight:44},
   searchIcon:{fontSize:20,color:mobileDesign.emerald},search:{flex:1,color:mobileDesign.ink,fontSize:13,minHeight:44},
   find:{backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',borderRadius:22,paddingHorizontal:12,minHeight:44},
   findText:{color:'#fff',fontSize:12,fontWeight:'900'},
