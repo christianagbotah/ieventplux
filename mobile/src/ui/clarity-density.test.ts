@@ -15,10 +15,15 @@ describe('compact native visual hierarchy',()=>{
     expect(theme.touch.standard).toBe(44)
     expect(theme.touch.compact).toBeGreaterThanOrEqual(44)
   })
-  test('native discovery retains meaningful event information outside cover imagery',()=>{
+  test('native discovery retains meaningful event information as accessible text over artwork',()=>{
     const source=readFileSync(new URL('../screens/DiscoverScreen.tsx',import.meta.url),'utf8')
-    const row=source.slice(source.indexOf('function EventRow'),source.indexOf('const styles = StyleSheet.create'))
-    expect(row).toContain('styles.eventDate')
+    const row=source.slice(source.indexOf('function EventRow'),source.indexOf('const baseStyles=StyleSheet.create'))
+    expect(row).toContain('styles.referenceEventMeta')
+    expect(row).toContain('formatDate(event.startsAt)')
+    expect(row).toContain('discoveryLocation(event)')
+    expect(row).toContain('styles.referenceEventTitle')
+    expect(row).toContain('styles.referenceJoin')
+    expect(row).toContain('accessibilityRole="button"')
     expect(row).not.toContain('styles.eventPosterShade')
     expect(row).not.toContain('iEVENTPLUX  ·  EXPERIENCE')
     expect(row).toContain('event.title')

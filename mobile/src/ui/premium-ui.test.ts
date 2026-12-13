@@ -36,7 +36,11 @@ test('lightweight discovery and creator screens use native soft cards with acces
    expect(code).toContain('fontScale')
    expect(code).not.toContain('WebView')
  }
- expect(discover).toContain('PremiumBackdrop mode="midnight"')
+ expect(discover).toContain('styles.referenceEvent')
+ expect(discover).toContain('LinearGradient')
+ expect(discover).toContain('DiscoveryArtwork')
+ expect(discover).toContain('heroBounds.current')
+ expect(discover).toContain('b.height*.6')
  expect(create).toContain('PremiumBackdrop mode="midnight"')
  expect(discover).toContain("width < 340 || fontScale > 1.25")
  expect(discover).toContain("shortcutFull:{width:'100%'}")
