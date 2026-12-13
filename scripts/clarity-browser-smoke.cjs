@@ -287,6 +287,11 @@ async function main(){
     await page.goto(base+'/#/shop',{waitUntil:'domcontentloaded'})
     const intro=page.getByRole('region',{name:'Marketplace introduction'})
     await intro.waitFor()
+    const productSearch=page.getByRole('textbox',{name:'Search products'})
+    await productSearch.waitFor()
+    await page.getByRole('heading',{name:'Browse products',exact:true}).waitFor()
+    await verifyShell(page,width,'product-first marketplace')
+    await page.getByRole('button',{name:'Storefronts',exact:true}).click()
     const search=page.getByRole('textbox',{name:'Search stores'})
     await search.waitFor()
     const bounds=await intro.boundingBox(),field=await search.boundingBox()
@@ -300,6 +305,35 @@ async function main(){
     await page.getByRole('button',{name:'Incoming requests',exact:true}).waitFor()
     await page.screenshot({path:path.join(output,'purchase-history-'+width+'.png'),animations:'disabled'})
   }
+  // Isolated synthetic catalogue with a short and long product title.
+  // These are fixture responses only, not production media or payment data.
+  const catalogueItems=[
+    {storeSlug:'qa-store',storeName:'QA Boutique',product:{id:'qa-short',name:'QA Event Bag',images:[],variants:[{active:true,priceMinor:4500,currency:'GHS'}]}},
+    {storeSlug:'qa-store',storeName:'QA Boutique',product:{id:'qa-long',name:'QA Professional Lightweight Conference Accessories Bag',images:[],variants:[{active:true,priceMinor:6900,currency:'GHS'}]}}
+  ]
+  await page.route('**/api/v1/marketplace/catalogue?*',route=>{
+    const query=new URL(route.request().url()).searchParams.get('q')||''
+    return route.fulfill({json:{items:catalogueItems.filter(item=>item.product.name.toLowerCase().includes(query.toLowerCase())),nextCursor:null}})
+  })
+  try{
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:900})
+      await page.goto(base+'/#/shop',{waitUntil:'domcontentloaded'})
+      await page.reload({waitUntil:'domcontentloaded'})
+      const first=page.getByRole('link',{name:'View product QA Event Bag',exact:true})
+      const second=page.getByRole('link',{name:'View product QA Professional Lightweight Conference Accessories Bag',exact:true})
+      await first.waitFor();await second.waitFor()
+      const a=await first.boundingBox(),b=await second.boundingBox()
+      assert(a&&b&&Math.abs(a.y-b.y)<=2&&Math.abs(a.height-b.height)<=2&&a.x+a.width<=b.x+2,'Web product card geometry must align at '+width)
+      assert(await first.getAttribute('href')==='#/shop/qa-store?product=qa-short','Exact product target required')
+      await verifyShell(page,width,'product-first catalogue')
+      await page.screenshot({path:path.join(output,'web-shop-products-'+width+'.png'),animations:'disabled'})
+      await page.getByRole('textbox',{name:'Search products'}).fill('Conference')
+      await first.waitFor({state:'detached'});await second.waitFor()
+      assert(await second.getAttribute('href')==='#/shop/qa-store?product=qa-long','Filtered exact product target required')
+    }
+  }finally{await page.unroute('**/api/v1/marketplace/catalogue?*')}
+  console.log('WEB_PRODUCT_FIRST_CATALOGUE_PASS')
   console.log('WEB_COMMERCE_RESPONSIVE_PASS')
   console.log('SHARED_PAGE_SHELL_BROWSER_PASS')
   // Read-only seeded-owner route matrix. Screen-specific headings prevent a

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { api, ApiClientError } from '../api'
 import { navigate } from '../router'
+import {PublicMarketplaceCatalogue} from '../components/PublicMarketplaceCatalogue'
 
 type ShopRow = {
   id:string;slug:string;name:string;tagline:string|null;category:string
@@ -16,6 +17,8 @@ type ShopRow = {
 }
 export default function MarketplaceExplore() {
   const [query,setQuery]=useState('')
+  const [mode,setMode]=useState<'products'|'stores'>('products')
+  function selectMode(next:'products'|'stores'){if(next===mode)return;requestEpoch.current++;setMode(next);setQuery('');setStores([]);setError('');setNearby(false);setLocating(false);setLoading(true)}
   const [stores,setStores]=useState<ShopRow[]>([])
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
@@ -38,7 +41,7 @@ export default function MarketplaceExplore() {
     }finally{if(epoch===requestEpoch.current)setLoading(false)}
   },[])
   function changeQuery(value:string){requestEpoch.current++;setQuery(value);setLoading(true);setError('');setNearby(false);setLocating(false)}
-  useEffect(()=>{const timer=setTimeout(()=>void load(query.trim()),250);return()=>{clearTimeout(timer);requestEpoch.current++}},[load,query])
+  useEffect(()=>{if(mode!=='stores')return;const timer=setTimeout(()=>void load(query.trim()),250);return()=>{clearTimeout(timer);requestEpoch.current++}},[load,query,mode])
   function findNearby(){
     const epoch=++requestEpoch.current
     setError('');setLocating(true);setLoading(true);setNearby(false)
@@ -56,12 +59,12 @@ export default function MarketplaceExplore() {
   return <div className="min-h-[68dvh] px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
     <section aria-label="Marketplace introduction" className="ievx-marketplace-toolbar mx-auto max-w-6xl rounded-xl border bg-card">
       <div className="flex items-center justify-between gap-3"><div className="min-w-0"><h1 className="text-lg font-bold tracking-tight sm:text-2xl">Marketplace</h1><p className="hidden text-sm text-muted-foreground sm:block">Discover independent stores and products.</p></div><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary" aria-hidden><ShoppingBag className="size-5"/></span></div>
-      <form className="ievx-marketplace-search" onSubmit={e=>e.preventDefault()}>
+      <form className={mode==='stores'?'ievx-marketplace-search':'grid min-w-0'} onSubmit={e=>e.preventDefault()}>
         <div className="relative min-w-0"><Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
-          <Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={90} placeholder="Find stores…" aria-label="Search stores" className="h-11 pl-8 pr-9"/>
+          <Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={90} placeholder={mode==='products'?'Find products or sellers…':'Find stores…'} aria-label={mode==='products'?'Search products':'Search stores'} className="h-11 pl-8 pr-9"/>
           {query&&<Button type="button" variant="ghost" size="icon" aria-label="Clear search" className="absolute inset-y-0 right-0 h-11 w-11" onClick={()=>changeQuery('')}>×</Button>}
         </div>
-        <Button type="button" variant="outline" className="min-h-11 px-2 text-xs" disabled={locating||loading} onClick={findNearby}><LocateFixed className="size-4"/>{locating?'Locating…':'Near me'}</Button>
+        {mode==='stores'&&<Button type="button" variant="outline" className="min-h-11 px-2 text-xs" disabled={locating||loading} onClick={findNearby}><LocateFixed className="size-4"/>{locating?'Locating…':'Near me'}</Button>}
       </form>
       <div className="ievx-marketplace-quick-actions">
         <Button variant="ghost" size="sm" aria-label="My purchase requests" onClick={()=>navigate('/purchase-requests')}><ShoppingBag className="size-4 shrink-0"/>Requests</Button>
@@ -71,7 +74,11 @@ export default function MarketplaceExplore() {
       {nearby&&<div className="flex flex-wrap items-center gap-2"><Button variant="ghost" size="sm" onClick={()=>void load(query.trim())}>All stores</Button><p role="status" className="text-xs text-muted-foreground">Within 50 km · approximate straight-line distance</p></div>}
       <p className="text-xs text-muted-foreground">Online checkout, shipping and refunds are not yet enabled.</p>
     </section>
-    <section id="marketplace-results" className="mx-auto max-w-6xl scroll-mt-20 py-3">
+    <div role="group" aria-label="Marketplace browsing mode" className="mx-auto mt-3 grid max-w-6xl grid-cols-2 gap-2 rounded-xl border bg-card p-2">
+      <Button aria-pressed={mode==='products'} variant={mode==='products'?'default':'outline'} className="min-h-11" onClick={()=>selectMode('products')}>Products</Button>
+      <Button aria-pressed={mode==='stores'} variant={mode==='stores'?'default':'outline'} className="min-h-11" onClick={()=>selectMode('stores')}>Storefronts</Button>
+    </div>
+    {mode==='products'?<PublicMarketplaceCatalogue query={query} onBrowseStores={()=>selectMode('stores')}/>:<section id="marketplace-results" className="mx-auto max-w-6xl scroll-mt-20 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold sm:text-xl">Explore storefronts</h2>
         {!loading&&<span className="text-xs text-muted-foreground">{stores.length} {stores.length===1?'store':'stores'}</span>}
@@ -103,6 +110,6 @@ export default function MarketplaceExplore() {
           <p className="mt-2 text-sm text-muted-foreground">{query.trim()?'Try a different store name or category.':nearby?'Try browsing all stores.':'New independent stores will appear here when published.'}</p>
           {query.trim()||nearby?<Button variant="outline" className="mt-3" onClick={()=>{if(query.trim())changeQuery('');else void load('')}}>Browse all stores</Button>:<Button className="mt-3" onClick={()=>navigate('/seller')}>Open a store</Button>}
         </div>}
-    </section>
+    </section>}
   </div>
 }
