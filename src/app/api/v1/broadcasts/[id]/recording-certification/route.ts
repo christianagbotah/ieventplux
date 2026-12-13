@@ -35,7 +35,7 @@ export async function POST(req:NextRequest,ctx:Context){return handle(async()=>{
  const view=await status(id,user.id,c)
  if(!view?.canVerify)throw errors.conflict('Private recording requires independent review.')
  try{
-  const result=await bindVerifiedStreamRecording(id,c.recordingId,c)
+  const result=await bindVerifiedStreamRecording(id,c.recordingId,c,fetch,user.id)
   if((await status(id,user.id,c))?.state!=='RECORDING_VERIFIED')throw Error('Recording scope changed.')
   return jsonOk({...result,publicReplayEnabled:false},{headers})
  }catch{throw errors.unavailable('PRIVATE_RECORDING_UNCONFIRMED','Private recording could not be confirmed. No public replay has been enabled.')}
