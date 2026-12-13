@@ -78,3 +78,16 @@ export async function readDisabledIngestCredentials(c:Config,claim:BoundClaim,fe
  if(ingest?.url!=='rtmps://live.cloudflare.com:443/live/'||typeof ingest.streamKey!=='string'||!/^[A-Za-z0-9_-]{24,256}$/.test(ingest.streamKey))return null
  return {ingestUrl:ingest.url,streamKey:ingest.streamKey}
 }
+
+/** One explicitly claimed private start. Never retry an uncertain enable.
+ * The caller must durably record the shutdown deadline before invoking. */
+export async function enableBoundPrivateInput(c:Config,claim:BoundClaim,mayWrite:()=>Promise<boolean>,fetcher:typeof fetch=fetch):Promise<Outcome>{
+ const before=await observeBoundInput(c,claim,fetcher,false)
+ if(!before.ok)return before
+ if(before.evidence.status==='CONNECTED'||!await mayWrite())return denied('MISMATCH')
+ const result=await call(c,'/'+claim.inputId,'PUT',fetcher,{enabled:true,recording:settings})
+ if('reason'in result)return denied(result.reason!)
+ const updated=inspect(result.data,claim,claim.inputId,true)
+ if(!updated.ok)return updated
+ return observeBoundInput(c,claim,fetcher,true)
+}
