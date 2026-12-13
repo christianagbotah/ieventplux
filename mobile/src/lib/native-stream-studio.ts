@@ -13,7 +13,7 @@ export function nativeStudioPage(value:unknown,requested:number){
   const row=studioRecord(raw),event=studioRecord(row?.event)
   if(!row||!event||typeof row.id!=='string'||!row.id.trim()||ids.has(row.id)||typeof row.title!=='string'||typeof row.status!=='string'||typeof event.title!=='string')throw Error('Broadcast status could not be verified. Refresh the studio.')
   ids.add(row.id)
-  if((row.providerBound!==undefined&&typeof row.providerBound!=='boolean')||(row.canRequestStop!==undefined&&typeof row.canRequestStop!=='boolean')||(row.stopState!==undefined&&row.stopState!==null&&!['UNBOUND','BOUND','STOP_PENDING','STOPPED'].includes(String(row.stopState))))throw Error('Broadcast status could not be verified. Refresh the studio.')
+  if((row.providerBound!==undefined&&typeof row.providerBound!=='boolean')||(row.canRequestStop!==undefined&&typeof row.canRequestStop!=='boolean')||(row.stopState!==undefined&&row.stopState!==null&&(typeof row.stopState!=='string'||!['UNBOUND','BOUND','STOP_PENDING','STOPPED'].includes(row.stopState))))throw Error('Broadcast status could not be verified. Refresh the studio.')
   // Copy only the display projection. Older servers lacking stop evidence
   // remain readable but can never enable stop controls.
   return {id:row.id,title:row.title,status:row.status,event:{title:event.title},
