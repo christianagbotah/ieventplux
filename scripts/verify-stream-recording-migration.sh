@@ -63,3 +63,14 @@ DO $$ BEGIN
 END $$;
 SQL
 echo STREAM_START_DEADLINE_MIGRATION_PASS
+
+# Additive worker receipt table must survive repeat migration.
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f ops/migrations/20261213_stream_stop_worker_receipt.sql
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -c "INSERT INTO \"StreamStopWorkerReceipt\" VALUES ('fixture-account','2026-12-13 12:00:00',true)"
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" -f ops/migrations/20261213_stream_stop_worker_receipt.sql
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" <<'SQL'
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM "StreamStopWorkerReceipt" WHERE "accountId"='fixture-account' AND "observedAt"='2026-12-13 12:00:00' AND "healthy") THEN RAISE EXCEPTION 'Worker receipt lost'; END IF;
+END $$;
+SQL
+echo STREAM_STOP_WORKER_RECEIPT_MIGRATION_PASS
