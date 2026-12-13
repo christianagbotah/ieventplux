@@ -20,6 +20,7 @@ import {basketSelection,canAddBasketUnit,type StoreQuote} from '../lib/marketpla
 import { usePortal } from '../store'
 import {useShopBasket,useShopCart,countCart} from '../lib/shop-cart'
 import {ProductGallery} from '../components/ProductGallery'
+import {EditProductDetails} from '../components/EditProductDetails'
 import {productSpecifications} from '../../../mobile/src/lib/product-detail'
 import {purchaseRequestBody,purchaseRequestFingerprint,type PurchaseRequestResponse} from '../lib/marketplace-requests'
 import { MARKETPLACE_CATEGORIES } from '@/lib/marketplace-options'
@@ -28,7 +29,7 @@ import {MarketplaceRequests} from '../components/MarketplaceRequests'
 import {MarketplacePaymentSettings} from '../components/MarketplacePaymentSettings'
 
 type Variant = {id:string;sku:string;title:string;priceMinor:number;available:number;currency:string;stockOnHand?:number;reserved?:number;active:boolean}
-type Product = {id:string;slug:string;name:string;shortDesc:string|null;description:string;brand:string|null;category:string;productKind:string;specifications:Record<string,string>;images:string[];status:string;variants:Variant[]}
+type Product = {detailsRevision?:string;id:string;slug:string;name:string;shortDesc:string|null;description:string;brand:string|null;category:string;productKind:string;specifications:Record<string,string>;images:string[];status:string;variants:Variant[]}
 type Shop = {id:string;slug:string;name:string;tagline:string|null;description:string|null;category:string;status:string;verificationState:string;logoUrl:string|null;coverUrl:string|null;website:string|null;country:string;region?:string|null;city:string|null;currency:string;gpsAddress?:string|null;latitude?:number|null;longitude?:number|null}
 type Detail = {store:Shop;products:Product[];canManage:boolean;checkoutEnabled:false}
 const price=(v:number)=>'₵'+(v/100).toLocaleString('en-GH',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -377,6 +378,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
                 {data.canManage&&product.productKind==='GOODS'&&<Button size="sm" variant="outline" className="mt-2 w-full" onClick={()=>{setFormError('');setStockVariant(v);setDelta('10');setReason('New stock received from supplier')}}>Adjust inventory</Button>}
               </div>)}
             </div>
+            {data.canManage&&user&&product.status!=='ARCHIVED'&&data.store.status!=='SUSPENDED'&&<EditProductDetails key={product.id+':'+product.detailsRevision} product={product} slug={slug} owner={user.id} onSaved={()=>void load()}/>}
             {data.canManage&&product.status==='DRAFT'&&<Button className="w-full" disabled={busy} onClick={()=>void publishProduct(product,'ACTIVE')}>Publish product</Button>}
             {data.canManage&&product.status==='ACTIVE'&&<Button className="w-full" size="sm" variant="outline" disabled={busy} onClick={()=>void publishProduct(product,'ARCHIVED')}>Archive product</Button>}
             {!data.canManage&&product.productKind!=='GOODS'&&<p className="text-xs text-muted-foreground">Catalogue listing only</p>}
