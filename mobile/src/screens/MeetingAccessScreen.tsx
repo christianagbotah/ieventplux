@@ -185,8 +185,9 @@ export default function MeetingAccessScreen({ route, navigation }: MeetingAccess
       </Pressable>}
       {camera?.granted && !preview && <Pressable accessibilityRole="button" style={[styles.secondaryButton,styles.previewToggle]} onPress={()=>setFacing(v=>v==='front'?'back':'front')}><Text style={styles.secondaryText}>{facing==='front'?'Use rear camera':'Use front camera'}</Text></Pressable>}
       {previewActive && <View style={styles.previewWrap}>
-        <CameraView style={styles.cameraView} facing={facing} mode="picture" onCameraReady={()=>setPreviewReady(true)} onMountError={()=>{setPreviewReady(false);setPreview(false);setFailure('Camera could not start. Try the other camera, close other apps using the camera, or check system permissions.')}} />
-        <Text style={styles.previewNote}>{previewReady?'Local preview ready · no recording or upload':'Starting local camera…'}</Text>
+        <CameraView key={facing} style={styles.cameraView} facing={facing} mode="picture" onCameraReady={()=>setPreviewReady(true)} onMountError={()=>{setPreviewReady(false);setPreview(false);setFailure('Camera could not start. Try the other camera, close other apps using the camera, or check system permissions.')}} />
+        <View pointerEvents="box-none" style={styles.previewTop}><View style={styles.previewStatus}><Text style={styles.previewStatusText}>LOCAL CAMERA</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close local camera preview" onPress={()=>{setPreview(false);setPreviewReady(false)}} style={styles.previewClose}><Text style={styles.previewCloseText}>×</Text></Pressable></View>
+        <View style={styles.previewBottom}><Text style={styles.previewNote}>{previewReady?'Local preview ready · no recording or upload':'Starting local camera…'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Switch camera" disabled={!previewReady} onPress={()=>{setPreviewReady(false);setFacing(v=>v==='front'?'back':'front')}} style={styles.previewSwitch}><Text style={styles.previewCloseText}>↻</Text></Pressable></View>
       </View>}
       <View style={styles.permissionRow}>
         <View style={styles.permissionInfo}>
@@ -276,7 +277,7 @@ const baseStyles=StyleSheet.create({
   secondaryButton:{borderColor:'#c2e6d6',backgroundColor:mobileDesign.mintSoft,borderWidth:1,borderRadius:9,minHeight:44,minWidth:88,alignItems:'center',justifyContent:'center',paddingHorizontal:13},
   secondaryText:{color:mobileDesign.emerald,fontWeight:'900',fontSize:12,textAlign:'center'},
   previewToggle:{alignSelf:'flex-start'},previewWrap:{overflow:'hidden',borderRadius:12,backgroundColor:mobileDesign.forestDeep},
-  cameraView:{width:'100%',aspectRatio:16/9,maxHeight:180},previewNote:{color:'#e5f7ed',fontSize:11,padding:12,textAlign:'center'},
+  cameraView:{width:'100%',aspectRatio:3/4,maxHeight:420},previewTop:{position:'absolute',top:10,left:10,right:10,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},previewStatus:{backgroundColor:'#081822dc',borderRadius:12,padding:8},previewStatusText:{color:'#fff',fontSize:11,fontWeight:'800'},previewClose:{width:44,height:44,borderRadius:22,backgroundColor:'#b93744',alignItems:'center',justifyContent:'center'},previewCloseText:{color:'#fff',fontSize:23,fontWeight:'700'},previewBottom:{position:'absolute',bottom:0,left:0,right:0,flexDirection:'row',alignItems:'center',padding:10,gap:6,backgroundColor:'#081822dc'},previewNote:{flex:1,color:'#fff',fontSize:12,lineHeight:17,textAlign:'center'},previewSwitch:{width:44,height:44,borderRadius:22,backgroundColor:'#324950',alignItems:'center',justifyContent:'center'},
   settingsButton:{padding:14,borderRadius:15,backgroundColor:'#fff4e9'},settingsText:{color:'#8b5318',fontSize:12,fontWeight:'900'},
   notice:{fontSize:12,lineHeight:20,padding:14,borderRadius:16,color:mobileDesign.forest,backgroundColor:mobileDesign.mintSoft},
   meetingTitle:{color:mobileDesign.ink,fontSize:15,fontWeight:'900',lineHeight:22},

@@ -269,7 +269,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
 
         {/* Player surface */}
         {watching ? (
-          <SimPlayer mode={playState.playback.mode} delivery={delivery} deliveryNote={deliveryNote} onLeave={() => setPlayState({ status: 'idle' })} />
+          <SimPlayer title={broadcast.title} mode={playState.playback.mode} delivery={delivery} deliveryNote={deliveryNote} onLeave={() => setPlayState({ status: 'idle' })} />
         ) : canPreview ? (
           <View style={styles.playCard}>
             {playState.status === 'gate' && (
@@ -398,7 +398,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
 }
 
 /** Animated synthetic-stream surface — the honest stand-in for real HLS. */
-function SimPlayer({ mode, delivery, deliveryNote, onLeave }: { mode: 'LIVE' | 'REPLAY'; delivery: string; deliveryNote: string; onLeave: () => void }) {
+function SimPlayer({ title, mode, delivery, deliveryNote, onLeave }: { title:string;mode: 'LIVE' | 'REPLAY'; delivery: string; deliveryNote: string; onLeave: () => void }) {
  const styles=useAdaptiveStyles(baseStyles)
 
   // State-initialized (stable) Animated.Value — reading an Animated value in
@@ -426,6 +426,8 @@ function SimPlayer({ mode, delivery, deliveryNote, onLeave }: { mode: 'LIVE' | '
             {mode === 'LIVE' ? 'LIVE' : 'REPLAY'} · Simulated stream
           </Text>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close session preview" onPress={onLeave} style={styles.previewExit}><Text style={styles.previewExitText}>×</Text></Pressable>
+        <View style={styles.previewCaption}><Text numberOfLines={2} style={styles.previewTitle}>{title}</Text><Text style={styles.previewDisclaimer}>Session preview only · no actual video</Text></View>
       </View>
       <Text style={styles.playerNote} numberOfLines={3}>
         {deliveryNote}
@@ -466,7 +468,8 @@ const baseStyles=StyleSheet.create({
   gateTitle:{color:'#88531b',fontSize:14,fontWeight:'900'},gateBody:{color:'#88531b',fontSize:12,lineHeight:20},
   playerCard:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,padding:10,
     shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:13,shadowOffset:{width:0,height:7},elevation:1},
-  playerSurface:{height:240,borderRadius:19,backgroundColor:mobileDesign.forestDeep,alignItems:'center',justifyContent:'center',overflow:'hidden'},
+  playerSurface:{width:'100%',aspectRatio:3/4,maxHeight:440,borderRadius:16,backgroundColor:mobileDesign.forestDeep,alignItems:'center',justifyContent:'center',overflow:'hidden'},
+  previewExit:{position:'absolute',right:10,top:10,width:44,height:44,borderRadius:22,backgroundColor:'#b93744',alignItems:'center',justifyContent:'center'},previewExitText:{color:'#fff',fontSize:23,fontWeight:'700'},previewCaption:{position:'absolute',bottom:0,left:0,right:0,padding:14,backgroundColor:'#081822e6',gap:4},previewTitle:{color:'#fff',fontSize:18,fontWeight:'800'},previewDisclaimer:{color:'#d9e9ea',fontSize:12,lineHeight:17},
   playerPulse:{width:130,height:130,borderRadius:65,backgroundColor:'#69cda8'},
   playerTag:{position:'absolute',top:13,left:13,backgroundColor:'#0f2636da',borderRadius:12,paddingHorizontal:11,paddingVertical:8,borderColor:'#ffffff4d',borderWidth:1},
   playerTagText:{color:'#fff',fontSize:10,fontWeight:'900',letterSpacing:.55},

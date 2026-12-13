@@ -38,3 +38,5 @@ test('broadcast remains clearly simulated until real verified streaming delivery
 })
 
 test('scanner pauses camera on blur or background and preserves unsubmitted manual input',()=>{const code=screen('CheckinScreen');expect(code).toContain('!focused||!appActive');expect(code).toContain("AppState.currentState!=='active'");expect(code).toContain('onBarcodeScanned={scanning||syncing?undefined:');expect(code).toContain('handleScan(manualCode.trim(),true)');expect(code).toContain("value.trim()===trimmed?'':value");expect(code).toContain("props.route.params?.eventId??'choose'");expect(code).toContain('if(syncLock.current||scanLockRef.current||reviewLock.current)return')})
+
+test('portrait session preview and local camera use real close controls without implying recording',()=>{const b=screen('BroadcastScreen'),m=screen('MeetingAccessScreen');for(const x of ['aspectRatio:3/4','Close session preview','Session preview only · no actual video','Simulated stream'])expect(b).toContain(x);for(const x of ['aspectRatio:3/4','Close local camera preview','Switch camera','no recording or upload','cameraPreviewAllowed','key={facing}'])expect(m).toContain(x)})
