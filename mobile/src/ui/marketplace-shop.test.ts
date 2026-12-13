@@ -8,3 +8,9 @@ test('Shop lands on a searchable real product grid with a separate storefront ta
  expect(screen).toContain("navigation.navigate('MarketplaceStore',{slug,cart:true})")
  expect(screen).toContain('Online checkout and delivery are not yet enabled.')
 })
+
+test('product-first cards advertise the existing option and cart workflow',()=>{
+ expect(screen).toContain('Choose &amp; add')
+ expect(screen).toContain('Choose product options and add eligible items to your cart.')
+ expect(screen).toContain('productAction:{marginTop:6,minHeight:44')
+})
