@@ -8,7 +8,8 @@ import { PUBLIC_EVENT_WHERE, buildDiscoveryWhere } from '@/server/services/event
 import { llmClient, llmReply, llmJson } from '@/server/ai/llm'
 import { membershipFor, orgCan } from '@/server/permissions'
 import {rankRecommendations,type RecommendationSignals} from '@/server/ai/recommendation-policy'
-import {validVoiceFile,validVoiceContainer,validVoiceContentLength} from '@/portal/lib/concierge-voice-policy'
+import {readBoundedVoiceForm} from '@/server/ai/voice-body'
+import {validVoiceFile,validVoiceContainer} from '@/portal/lib/concierge-voice-policy'
 import {plannerTicketEstimate,plannerCost,ghanaPlannerWindow} from '@/server/ai/planner-pricing'
 import {validatedCatalogueFilters,catalogueResultSummary} from '@/server/ai/catalogue-grounding'
 import { interpretCatalogueQuery, actionableCatalogueWhere } from '@/server/catalogue-search'
@@ -524,9 +525,8 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (mode === 'voice') {
       await rateLimit(req, 'ai-voice', 12, 60_000)
-      if(!validVoiceContentLength(req.headers.get('content-length')))throw errors.badRequest('Voice upload exceeds the supported request size.')
-      const form = await req.formData().catch(() => null)
-      if (!form) throw errors.badRequest('Multipart form with an audio field is required.')
+      const form = await readBoundedVoiceForm(req).catch(() => null)
+      if (!form) throw errors.badRequest('Choose a valid multipart voice upload within the supported size limit.')
       const expected=form.get('expectedUserId')
       if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Reopen the concierge.')
       const audio = form.get('audio')

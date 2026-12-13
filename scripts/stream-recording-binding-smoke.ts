@@ -13,7 +13,7 @@ async function rejects(fn:()=>Promise<unknown>,label:string){let failed=false;tr
 async function main(){
  const org=await db.organization.findUniqueOrThrow({where:{slug:'lightworld-chapel'},select:{id:true,ownerId:true}})
  const event=await db.event.create({data:{orgId:org.id,title:'Recording certification fixture',slug:'recording-ci-'+randomUUID(),description:'Disposable recording evidence test.',categorySlug:'community',visibility:'PUBLIC',status:'PUBLISHED',startsAt:new Date(Date.now()+3600000),endsAt:new Date(Date.now()+7200000)}})
- const flags={CF_STREAM_ACCOUNT_ID:accountId,IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_RECORDING_BIND_ENABLED:'yes',IEVENTPLUX_STREAM_REPLAY_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_REPLAY_MAX_VIEWER_MINUTES:'4'}
+ const flags={CF_STREAM_ACCOUNT_ID:accountId,IEVENTPLUX_STREAM_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_RECORDING_BIND_ENABLED:'yes',IEVENTPLUX_STREAM_REPLAY_CERTIFICATION_ENABLED:'yes',IEVENTPLUX_STREAM_REPLAY_MAX_VIEWER_MINUTES:'6',IEVENTPLUX_STREAM_STUDIO_CERTIFICATION_ENABLED:'no',IEVENTPLUX_STREAM_CERTIFICATION_BROADCAST_ID:'',IEVENTPLUX_STREAM_CERTIFICATION_OWNER_ID:''}
  const previous=Object.fromEntries(Object.keys(flags).map(k=>[k,process.env[k]]))
  let broadcastId=''
  try{
@@ -40,7 +40,18 @@ async function main(){
   foreign=true;await rejects(run,'foreign input refused');foreign=false
   calls=0;race=true;await rejects(run,'stale claim refused');race=false
   check((await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:b.id}})).recordingId===null,'failed evidence not persisted')
-  calls=0;check((await run()).state==='RECORDING_VERIFIED'&&calls===3,'recording verified between exact shutdown reads')
+  await db.liveBroadcast.update({where:{id:b.id},data:{status:'SCHEDULED',accessPolicy:'FREE'}})
+  await db.streamProviderClaim.update({where:{broadcastId:b.id},data:{startRequestedAt:new Date(Date.now()-240000),startDeadlineAt:new Date(Date.now()-60000)}})
+  calls=0
+  await rejects(()=>bindVerifiedStreamRecording(b.id,recordingId,c,fetcher,org.ownerId),'private recording binding requires operator scope')
+  process.env.IEVENTPLUX_STREAM_STUDIO_CERTIFICATION_ENABLED='yes'
+  process.env.IEVENTPLUX_STREAM_CERTIFICATION_BROADCAST_ID=b.id
+  process.env.IEVENTPLUX_STREAM_CERTIFICATION_OWNER_ID=org.ownerId
+  await rejects(()=>bindVerifiedStreamRecording(b.id,recordingId,c,fetcher,'foreign-owner'),'foreign owner cannot bind recording')
+  check(calls===0,'unscoped recording binding has no provider reads')
+  check((await bindVerifiedStreamRecording(b.id,recordingId,c,fetcher,org.ownerId)).state==='RECORDING_VERIFIED'&&calls===3,'scoped recording verified between exact shutdown reads')
+  process.env.IEVENTPLUX_STREAM_STUDIO_CERTIFICATION_ENABLED='no'
+  await db.liveBroadcast.update({where:{id:b.id},data:{status:'ENDED'}})
   const saved=await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:b.id}})
   check(saved.recordingId===recordingId&&saved.recordingDurationSeconds===90&&!!saved.recordingVerifiedAt&&saved.reservedMinutes===10&&saved.reservedViewerMinutes===500,'private evidence saved without budget release')
   const unchanged=await db.liveBroadcast.findUniqueOrThrow({where:{id:b.id}})
@@ -66,10 +77,22 @@ async function main(){
   await db.liveBroadcast.update({where:{id:b.id},data:{accessPolicy:'PAID'}})
   await rejects(grant,'paid replay not certified');check(minted===0,'no paid mint')
   await db.liveBroadcast.update({where:{id:b.id},data:{accessPolicy:'FREE'}})
-  check((await grant()).delivery==='PROVIDER_CERTIFICATION'&&minted===1,'verified private replay token issued')
+  await db.liveBroadcast.update({where:{id:b.id},data:{status:'SCHEDULED'}})
+  await db.streamProviderClaim.update({where:{broadcastId:b.id},data:{startRequestedAt:new Date(Date.now()-240000),startDeadlineAt:new Date(Date.now()-60000)}})
+  const ownerGrant=()=>issuePrivateReplayGrant(b.id,org.ownerId,c,replayFetcher)
+  await rejects(ownerGrant,'scheduled replay requires explicit operator scope')
+  process.env.IEVENTPLUX_STREAM_STUDIO_CERTIFICATION_ENABLED='yes'
+  process.env.IEVENTPLUX_STREAM_CERTIFICATION_BROADCAST_ID=b.id
+  process.env.IEVENTPLUX_STREAM_CERTIFICATION_OWNER_ID=org.ownerId
+  await rejects(()=>issuePrivateReplayGrant(b.id,'foreign-owner',c,replayFetcher),'foreign owner cannot replay a private test')
+  check(minted===0,'unscoped private tests never mint a token')
+  check((await ownerGrant()).delivery==='PROVIDER_CERTIFICATION'&&minted===1,'stopped scheduled private test can be replayed by its owner')
+  check((await db.liveBroadcast.findUniqueOrThrow({where:{id:b.id}})).status==='SCHEDULED','private replay preserves public schedule')
+  await db.liveBroadcast.update({where:{id:b.id},data:{status:'ENDED'}})
+  check((await grant()).delivery==='PROVIDER_CERTIFICATION'&&minted===2,'verified private replay token issued')
   uncertain=true;await rejects(grant,'uncertain provider result denied')
-  check((await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:b.id}})).replayReservedViewerMinutes===4,'uncertain token retains reservation')
-  await rejects(grant,'replay budget exhausted');check(minted===2,'exhausted budget prevents further mint')
+  check((await db.streamProviderClaim.findUniqueOrThrow({where:{broadcastId:b.id}})).replayReservedViewerMinutes===6,'uncertain token retains reservation')
+  await rejects(grant,'replay budget exhausted');check(minted===3,'exhausted budget prevents further mint')
   check((await db.liveBroadcast.findUniqueOrThrow({where:{id:b.id}})).recordingStatus==='PROCESSING','private test grant does not publish replay')
   console.log('STREAM_REPLAY_GRANT_DB_PASS')
   // The separate HTTP process retains its disabled provider configuration.
@@ -85,6 +108,15 @@ async function main(){
    check((await fetch(route+'?expectedUserId=other-account',{headers})).status===409,'stale status account rejected')
    check((await fetch(route,{method:'POST',headers,body:JSON.stringify({expectedUserId:'other-account'})})).status===409,'stale grant account rejected')
    check((await fetch(route,{method:'POST',headers,body:JSON.stringify({expectedUserId:org.ownerId})})).status===404,'disabled route cannot issue provider playback')
+   const recordingRoute=base+'/broadcasts/'+b.id+'/recording-certification'
+   const recordingStatus=await fetch(recordingRoute+'?expectedUserId='+encodeURIComponent(org.ownerId),{headers})
+   check(recordingStatus.status===200&&(await recordingStatus.json()).available===false&&recordingStatus.headers.get('cache-control')?.includes('no-store'),'private recording disabled by default')
+   const post=(body:unknown)=>fetch(recordingRoute,{method:'POST',headers,body:JSON.stringify(body)})
+   check((await post({expectedUserId:org.ownerId,acknowledgePrivateTest:true})).status===401,'recording verification requires recent password')
+   await db.session.update({where:{id:session.id},data:{elevatedAt:new Date()}})
+   check((await post({expectedUserId:'other',acknowledgePrivateTest:true})).status===409,'recording owner fence')
+   check((await post({expectedUserId:org.ownerId})).status===400,'recording explicit acknowledgement')
+   check((await post({expectedUserId:org.ownerId,acknowledgePrivateTest:true})).status===404,'disabled recording route cannot contact provider')
    console.log('PRIVATE_REPLAY_CERTIFICATION_HTTP_PASS')
   }finally{await db.session.delete({where:{id:session.id}})}
 
