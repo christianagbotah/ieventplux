@@ -316,6 +316,12 @@ try{
  assert(await prepareMarketplaceCheckout(hId,sellerUser.id,{expectedTotalMinor:70000}).then(()=>false,e=>e.status===404),'seller cannot prepare buyer checkout')
  assert(await prepareMarketplaceCheckout(hId,buyerUser.id,{expectedTotalMinor:60000}).then(()=>false,e=>e.status===409),'stale buyer total rejected')
  const prepared=await prepareMarketplaceCheckout(hId,buyerUser.id,{expectedTotalMinor:70000})
+ const certificationPath='/marketplace/requests/'+hId+'/sandbox-certification'
+ assert((await send('GET',certificationPath)).status===401,'anonymous test checkout status denied')
+ const disabledCertification=await send('GET',certificationPath+'?expectedUserId='+buyerUser.id,stranger)
+ assert(disabledCertification.status===200&&disabledCertification.data.available===false,'test checkout disabled by default')
+ assert((await send('GET',certificationPath+'?expectedUserId=other-account',stranger)).status===409,'stale test checkout account denied')
+ assert((await send('POST',certificationPath,stranger,{expectedUserId:buyerUser.id,action:'INITIALIZE',acknowledgeTest:true,expectedTotalMinor:70000})).status===404,'disabled test checkout cannot contact provider')
  assert(prepared.draft.status==='PREPARED'&&!prepared.paymentCollected&&!prepared.checkoutEnabled,'buyer review persists without payment')
  const preparedActivity=await send('GET',activity+'?role=buyer',stranger)
  assert(preparedActivity.data.requests.some((r:Row)=>r.id===hId&&r.stockHold?.checkoutDraft?.status==='PREPARED'),'cross-store activity includes active reservation and checkout draft')

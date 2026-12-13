@@ -37,9 +37,30 @@ export async function changeBroadcastInvitation(input:{broadcastId:string;actorI
    await tx.viewingEntitlement.update({where:{id:existing.id},data:{status:'REVOKED'}})
    await tx.playbackSession.updateMany({where:{broadcastId:broadcast.id,userId:target.id,revokedAt:null},data:{revokedAt:new Date()}})
   }
+  // The inbox notification commits with the grant and is delivered only to
+  // the invited account. A repeated active grant returns above without a duplicate.
+  if(action==='GRANT')await tx.notification.create({data:{userId:target.id,type:'BROADCAST_INVITATION',title:'Broadcast invitation',body:'An organizer has granted you viewing access. Open the broadcast to check its availability and event admission requirements.',link:'#/broadcast/'+broadcast.id}})
   // Audit and entitlement change commit together. Never store the supplied email.
   await tx.auditLog.create({data:{actorUserId:input.actorId,actorLabel:'Organizer',entityType:'LiveBroadcast',entityId:broadcast.id,action:action==='GRANT'?'broadcast.invitation_granted':'broadcast.invitation_revoked',before:existing?JSON.stringify({state:existing.status}):null,after:JSON.stringify({userId:target.id,state:action==='GRANT'?'ACTIVE':'REVOKED'})}})
   return {state:action==='GRANT'?'ACTIVE' as const:'REVOKED' as const}
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}
  catch(e){if(e&&typeof e==='object'&&'code'in e&&(e.code==='P2034'||e.code==='P2002'))throw errors.conflict('Invitation changed. Refresh and retry.');throw e}
+}
+
+/** Private roster, bounded and ordered deterministically. A broadcast manager
+ * sees only invitation entitlements for this exact broadcast, never paid orders,
+ * private provider data, phone numbers, or unrelated registered accounts. */
+export async function listBroadcastInvitations(input:{broadcastId:string;actorId:string;page:number}){
+ if(!Number.isSafeInteger(input.page)||input.page<1||input.page>10000)throw errors.badRequest('Invalid invitation page.')
+ const pageSize=20
+ return db.$transaction(async tx=>{
+  const broadcast=await tx.liveBroadcast.findUnique({where:{id:input.broadcastId},select:{accessPolicy:true,event:{select:{orgId:true,deletedAt:true,org:{select:{deletedAt:true}}}}}})
+  if(!broadcast||broadcast.event.deletedAt||broadcast.event.org.deletedAt)throw errors.notFound('Broadcast not found.')
+  const member=await tx.membership.findFirst({where:{userId:input.actorId,orgId:broadcast.event.orgId,acceptedAt:{not:null}},select:{role:true}})
+  if(!member||!orgCan(member.role,'broadcast:manage'))throw errors.forbidden('Broadcast invitation management requires an organizer role.')
+  if(broadcast.accessPolicy!=='INVITED')throw errors.conflict('Only invitation-only broadcasts use this control.')
+  const rows=await tx.viewingEntitlement.findMany({where:{broadcastId:input.broadcastId,kind:'INVITED',sourceOrderId:null},orderBy:[{createdAt:'desc'},{id:'desc'}],skip:(input.page-1)*pageSize,take:pageSize+1,select:{id:true,status:true,expiresAt:true,user:{select:{displayName:true,email:true,status:true,deletedAt:true,emailVerifiedAt:true}}}})
+  const now=Date.now()
+  return {page:input.page,pageSize,hasMore:rows.length>pageSize,items:rows.slice(0,pageSize).map(row=>({id:row.id,displayName:row.user.displayName,email:row.user.email,state:row.status==='REVOKED'?'REVOKED':row.status==='ACTIVE'&&(!row.expiresAt||row.expiresAt.getTime()>now)?'ACTIVE':'EXPIRED',accountEligible:row.user.status==='ACTIVE'&&!row.user.deletedAt&&!!row.user.emailVerifiedAt}))}
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead})
 }

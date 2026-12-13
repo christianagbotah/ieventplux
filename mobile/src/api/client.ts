@@ -921,6 +921,7 @@ export const api = {
   organizer: {
     broadcasts:(orgId:string,owner:string,signal?:AbortSignal,page=1)=>request<import('../lib/native-stream-studio').NativeStudioPage>('GET','/broadcasts?'+new URLSearchParams({mine:'1',orgId,expectedUserId:owner,page:String(page),pageSize:'20'}).toString(),undefined,signal),
     scheduleBroadcast:(payload:ReturnType<typeof import('../lib/native-stream-studio').nativeSchedulePayload>)=>request<unknown>('POST','/broadcasts',payload),
+    broadcastInvitationRoster:(id:string,owner:string,page:number,signal?:AbortSignal)=>request<unknown>('GET','/broadcasts/'+encodeURIComponent(id)+'/invitation?'+new URLSearchParams({expectedUserId:owner,page:String(page)}).toString(),undefined,signal),
     changeBroadcastInvitation:(id:string,owner:string,email:string,action:'GRANT'|'REVOKE')=>request<{state:string}>('POST','/broadcasts/'+encodeURIComponent(id)+'/invitation',{expectedUserId:owner,email,action}),
     requestBroadcastStop:(id:string,owner:string)=>request<{state:string}>('POST','/broadcasts/'+encodeURIComponent(id)+'/request-stop',{expectedUserId:owner}),
     promotions:(orgId:string,owner:string,page:number,signal?:AbortSignal)=>request<import('../lib/promotion-overview').PromotionOverview>('GET','/promotions?'+new URLSearchParams({orgId,expectedUserId:owner,page:String(page)}).toString(),undefined,signal),
@@ -978,6 +979,8 @@ export const api = {
     ),
     decidePurchaseRequest: (id:string,status:RequestDecision,owner?:string) => request<{request:PurchaseRequestRow;checkoutEnabled:false;inventoryReserved:false}>('PATCH','/marketplace/requests/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{status}),
     checkoutReview:(id:string,owner?:string)=>request<import('../lib/marketplace-requests').CheckoutReview>('GET','/marketplace/requests/'+encodeURIComponent(id)+'/checkout-review'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
+    testCheckoutStatus:(id:string,owner:string)=>request<unknown>('GET','/marketplace/requests/'+encodeURIComponent(id)+'/sandbox-certification?expectedUserId='+encodeURIComponent(owner)),
+    testCheckoutAction:(id:string,owner:string,totalMinor:number,action:'INITIALIZE'|'VERIFY')=>request<unknown>('POST','/marketplace/requests/'+encodeURIComponent(id)+'/sandbox-certification',{expectedUserId:owner,expectedTotalMinor:totalMinor,action,acknowledgeTest:action==='INITIALIZE'}),
     preparePurchaseCheckout:(id:string,totalMinor:number,owner?:string)=>request<{checkoutEnabled:false;paymentCollected:false}>('POST','/marketplace/requests/'+encodeURIComponent(id)+'/checkout-draft'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{expectedTotalMinor:totalMinor}),
     reservePurchaseStock:(id:string,owner?:string)=>request<unknown>('POST','/marketplace/requests/'+encodeURIComponent(id)+'/hold'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{}),
     releasePurchaseStock:(id:string,owner?:string)=>request<unknown>('DELETE','/marketplace/requests/'+encodeURIComponent(id)+'/hold'+(owner?'?expectedUserId='+encodeURIComponent(owner):'')),
@@ -1098,6 +1101,8 @@ export const api = {
   broadcasts: {
     /** Detail + viewer access verdict + replay surface + delivery mode. */
     detail: (id: string) => request<BroadcastDetailResponse>('GET', `/broadcasts/${encodeURIComponent(id)}/detail`),
+    replayCertificationStatus:(id:string,owner:string)=>request<{available:boolean}>('GET','/broadcasts/'+encodeURIComponent(id)+'/replay-certification?expectedUserId='+encodeURIComponent(owner)),
+    replayCertificationGrant:(id:string,owner:string)=>request<unknown>('POST','/broadcasts/'+encodeURIComponent(id)+'/replay-certification',{expectedUserId:owner}),
     /** Entitlement check → short-lived playback token (10 min; live or replay). */
     play: (id: string) => request<PlaybackIssueResponse>('POST', `/broadcasts/${encodeURIComponent(id)}/play`, {}),
     /** Keep the playback session alive (server revokes stale sessions). */

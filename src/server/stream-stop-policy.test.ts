@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {mayRequestStreamStop,mayProcessStreamStop,verifiedStreamStop,mayReconcilePendingStop,configuredStopWorker,streamStopRetryDue,STREAM_STOP_RETRY_MS,STREAM_STOP_BATCH,studioStopProjection} from './stream-stop-policy'
+import {mayRequestStreamStop,mayProcessStreamStop,verifiedStreamStop,mayReconcilePendingStop,configuredStopWorker,streamStopRetryDue,STREAM_STOP_RETRY_MS,STREAM_STOP_BATCH,studioStopProjection,certificationStopDue} from './stream-stop-policy'
 const row={accountId:'a'.repeat(32),operationId:'operation',inputId:'b'.repeat(32),state:'DISABLED',stopRequestedAt:new Date(1),updatedAt:new Date(1),broadcast:{event:{org:{ownerId:'current-owner'}}}}
 test('current owner can request stop even before unknown input is reconciled',()=>{
  expect(mayRequestStreamStop(row,'current-owner')).toBe(true)
@@ -52,4 +52,18 @@ test('studio projects safe stop state only and never permits another request whi
  expect(studioStopProjection({...row,stopRequestedAt:null},false).canRequestStop).toBe(false)
  expect(studioStopProjection({...row,state:'STOPPED'},true).stopState).toBe('STOPPED')
  expect(studioStopProjection({...row,state:'UNKNOWN',inputId:null,stopRequestedAt:null},true).stopState).toBe('UNBOUND')
+})
+
+test('stale start attempts and expired enabled inputs enter stop-only recovery',()=>{
+ const now=new Date(STREAM_STOP_RETRY_MS+100)
+ const started={...row,state:'ENABLED',stopRequestedAt:null,startRequestedAt:new Date(1),startDeadlineAt:new Date(now.getTime()+60000)}
+ expect(certificationStopDue(started,row.accountId,now)).toBe(false)
+ expect(certificationStopDue({...started,startDeadlineAt:now},row.accountId,now)).toBe(true)
+ expect(certificationStopDue({...started,state:'START_PENDING'},row.accountId,now)).toBe(true)
+ expect(certificationStopDue({...started,stopRequestedAt:new Date(2)},row.accountId,now)).toBe(true)
+ expect(certificationStopDue({...started,startDeadlineAt:null},row.accountId,now)).toBe(true)
+ expect(certificationStopDue({...started,state:'START_PENDING',updatedAt:now},row.accountId,now)).toBe(false)
+ expect(certificationStopDue(started,'other',now)).toBe(false)
+ expect(mayRequestStreamStop(started,'current-owner')).toBe(true)
+ expect(studioStopProjection(started,true).canRequestStop).toBe(true)
 })

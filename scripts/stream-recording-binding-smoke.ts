@@ -1,6 +1,6 @@
 /** Isolated database and fake provider only. No production data or media. */
 import {db} from '../src/lib/db'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,randomBytes,createHash} from 'node:crypto'
 import {inputClaimTag} from '../src/server/cloudflare-stream-input'
 import {bindVerifiedStreamRecording} from '../src/server/services/stream-recording'
 import {issuePrivateReplayGrant} from '../src/server/services/stream-replay-grant'
@@ -72,6 +72,22 @@ async function main(){
   await rejects(grant,'replay budget exhausted');check(minted===2,'exhausted budget prevents further mint')
   check((await db.liveBroadcast.findUniqueOrThrow({where:{id:b.id}})).recordingStatus==='PROCESSING','private test grant does not publish replay')
   console.log('STREAM_REPLAY_GRANT_DB_PASS')
+  // The separate HTTP process retains its disabled provider configuration.
+  const base=(process.env.SMOKE_BASE_URL??'http://localhost:3000/api/v1').replace(/\/$/,'')
+  const route=base+'/broadcasts/'+b.id+'/replay-certification'
+  const authToken=randomBytes(24).toString('hex')
+  const session=await db.session.create({data:{userId:org.ownerId,tokenHash:createHash('sha256').update(authToken).digest('hex'),expiresAt:new Date(Date.now()+120000)}})
+  try{
+   const headers={Cookie:'ievx_session='+authToken,'Content-Type':'application/json'}
+   check((await fetch(route)).status===401,'anonymous private certification denied')
+   const disabled=await fetch(route+'?expectedUserId='+encodeURIComponent(org.ownerId),{headers})
+   check(disabled.status===200&&(await disabled.json()).available===false&&disabled.headers.get('cache-control')?.includes('no-store'),'private certification is disabled by default')
+   check((await fetch(route+'?expectedUserId=other-account',{headers})).status===409,'stale status account rejected')
+   check((await fetch(route,{method:'POST',headers,body:JSON.stringify({expectedUserId:'other-account'})})).status===409,'stale grant account rejected')
+   check((await fetch(route,{method:'POST',headers,body:JSON.stringify({expectedUserId:org.ownerId})})).status===404,'disabled route cannot issue provider playback')
+   console.log('PRIVATE_REPLAY_CERTIFICATION_HTTP_PASS')
+  }finally{await db.session.delete({where:{id:session.id}})}
+
  }finally{
   for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}
   if(broadcastId)await db.streamProviderClaim.deleteMany({where:{broadcastId}})
