@@ -48,3 +48,16 @@ test('studio pagination accepts exact pages and remains compatible with older se
  expect(()=>nativeStudioPage({items:[row]},2)).toThrow()
  expect(()=>nativeStudioPage({items:[row],page:1,hasMore:false},2)).toThrow()
 })
+
+test('studio pages reject malformed identities, duplicate rows and impossible pagination',()=>{
+ for(const invalid of [null,{}, {items:[null]}, {items:[{...row,id:''}]}, {items:[{...row,event:null}]}, {items:[row,row]}, {items:Array.from({length:51},(_,i)=>({...row,id:String(i)}))}, {items:[{...row,providerBound:'true'}]}, {items:[{...row,stopState:['BOUND']}]}, {items:[{...row,canRequestStop:1}]}, {items:[],page:1,hasMore:true}, {items:[row],page:1,hasMore:false,pageSize:0}, {items:[row],page:1,hasMore:false,pageSize:51}])expect(()=>nativeStudioPage(invalid,1)).toThrow()
+ expect(()=>nativeStudioPage({items:[row]},0)).toThrow()
+ expect(()=>nativeStudioPage({items:[row]},1.5)).toThrow()
+})
+test('studio copies display fields only and old server rows never permit shutdown',()=>{
+ const legacy={id:'old',title:'Old broadcast',status:'SCHEDULED',event:{title:'Event',ownerId:'private'},providerClaim:{inputId:'private'}}
+ const result=nativeStudioPage({items:[legacy]},1)
+ expect(result.items).toEqual([{id:'old',title:'Old broadcast',status:'SCHEDULED',event:{title:'Event'}}])
+ expect(canRequestNativeStreamStop(result.items[0])).toBe(false)
+ expect(nativeStudioPage({items:[{...row,privateField:'unexpected'}],page:1,pageSize:40,hasMore:false},1).items).toEqual([row])
+})
