@@ -170,6 +170,27 @@ function Studio({navigation}:OrganizerStudioScreenProps){
   />
 }
 /** Private projection only: no provider credentials or simulated start controls. */
+type NativeInvitationRoster={page:number;pageSize:number;hasMore:boolean;items:{id:string;displayName:string;email:string;state:'ACTIVE'|'REVOKED'|'EXPIRED';accountEligible:boolean}[]}
+function NativeInvitationRosterPanel({id,owner,refresh,busy,onSelect}:{id:string;owner:string;refresh:string;busy:boolean;onSelect:(email:string)=>void}){
+ const styles=useAdaptiveStyles(baseStyles)
+ const [page,setPage]=useState(1),[data,setData]=useState<NativeInvitationRoster|null>(null),[error,setError]=useState(''),[reload,setReload]=useState(0)
+ useFocusEffect(useCallback(()=>{
+  const controller=new AbortController();let alive=true;setData(null);setError('')
+  void api.organizer.broadcastInvitationRoster(id,owner,page,controller.signal).then(value=>{
+   const result=value as NativeInvitationRoster|null
+   if(!result||result.page!==page||result.pageSize!==20||typeof result.hasMore!=='boolean'||!Array.isArray(result.items)||result.items.length>20||result.items.some(row=>!row||typeof row.id!=='string'||typeof row.displayName!=='string'||typeof row.email!=='string'||!['ACTIVE','REVOKED','EXPIRED'].includes(row.state)||typeof row.accountEligible!=='boolean'))throw Error('Invitation roster could not be verified.')
+   if(alive&&!controller.signal.aborted)setData(result)
+  }).catch(e=>{if(alive&&!controller.signal.aborted)setError(e instanceof Error?e.message:'Invitation roster unavailable.')})
+  return()=>{alive=false;controller.abort();setData(null)}
+ },[id,owner,page,refresh,reload]))
+ return <View style={styles.event}>
+  <Text style={styles.eventTitle}>Invited accounts</Text>
+  <Pressable accessibilityRole="button" disabled={busy} style={styles.actionSecondary} onPress={()=>setReload(v=>v+1)}><Text style={styles.actionSecondaryText}>Refresh roster</Text></Pressable>
+  {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:!data?<ActivityIndicator color={theme.colors.primary}/>:data.items.length===0?<Text style={styles.permissionNote}>No invitations on this page.</Text>:data.items.map(row=><View key={row.id} style={{gap:4}}><Text style={styles.eventTitle}>{row.displayName}</Text><Text style={styles.permissionNote}>{row.email}</Text><Text style={styles.permissionNote}>{row.state}{!row.accountEligible?' · Account not eligible':''}</Text><Pressable accessibilityRole="button" disabled={busy} style={styles.actionSecondary} onPress={()=>onSelect(row.email)}><Text style={styles.actionSecondaryText}>Select account</Text></Pressable></View>)}
+  {data&&<View style={styles.eventActions}><Pressable accessibilityRole="button" disabled={busy||page<=1} style={styles.actionSecondary} onPress={()=>setPage(v=>v-1)}><Text style={styles.actionSecondaryText}>Previous</Text></Pressable><Text style={styles.permissionNote}>Page {page}</Text><Pressable accessibilityRole="button" disabled={busy||!data.hasMore} style={styles.actionSecondary} onPress={()=>setPage(v=>v+1)}><Text style={styles.actionSecondaryText}>Next</Text></Pressable></View>}
+ </View>
+}
+
 function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:string;events:OrganizerEventCard[];openWeb:()=>void}){
  const styles=useAdaptiveStyles(baseStyles)
  const [expanded,setExpanded]=useState(false),[rows,setRows]=useState<NativeStudioBroadcast[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
@@ -215,7 +236,7 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
  const changeInvitation=(row:NativeStudioBroadcast,action:'GRANT'|'REVOKE')=>{
   const email=invitationEmail.trim().toLowerCase(),rev=revision.current
   if(!active.current||mutating.current||busy||!email||row.accessPolicy!=='INVITED'||invitationId!==row.id)return
-  Alert.alert(action==='GRANT'?'Grant viewing access?':'Revoke viewing access?',action==='GRANT'?'Grant access to this registered account, subject to event admission. No message or payment will be sent.':'Revoke this invitation and its existing playback sessions.',[
+  Alert.alert(action==='GRANT'?'Grant viewing access?':'Revoke viewing access?',action==='GRANT'?'Grant access to this registered account, subject to event admission. An in-app notification is created; no external message or payment is sent.':'Revoke this invitation and its existing playback sessions.',[
    {text:'Cancel',style:'cancel'},
    {text:action==='GRANT'?'Grant access':'Revoke access',style:action==='REVOKE'?'destructive':'default',onPress:()=>{void (async()=>{
     if(!active.current||mutating.current||revision.current!==rev)return
@@ -284,7 +305,7 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
    {rows?.map(row=><View key={row.id} style={styles.event}>
     <Text style={styles.eventTitle}>{row.title}</Text><Text style={styles.eventDate}>{row.event.title}</Text>
     <Text style={styles.permissionNote}>{nativeStreamStatus(row)}</Text>
-    {row.accessPolicy==='INVITED'&&<><Pressable accessibilityRole="button" accessibilityState={{expanded:invitationId===row.id,disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>{setInvitationId(v=>v===row.id?null:row.id);setInvitationEmail('');setNotice('')}}><Text style={styles.actionSecondaryText}>Viewer access</Text></Pressable>{invitationId===row.id&&<View style={{gap:8}}><Text style={styles.permissionNote}>Use a registered verified email. Private events also require event admission. No invitation message is sent.</Text><TextInput accessibilityLabel="Invited viewer email" autoCapitalize="none" keyboardType="email-address" autoCorrect={false} maxLength={254} editable={!busy} style={styles.studioInput} value={invitationEmail} onChangeText={setInvitationEmail}/><View style={styles.eventActions}><Pressable accessibilityRole="button" disabled={busy||!invitationEmail.trim()} accessibilityState={{disabled:busy||!invitationEmail.trim()}} style={styles.actionSecondary} onPress={()=>changeInvitation(row,'GRANT')}><Text style={styles.actionSecondaryText}>Grant access</Text></Pressable><Pressable accessibilityRole="button" disabled={busy||!invitationEmail.trim()} accessibilityState={{disabled:busy||!invitationEmail.trim()}} style={styles.actionSecondary} onPress={()=>changeInvitation(row,'REVOKE')}><Text style={styles.error}>Revoke access</Text></Pressable></View></View>}</>}
+    {row.accessPolicy==='INVITED'&&<><Pressable accessibilityRole="button" accessibilityState={{expanded:invitationId===row.id,disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>{setInvitationId(v=>v===row.id?null:row.id);setInvitationEmail('');setNotice('')}}><Text style={styles.actionSecondaryText}>Viewer access</Text></Pressable>{invitationId===row.id&&<View style={{gap:8}}><Text style={styles.permissionNote}>Use a registered verified email. Private events also require event admission. An in-app invitation appears in the viewer's notifications; no email or SMS is sent.</Text><TextInput accessibilityLabel="Invited viewer email" autoCapitalize="none" keyboardType="email-address" autoCorrect={false} maxLength={254} editable={!busy} style={styles.studioInput} value={invitationEmail} onChangeText={setInvitationEmail}/><View style={styles.eventActions}><Pressable accessibilityRole="button" disabled={busy||!invitationEmail.trim()} accessibilityState={{disabled:busy||!invitationEmail.trim()}} style={styles.actionSecondary} onPress={()=>changeInvitation(row,'GRANT')}><Text style={styles.actionSecondaryText}>Grant access</Text></Pressable><Pressable accessibilityRole="button" disabled={busy||!invitationEmail.trim()} accessibilityState={{disabled:busy||!invitationEmail.trim()}} style={styles.actionSecondary} onPress={()=>changeInvitation(row,'REVOKE')}><Text style={styles.error}>Revoke access</Text></Pressable></View><NativeInvitationRosterPanel key={owner+":"+row.id} id={row.id} owner={owner} refresh={notice} busy={busy} onSelect={email=>{setInvitationEmail(email);setNotice('')}}/></View>}</>}
     {canRequestNativeStreamStop(row)?<Pressable accessibilityRole="button" accessibilityLabel={'Request stop for '+row.title} accessibilityState={{disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>stop(row)}><Text style={styles.error}>Request stop</Text></Pressable>:null}
    </View>)}
    {rows!==null&&paginationAvailable&&<View style={styles.eventActions}>
