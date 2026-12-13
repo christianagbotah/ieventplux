@@ -1,46 +1,38 @@
 import {useEffect,useSyncExternalStore} from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import {canAddBasketUnit} from './marketplace-basket'
-type Basket=Record<string,number>
-type Cart=Record<string,Basket>
-const empty:Basket=Object.freeze({})
-const emptyCart:Cart=Object.freeze({})
-const carts=new Map<string,Cart>(), loads=new Map<string,Promise<void>>(), writes=new Map<string,Promise<void>>()
+import {decodeCart,replaceSellerBasket,countCart,emptyBasket,emptyCart,type Basket,type Cart} from './cart-state'
+const carts=new Map<string,Cart>(),loads=new Map<string,Promise<void>>(),writes=new Map<string,Promise<void>>(),issues=new Map<string,string>()
 const listeners=new Set<()=>void>()
 const key=(scope:string)=>'ievx:shop-cart:v1:'+scope
 const notify=()=>listeners.forEach(fn=>fn())
 const subscribe=(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn)}}
-function decode(raw:string|null):Cart{
- const result:Cart=Object.create(null)
- try{const v=JSON.parse(raw??'{}');if(!v||typeof v!=='object'||Array.isArray(v))return result
- for(const [slug,lines] of Object.entries(v).slice(0,50)){if(!/^[a-zA-Z0-9-]{1,128}$/.test(slug)||!lines||typeof lines!=='object'||Array.isArray(lines))continue
-  const basket:Basket=Object.create(null)
-  for(const [id,n] of Object.entries(lines)){if(!/^[a-zA-Z0-9_-]{8,128}$/.test(id)||typeof n!=='number'||!Number.isSafeInteger(n)||n<1||n>20)continue
-   for(let i=0;i<n&&canAddBasketUnit(basket,id,20);i++)basket[id]=(basket[id]??0)+1
-  }if(Object.keys(basket).length)result[slug]=basket
- }
- }catch{}return result
+function load(scope:string){
+ if(!scope||carts.has(scope))return Promise.resolve()
+ const pending=loads.get(scope);if(pending)return pending
+ const task=AsyncStorage.getItem(key(scope)).then(raw=>{carts.set(scope,decodeCart(raw));issues.delete(scope)}).catch(()=>{issues.set(scope,'Saved cart could not be loaded. Retry before making changes.')}).finally(()=>{loads.delete(scope);notify()})
+ loads.set(scope,task);return task
 }
-function load(scope:string){if(carts.has(scope))return Promise.resolve();const pending=loads.get(scope);if(pending)return pending
- const task=AsyncStorage.getItem(key(scope)).then(raw=>{carts.set(scope,decode(raw))}).catch(()=>{carts.set(scope,emptyCart)}).finally(()=>{loads.delete(scope);notify()});loads.set(scope,task);return task
+function persist(scope:string,value:Cart){
+ const raw=JSON.stringify(value)
+ const task=(writes.get(scope)??Promise.resolve()).then(()=>AsyncStorage.setItem(key(scope),raw)).then(()=>{if(carts.get(scope)===value)issues.delete(scope)}).catch(()=>{if(carts.get(scope)===value)issues.set(scope,'Cart changes are in memory but could not be saved. Retry before closing the app.')}).finally(()=>notify())
+ writes.set(scope,task);void task.finally(()=>{if(writes.get(scope)===task)writes.delete(scope)})
+ return task
 }
+export function retryNativeCart(scope:string){const value=carts.get(scope);return value?persist(scope,value):load(scope)}
 export function useNativeCart(scope:string){
  const cart=useSyncExternalStore(subscribe,()=>carts.get(scope),()=>undefined)
- useEffect(()=>{load(scope)},[scope])
- return {cart:cart??emptyCart,ready:cart!==undefined}
+ const error=useSyncExternalStore(subscribe,()=>issues.get(scope)??'',()=> '')
+ useEffect(()=>{void load(scope)},[scope])
+ return {cart:cart??emptyCart,ready:!!scope&&cart!==undefined,error,retry:()=>retryNativeCart(scope)}
 }
 export function updateNativeBasket(scope:string,slug:string,next:Basket|((prev:Basket)=>Basket)){
- const current=carts.get(scope);if(!current||!/^[a-zA-Z0-9-]{1,128}$/.test(slug))return false
- const previous=current[slug]??empty,proposed=typeof next==='function'?next(previous):next
- if(proposed===previous)return false
- const merged={...current,[slug]:proposed};if(!Object.keys(proposed).length)delete merged[slug]
- const raw=JSON.stringify(merged);carts.set(scope,decode(raw));notify()
- const task=(writes.get(scope)??Promise.resolve()).then(()=>AsyncStorage.setItem(key(scope),raw)).catch(()=>{})
- writes.set(scope,task);void task.finally(()=>{if(writes.get(scope)===task)writes.delete(scope)})
- return true
+ const current=carts.get(scope);if(!scope||!current)return false
+ const value=replaceSellerBasket(current,slug,next);if(!value)return false
+ carts.set(scope,value);notify();void persist(scope,value);return true
 }
-export function useNativeBasket(scope:string,slug:string){const {cart,ready}=useNativeCart(scope);return [cart[slug]??empty,(next:Basket|((prev:Basket)=>Basket))=>updateNativeBasket(scope,slug,next),ready] as const}
-export function countNativeCart(cart:Cart){return Object.values(cart).reduce((sum,basket)=>sum+Object.values(basket).reduce((n,q)=>n+q,0),0)}
+export function useNativeBasket(scope:string,slug:string){const {cart,ready}=useNativeCart(scope);return [Object.hasOwn(cart,slug)?cart[slug]:emptyBasket,(next:Basket|((prev:Basket)=>Basket))=>updateNativeBasket(scope,slug,next),ready] as const}
+export const countNativeCart=countCart
 
 export function mergeGuestBasket(previous:Basket,guest:Basket):Basket{
  const next={...previous}
