@@ -23,6 +23,6 @@ export async function requireFreshStopWorker(accountId:string,client:Prisma.Tran
 /** A private certification start must not compete with any other unresolved
  * active or uncertain provider input on the same account. */
 export async function requireExclusivePrivateStart(accountId:string,broadcastId:string,client:Prisma.TransactionClient=db){
- const count=await client.streamProviderClaim.count({where:{accountId,broadcastId:{not:broadcastId},state:{notIn:['DISABLED','STOPPED']}}})
+ const count=await client.streamProviderClaim.count({where:{accountId,broadcastId:{not:broadcastId},OR:[{state:{notIn:['DISABLED','STOPPED']}},{state:'DISABLED',stopRequestedAt:{not:null}}]}})
  if(count!==0)throw Error('Another unresolved provider input requires review.')
 }
