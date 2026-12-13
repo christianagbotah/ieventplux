@@ -58,6 +58,9 @@ test('studio copies display fields only and old server rows never permit shutdow
  const legacy={id:'old',title:'Old broadcast',status:'SCHEDULED',event:{title:'Event',ownerId:'private'},providerClaim:{inputId:'private'}}
  const result=nativeStudioPage({items:[legacy]},1)
  expect(result.items).toEqual([{id:'old',title:'Old broadcast',status:'SCHEDULED',event:{title:'Event'}}])
- expect(canRequestNativeStreamStop(result.items[0])).toBe(false)
+ expect(result.items).toHaveLength(1)
+ const first=result.items[0]
+ if(!first)throw Error('Expected the validated legacy broadcast row')
+ expect(canRequestNativeStreamStop(first)).toBe(false)
  expect(nativeStudioPage({items:[{...row,privateField:'unexpected'}],page:1,pageSize:40,hasMore:false},1).items).toEqual([row])
 })
