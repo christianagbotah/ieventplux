@@ -113,10 +113,10 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
     </View>
     <View style={styles.cartSummary}>
       <View style={styles.commerceLinks}>
-        <Pressable accessibilityRole="button" accessibilityLabel="My cart" accessibilityState={{disabled:!cartReady||cartCount===0,expanded:storeCarts.length>1?cartExpanded:undefined}}
-          disabled={!cartReady||cartCount===0} onPress={openCart} style={styles.commerceLink}>
-          <Text style={styles.cardFooterText}>{!cartReady?'My cart · Loading…':cartCount===0?'My cart · Empty':`My cart · ${cartCount} ${cartCount===1?'item':'items'} ›`}</Text>
-        </Pressable>
+        {cartReady&&cartCount>0?<Pressable accessibilityRole="button" accessibilityLabel="My cart"
+          accessibilityState={{expanded:storeCarts.length>1?cartExpanded:undefined}} onPress={openCart} style={styles.commerceLink}>
+          <Text style={styles.cardFooterText}>{`My cart · ${cartCount} ${cartCount===1?'item':'items'} ›`}</Text>
+        </Pressable>:<Text style={styles.cartState}>{cartReady?'My cart · Empty':'My cart · Loading…'}</Text>}
         {user?<Pressable accessibilityRole="button" accessibilityLabel="My purchase requests" onPress={()=>navigation.navigate('PurchaseRequests')} style={styles.commerceLink}>
           <Text style={styles.cardFooterText}>Purchase requests ›</Text>
         </Pressable>:null}
@@ -131,8 +131,11 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
       <CompactAction label="Find local services" onPress={()=>navigation.navigate('Services')}/>
     </CompactActionRow></View>:null}
     <View style={styles.advisory}><Text style={styles.advisoryIcon}>ⓘ</Text><Text style={styles.advisoryText}>Online checkout and delivery are not yet enabled.</Text></View>
-    <SectionHeading title={productMode?'Browse products':'Explore storefronts'}
-      subtitle={loading?(productMode?'Finding published products…':'Finding published sellers…'):productMode&&nextCursor?`${results.length} products loaded`:productMode?`${results.length} ${results.length===1?'product':'products'}`:`${results.length} ${results.length===1?'store':'stores'} in this view`}/>
+    {productMode?<View style={styles.productSectionHeading}>
+      <Text accessibilityRole="header" style={styles.productSectionTitle}>Browse products</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.cartSub}>{loading?'Finding products…':nextCursor?`${results.length} products loaded`:`${results.length} ${results.length===1?'product':'products'}`}</Text>
+    </View>:<SectionHeading title="Explore storefronts"
+      subtitle={loading?'Finding published sellers…':`${results.length} ${results.length===1?'store':'stores'} in this view`}/>}
     {loading?<ActivityIndicator color={theme.colors.primary} style={styles.loader}/>:null}
     {error?<View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
       <Pressable accessibilityRole="button" style={styles.tryAgain} onPress={()=>void load(mode,search.trim())}><Text style={styles.tryAgainText}>Try again  ↗</Text></Pressable></View>:null}
@@ -215,6 +218,9 @@ const baseStyles=StyleSheet.create({
   modeSelected:{backgroundColor:mobileDesign.emerald,borderColor:mobileDesign.emerald},
   modeText:{color:mobileDesign.ink,fontSize:13,fontWeight:'700'},
   more:{alignItems:'center',paddingVertical:4},
+  productSectionHeading:{flexDirection:'row',flexWrap:'wrap',alignItems:'baseline',justifyContent:'space-between',gap:4,paddingBottom:5},
+  productSectionTitle:{color:mobileDesign.ink,fontSize:17,lineHeight:23,fontWeight:'800'},
+  cartState:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18,paddingVertical:4,paddingHorizontal:6,alignSelf:'center'},
   productImage:{width:'100%',aspectRatio:1},
   productCopy:{padding:9,gap:2,flex:1},
   productPrice:{color:mobileDesign.emerald,fontSize:14,fontWeight:'800',lineHeight:18},
