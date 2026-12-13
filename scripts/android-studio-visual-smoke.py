@@ -22,7 +22,7 @@ def ready_camera():
     while time.monotonic() < deadline:
         root = qa.tree()
         flip = qa.find(root, "Switch preview camera")
-        if flip is not None and flip.attrib.get("enabled") == "true" and qa.find(root, "Local only. No recording or broadcast."):
+        if flip is not None and flip.attrib.get("enabled") == "true" and qa.find(root, "Local only. No recording or broadcast.") is not None:
             return flip
         time.sleep(.5)
     raise AssertionError("Local camera never became ready")
