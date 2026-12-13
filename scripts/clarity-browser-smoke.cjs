@@ -409,7 +409,7 @@ async function main(){
    await page.setViewportSize({width,height:844})
    await page.goto(base+'/#/organizer?tab=studio&orgId='+encodeURIComponent(studioMembership.orgId),{waitUntil:'domcontentloaded'})
    await page.reload({waitUntil:'domcontentloaded'})
-   await page.getByRole('heading',{name:'Streaming Studio',exact:true}).waitFor({state:'visible',timeout:45000})
+   await page.getByRole('heading',{level:1,name:'Streaming Studio',exact:true}).waitFor({state:'visible',timeout:45000})
    const isDark=await page.evaluate(()=>document.documentElement.classList.contains('dark'))
    if(isDark!==(theme==='dark'))await page.getByRole('button',{name:theme==='dark'?'Switch to dark theme':'Switch to light theme'}).click()
    const access=page.getByRole('button',{name:'Viewer access',exact:true})
