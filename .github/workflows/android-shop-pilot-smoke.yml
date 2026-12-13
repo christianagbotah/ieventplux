@@ -17,10 +17,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected=5e8d960e9f4fe486fc2d1f4d0eb81bd1b0ed6de5
-          run=49158040303
-          artifact=16694129212
-          digest=5d16f5985fec21afa102889bb853b00b833b432ba5fea670042e0297d59e01c3
+          expected=d7c44e13fa899296c1ee99f4541d183908907b3d
+          run=49168823985
+          artifact=16699182459
+          digest=ba28a96dfc3303f037c104d0c9ae5e0d05c20e877a3673fd24c72a953aee4ccc
           api="repos/$GITHUB_REPOSITORY/actions"
           test "$(gh api "$api/runs/$run" --jq '.head_sha+"|"+.conclusion')" = "$expected|success"
           test "$(gh api "$api/artifacts/$artifact" --jq '.name+"|"+.digest+"|"+(.workflow_run.id|tostring)')" = "ieventplux-android-standalone-qa-apk|sha256:$digest|$run"
@@ -103,6 +103,13 @@ jobs:
                           sh('am','start','-W','-n',pkg+'/.MainActivity')
                           dismissed=True
                           continue
+                      notification=find(root,'Allow iEventPlux to send you notifications?')
+                      if notification is not None:
+                          deny=find(root,"Don’t allow")
+                          if deny is None: deny=find(root,"Don't allow")
+                          if deny is not None:
+                              sh('input','tap',*center(deny))
+                              continue
                       node=find(root,label,partial)
                       if node is not None: return node
                   except (ET.ParseError,subprocess.SubprocessError): pass
@@ -119,26 +126,36 @@ jobs:
               sh('input','text',term)
               sh('input','keyevent','4')
 
-          sh('am','start','-W','-n',pkg+'/.MainActivity')
-          wait('Search events')
-          tap('Shop')
-          wait('Search marketplace products')
-          wait('View product [QA]',True)
-          query('Search marketplace products','Laptop')
-          wait('1 product')
-          wait('View product [QA] Laptop sleeve')
-          assert find(tree(),'View product [QA] Mouse pad') is None
-          record('filtered-qa-product')
-          tap('Clear marketplace search')
-          query('Search marketplace products','zqnotfoundprobe20261213')
-          wait('No matching products')
-          record('empty-search')
-          tap('Browse storefronts')
-          wait('Search store names or categories')
-          query('Search store names or categories','Digital')
-          wait('Explore QA Digital Accessories storefront',True)
-          record('filtered-qa-storefront')
-          print('ANDROID_PILOT_SHOP_VERIFIED: native entry, listing, product search, empty state and storefront search')
+          try:
+              launch=sh('am','start','-W','-n',pkg+'/.MainActivity').decode(errors='replace')
+              print(launch,flush=True)
+              assert 'Status: ok' in launch
+              tap('Shop')
+              wait('Search marketplace products')
+              wait('View product [QA]',True)
+              query('Search marketplace products','Laptop%sSleeve')
+              wait('1 product')
+              wait('View product [QA] Laptop sleeve')
+              assert find(tree(),'View product [QA] Mouse pad') is None
+              record('filtered-qa-product')
+              tap('Clear marketplace search')
+              query('Search marketplace products','zqnotfoundprobe20261213')
+              wait('No matching products')
+              record('empty-search')
+              tap('Browse storefronts')
+              wait('Search store names or categories')
+              query('Search store names or categories','Digital')
+              wait('Explore QA Digital Accessories storefront',True)
+              record('filtered-qa-storefront')
+              print('ANDROID_PILOT_SHOP_VERIFIED: native entry, listing, product search, empty state and storefront search')
+          except BaseException:
+              try: record('native-failure')
+              except Exception: pass
+              try: (out/'native-failure.xml').write_bytes(ET.tostring(tree(),encoding='utf-8'))
+              except Exception: pass
+              try: (out/'native-crash.log').write_bytes(adb('logcat','-b','crash','-d','-t','150'))
+              except Exception: pass
+              raise
           PY
 
       - name: Save screenshots from the pilot smoke
@@ -146,6 +163,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-shop-pilot-evidence
-          path: pilot-shop-proof/*.png
+          path: pilot-shop-proof/
           if-no-files-found: ignore
           retention-days: 7
