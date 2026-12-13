@@ -36,7 +36,7 @@ async function call(c:Config,path:string,method:'GET'|'POST'|'PUT',fetcher:typeo
 function inspect(data:Record<string,unknown>,claim:Claim,expectedId?:string,expectedEnabled?:boolean):Outcome{
  const meta=record(data.meta),recording=record(data.recording)
  if(!uid(data.uid)||(expectedId!==undefined&&data.uid!==expectedId)||meta?.ieventpluxClaim!==inputClaimTag(claim)||recording?.requireSignedURLs!==true||recording.mode!=='automatic'||typeof data.enabled!=='boolean'||(expectedEnabled!==undefined&&data.enabled!==expectedEnabled))return denied('MISMATCH')
- return {ok:true,evidence:{inputId:data.uid,enabled:data.enabled,privateRecording:true,status:data.status==='connected'?'CONNECTED':data.status==='disconnected'?'NOT_CONNECTED':'UNKNOWN'}}
+ return {ok:true,evidence:{inputId:data.uid,enabled:data.enabled,privateRecording:true,status:data.status==='connected'||data.status==='reconnected'?'CONNECTED':data.status==='client_disconnect'?'NOT_CONNECTED':'UNKNOWN'}}
 }
 /** Creates a disabled private input; success requires a separate GET. Never
  * returns ingest secrets. Unknown results require reconciliation, not retry. */

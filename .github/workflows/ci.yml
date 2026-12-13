@@ -373,6 +373,13 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/broadcast-studio-smoke.ts
 
+      - name: Private stream recording evidence migration and binding (isolated provider)
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: |
+          bash scripts/verify-stream-recording-migration.sh
+          bun run scripts/stream-recording-binding-smoke.ts
+
       - name: Ticket transfer ownership and admission concurrency
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"

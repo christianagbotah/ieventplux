@@ -177,7 +177,7 @@ async function main(){
    const method=String(init.method);calls.push(method)
    if(method==='PUT'){check(JSON.stringify(JSON.parse(init.body as string))===JSON.stringify({enabled:false}),'only provider disable allowed');enabled=false}
    else check(method==='GET','no provisioning or delete')
-   return Promise.resolve(Response.json({success:true,errors:[],result:{uid,enabled,meta:{ieventpluxClaim:mismatch?'wrong':inputClaimTag(pending)},recording:{mode:'automatic',requireSignedURLs:true},status:connected?'connected':'disconnected'}}))
+   return Promise.resolve(Response.json({success:true,errors:[],result:{uid,enabled,meta:{ieventpluxClaim:mismatch?'wrong':inputClaimTag(pending)},recording:{mode:'automatic',requireSignedURLs:true},status:connected?'connected':'client_disconnect'}}))
   }) as unknown as typeof fetch
   const rejects=async(fn:()=>Promise<unknown>,label:string)=>{let failed=false;try{await fn()}catch{failed=true}check(failed,label)}
   try{

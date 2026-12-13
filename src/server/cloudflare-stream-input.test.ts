@@ -3,7 +3,7 @@ import {inputClaimTag,provisionDisabledInput,observeBoundInput,disableBoundInput
 const config={accountId:'a'.repeat(32),apiToken:'synthetic_mock_token_only',certificationEnabled:true}
 const claim={accountId:config.accountId,broadcastId:'fixture-broadcast',operationId:'fixture-operation'}
 const bound={...claim,inputId:'b'.repeat(32)}
-const input=(enabled=false,patch:Record<string,unknown>={})=>({uid:bound.inputId,enabled,meta:{ieventpluxClaim:inputClaimTag(claim)},recording:{mode:'automatic',requireSignedURLs:true},status:'disconnected',rtmps:{streamKey:'synthetic-secret-ingest'},...patch})
+const input=(enabled=false,patch:Record<string,unknown>={})=>({uid:bound.inputId,enabled,meta:{ieventpluxClaim:inputClaimTag(claim)},recording:{mode:'automatic',requireSignedURLs:true},status:'client_disconnect',rtmps:{streamKey:'synthetic-secret-ingest'},...patch})
 const envelope=(data:unknown)=>Response.json({success:true,errors:[],result:data})
 const fake=(cb:(url:string,init:RequestInit)=>Response)=>((url:string,init:RequestInit)=>Promise.resolve(cb(url,init))) as unknown as typeof fetch
 const base='https://api.cloudflare.com/client/v4/accounts/'+config.accountId+'/stream/live_inputs'
@@ -51,4 +51,10 @@ test('ingest reveal only for exact disabled private input and fixed RTMPS origin
  const rtmps={url:'rtmps://live.cloudflare.com:443/live/',streamKey:'fixture-key-not-a-real-secret-0123456789'}
  expect(await readDisabledIngestCredentials(config,bound,fake(()=>envelope(input(false,{rtmps}))))).toEqual({ingestUrl:rtmps.url,streamKey:rtmps.streamKey})
  for(const row of [input(true,{rtmps}),input(false,{rtmps:{...rtmps,url:'rtmps://evil.invalid/live/'}}),input(false,{rtmps:{...rtmps,streamKey:'bad'}}),input(false,{meta:{ieventpluxClaim:'foreign'},rtmps})])expect(await readDisabledIngestCredentials(config,bound,fake(()=>envelope(row)))).toBeNull()
+})
+
+test('provider status follows documented connection values; ambiguous states never prove shutdown',async()=>{
+ for(const status of ['connected','reconnected'])expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status}))))).toMatchObject({ok:true,evidence:{status:'CONNECTED'}})
+ expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status:'client_disconnect'}))))).toMatchObject({ok:true,evidence:{status:'NOT_CONNECTED'}})
+ for(const status of [null,'disconnected','reconnecting','new_configuration_accepted','ttl_exceeded','failed_to_connect','failed_to_reconnect',undefined])expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status}))))).toMatchObject({ok:true,evidence:{status:'UNKNOWN'}})
 })
