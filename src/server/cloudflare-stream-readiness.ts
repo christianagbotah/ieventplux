@@ -3,8 +3,10 @@
 type Settings={accountId?:string;apiToken?:string}
 export type StreamReadiness={configured:boolean;readAccess:'NOT_CONFIGURED'|'VERIFIED'|'DENIED'|'UNVERIFIED';writeAccess:'NOT_VERIFIED';lifecycle:'DISABLED'}
 const response=(configured:boolean,readAccess:StreamReadiness['readAccess']):StreamReadiness=>({configured,readAccess,writeAccess:'NOT_VERIFIED',lifecycle:'DISABLED'})
+export const streamAccountIdValid=(value:unknown)=>typeof value==='string'&&/^[a-fA-F0-9]{32}$/.test(value)
+export const streamApiTokenValid=(value:unknown)=>typeof value==='string'&&/^[A-Za-z0-9_-]{20,256}$/.test(value)
 export function streamConfigValid(config:Settings){
- return typeof config.accountId==='string'&&/^[a-fA-F0-9]{32}$/.test(config.accountId)&&typeof config.apiToken==='string'&&/^[A-Za-z0-9_-]{20,256}$/.test(config.apiToken)
+ return streamAccountIdValid(config.accountId)&&streamApiTokenValid(config.apiToken)
 }
 export async function probeStreamReadiness(config:Settings,fetcher:typeof fetch=fetch):Promise<StreamReadiness>{
  if(!streamConfigValid(config))return response(false,'NOT_CONFIGURED')

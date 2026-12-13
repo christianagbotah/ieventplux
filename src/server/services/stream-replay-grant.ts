@@ -3,12 +3,13 @@ import {db} from '../../lib/db'
 import {requireReadableBroadcast} from '../broadcast-read-access'
 import {observePrivateRecording,mintPrivatePlayback} from '../cloudflare-stream-media'
 import {streamConfigValid} from '../cloudflare-stream-readiness'
+import {configuredReplayBudget} from '../stream-replay-budget'
 type Config={accountId:string;apiToken:string;certificationEnabled:boolean}
 
 function replayBudget(c:Config){
- const value=process.env.IEVENTPLUX_STREAM_REPLAY_MAX_VIEWER_MINUTES
- if(process.env.IEVENTPLUX_STREAM_CERTIFICATION_ENABLED!=='yes'||process.env.IEVENTPLUX_STREAM_REPLAY_CERTIFICATION_ENABLED!=='yes'||!c.certificationEnabled||!streamConfigValid(c)||c.accountId!==process.env.CF_STREAM_ACCOUNT_ID||!value||!/^\d{1,10}$/.test(value)||Number(value)<2||Number(value)>2147483647)throw Error('Replay certification requires an explicit bounded budget.')
- return Number(value)
+ const value=configuredReplayBudget(process.env.IEVENTPLUX_STREAM_REPLAY_MAX_VIEWER_MINUTES)
+ if(process.env.IEVENTPLUX_STREAM_CERTIFICATION_ENABLED!=='yes'||process.env.IEVENTPLUX_STREAM_REPLAY_CERTIFICATION_ENABLED!=='yes'||!c.certificationEnabled||!streamConfigValid(c)||c.accountId!==process.env.CF_STREAM_ACCOUNT_ID||value===null)throw Error('Replay certification requires an explicit bounded budget.')
+ return value
 }
 async function eligible(tx:Prisma.TransactionClient,broadcastId:string,userId:string,accountId:string){
  const {row}=await requireReadableBroadcast(broadcastId,userId,tx)
