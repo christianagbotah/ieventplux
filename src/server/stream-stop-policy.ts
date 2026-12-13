@@ -3,7 +3,7 @@
  * Only the internal processor can mark a bound input stopped. */
 type StopClaim={accountId:string;operationId:string;inputId:string|null;state:string;stopRequestedAt:Date|null;updatedAt:Date}
 export function mayRequestStreamStop(row:(StopClaim&{broadcast:{event:{org:{ownerId:string}}}})|null,userId:string){
- return Boolean(row&&row.broadcast.event.org.ownerId===userId&&['CLAIMED','UNKNOWN','DISABLED','STOP_BOUND','STOPPED'].includes(row.state))
+ return Boolean(row&&row.broadcast.event.org.ownerId===userId&&['CLAIMED','UNKNOWN','DISABLED','STOP_BOUND','STOPPED','START_PENDING','ENABLED'].includes(row.state))
 }
 export function mayProcessStreamStop(row:StopClaim|null,accountId:string,configuredAccount:string|undefined){
  return Boolean(row&&accountId===configuredAccount&&row.accountId===accountId&&['DISABLED','STOP_BOUND'].includes(row.state)&&row.inputId&&row.stopRequestedAt)
@@ -34,5 +34,13 @@ export type StudioStopState='UNBOUND'|'BOUND'|'STOP_PENDING'|'STOPPED'
 export function studioStopProjection(row:Pick<StopClaim,'state'|'stopRequestedAt'|'inputId'>|null,owner:boolean){
  if(!row)return {providerBound:false,stopState:null,canRequestStop:false}
  const stopState:StudioStopState=row.state==='STOPPED'?'STOPPED':row.stopRequestedAt?'STOP_PENDING':row.inputId?'BOUND':'UNBOUND'
- return {providerBound:true,stopState,canRequestStop:owner&&['CLAIMED','UNKNOWN','DISABLED','STOP_BOUND'].includes(row.state)&&!row.stopRequestedAt}
+ return {providerBound:true,stopState,canRequestStop:owner&&['CLAIMED','UNKNOWN','DISABLED','STOP_BOUND','START_PENDING','ENABLED'].includes(row.state)&&!row.stopRequestedAt}
+}
+
+/** A stale or expired start is stop-only. Never retry an enable. Pending
+ * writes get a cooldown before a competing disable can be attempted. */
+export function certificationStopDue(row:StopClaim&{startRequestedAt:Date|null;startDeadlineAt:Date|null},accountId:string,now:Date){
+ if(row.accountId!==accountId||!row.inputId||!['START_PENDING','ENABLED'].includes(row.state))return false
+ if(row.updatedAt.getTime()>now.getTime()-STREAM_STOP_RETRY_MS)return false
+ return !!row.stopRequestedAt||!row.startRequestedAt||!row.startDeadlineAt||row.startDeadlineAt<=now||row.state==='START_PENDING'
 }
