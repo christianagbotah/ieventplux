@@ -46,3 +46,8 @@ test('organizer reservation alert targets exact organization and event orders',(
  expect(alertDestination('#/organizer?tab=orders&orgId=org_123&eventId=event-456')).toEqual({screen:'EventManagement',orgId:'org_123',eventId:'event-456',initialTab:'orders'})
  for(const link of ['#/organizer?tab=orders&orgId=org_123','#/organizer?tab=orders&orgId=org_123&eventId=event-456&orgId=other','#/organizer?tab=orders&orgId=a%2Fb&eventId=event-456','#/organizer?tab=orders&orgId=org_123&eventId=event-456#extra','https://evil.invalid/organizer?tab=orders&orgId=org_123&eventId=event-456','#/organizer?tab=finance&orgId=org_123&eventId=event-456'])expect(alertDestination(link)).toBeNull()
 })
+
+test('broadcast invitations navigate only to the exact protected native broadcast',()=>{
+ expect(alertDestination('#/broadcast/stream_123')).toEqual({screen:'Broadcast',broadcastId:'stream_123'})
+ for(const link of ['#/broadcast/../admin','#/broadcast/a%2Fb','#/broadcast/id?token=x','#/broadcast/id/extra','https://evil.invalid/broadcast/id'])expect(alertDestination(link)).toBeNull()
+})
