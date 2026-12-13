@@ -164,11 +164,11 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
       <Pressable accessibilityRole="button" onPress={()=>void load()} style={styles.retry}><Text style={styles.retryText}>Try again  ↗</Text></Pressable></View>:null}
     <StudioFeedback onDismiss={()=>{setManageError('');setQuoteError('');setManageNotice('')}} error={manageError||quoteError} notice={manageNotice} blocked={!!prompt||!!stockVariant||!!priceVariant}/>
     {detail&&store?<>
-      <View style={styles.hero}>
+      <View style={[styles.hero,!detail.canManage&&styles.buyerHero]}>
         <PremiumBackdrop mode="midnight"/>
         {cover?<Image source={{uri:cover}} style={styles.cover} resizeMode="cover" accessibilityLabel={store.name+' storefront cover'}/>:null}
         {cover?<View style={styles.coverShade}/>:null}
-        <View style={styles.heroTop}><Text style={styles.kicker}>THE iEVENTPLUX MARKETPLACE</Text><Text style={styles.heroMark}>✦</Text></View>
+        {detail.canManage?<View style={styles.heroTop}><Text style={styles.kicker}>THE iEVENTPLUX MARKETPLACE</Text><Text style={styles.heroMark}>✦</Text></View>:null}
         <View style={styles.heroIdentity}>
           <View style={styles.logoBox}>{logo?<Image source={{uri:logo}} style={styles.logo} resizeMode="contain" accessibilityLabel={store.name+' store logo'}/>:<TileGlyph kind="store" size={39}/>}</View>
           <View style={styles.heroLabels}><LabelPill label={store.verificationState==='VERIFIED'?'✓ VERIFIED SELLER':'INDEPENDENT SELLER'} tone={store.verificationState==='VERIFIED'?'mint':'light'}/>
@@ -179,9 +179,9 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
           <Text style={styles.heroCount}>{detail.products.length} products</Text></View>
       </View>
       {detail.canManage?<View style={styles.about}><SectionHeading title="Seller tools" subtitle="Manage your catalogue and stock here."/><LabelPill label={store.status} tone={store.status==='ACTIVE'?'mint':'light'}/>{store.status!=='SUSPENDED'?<><PremiumButton label="Change store logo" secondary disabled={manageBusy} onPress={()=>void updateBranding('logo')}/><PremiumButton label="Change store banner" secondary disabled={manageBusy} onPress={()=>void updateBranding('cover')}/><PremiumButton label="Payments & settlement" secondary disabled={manageBusy} onPress={()=>navigation.navigate('SellerPaymentSettings',{slug})}/><PremiumButton label="+ Add product" disabled={manageBusy} onPress={()=>navigation.navigate('SellerProduct',{slug})}/>{store.status!=='ACTIVE'&&!user?.emailVerifiedAt?<PremiumButton label="Verify email to publish" secondary onPress={()=>navigation.navigate('VerifyEmail')}/>:<PremiumButton label={store.status==='ACTIVE'?'Unpublish store':'Publish store'} secondary disabled={manageBusy} onPress={()=>askManage(store.status==='ACTIVE'?'Unpublish store?':'Publish store?',store.status==='ACTIVE'?'The storefront will no longer appear in public discovery.':'Your storefront will become publicly discoverable. Payment checkout remains disabled.',()=>api.marketplace.updateStore(slug,{status:store.status==='ACTIVE'?'DRAFT':'ACTIVE'}),'Store status saved.')}/>}</>:<Text style={styles.aboutText}>Suspended stores require platform review.</Text>}<PremiumButton label="All my stores" secondary onPress={()=>navigation.navigate('SellerStudio')}/></View>:null}
-      {store.description?<View style={styles.about}><Text style={styles.aboutTitle}>About this store</Text><Text style={styles.aboutText}>{store.description}</Text></View>:null}
+      {detail.canManage&&store.description?<View style={styles.about}><Text style={styles.aboutTitle}>About this store</Text><Text style={styles.aboutText}>{store.description}</Text></View>:null}
       <View style={styles.notice}><Text style={styles.noticeIcon}>ⓘ</Text><View style={styles.noticeBody}>
-        <Text style={styles.noticeTitle}>Product discovery & purchase requests</Text><Text style={styles.noticeText}>Prices, stock and options come from the seller's published catalogue. Online checkout and delivery are not yet available.</Text>
+        <Text style={styles.noticeTitle}>Product discovery & purchase requests</Text><Text style={styles.noticeText}>Request products from the seller. Online checkout and delivery are not yet available.</Text>
       </View></View>
       <SectionHeading title={focusedProduct?"Product details":"Products & inventory"} action={focusedProduct?"All products":undefined} onAction={focusedProduct?()=>{setFocusedProduct(undefined);navigation.setParams({productId:undefined})}:undefined}/>
       {!focusedProduct&&!detail.canManage?<View style={styles.catalogueControls}>
@@ -192,6 +192,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
         <Text style={styles.emptyBody}>{query||catalogueCategory?'Try another product search or category.':'This store has no published products yet. Check back as the seller adds new items.'}</Text></View>:
         !focusedProduct&&!detail.canManage?<CatalogueGrid>{shownProducts.map(item=><CatalogueCell key={item.id}><ProductTeaser item={item} basket={basket} locked={checkoutLocked} onOpen={()=>{setFocusedProduct(item.id);navigation.setParams({productId:item.id});scrollRef.current?.scrollTo({y:0,animated:false})}} onAdd={addToCart}/></CatalogueCell>)}</CatalogueGrid>:
         shownProducts.map(item=><ProductCard key={item.id} item={item} basket={basket} onChangeQty={changeQuantity} onAddToCart={addToCart} canSelect={!detail.canManage} selectionLocked={checkoutLocked} onStock={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?openStock:undefined} onPublish={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?()=>askManage(item.status==='ACTIVE'?'Unpublish product?':'Publish product?',item.status==='ACTIVE'?'The item will be hidden from buyers.':'The item will become available for discovery when the store is published.',()=>api.marketplace.publishProduct(item.id,item.status==='ACTIVE'?'DRAFT':'ACTIVE'),'Product status saved.'):undefined} manageBusy={manageBusy} onEditPrice={detail.canManage&&store.status!=='SUSPENDED'&&item.status!=='ARCHIVED'?(v)=>{setPriceVariant(v);setPriceText((v.priceMinor/100).toFixed(2));setPriceError('')}:undefined}/>)}
+      {!detail.canManage&&store.description?<View style={styles.about}><Text style={styles.aboutTitle}>About this store</Text><Text style={styles.aboutText}>{store.description}</Text></View>:null}
     </>:null}
     {detail&&!detail.canManage?<Modal visible={cartOpen} animationType="slide" onRequestClose={()=>{if(!submitting)setCartOpen(false)}} accessibilityViewIsModal><SafeAreaView style={styles.screen} edges={['top','bottom']} accessibilityViewIsModal>
       <View style={styles.cartHeader}><View style={{flex:1}}><Text style={styles.basketTitle}>{submitted&&!selected.length?"Request submitted":"My cart"}</Text><Text style={styles.basketInfo}>{store?.name}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close cart" disabled={submitting} onPress={()=>setCartOpen(false)} style={styles.cartClose}><Text style={styles.reloadText}>Close</Text></Pressable></View>
@@ -315,6 +316,7 @@ const baseStyles=StyleSheet.create({
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24,gap:10},loader:{margin:22},
   hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:14,overflow:'hidden',padding:10,minHeight:120,gap:5,
     shadowColor:mobileDesign.forestDeep,shadowOpacity:.04,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
+  buyerHero:{minHeight:0,gap:4,padding:10},
   cover:{...StyleSheet.absoluteFillObject,width:'100%',height:'100%'},coverShade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(6,23,34,.48)'},
   heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{color:'#e1f7e8',fontSize:10,fontWeight:'900',letterSpacing:1.1},heroMark:{fontSize:17,color:mobileDesign.gold},
   heroIdentity:{flexDirection:'row',alignItems:'center',gap:12},
