@@ -1,3 +1,4 @@
+import {PrivateStreamStart} from '../components/PrivateStreamStart'
 'use client'
 import {useConfirm} from '@/components/ui/confirm-dialog-provider'
 import {cediPrice,validCapacity,studioAck,canScheduleBroadcast} from '@/server/broadcast-studio-policy'
@@ -2660,6 +2661,7 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
                   <Button size="sm" variant="outline" className="rounded-full" onClick={() => navigate(`/broadcast/${b.id}`)}>Preview</Button>
                 </div>
               </CardContent>
+              {b.providerBound&&b.accessPolicy==='FREE'&&<div className="border-t p-3"><PrivateStreamStart key={owner+':'+b.id} id={b.id} owner={owner} busy={busy}/></div>}
               {b.accessPolicy==='INVITED'&&invitationId===b.id&&<div className="min-w-0 space-y-3 border-t p-3 sm:p-4">
                 <p className="text-sm font-semibold">Invitation-only viewer access</p>
                 <p className="text-xs text-muted-foreground">Use an existing verified account email. Private events also require approved event admission. This grants viewing access and creates an in-app notification. No email or SMS is sent.</p>
