@@ -1,3 +1,4 @@
+import {parseProductDetails} from './marketplace-policy'
 import { expect, test } from 'bun:test'
 import { availableStock, parseProductDraft, parseVariantPriceChange, parseStockAdjustment, parseStoreDraft, stockChangeAllowed } from './marketplace-policy'
 
@@ -78,4 +79,13 @@ test('store uploaded logo survives subsequent edits; unsafe paths denied',()=>{
  const logoUrl='/uploads/cc181bfa-502d-45d1-878c-daf8e78ed3bc.webp'
  expect(parseStoreDraft({...goodStore,logoUrl}).logoUrl).toBe(logoUrl)
  expect(()=>parseStoreDraft({...goodStore,logoUrl:'/uploads/../../secret'})).toThrow()
+})
+
+test('product metadata edit cannot change price, stock, SKU or publication',()=>{
+ const body={name:'Laptop QA',description:'Verified seller technical description.',brand:'Example',category:'Laptops',specifications:{RAM:'16 GB','Storage type':'SSD'},images:['https://example.test/front.png'],expectedUserId:'owner',expectedRevision:'2026-12-13T22:00:00.000Z'}
+ const result=parseProductDetails(body)
+ expect(JSON.parse(result.specifications)).toEqual(body.specifications)
+ expect(JSON.parse(result.images)).toEqual(body.images)
+ expect(result.expectedRevision.toISOString()).toBe(body.expectedRevision)
+ for(const change of [{priceMinor:2},{stockOnHand:5},{variants:[]},{status:'ACTIVE'},{sku:'changed'},{expectedRevision:'invalid'},{images:['javascript:alert(1)']}])expect(()=>parseProductDetails({...body,...change})).toThrow()
 })
