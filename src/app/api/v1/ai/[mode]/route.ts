@@ -8,7 +8,7 @@ import { PUBLIC_EVENT_WHERE, buildDiscoveryWhere } from '@/server/services/event
 import { llmClient, llmReply, llmJson } from '@/server/ai/llm'
 import { membershipFor, orgCan } from '@/server/permissions'
 import {rankRecommendations,type RecommendationSignals} from '@/server/ai/recommendation-policy'
-import {validVoiceFile} from '@/portal/lib/concierge-voice-policy'
+import {validVoiceFile,validVoiceContainer,validVoiceContentLength} from '@/portal/lib/concierge-voice-policy'
 import {plannerTicketEstimate,plannerCost,ghanaPlannerWindow} from '@/server/ai/planner-pricing'
 import {validatedCatalogueFilters,catalogueResultSummary} from '@/server/ai/catalogue-grounding'
 import { interpretCatalogueQuery, actionableCatalogueWhere } from '@/server/catalogue-search'
@@ -42,7 +42,8 @@ async function ttsBase64(text: string): Promise<string | null> {
       stream: false,
     })
     const arrayBuffer = await response.arrayBuffer()
-    return Buffer.from(new Uint8Array(arrayBuffer)).toString('base64')
+    const bytes=new Uint8Array(arrayBuffer)
+    return validVoiceContainer('audio/wav',bytes)?Buffer.from(bytes).toString('base64'):null
   } catch {
     return null // voice reply degrades to text; never fake audio
   }
@@ -523,6 +524,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (mode === 'voice') {
       await rateLimit(req, 'ai-voice', 12, 60_000)
+      if(!validVoiceContentLength(req.headers.get('content-length')))throw errors.badRequest('Voice upload exceeds the supported request size.')
       const form = await req.formData().catch(() => null)
       if (!form) throw errors.badRequest('Multipart form with an audio field is required.')
       const expected=form.get('expectedUserId')
@@ -532,7 +534,10 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       if (!(audio instanceof File)) throw errors.badRequest('An audio file is required.')
       if(!validVoiceFile(audio.type,audio.size))throw errors.badRequest('Choose supported audio up to 8MB.')
 
-      const transcript = (await transcribe(await audio.arrayBuffer())).slice(0,2000)
+      const buffer=await audio.arrayBuffer()
+      if(!validVoiceContainer(audio.type,new Uint8Array(buffer)))throw errors.badRequest('Audio content does not match its declared format.')
+      let transcript:string
+      try{transcript=(await transcribe(buffer)).slice(0,2000)}catch{throw errors.unavailable('VOICE_UNAVAILABLE','Voice transcription is unavailable. Please type your message instead.')}
       if (!transcript) {
         return jsonOk({ transcript: '', reply: '', audioBase64: null, note: 'No speech detected. Try speaking a bit longer.', conversationId: null },{headers:{'Cache-Control':'private, no-store'}})
       }
