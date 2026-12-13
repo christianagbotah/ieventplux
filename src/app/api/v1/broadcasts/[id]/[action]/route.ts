@@ -3,7 +3,7 @@ import { handle, jsonOk, requireUser, readJson, errors, rateLimit, jsonList, pag
 import { db } from '@/lib/db'
 import { eventOrgAccess } from '@/server/permissions'
 import { issuePlayback, verifyPlayback, startBroadcast, endBroadcast, rotateStreamKey, resolveEntitlement, moderateChatMessage } from '@/server/services/broadcasts'
-import {changeBroadcastInvitation} from '@/server/services/broadcast-invitations'
+import {changeBroadcastInvitation,listBroadcastInvitations} from '@/server/services/broadcast-invitations'
 import {requestOwnedStreamStop,StreamStopRequestError} from '@/server/services/stream-stop'
 import { realtimeEmit } from '@/server/services/realtime'
 import { env } from '@/server/env'
@@ -35,6 +35,16 @@ async function requireBroadcastManage(broadcastId: string, userId: string) {
 export async function GET(req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
     const { id, action } = await ctx.params
+
+    if (action === 'invitation') {
+      const user=await requireUser()
+      if(req.nextUrl.searchParams.get('expectedUserId')!==user.id)throw errors.conflict('Your account changed. Refresh the studio.')
+      await rateLimit(req,'broadcast-invitation-roster',60,60_000)
+      const raw=req.nextUrl.searchParams.get('page')??'1'
+      if(!/^\d{1,5}$/.test(raw))throw errors.badRequest('Invalid invitation page.')
+      const result=await listBroadcastInvitations({broadcastId:id,actorId:user.id,page:Number(raw)})
+      return jsonOk(result,{headers:{'Cache-Control':'private, no-store'}})
+    }
 
     if (action === 'chat') {
       const { page, pageSize, offset } = pagination(req, 40, 100)
