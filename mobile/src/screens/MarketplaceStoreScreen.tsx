@@ -15,7 +15,9 @@ import {sellerStockDelta} from '../lib/seller-creation-policy'
 import {ActivityIndicator,Image,Modal,TextInput,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native'
 import {absoluteUrl,api,ApiClientError,formatMinor,type NativeStoreDetail,type NativeMarketplaceProduct,type NativeMarketplaceQuote} from '../api/client'
 import {marketplaceBasketSelection,canAddBasketUnit} from '../lib/marketplace-basket'
-import {useNativeBasket} from '../lib/shop-cart'
+import {useNativeBasket,useNativeCart,countNativeCart} from '../lib/shop-cart'
+import {ProductGallery} from '../components/ProductGallery'
+import {productSpecifications} from '../lib/product-detail'
 import {purchaseRequestBody,purchaseRequestFingerprint} from '../lib/marketplace-requests'
 import {theme} from '../theme'
 import {useSession} from '../store/session'
@@ -45,6 +47,9 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   const stockKey=useRef(''),manageLock=useRef(false),scrollRef=useRef<ScrollView>(null)
   const scope=user?'user:'+user.id:'guest'
   const [basket,setBasket,cartReady]=useNativeBasket(scope,slug)
+  const {cart:allCarts}=useNativeCart(scope)
+  const allCartCount=countNativeCart(allCarts)
+  const otherCarts=Object.entries(allCarts).filter(([key])=>key!==slug)
   const [cartOpen,setCartOpen]=useState(!!route.params.cart)
   const [cartNotice,setCartNotice]=useState('')
   const [submitted,setSubmitted]=useState('')
@@ -62,7 +67,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   const cartCount=selected.reduce((sum,line)=>sum+line.quantity,0)
   const estimate=selected.reduce((sum,line)=>sum+(detail?.products.flatMap(p=>p.variants).find(v=>v.id===line.variantId)?.priceMinor??0)*line.quantity,0)
   const selectionKey=JSON.stringify(selected)
-  useEffect(()=>{quoteEpoch.current++;setQuote(null);setQuoteError('');setQuoteLoading(false)},[selectionKey])
+  useEffect(()=>{quoteEpoch.current++;setQuote(null);setQuoteError('');setQuoteLoading(false)},[scope,slug,selectionKey])
   const checkoutLocked=submitting||quoteLoading||loading||!cartReady
   const unavailableLines=selected.filter(line=>!detail?.products.some(p=>p.variants.some(v=>v.id===line.variantId&&v.available>=line.quantity)))
   const changeQuantity=(variantId:string,next:number,available:number)=>{
@@ -203,9 +208,10 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
       
       <Text style={styles.basketKicker}>YOUR CART</Text>
       <Text style={styles.basketTitle}>Review your cart</Text>
-      <Text style={styles.basketInfo}>{cartCount} units · {selected.length} selected options. No stock is held.</Text>
+      <Text style={styles.basketInfo}>{allCartCount} items across all sellers · {cartCount} from this seller. No stock is held.</Text>
+      {otherCarts.length>0&&<View style={styles.specs}><Text accessibilityRole="header" style={styles.specTitle}>Other seller baskets</Text>{otherCarts.map(([key,lines])=><Pressable key={key} accessibilityRole="button" style={styles.reload} disabled={submitting} onPress={()=>{setCartOpen(false);navigation.push('MarketplaceStore',{slug:key,cart:true})}}><Text style={styles.reloadText}>{key} · {Object.values(lines).reduce((n,q)=>n+q,0)} items · View basket ›</Text></Pressable>)}</View>}
       <Text style={styles.basketInfo}>Up to 15 options and 50 units per review.</Text>
-      {selected.length>0?<Pressable accessibilityRole="button" disabled={checkoutLocked} style={[styles.reload,checkoutLocked&&styles.quoteDisabled]} onPress={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}><Text style={styles.reloadText}>Clear cart</Text></Pressable>:null}
+      {selected.length>0?<Pressable accessibilityRole="button" disabled={checkoutLocked} style={[styles.reload,checkoutLocked&&styles.quoteDisabled]} onPress={()=>{quoteEpoch.current++;setBasket({});setQuote(null);setQuoteError('')}}><Text style={styles.reloadText}>Clear this seller's basket</Text></Pressable>:null}
       {selected.map(line=>{
         const product=detail.products.find(p=>p.variants.some(v=>v.id===line.variantId))
         const variant=product?.variants.find(v=>v.id===line.variantId)
@@ -235,7 +241,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
     {detail&&!user?<Text style={styles.basketInfo}>Sign in to submit purchase requests.</Text>:null}
     {detail?<Pressable onPress={()=>void load()} style={styles.reload} accessibilityRole="button"><Text style={styles.reloadText}>Refresh catalogue  ↻</Text></Pressable>:null}
   </ScrollView>
-    {detail&&!detail.canManage?<View style={styles.cartBar}><Text style={styles.cartCount} accessibilityLiveRegion="polite">{cartNotice||cartCount+' '+(cartCount===1?'item':'items')+' in cart'}{cartCount>0?' · '+formatMinor(estimate,'GHS'):''}</Text><Pressable accessibilityRole="button" onPress={()=>{setCartOpen(true);setCartNotice('')}} style={styles.cartAction}><Text style={styles.quoteButtonText}>View cart</Text></Pressable></View>:null}
+    {detail&&!detail.canManage?<View style={styles.cartBar}><Text style={styles.cartCount} accessibilityLiveRegion="polite">{cartNotice?cartNotice+'\n':''}{cartReady?allCartCount+' '+(allCartCount===1?'item':'items')+' in total cart':'Loading cart…'}{cartCount>0?' · This seller: '+cartCount+' · '+formatMinor(estimate,'GHS'):''}</Text><Pressable accessibilityRole="button" onPress={()=>{setCartOpen(true);setCartNotice('')}} style={styles.cartAction}><Text style={styles.quoteButtonText}>View cart</Text></Pressable></View>:null}
     <ActionDialog prompt={prompt} busy={manageBusy} onDismiss={()=>setPrompt(null)}/>
     <Modal transparent animationType="fade" visible={stockVariant!==null} onRequestClose={()=>{if(!manageBusy)setStockVariant(null)}} accessibilityViewIsModal><View style={styles.priceBackdrop}><View style={styles.priceDialog}><Text style={styles.basketTitle}>Record stock movement</Text><Text style={styles.basketInfo}>{stockVariant?.title} · {stockVariant?.sku}</Text><StudioField label="Quantity change" hint="Positive to receive, negative to remove" keyboardType="numbers-and-punctuation" value={stockDelta} onChangeText={v=>{setStockDelta(v);stockKey.current=Crypto.randomUUID()}} editable={!manageBusy}/><StudioField label="Reason" value={stockReason} onChangeText={v=>{setStockReason(v);stockKey.current=Crypto.randomUUID()}} maxLength={200} editable={!manageBusy}/><StudioFeedback error={stockError}/><PremiumButton label={manageBusy?'Saving…':'Record movement'} disabled={manageBusy} onPress={()=>void saveStock()}/><PremiumButton label="Cancel" secondary disabled={manageBusy} onPress={()=>setStockVariant(null)}/></View></View></Modal>
     <Modal transparent animationType="fade" visible={priceVariant!==null} onRequestClose={()=>{if(!priceBusy)setPriceVariant(null)}} accessibilityViewIsModal>
@@ -253,24 +259,20 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
 }
 function ProductCard({item,basket,onChangeQty,onAddToCart,canSelect,selectionLocked,onEditPrice,onStock,onPublish,manageBusy}:{item:NativeMarketplaceProduct;basket:Record<string,number>;onChangeQty:(id:string,next:number,available:number)=>void;onAddToCart:(v:NativeMarketplaceProduct['variants'][number])=>void;canSelect:boolean;selectionLocked:boolean;onEditPrice?: (variant:NativeMarketplaceProduct['variants'][number])=>void;onStock?:(variant:NativeMarketplaceProduct['variants'][number])=>void;onPublish?:()=>void;manageBusy:boolean}){
  const styles=useAdaptiveStyles(baseStyles)
-  const photo=item.images[0]?absoluteUrl(item.images[0]):null
+  const specs=productSpecifications(item)
   const priced=item.variants.filter(variant=>variant.priceMinor>=0)
   const from=priced.length?priced.reduce((min,v)=>v.priceMinor<min.priceMinor?v:min,priced[0]!):null
   return <View style={styles.card}>
-    <View style={styles.photoWrap}>
-      {photo?<Image source={{uri:photo}} style={styles.productImage} resizeMode="cover" accessibilityLabel={item.name+' product photograph'}/>:
-        <View style={styles.productPlaceholder}><PremiumBackdrop mode="ocean"/><TileGlyph kind="store" size={74}/></View>}
-      <View style={styles.productCategory}><Text style={styles.productCategoryText}>{item.category}</Text></View>
-    </View>
+    <ProductGallery images={item.images} name={item.name}/>
     <View style={styles.cardBody}>
       <Text style={styles.productName}>{item.name}</Text>{!canSelect?<LabelPill label={item.status} tone={item.status==='ACTIVE'?'mint':'light'}/>:null}
       {item.brand?<Text style={styles.brand}>By {item.brand}</Text>:null}
-      {item.shortDesc?<Text style={styles.productDescription}>{item.shortDesc}</Text>:null}
-      {item.description?<Text style={styles.productDescription}>{item.description}</Text>:null}
+      <View style={styles.specs}><Text accessibilityRole="header" style={styles.specTitle}>Product description</Text><Text style={styles.productDescription}>{item.description?.trim()||item.shortDesc?.trim()||'The seller has not provided a product description.'}</Text></View>
       {from?<Text style={styles.price}>From {formatMinor(from.priceMinor,from.currency)}</Text>:null}
-      {Object.keys(item.specifications).length>0?<View style={styles.specs}><Text style={styles.specTitle}>PRODUCT DETAILS</Text>
-        {Object.entries(item.specifications).map(([key,value])=><View key={key} style={styles.specRow}><Text style={styles.specKey}>{key}</Text><Text style={styles.specValue}>{value}</Text></View>)}
-      </View>:null}
+      <View style={styles.specs}><Text accessibilityRole="header" style={styles.specTitle}>Product specifications</Text>
+        {specs.map(([key,value])=><View key={key} style={styles.specRow}><Text style={styles.specKey}>{key}</Text><Text style={styles.specValue}>{value}</Text></View>)}
+        {!specs.some(([key])=>!['Brand','Category'].includes(key))&&<Text style={styles.productDescription}>No additional technical specifications supplied by the seller.</Text>}
+      </View>
       {item.variants.length>0?<View style={styles.variants}><Text style={styles.variantsTitle}>AVAILABLE OPTIONS</Text>
         {item.variants.map(variant=><View key={variant.id} style={styles.variant}>
           <View style={styles.variantDetails}><View style={{flex:1}}><Text style={styles.variantName}>{variant.title}</Text><Text style={styles.variantSku}>SKU {variant.sku}</Text></View>
