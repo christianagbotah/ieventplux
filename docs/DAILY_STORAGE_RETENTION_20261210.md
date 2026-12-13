@@ -1,0 +1,9 @@
+# Daily iEventPlux storage retention
+
+Install the reviewed script as /usr/local/libexec/ieventplux-daily-retention-review.py (root:root, 0755), and the service/timer in /etc/systemd/system (root:root, 0644). Verify with systemd-analyze verify, daemon-reload and enable the timer. Run without --apply-consumed for review only.
+
+The service revalidates all five actual production WorkingDirectory values and source markers against the private retention manifest, refuses a stale manifest, lists all extra runtime directories and reports sizes of restore/rehearsal workspaces. It delegates removal of a maximum of five current consumed archives to the existing digest-reviewed archive pruner. Missing proof, locks or references hold removal. Do not prune a pending deployment, unique restore data, backup, customer media or credentials. Restore workspace reports are review queues, not blanket authorization to remove the workspace. Expanded components require exact recoverability proof and a separate reviewed retirement record.
+
+The post-deployment retention controller must refresh the active and rollback manifest only with authentic accepted deployment, database compatibility and isolated rollback evidence. Preserve the active release and its verified rollback; all other runtimes require review. On a shared deployment lock conflict, retry through the next scheduled run rather than override the lock. Review journalctl -u ieventplux-daily-retention-review.service for holds. Never commit private receipts, logs or secrets.
+
+2026-12-10/11 VPS audit: installed control passed its first run. Five consumed archives and four historical non-web runtime directories were independently verified and removed. Staged runtimes and unrecognized web content remain protected. The existing cache timer, runtime manifest watcher and logrotate controls remain in service.

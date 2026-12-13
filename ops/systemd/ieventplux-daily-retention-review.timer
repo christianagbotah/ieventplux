@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily iEventPlux evidence-gated artifact retention and restoration workspace review
+[Timer]
+OnCalendar=*-*-* 04:45:00 UTC
+RandomizedDelaySec=600
+Persistent=true
+Unit=ieventplux-daily-retention-review.service
+[Install]
+WantedBy=timers.target
