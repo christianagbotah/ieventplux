@@ -59,7 +59,7 @@ export function StudioCameraPreview({open,onClose}:{open:boolean;onClose:()=>voi
  const settings=async()=>{try{await Linking.openSettings()}catch{setError('Open your device settings to allow camera access.')}}
  return <Modal visible={shown} presentationStyle="fullScreen" animationType="fade" onRequestClose={close}>
   <View style={styles.screen} accessibilityViewIsModal>
-   {canPreview?<CameraView key={facing} style={StyleSheet.absoluteFill} mode="picture" facing={facing}
+   {canPreview?<CameraView style={StyleSheet.absoluteFill} mode="picture" facing={facing}
     onCameraReady={()=>setReady(true)} onMountError={()=>{setEnabled(false);setReady(false);setError('The camera could not open. Close other camera apps and try again.')}}/>:null}
    <SafeAreaView pointerEvents="box-none" style={styles.safe}>
     <View style={styles.bar}><Text style={styles.title} accessibilityRole="header">Camera preview</Text>

@@ -21,3 +21,11 @@ test('preview displays only with foreground permission and never opens recording
  expect(code).toContain('accessibilityLabel="Switch preview camera"')
  for(const prohibited of ['recordAsync','takePictureAsync','useMicrophonePermissions','api.organizer.','fetch('])expect(code).not.toContain(prohibited)
 })
+
+test('switching lenses updates the mounted native view instead of remounting it',()=>{
+ const code=readFileSync(preview,'utf8')
+ const nativePreview=code.match(/<CameraView\b[^]*?\/>/)?.[0] ?? ''
+ expect(nativePreview).toContain('facing={facing}')
+ expect(nativePreview).not.toMatch(/\bkey\s*=/)
+ expect(nativePreview).toContain('onCameraReady={()=>setReady(true)}')
+})
