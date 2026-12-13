@@ -301,12 +301,12 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
  const query=catalogueQuery.trim().toLocaleLowerCase()
  const shownProducts=data.products.filter(p=>productId?p.id===productId&&p.status==='ACTIVE':data.canManage||p.status==='ACTIVE'&&(!catalogueCategory||p.category===catalogueCategory)&&(!query||[p.name,p.category,p.shortDesc].some(v=>v?.toLocaleLowerCase().includes(query))))
  return <div className="space-y-0 px-4 pb-16 pt-4 sm:px-6 sm:pt-6">
-  <div className="relative h-28 overflow-hidden rounded-xl bg-gradient-to-br from-emerald-950 via-emerald-800 to-slate-900 sm:h-52">
+  <div className={"relative overflow-hidden rounded-xl bg-gradient-to-br from-emerald-950 via-emerald-800 to-slate-900 "+(data.canManage?"h-28 sm:h-52":"h-24 sm:h-36")}>
     {data.store.coverUrl&&<img src={data.store.coverUrl} alt="" className="h-full w-full object-cover"/>}
     {data.canManage&&data.store.status!=='SUSPENDED'&&<><input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e=>{void uploadBrand(e.target.files?.[0],'cover');e.target.value=''}}/><Button type="button" variant="secondary" size="sm" className="absolute right-3 top-3 min-h-11 gap-1 shadow" disabled={!!branding||busy} onClick={()=>coverInput.current?.click()}>{branding==='cover'?<Loader2 className="size-4 animate-spin"/>:<Camera className="size-4"/>} Edit banner</Button></>}
     <button type="button" onClick={()=>navigate('/shop')} className="absolute left-3 top-3 flex min-h-11 items-center gap-1.5 rounded-full bg-black/45 px-3 py-2 text-sm font-semibold text-white backdrop-blur-sm"><ArrowLeft className="size-4"/>Marketplace</button>
   </div>
-  <div className="space-y-5 px-1 sm:space-y-6">
+  <div className="space-y-3 px-1 sm:space-y-5">
     <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 pt-3 sm:gap-4 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
       <div className="relative -mt-9 w-fit">{data.store.logoUrl?<img src={data.store.logoUrl} alt="" className="size-20 rounded-2xl border-4 border-background bg-white object-contain shadow-xl"/>:
         <div className="grid size-20 place-items-center rounded-2xl border-4 border-background bg-primary text-white shadow-xl"><Store className="size-8"/></div>}
@@ -329,11 +329,11 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
     </div>
     {data.canManage&&<SubmissionFeedback message={publicationError} attempt={publicationAttempt} action={publicationVerification&&<a className="inline-flex min-h-10 items-center font-semibold underline underline-offset-4" href={shopVerificationHref(slug)}>Click here to verify your email</a>}/>}
     {data.canManage&&<><SubmissionFeedback message={brandError} attempt={brandAttempt}/><p className="text-xs text-muted-foreground">Logo: 512 × 512 · Banner: 1600 × 600 · JPG, PNG or WebP, max 5 MB. Public images.</p></>}
-    {data.store.description&&<p className="max-w-3xl whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{data.store.description}</p>}
+    {data.canManage&&data.store.description&&<p className="max-w-3xl whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{data.store.description}</p>}
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-xl font-extrabold sm:text-2xl">{productId?"Product details":"Product catalogue"}</h2>{productId&&<Button variant="link" onClick={()=>navigate('/shop/'+encodeURIComponent(slug))}>All products</Button>}
-          <p className="mt-1 text-sm text-muted-foreground">Detailed goods, seller-defined variants and current available stock.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{data.canManage?"Detailed goods, seller-defined variants and current available stock.":"Request products from the seller. Online payment and delivery are not yet available."}</p>
         </div>
         {data.canManage?<Button onClick={()=>{setCategory(data.store.category);setFormError('');setProductOpen(true)}}><Plus className="mr-2 size-4"/>Add product</Button>:<Button type="button" variant="outline" onClick={openCart}><ShoppingCart className="size-4"/> View cart <span aria-live="polite">({cartCount})</span></Button>}
       </div>
@@ -386,6 +386,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
         </Card>)}
       </div>:<div className="rounded-2xl border border-dashed px-5 py-14 text-center"><Box className="mx-auto size-12 text-primary/30"/><h3 className="mt-3 font-bold">No published products yet</h3><p className="mt-2 text-sm text-muted-foreground">{data.canManage?'Add your first product and its variants to begin.':'Check this store again as it adds products.'}</p></div>}
     </section>
+    {!data.canManage&&data.store.description&&<section className="rounded-xl border bg-card p-3"><h2 className="font-semibold">About this store</h2><p className="mt-1 max-w-3xl whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{data.store.description}</p></section>}
     {!data.canManage&&<><div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-30 md:bottom-6 md:right-6"><Button onClick={openCart} className="gap-2 shadow-lg" aria-label={'Open shopping cart ('+cartCount+')'}><ShoppingCart className="size-5"/><span>Cart ({cartCount})</span>{cartCount>0&&<span className="border-l border-primary-foreground/30 pl-2">{price(estimate)}</span>}</Button></div>
     <Dialog open={cartOpen} onOpenChange={open=>{if(!submitting)setCartOpen(open)}}>
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-lg flex-col gap-3 overflow-y-auto rounded-2xl">
@@ -399,7 +400,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
           <p className="mt-1 text-xs text-muted-foreground">{cartCount} units across {lines.length} options · Stock and prices checked on the server</p></div>
         <Button disabled={!lines.length||unavailableLines.length>0||checkoutLocked} onClick={()=>void reviewBasket()}>
           {quoteLoading?<Loader2 className="mr-2 size-4 animate-spin"/>:<CheckCircle2 className="mr-2 size-4"/>}
-          {quoteLoading?'Checking catalogue…':'Proceed to checkout'}
+          {quoteLoading?'Checking catalogue…':'Review purchase request'}
         </Button>
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -414,7 +415,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
       {unavailableLines.length>0&&!loading&&<p role="alert" className="mt-3 rounded-xl border p-3 text-sm">Some selected items are no longer available in the chosen quantity. Reduce their quantities or clear the selection to start again.</p>}
       {quoteError&&<div role="alert"  className="mt-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{quoteError}</div>}
       {lines.length>0&&!quote&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 p-3 font-semibold"><span>Estimated subtotal</span><span>{price(estimate)}</span></div>}
-      {quote&&<div className="mt-3 space-y-3 rounded-2xl border border-primary/25 bg-card p-3"><h3 className="font-bold">Checkout review</h3>
+      {quote&&<div className="mt-3 space-y-3 rounded-2xl border border-primary/25 bg-card p-3"><h3 className="font-bold">Purchase request review</h3>
         {quote.items.map(item=><div key={item.variantId} className="flex flex-wrap justify-between gap-3 border-b pb-2 text-sm">
           <div><span className="font-semibold">{item.productName}</span> <span className="text-muted-foreground">{item.variantTitle} × {item.quantity}</span></div>
           <span className="font-bold tabular-nums">{price(item.lineMinor)}</span>
