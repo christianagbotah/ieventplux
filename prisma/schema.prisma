@@ -2380,6 +2380,9 @@ model StreamProviderClaim {
   ownerId String
   reservedMinutes Int
   reservedViewerMinutes Int
+  recordingId String? @unique // independently verified private recording, not public playback authority
+  recordingDurationSeconds Float?
+  recordingVerifiedAt DateTime?
   stopRequestedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
