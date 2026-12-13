@@ -2415,6 +2415,24 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
 
 // ── Streaming studio ────────────────────────────────────────────────────────
 
+type InvitationRosterPage={page:number;pageSize:number;hasMore:boolean;items:{id:string;displayName:string;email:string;state:'ACTIVE'|'REVOKED'|'EXPIRED';accountEligible:boolean}[]}
+function BroadcastInvitationRoster({id,owner,refresh,onSelect}:{id:string;owner:string;refresh:string;onSelect:(email:string)=>void}){
+ const [page,setPage]=useState(1),[data,setData]=useState<InvitationRosterPage|null>(null),[error,setError]=useState(''),[reload,setReload]=useState(0)
+ useEffect(()=>{
+  let alive=true;setData(null);setError('')
+  void api.get<InvitationRosterPage>(`/broadcasts/${encodeURIComponent(id)}/invitation?expectedUserId=${encodeURIComponent(owner)}&page=${page}`).then(result=>{
+   if(result.page!==page||result.pageSize!==20||typeof result.hasMore!=='boolean'||!Array.isArray(result.items)||result.items.length>20||result.items.some(row=>!row||typeof row.id!=='string'||typeof row.displayName!=='string'||typeof row.email!=='string'||!['ACTIVE','REVOKED','EXPIRED'].includes(row.state)||typeof row.accountEligible!=='boolean'))throw Error('Invitation roster could not be verified.')
+   if(alive)setData(result)
+  }).catch(e=>{if(alive)setError(e instanceof Error?e.message:'Invitation roster unavailable.')})
+  return()=>{alive=false}
+ },[id,owner,page,refresh,reload])
+ return <div className="space-y-2 rounded-xl border p-3">
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Invited accounts</h3><Button size="sm" variant="outline" onClick={()=>setReload(v=>v+1)}>Refresh roster</Button></div>
+  {error?<p role="alert" className="text-sm text-destructive">{error}</p>:!data?<p role="status" className="text-sm text-muted-foreground">Loading invitations…</p>:data.items.length===0?<p className="text-sm text-muted-foreground">No invitations on this page.</p>:<ul className="divide-y">{data.items.map(row=><li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{row.displayName}</p><p className="break-all text-xs text-muted-foreground">{row.email}</p><p className="text-xs text-muted-foreground">{row.state.toLowerCase()}{!row.accountEligible?' · Account not eligible':''}</p></div><Button size="sm" variant="outline" onClick={()=>onSelect(row.email)}>Select account</Button></li>)}</ul>}
+  {data&&<div className="flex flex-wrap items-center justify-between gap-2"><Button size="sm" variant="outline" disabled={page<=1} onClick={()=>setPage(v=>v-1)}>Previous</Button><span className="text-xs text-muted-foreground">Page {page}</span><Button size="sm" variant="outline" disabled={!data.hasMore} onClick={()=>setPage(v=>v+1)}>Next</Button></div>}
+ </div>
+}
+
 function StudioView({orgId,owner}:{orgId:string;owner:string}) {
   const { toast } = useToast()
   const [broadcasts, setBroadcasts] = useState<{ id: string; title: string; status: string; accessPolicy: string; accessLabel?: string; providerBound?:boolean; stopState?:'UNBOUND'|'BOUND'|'STOP_PENDING'|'STOPPED'|null; canRequestStop?:boolean; event: { title: string } }[] | null>(null)
@@ -2648,6 +2666,7 @@ function StudioView({orgId,owner}:{orgId:string;owner:string}) {
                 <Input type="email" maxLength={254} autoComplete="off" aria-label="Invited viewer email" placeholder="Registered email address" value={invitationEmail} disabled={busy} onChange={e=>{setInvitationEmail(e.target.value);setInvitationNotice('')}}/>
                 <div className="flex flex-wrap gap-2"><Button disabled={busy||!invitationEmail.trim()} onClick={()=>void changeInvitation(b.id,'GRANT')}>Grant access</Button><Button variant="outline" disabled={busy||!invitationEmail.trim()} onClick={()=>void changeInvitation(b.id,'REVOKE')}>Revoke access</Button></div>
                 {invitationNotice&&<p role="status" className="text-sm text-muted-foreground">{invitationNotice}</p>}
+                <BroadcastInvitationRoster key={owner+":"+b.id} id={b.id} owner={owner} refresh={invitationNotice} onSelect={email=>{setInvitationEmail(email);setInvitationNotice('')}}/>
               </div>}
               {b.status === 'LIVE' && moderatingId === b.id && (
                 <div className="border-t border-border/60 p-4">
