@@ -1,6 +1,6 @@
 /** Isolated PostgreSQL and synthetic provider only. Never run against live media. */
 import {db} from '../src/lib/db'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,randomBytes,createHash} from 'node:crypto'
 import {inputClaimTag} from '../src/server/cloudflare-stream-input'
 import {startPrivateStreamCertification} from '../src/server/services/stream-private-start'
 import {runStreamStopTick} from '../src/server/services/stream-stop-worker'
@@ -22,6 +22,23 @@ async function main(){
   for(const ambiguous of [false,true]){
    const b=await db.liveBroadcast.create({data:{eventId:event.id,title:'Private test',status:'SCHEDULED',accessPolicy:'FREE',viewerCapacity:50}})
    ids.push(b.id)
+   // Separate HTTP process retains default disabled provider configuration.
+   const authToken=randomBytes(24).toString('hex')
+   const session=await db.session.create({data:{userId:org.ownerId,tokenHash:createHash('sha256').update(authToken).digest('hex'),expiresAt:new Date(Date.now()+120000)}})
+   try{
+    const route='http://127.0.0.1:3000/api/v1/broadcasts/'+b.id+'/start-certification'
+    const headers={Cookie:'ievx_session='+authToken,'Content-Type':'application/json'}
+    const post=(body:unknown)=>fetch(route,{method:'POST',headers,body:JSON.stringify(body)})
+    check((await fetch(route)).status===401,'anonymous certification status denied')
+    const view=await fetch(route+'?expectedUserId='+encodeURIComponent(org.ownerId),{headers})
+    check(view.status===200&&(await view.json()).available===false&&view.headers.get('cache-control')?.includes('no-store'),'default status disabled and private')
+    check((await post({expectedUserId:org.ownerId,acknowledgePrivateTest:true})).status===401,'recent password confirmation required')
+    await db.session.update({where:{id:session.id},data:{elevatedAt:new Date()}})
+    check((await post({expectedUserId:'other',acknowledgePrivateTest:true})).status===409,'stale start account rejected')
+    check((await post({expectedUserId:org.ownerId})).status===400,'explicit acknowledgement required')
+    check((await post({expectedUserId:org.ownerId,acknowledgePrivateTest:true})).status===404,'disabled configuration cannot contact provider')
+   }finally{await db.session.delete({where:{id:session.id}})}
+
    const claim=await db.streamProviderClaim.create({data:{broadcastId:b.id,accountId:c.accountId,operationId:randomUUID(),ownerId:org.ownerId,inputId:(ambiguous?'d':'f').repeat(32),state:'DISABLED',reservedMinutes:5,reservedViewerMinutes:250}})
    process.env.IEVENTPLUX_STREAM_CERTIFICATION_BROADCAST_ID=b.id
    let enabled=false,writes=0,reads=0
