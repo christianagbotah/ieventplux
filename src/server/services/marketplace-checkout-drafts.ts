@@ -17,11 +17,16 @@ export async function prepareMarketplaceCheckout(requestId:string,buyerId:string
   const hold=row.stockHold;if(!hold||hold.status!=='HELD'||hold.expiresAt<=new Date()||row.status!=='ACKNOWLEDGED'||row.store.status!=='ACTIVE'||row.store.deletedAt)throw errors.conflict('An active stock reservation is required.')
   if(total!==row.totalMinor||row.currency!==row.store.currency)throw errors.conflict('Reviewed price has changed. Refresh and review again.')
   if(!await tx.user.findFirst({where:{id:buyerId,status:'ACTIVE',deletedAt:null},select:{id:true}}))throw errors.forbidden('Active buyer account required.')
-  if(hold.checkoutDraft)return {draft:hold.checkoutDraft,notice:null,replayed:true}
   let review;try{review=heldSelections(row)}catch{throw errors.conflict('The saved request is invalid.')}
   if(!matchesHeldLines(review.items,hold.lines))throw errors.conflict('Stock reservation requires reconciliation.')
   const variants=await tx.marketplaceVariant.findMany({where:{id:{in:review.items.map(x=>x.variantId)},storeId:row.store.id,active:true,product:{status:'ACTIVE',deletedAt:null,productKind:'GOODS'}},select:{id:true,stockOnHand:true,stockReserved:true,priceMinor:true,currency:true}})
   if(review.items.some(x=>{const v=variants.find(y=>y.id===x.variantId);return !v||v.priceMinor!==x.expectedUnitPriceMinor||v.currency!==row.currency||v.stockReserved<x.quantity||v.stockOnHand<v.stockReserved}))throw errors.conflict('Held stock or catalogue price changed. Release the hold and request an updated quote.')
+  if(hold.checkoutDraft){
+   const existing=hold.checkoutDraft
+   let saved;try{saved=heldSelections(existing)}catch{throw errors.conflict('The saved checkout draft requires reconciliation.')}
+   if(existing.status!=='PREPARED'||existing.closedAt!==null||existing.currency!==row.currency||existing.totalMinor!==row.totalMinor||existing.unitCount!==row.unitCount||saved.fingerprint!==review.fingerprint)throw errors.conflict('The saved checkout draft no longer matches the reviewed reservation.')
+   return {draft:existing,notice:null,replayed:true}
+  }
   const draft=await tx.marketplaceCheckoutDraft.create({data:{holdId:hold.id,currency:row.currency,totalMinor:row.totalMinor,unitCount:row.unitCount,items:row.items as Prisma.InputJsonValue},select:checkoutDraftView})
   await tx.auditLog.create({data:{actorUserId:buyerId,actorLabel:'marketplace-buyer',entityType:'MarketplaceCheckoutDraft',entityId:draft.id,action:'marketplace.checkout.prepare'}})
   const notice=await tx.notification.create({data:{userId:row.store.ownerId,type:'MARKETPLACE_REQUEST',title:'Buyer reviewed reserved items',body:'The buyer prepared a checkout draft. This is not an order, and no payment was collected.',link:purchaseRequestNotificationLink(requestId)}})
