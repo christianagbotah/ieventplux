@@ -3,6 +3,7 @@ import {db} from '@/lib/db'
 import {errors,handle,jsonOk,requireUser,readJson,rateLimit} from '@/server/api'
 import {issuePrivateReplayGrant} from '@/server/services/stream-replay-grant'
 import {streamConfigValid} from '@/server/cloudflare-stream-readiness'
+import {privateRecordingScope,privateRecordingEligible} from '@/server/private-recording-completion-policy'
 import {privateReplayUrls} from '../../../../../../../mobile/src/lib/private-replay-player'
 
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}
@@ -13,7 +14,8 @@ function config(){
  return {accountId,apiToken,host,certificationEnabled:true}
 }
 async function eligible(id:string,userId:string,accountId:string){
- return Boolean(await db.streamProviderClaim.findFirst({where:{broadcastId:id,accountId,state:'STOPPED',stopRequestedAt:{not:null},inputId:{not:null},recordingId:{not:null},recordingVerifiedAt:{not:null},recordingDurationSeconds:{gt:0},broadcast:{status:'ENDED',accessPolicy:'FREE',event:{status:{in:['PUBLISHED','LIVE','ENDED']},deletedAt:null,org:{ownerId:userId,status:'ACTIVE',deletedAt:null}}}},select:{broadcastId:true}}))
+ const row=await db.streamProviderClaim.findFirst({where:{broadcastId:id,accountId,state:'STOPPED',stopRequestedAt:{not:null},inputId:{not:null},recordingId:{not:null},recordingVerifiedAt:{not:null},recordingDurationSeconds:{gt:0},broadcast:{accessPolicy:'FREE',event:{status:{in:['PUBLISHED','LIVE','ENDED']},deletedAt:null,org:{ownerId:userId,status:'ACTIVE',deletedAt:null}}}},include:{broadcast:{include:{event:{include:{org:{select:{ownerId:true,status:true,deletedAt:true}}}}}}}})
+ return !!row&&(row.broadcast.status==='ENDED'||(privateRecordingScope(process.env,id,userId)&&privateRecordingEligible(row,userId)))
 }
 type Context={params:Promise<{id:string}>}
 export async function GET(req:NextRequest,ctx:Context){return handle(async()=>{

@@ -3,6 +3,7 @@ import {db} from '../../lib/db'
 import {requireReadableBroadcast} from '../broadcast-read-access'
 import {observePrivateRecording,mintPrivatePlayback} from '../cloudflare-stream-media'
 import {streamConfigValid} from '../cloudflare-stream-readiness'
+import {privateRecordingScope,privateRecordingEligible} from '../private-recording-completion-policy'
 type Config={accountId:string;apiToken:string;certificationEnabled:boolean}
 
 function replayBudget(c:Config){
@@ -14,7 +15,12 @@ async function eligible(tx:Prisma.TransactionClient,broadcastId:string,userId:st
  const {row}=await requireReadableBroadcast(broadcastId,userId,tx)
  // Initial private certification supports only free replays. Paid and invited
  // provider playback require independent policy and payment acceptance.
- if(row.status!=='ENDED'||row.accessPolicy!=='FREE'||!['PUBLISHED','LIVE','ENDED'].includes(row.event.status))throw Error('Eligible free replay required.')
+ if(row.accessPolicy!=='FREE'||!['PUBLISHED','LIVE','ENDED'].includes(row.event.status))throw Error('Eligible free replay required.')
+ if(row.status!=='ENDED'){
+  if(!privateRecordingScope(process.env,broadcastId,userId))throw Error('Private recording scope required.')
+  const privateClaim=await tx.streamProviderClaim.findUnique({where:{broadcastId},include:{broadcast:{include:{event:{include:{org:{select:{ownerId:true,status:true,deletedAt:true}}}}}}}})
+  if(!privateClaim||privateClaim.accountId!==accountId||!privateRecordingEligible(privateClaim,userId))throw Error('Completed private encoder test required.')
+ }
  if(!await tx.user.findFirst({where:{id:userId,status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}},select:{id:true}}))throw Error('Verified viewer required.')
  const claim=await tx.streamProviderClaim.findUnique({where:{broadcastId}})
  if(!claim||claim.accountId!==accountId||claim.state!=='STOPPED'||!claim.stopRequestedAt||!claim.inputId||!claim.recordingId||!claim.recordingVerifiedAt||!claim.recordingDurationSeconds||!Number.isFinite(claim.recordingDurationSeconds)||claim.recordingDurationSeconds<=0)throw Error('Verified private recording required.')
