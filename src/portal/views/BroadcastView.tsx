@@ -11,6 +11,7 @@ import { navigate } from '../router'
 import { usePortal } from '../store'
 import {broadcastPhase,previewSessionAllowed} from '../../../mobile/src/lib/broadcast-viewer-state'
 import { PlayerSim } from '../components/PlayerSim'
+import {PrivateReplayCertification} from '../components/PrivateReplayCertification'
 import { initials, relative, humanize, money, dateLong } from '../format'
 import { useToast } from '@/hooks/use-toast'
 
@@ -211,7 +212,7 @@ function Viewer({id}:{id:string}){
 
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
-          {!phase.canPreview ? (
+          {data.delivery==='CLOUDFLARE_STREAM'&&isReplay&&owner&&data.access.allowed?<PrivateReplayCertification key={owner+':'+id} id={id} owner={owner} onRefresh={()=>void load()}/>:!phase.canPreview ? (
             <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-2xl bg-black p-6 text-center text-white"><p>{phase.label} — playback is not available.</p><Button variant="outline" onClick={()=>void load()}>Refresh status</Button></div>
           ) : data.access.allowed && user ? (
             data.delivery!=='SYNTHETIC' ? <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-2xl bg-black p-6 text-center text-white"><p>Real video playback is not yet implemented in this viewer.</p><Button variant="outline" onClick={()=>void load()}>Refresh status</Button></div> :
@@ -289,7 +290,7 @@ function Viewer({id}:{id:string}){
             {(data.delivery === 'SYNTHETIC'||data.delivery==='CLOUDFLARE_STREAM') && (
               <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/10 p-3 text-xs text-amber-800">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                {data.delivery==='SYNTHETIC'?data.deliveryNote:'Real video playback is not implemented in this viewer.'}
+                {data.delivery==='SYNTHETIC'?data.deliveryNote:'Real delivery requires private provider certification; public streaming is not enabled.'}
               </p>
             )}
           </div>
