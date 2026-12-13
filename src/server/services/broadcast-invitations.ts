@@ -37,6 +37,9 @@ export async function changeBroadcastInvitation(input:{broadcastId:string;actorI
    await tx.viewingEntitlement.update({where:{id:existing.id},data:{status:'REVOKED'}})
    await tx.playbackSession.updateMany({where:{broadcastId:broadcast.id,userId:target.id,revokedAt:null},data:{revokedAt:new Date()}})
   }
+  // The inbox notification commits with the grant and is delivered only to
+  // the invited account. A repeated active grant returns above without a duplicate.
+  if(action==='GRANT')await tx.notification.create({data:{userId:target.id,type:'BROADCAST_INVITATION',title:'Broadcast invitation',body:'An organizer has granted you viewing access. Open the broadcast to check its availability and event admission requirements.',link:'#/broadcast/'+broadcast.id}})
   // Audit and entitlement change commit together. Never store the supplied email.
   await tx.auditLog.create({data:{actorUserId:input.actorId,actorLabel:'Organizer',entityType:'LiveBroadcast',entityId:broadcast.id,action:action==='GRANT'?'broadcast.invitation_granted':'broadcast.invitation_revoked',before:existing?JSON.stringify({state:existing.status}):null,after:JSON.stringify({userId:target.id,state:action==='GRANT'?'ACTIVE':'REVOKED'})}})
   return {state:action==='GRANT'?'ACTIVE' as const:'REVOKED' as const}
