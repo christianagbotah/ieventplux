@@ -25,7 +25,7 @@ async function main(){
    calls++
    if(url.endsWith('/live_inputs/'+inputId)){
     if(race&&calls===3)await db.streamProviderClaim.update({where:{broadcastId:b.id},data:{updatedAt:new Date(claim.updatedAt.getTime()+1000)}})
-    return Response.json({success:true,errors:[],result:{uid:inputId,enabled:false,status:connected?'connected':'disconnected',meta:{ieventpluxClaim:inputClaimTag(claim)},recording:{mode:'automatic',requireSignedURLs:true}}})
+    return Response.json({success:true,errors:[],result:{uid:inputId,enabled:false,status:connected?'connected':'client_disconnect',meta:{ieventpluxClaim:inputClaimTag(claim)},recording:{mode:'automatic',requireSignedURLs:true}}})
    }
    check(url.endsWith('/stream/'+recordingId),'exact selected recording')
    return Response.json({success:true,errors:[],result:{uid:recordingId,liveInput:foreign?'d'.repeat(32):inputId,requireSignedURLs:privateRecording,readyToStream:true,status:{state:'ready'},duration:90}})
