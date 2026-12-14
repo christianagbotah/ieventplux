@@ -44,3 +44,11 @@ describe('public homepage spotlight accessibility and truthful event info', () =
     expect(priceLabel({ ...event, ticketTypes: [{ priceMinor: 2000, currency: 'USD' }, { priceMinor: 3000, currency: 'GHS' }] })).toBe('View ticket prices')
   })
 })
+
+import { StaticProductViewer } from './StaticProductViewer'
+test('3D preview is opt-in and unavailable products do not advertise a viewer',()=>{
+ expect(renderToStaticMarkup(createElement(StaticProductViewer,{name:'QA product',packet:null}))).toBe('')
+ const markup=renderToStaticMarkup(createElement(StaticProductViewer,{name:'QA product',packet:{}}))
+ expect(markup).toContain('View 3D model')
+ expect(markup).not.toContain('<canvas')
+})
