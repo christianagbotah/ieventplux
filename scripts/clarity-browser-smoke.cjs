@@ -180,19 +180,27 @@ async function main(){
 
   // Exercise actual shopper controls with a deterministic catalogue fixture.
   const shopper=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
-  // Intercept before the first page load: failed early image requests can
-  // otherwise remain in the document's image cache. Use decoded PNG fixtures
-  // with different colours, not just image elements with matching alt text.
-  const sharp=require('sharp')
-  const photoFixtures={
-   '/uploads/qa-front.png':await sharp({create:{width:200,height:200,channels:3,background:'#527b71'}}).png().toBuffer(),
-   '/uploads/qa-rear.png':await sharp({create:{width:200,height:200,channels:3,background:'#9a634b'}}).png().toBuffer()
+  // Use actual PNG bytes served by the public media route, not intercepted
+  // image requests. This writes only disposable CI media, never live data.
+  if(process.env.CI!=='true'||process.env.NODE_ENV==='production')throw Error('Refusing product fixture media outside disposable CI.')
+  const sharp=require('sharp'),{randomUUID}=require('node:crypto')
+  const mediaDir=process.env.IEVENTPLUX_UPLOADS_DIR?.trim()||path.join(process.cwd(),'storage','uploads')
+  assert(path.isAbsolute(mediaDir),'CI media directory must be absolute')
+  fs.mkdirSync(mediaDir,{recursive:true})
+  const photoUrls=[]
+  for(const color of ['#527b71','#9a634b']){
+   const filename=randomUUID()+'.png',url='/uploads/'+filename
+   const bytes=await sharp({create:{width:200,height:200,channels:3,background:color}}).png().toBuffer()
+   fs.writeFileSync(path.join(mediaDir,filename),bytes,{flag:'wx',mode:0o600})
+   const served=await fetch(base+url)
+   assert(served.ok&&served.headers.get('content-type')==='image/png','Actual public media route must serve fixture '+served.status)
+   assert(Buffer.from(await served.arrayBuffer()).equals(bytes),'Public media bytes must match fixture')
+   photoUrls.push(url)
   }
-  await shopper.route(/\/uploads\/qa-(front|rear)\.png$/,route=>route.fulfill({contentType:'image/png',body:photoFixtures[new URL(route.request().url()).pathname]}))
   const shopSlug='ci-cart-fixture'
   const variant=(id,available)=>({id,sku:id,title:'Standard',priceMinor:1500,available,currency:'GHS',active:true})
   const product=(id,name,available)=>({id,slug:id,name,description:'Cart test fixture',shortDesc:null,brand:null,category:'Event supplies',productKind:'GOODS',specifications:{},images:[],status:'ACTIVE',variants:[variant(id+'-variant',available)]})
-  await shopper.route('**/api/v1/marketplace/stores/'+shopSlug,route=>route.fulfill({json:{store:{id:shopSlug,slug:shopSlug,name:'Cart QA store',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,website:null,country:'GH',city:'Accra',currency:'GHS'},products:[{...product('badge','QA Badge',2),description:'Full technical description with front and rear views, verified by the synthetic fixture seller.',brand:'QA Brand',specifications:{RAM:'16 GB','Storage type':'SSD',Processor:'Core i5',Dimensions:'32 × 22 cm'},images:['/uploads/qa-front.png','/uploads/qa-rear.png']},product('ribbon','QA Ribbon',0),product('case','QA Case',4)],canManage:false,checkoutEnabled:false}}))
+  await shopper.route('**/api/v1/marketplace/stores/'+shopSlug,route=>route.fulfill({json:{store:{id:shopSlug,slug:shopSlug,name:'Cart QA store',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,website:null,country:'GH',city:'Accra',currency:'GHS'},products:[{...product('badge','QA Badge',2),description:'Full technical description with front and rear views, verified by the synthetic fixture seller.',brand:'QA Brand',specifications:{RAM:'16 GB','Storage type':'SSD',Processor:'Core i5',Dimensions:'32 × 22 cm'},images:photoUrls},product('ribbon','QA Ribbon',0),product('case','QA Case',4)],canManage:false,checkoutEnabled:false}}))
   let quoted
   await shopper.route('**/api/v1/marketplace/stores/'+shopSlug+'/quote',async route=>{
    quoted=route.request().postDataJSON()
@@ -245,7 +253,7 @@ async function main(){
   await shopper.getByRole('button',{name:'My shopping cart (0)',exact:true}).waitFor()
   await shopper.getByRole('button',{name:'Show photo 2 of 2',exact:true}).click()
   await shopper.getByRole('img',{name:'QA Badge photo 2',exact:true}).waitFor()
-  await shopper.getByRole('img',{name:'QA Badge photo 2',exact:true}).evaluate(async image=>{await image.decode();if(image.naturalWidth!==200||!image.currentSrc.endsWith('/qa-rear.png'))throw Error('Selected rear photo must decode successfully')})
+  await shopper.getByRole('img',{name:'QA Badge photo 2',exact:true}).evaluate(async (image,expected)=>{await image.decode();if(image.naturalWidth!==200||!image.currentSrc.endsWith(expected))throw Error('Selected rear photo must decode successfully')},photoUrls[1])
   await shopper.getByRole('button',{name:'Enlarge QA Badge photo',exact:true}).click()
   const gallery=shopper.getByRole('dialog',{name:'QA Badge · Gallery'})
   await gallery.getByRole('img',{name:'QA Badge enlarged photo 2',exact:true}).evaluate(async image=>{await image.decode();if(image.naturalWidth!==200)throw Error('Enlarged product photo must decode')})
