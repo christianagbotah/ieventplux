@@ -62,3 +62,13 @@ test('seller local model preview is transparent about file privacy and limitatio
  expect(markup).not.toContain('View 3D model')
  expect(markup).not.toContain('<canvas')
 })
+
+import { MarketplaceModelPanel } from './MarketplaceModelPanel'
+test('saved model tools do not auto-load geometry or advertise absent buyer models',()=>{
+ const seller=renderToStaticMarkup(createElement(MarketplaceModelPanel,{id:'product',name:'QA product',owner:'qa-seller',productRevision:'2026-12-14T00:00:00.000Z'}))
+ expect(seller).toContain('Manage 3D model')
+ expect(seller).toContain('aria-expanded="false"')
+ expect(seller).not.toContain('Choose local GLB model')
+ expect(seller).not.toContain('<canvas')
+ expect(renderToStaticMarkup(createElement(MarketplaceModelPanel,{id:'product',name:'QA product'}))).toBe('')
+})
