@@ -113,7 +113,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
  function addToCart(variant:Variant){
    if(checkoutLocked||!variant.active||!canAddBasketUnit(basket,variant.id,variant.available))return
    const added=setBasket(prev=>canAddBasketUnit(prev,variant.id,variant.available)?{...prev,[variant.id]:(prev[variant.id]??0)+1}:prev)
-   if(!added)return
+   if(!added){toast({title:'Cart not updated',description:'Check your available basket capacity and browser storage, then retry.'});return}
    setSubmitted('');quoteEpoch.current++;setQuote(null);setQuoteError('')
    const product=data?.products.find(p=>p.variants.some(v=>v.id===variant.id))
    toast({title:'Added to cart',description:(product?.name??variant.title)+' · '+price(variant.priceMinor)})
@@ -394,11 +394,12 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
       <section className="space-y-2" aria-label="Basket price and stock review">
       {(lines.length>0||!!submitted)&&<ol aria-label="Purchase request progress" className="grid grid-cols-3 gap-1 rounded-xl bg-muted/50 p-2 text-center text-xs font-semibold">{['Cart','Review','Request'].map((step,index)=><li key={step} aria-current={index===(submitted?2:quote?1:0)?'step':undefined} className={'min-w-0 rounded-lg px-1 py-2 '+(index===(submitted?2:quote?1:0)?'bg-primary text-primary-foreground':'text-muted-foreground')}>{index+1}. {step}</li>)}</ol>}
       {submitted&&<div role="status" className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4"><CheckCircle2 className="size-9 text-primary"/><h2 className="text-xl font-bold">Purchase request sent</h2><Badge variant="secondary">Awaiting seller confirmation</Badge><p className="text-sm text-muted-foreground">Your request is saved under My purchase requests. No payment has been collected.</p><p className="break-all text-xs">Reference: {submitted}</p><div className="flex flex-wrap gap-2"><Button onClick={()=>{setCartOpen(false);navigate('/purchase-requests/'+encodeURIComponent(submitted))}}>View request details</Button><Button variant="outline" onClick={()=>{setCartOpen(false);navigate('/purchase-requests')}}>All purchase requests</Button></div></div>}
+      {totalCartCount>0&&<p className="text-sm text-muted-foreground">{totalCartCount} items across all sellers · {cartCount} from this seller.</p>}
+      {otherCarts.length>0&&<section className="rounded-xl border p-3"><h3 className="font-semibold">Other seller baskets</h3>{otherCarts.map(([key,b])=><Button key={key} variant="ghost" className="h-auto min-h-11 w-full justify-start whitespace-normal break-all text-left" disabled={submitting} onClick={()=>{setCartOpen(false);navigate('/shop/'+encodeURIComponent(key)+'?cart=1')}}>{key} · {Object.values(b).reduce((n,q)=>n+q,0)} items · View basket ›</Button>)}</section>}
       {lines.length>0?<>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-lg font-extrabold">Your cart</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{totalCartCount} items across all sellers · {cartCount} from this seller. Stock and prices checked on the server.</p></div>
-        {otherCarts.length>0&&<section className="rounded-xl border p-3"><h3 className="font-semibold">Other seller baskets</h3>{otherCarts.map(([key,b])=><Button key={key} variant="ghost" className="h-auto min-h-11 w-full justify-start whitespace-normal break-all text-left" disabled={submitting} onClick={()=>{setCartOpen(false);navigate('/shop/'+encodeURIComponent(key)+'?cart=1')}}>{key} · {Object.values(b).reduce((n,q)=>n+q,0)} items · View basket ›</Button>)}</section>}
+          <p className="mt-1 text-xs text-muted-foreground">Stock and prices checked on the server.</p></div>
         <Button disabled={!lines.length||unavailableLines.length>0||checkoutLocked} onClick={()=>void reviewBasket()}>
           {quoteLoading?<Loader2 className="mr-2 size-4 animate-spin"/>:<CheckCircle2 className="mr-2 size-4"/>}
           {quoteLoading?'Checking catalogue…':'Review purchase request'}
@@ -426,7 +427,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
         {user?<Button className="min-h-11 w-full rounded-xl" disabled={checkoutLocked} onClick={()=>void submitCheckout()}>{submitting?'Submitting…':'Submit purchase request'}</Button>:<Button className="w-full" onClick={()=>navigate('/signin?continue=%2Fcart')}>Sign in to submit request</Button>}
       </div>}
       {!quote&&<p className="mt-3 text-xs text-muted-foreground">Add available products to your cart, then check the live catalogue. No inventory is held and no order or payment will be created.</p>}
-      </>:!submitted?<div className="space-y-3 py-5 text-center"><p className="font-bold">Your cart is empty</p><p className="text-sm text-muted-foreground">Add products to start a purchase request.</p>{user&&<Button variant="outline" onClick={()=>{setCartOpen(false);navigate('/purchase-requests')}}>My purchase requests</Button>}</div>:null}
+      </>:!submitted?<div className="space-y-3 py-5 text-center"><p className="font-bold">{otherCarts.length?"This seller’s basket is empty":"Your cart is empty"}</p><p className="text-sm text-muted-foreground">Add products to start a purchase request.</p>{user&&<Button variant="outline" onClick={()=>{setCartOpen(false);navigate('/purchase-requests')}}>My purchase requests</Button>}</div>:null}
     </section><DialogFooter><Button variant="outline" disabled={submitting} onClick={()=>setCartOpen(false)}>Continue shopping</Button></DialogFooter></DialogContent></Dialog></>}
     {data.canManage&&<MarketplacePaymentSettings key={slug} slug={slug}/>}
     {user&&<div ref={requestsRef} className="scroll-mt-20"><MarketplaceRequests key={user.id+':'+slug+':'+data.canManage} slug={slug} seller={data.canManage} quote={null} onInventoryChanged={load} onSubmitted={()=>{}}/></div>}
