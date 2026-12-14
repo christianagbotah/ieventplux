@@ -152,3 +152,28 @@ test('viewer packet contains only decoded numeric geometry and bounded scene tra
  expect(prepareStaticProductMesh(indexedGlb(2)).meshes[0][0].indices).toEqual([2,0,1])
  expect(()=>prepareStaticProductMesh(indexedGlb(3))).toThrow('index outside vertex range')
 })
+
+import {MAX_SAVED_MODEL_BYTES,prepareSavedProductModel,parseModelPublication,readBoundedModelBody} from './marketplace-static-model-policy'
+test('persistent preview stores only bounded sanitized mesh, not original GLB metadata',()=>{
+ const raw=glbFixture(m=>{m.asset.generator='private original metadata'})
+ const saved=prepareSavedProductModel(raw)
+ expect(saved.length).toBeLessThanOrEqual(MAX_SAVED_MODEL_BYTES)
+ const json=new TextDecoder().decode(saved)
+ expect(json).not.toContain('private original metadata')
+ expect(JSON.parse(json).meshes[0][0].indices).toEqual([0,1,2])
+ expect(()=>prepareSavedProductModel(new Uint8Array(MAX_SAVED_MODEL_BYTES+1))).toThrow('2 MB')
+ expect(()=>prepareSavedProductModel(indexedGlb(3))).toThrow('static, untextured GLB')
+})
+test('model publication requires an explicit boolean and exact revision fence',()=>{
+ const data={expectedUserId:'owner',expectedProductRevision:'2026-12-14T00:00:00.000Z',expectedModelRevision:'12345678-1234-4234-8234-123456789abc',published:true}
+ expect(parseModelPublication(data).published).toBe(true)
+ for(const change of [{published:'true'},{expectedModelRevision:'none'},{expectedProductRevision:'invalid'},{status:'PUBLISHED'}])expect(()=>parseModelPublication({...data,...change})).toThrow()
+})
+test('saved model request reader bounds real bytes and checks declared length',async()=>{
+ const stream=(bytes:Uint8Array)=>new ReadableStream<Uint8Array>({start(controller){controller.enqueue(bytes);controller.close()}})
+ const raw=glbFixture()
+ expect(await readBoundedModelBody(stream(raw),String(raw.length))).toEqual(raw)
+ expect(await readBoundedModelBody(stream(raw),null)).toEqual(raw)
+ await expect(readBoundedModelBody(stream(raw),'28')).rejects.toThrow()
+ await expect(readBoundedModelBody(stream(new Uint8Array(MAX_SAVED_MODEL_BYTES+1)),null)).rejects.toThrow()
+})
