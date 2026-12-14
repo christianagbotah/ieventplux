@@ -180,6 +180,15 @@ async function main(){
 
   // Exercise actual shopper controls with a deterministic catalogue fixture.
   const shopper=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
+  // Intercept before the first page load: failed early image requests can
+  // otherwise remain in the document's image cache. Use decoded PNG fixtures
+  // with different colours, not just image elements with matching alt text.
+  const sharp=require('sharp')
+  const photoFixtures={
+   '/uploads/qa-front.png':await sharp({create:{width:200,height:200,channels:3,background:'#527b71'}}).png().toBuffer(),
+   '/uploads/qa-rear.png':await sharp({create:{width:200,height:200,channels:3,background:'#9a634b'}}).png().toBuffer()
+  }
+  await shopper.route(/\/uploads\/qa-(front|rear)\.png$/,route=>route.fulfill({contentType:'image/png',body:photoFixtures[new URL(route.request().url()).pathname]}))
   const shopSlug='ci-cart-fixture'
   const variant=(id,available)=>({id,sku:id,title:'Standard',priceMinor:1500,available,currency:'GHS',active:true})
   const product=(id,name,available)=>({id,slug:id,name,description:'Cart test fixture',shortDesc:null,brand:null,category:'Event supplies',productKind:'GOODS',specifications:{},images:[],status:'ACTIVE',variants:[variant(id+'-variant',available)]})
@@ -226,7 +235,7 @@ async function main(){
   // Real product detail controls and cross-seller persistence; fixture data only.
   const secondSeller='ci-other-seller'
   await shopper.route('**/api/v1/marketplace/stores/'+secondSeller,route=>route.fulfill({json:{store:{id:secondSeller,slug:secondSeller,name:'Other QA seller',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,country:'GH',city:'Accra',currency:'GHS'},products:[product('other','QA Other product',3)],canManage:false,checkoutEnabled:false}}))
-  await shopper.route('**/uploads/qa-*.png',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#63788a"/></svg>'}))
+
   await shopper.goto(base+'/#/shop/'+shopSlug+'?product=badge',{waitUntil:'domcontentloaded'})
   await shopper.getByRole('heading',{name:'Product description',exact:true}).waitFor()
   await shopper.getByRole('heading',{name:'Product specifications',exact:true}).waitFor()
@@ -236,8 +245,10 @@ async function main(){
   await shopper.getByRole('button',{name:'My shopping cart (0)',exact:true}).waitFor()
   await shopper.getByRole('button',{name:'Show photo 2 of 2',exact:true}).click()
   await shopper.getByRole('img',{name:'QA Badge photo 2',exact:true}).waitFor()
+  await shopper.getByRole('img',{name:'QA Badge photo 2',exact:true}).evaluate(async image=>{await image.decode();if(image.naturalWidth!==200||!image.currentSrc.endsWith('/qa-rear.png'))throw Error('Selected rear photo must decode successfully')})
   await shopper.getByRole('button',{name:'Enlarge QA Badge photo',exact:true}).click()
   const gallery=shopper.getByRole('dialog',{name:'QA Badge · Gallery'})
+  await gallery.getByRole('img',{name:'QA Badge enlarged photo 2',exact:true}).evaluate(async image=>{await image.decode();if(image.naturalWidth!==200)throw Error('Enlarged product photo must decode')})
   await gallery.getByRole('button',{name:'Zoom in',exact:true}).click()
   await gallery.getByRole('button',{name:'Reset image zoom',exact:true}).getByText('150%',{exact:true}).waitFor()
   await shopper.screenshot({path:path.join(output,'product-gallery-zoom-390.png'),animations:'disabled'})
