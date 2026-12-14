@@ -61,7 +61,7 @@ function ModelContent({id,name,owner,productRevision,canPublish}:Props){
   {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p><Button type="button" variant="outline" disabled={busy} onClick={()=>void reload()}>Refresh model status</Button></div>}
   {busy&&<p role="status" className="text-sm text-muted-foreground">Processing model…</p>}
   {model&&<div className="space-y-2">
-   {packet!==null?<><StaticProductViewer key={model.revision} packet={packet} name={name} initialOpen/><Button type="button" variant="ghost" disabled={busy} onClick={()=>setPacket(null)}>Close 3D preview</Button></>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void preview()}>View 3D model</Button>}
+   {packet!==null?<StaticProductViewer key={model.revision} packet={packet} name={name} initialOpen onClose={()=>setPacket(null)}/>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void preview()}>View 3D model</Button>}
    {owner&&loaded&&<div className="flex flex-wrap gap-2">
     {model.status==='DRAFT'?<Button type="button" disabled={busy||!canPublish} onClick={()=>void mutate('PATCH',undefined,true)}>Publish 3D model</Button>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void mutate('PATCH',undefined,false)}>Unpublish model</Button>}
     <Button type="button" variant="outline" disabled={busy} onClick={()=>setConfirmRemove(true)}>Remove saved model</Button>
