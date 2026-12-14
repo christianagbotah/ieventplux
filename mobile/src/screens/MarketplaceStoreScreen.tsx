@@ -17,6 +17,7 @@ import {absoluteUrl,api,ApiClientError,formatMinor,type NativeStoreDetail,type N
 import {marketplaceBasketSelection,canAddBasketUnit} from '../lib/marketplace-basket'
 import {useNativeBasket,useNativeCart,countNativeCart} from '../lib/shop-cart'
 import {ProductGallery} from '../components/ProductGallery'
+import {NativeProductModel} from '../components/NativeProductModel'
 import {productSpecifications} from '../lib/product-detail'
 import {nativeCartScope} from '../lib/cart-state'
 import {purchaseRequestBody,purchaseRequestFingerprint} from '../lib/marketplace-requests'
@@ -277,6 +278,7 @@ function ProductCard({item,basket,onEditDetails,onChangeQty,onAddToCart,canSelec
   const from=priced.length?priced.reduce((min,v)=>v.priceMinor<min.priceMinor?v:min,priced[0]!):null
   return <View style={styles.card}>
     <ProductGallery images={item.images} name={item.name}/>
+    {canSelect&&item.productKind==='GOODS'&&item.status==='ACTIVE'&&<NativeProductModel id={item.id} name={item.name}/>}
     <View style={styles.cardBody}>
       <Text style={styles.productName}>{item.name}</Text>{!canSelect?<LabelPill label={item.status} tone={item.status==='ACTIVE'?'mint':'light'}/>:null}
       {item.brand?<Text style={styles.brand}>By {item.brand}</Text>:null}
