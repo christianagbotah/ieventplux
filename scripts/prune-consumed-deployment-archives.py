@@ -126,10 +126,15 @@ def prove(path, assets, now):
     return component,sha,st
 
 def consumed(component,sha):
-    for d in RELEASES.glob(f'{component}-{sha[:7]}-*'):
-        marker=d/'.source_sha_verified'
-        if d.is_dir() and d.resolve()==d and marker.is_file() and not marker.is_symlink() and marker.read_text().strip()==sha:
-            return True
+    if component not in {'web','worker','realtime','monitor','sfu-guard'} or not re.fullmatch(r'[0-9a-f]{40}',sha):
+        raise ValueError('invalid consumed runtime identity')
+    for n in (7,12):
+        for d in RELEASES.glob(f'{component}-{sha[:n]}-*'):
+            if not re.fullmatch(re.escape(component)+'-'+sha[:n]+r'-[0-9]{8}',d.name):
+                continue
+            marker=d/'.source_sha_verified'
+            if d.is_dir() and d.resolve()==d and marker.is_file() and not marker.is_symlink() and marker.read_text().strip()==sha:
+                return True
     return False
 
 def referenced(path):
