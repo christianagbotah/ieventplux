@@ -79,7 +79,7 @@ export function preflightStaticProductGlb(input: Uint8Array) {
     const a=object(value)
     const view=views[integer(a.bufferView,0,views.length-1)]
     const bytes=({5120:1,5121:1,5122:2,5123:2,5125:4,5126:4} as Record<number,number>)[integer(a.componentType,5120,5126)]
-    const dimensions=({SCALAR:1,VEC2:2,VEC3:3,VEC4:4} as Record<string,number>)[String(a.type)]
+    const dimensions=typeof a.type==='string'?['SCALAR','VEC2','VEC3','VEC4'].indexOf(a.type)+1:0
     if (!bytes||!dimensions) fail('unsupported accessor format')
     const count=integer(a.count,1,MAX_ACCESSOR_ELEMENTS)
     totalElements+=count*dimensions
