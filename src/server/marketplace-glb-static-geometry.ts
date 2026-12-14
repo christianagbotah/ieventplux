@@ -30,7 +30,19 @@ function tuple(v: unknown, n: number, min: number, max: number): number[] {
 function scalar(v: unknown, min: number, max: number): number {
   return tuple([v],1,min,max)[0]
 }
-export function validateStaticProductGeometry(input: Uint8Array) {
+type StaticPrimitive = {
+  positions: number[]
+  indices: number[]
+  normals?: number[]
+  colors?: number[]
+  colorDimensions?: number
+  baseColor: number[]
+  doubleSided: boolean
+}
+type StaticNode = {mesh: number|null; children: number[]; translation: number[]; rotation: number[]}
+export type StaticProductMeshPacket = { meshes: StaticPrimitive[][]; nodes: StaticNode[]; roots: number[] }
+
+function inspectStaticGeometry(input: Uint8Array, prepare: boolean) {
   const preliminary=preflightStaticProductGlb(input)
   const data=new DataView(input.buffer,input.byteOffset,input.byteLength)
   const end=20+data.getUint32(12,true)
@@ -92,7 +104,9 @@ export function validateStaticProductGeometry(input: Uint8Array) {
   }
   const meshes=arr(root.meshes)
   let vertices=0
+  const preparedMeshes: StaticPrimitive[][]=[]
   for(const value of meshes){
+    const preparedPrimitives: StaticPrimitive[]=[]
     const mesh=obj(value);exact(mesh,['name','primitives'])
     for(const v of arr(mesh.primitives)){
       const p=obj(v);exact(p,['attributes','indices','material','mode'])
@@ -118,8 +132,23 @@ export function validateStaticProductGeometry(input: Uint8Array) {
         const i=accessors[index(p.indices,accessors.length)]
         if(i.dimensions!==1||![5121,5123,5125].includes(Number(i.type))||i.view.stride||i.view.target===34962||i.hi[0]>=position.count) reject('index outside vertex range')
       }
-      if(p.material!==undefined) index(p.material,materials.length)
+      const material=p.material!==undefined?obj(materials[index(p.material,materials.length)]):{}
+      if(prepare){
+        const flatten=(a:typeof position)=>Array.from({length:a.count*a.dimensions},(_,k)=>a.read(Math.floor(k/a.dimensions),k%a.dimensions))
+        const idx=p.indices===undefined?Array.from({length:position.count},(_,i)=>i):flatten(accessors[index(p.indices,accessors.length)])
+        const normal=attributes.NORMAL===undefined?undefined:accessors[index(attributes.NORMAL,accessors.length)]
+        const color=attributes.COLOR_0===undefined?undefined:accessors[index(attributes.COLOR_0,accessors.length)]
+        const pbr=material.pbrMetallicRoughness===undefined?{}:obj(material.pbrMetallicRoughness)
+        preparedPrimitives.push({
+          positions:flatten(position),indices:idx,
+          ...(normal?{normals:flatten(normal)}:{}),
+          ...(color?{colors:flatten(color),colorDimensions:color.dimensions}:{}),
+          baseColor:pbr.baseColorFactor===undefined?[1,1,1,1]:tuple(pbr.baseColorFactor,4,0,1),
+          doubleSided:material.doubleSided===true,
+        })
+      }
     }
+    if(prepare) preparedMeshes.push(preparedPrimitives)
   }
   const nodes=arr(root.nodes)
   if(!nodes.length||nodes.length>128) reject('node budget')
@@ -159,5 +188,26 @@ export function validateStaticProductGeometry(input: Uint8Array) {
     walk(id,1)
   }
   if(seen.size!==nodes.length) reject('unreachable node graph')
-  return {...preliminary,vertices,nodes:nodes.length,semanticProfile:'static-geometry-v1' as const}
+  const summary={...preliminary,vertices,nodes:nodes.length,semanticProfile:'static-geometry-v1' as const}
+  const packet:StaticProductMeshPacket|null=prepare?{
+    meshes:preparedMeshes,
+    nodes:nodes.map((value,i)=>{
+      const n=obj(value)
+      return {mesh:n.mesh===undefined?null:index(n.mesh,meshes.length),children:graph[i],
+        translation:n.translation===undefined?[0,0,0]:tuple(n.translation,3,-1000,1000),
+        rotation:n.rotation===undefined?[0,0,0,1]:tuple(n.rotation,4,-1,1)}
+    }),
+    roots:arr(scene.nodes).map(v=>index(v,nodes.length)),
+  }:null
+  return {summary,packet}
+}
+export function validateStaticProductGeometry(input:Uint8Array) {
+  return inspectStaticGeometry(input,false).summary
+}
+/** Extracts only typed, validated numeric fields. A client need not parse arbitrary
+ * GLB metadata or resolve resources. This is not a publication or rendering gate. */
+export function prepareStaticProductMesh(input:Uint8Array):StaticProductMeshPacket {
+  const {packet}=inspectStaticGeometry(input,true)
+  if(!packet) return reject('mesh preparation failed')
+  return packet
 }
