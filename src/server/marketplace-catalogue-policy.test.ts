@@ -79,3 +79,51 @@ test('GLB preflight bounds binary spans and geometry before decoding',()=>{
   expect(()=>preflightStaticProductGlb(glbFixture(mutate))).toThrow('GLB')
  }
 })
+
+import { validateStaticProductGeometry } from './marketplace-glb-static-geometry'
+
+function indexedGlb(indexValue: number) {
+ const bytes=glbFixture(m=>{
+  m.bufferViews.push({buffer:0,byteLength:3})
+  m.accessors.push({bufferView:1,componentType:5121,count:3,type:'SCALAR'})
+  m.meshes[0].primitives[0].indices=1
+ })
+ const start=28+new DataView(bytes.buffer).getUint32(12,true)
+ bytes[start]=indexValue
+ return bytes
+}
+test('strict GLB geometry profile admits bounded static meshes and index references',()=>{
+ const result=validateStaticProductGeometry(glbFixture())
+ expect(result.vertices).toBe(3)
+ expect(result.nodes).toBe(1)
+ expect(result.semanticProfile).toBe('static-geometry-v1')
+ expect(validateStaticProductGeometry(indexedGlb(2)).triangles).toBe(1)
+ expect(()=>validateStaticProductGeometry(indexedGlb(3))).toThrow('index outside vertex range')
+})
+test('strict GLB validation rejects unbounded decoded positions and forged accessor bounds',()=>{
+ const bytes=glbFixture()
+ const start=28+new DataView(bytes.buffer).getUint32(12,true)
+ for(const value of [Infinity,NaN,10001]){
+  const bad=bytes.slice()
+  new DataView(bad.buffer).setFloat32(start,value,true)
+  expect(()=>validateStaticProductGeometry(bad)).toThrow('GLB semantic validation')
+ }
+ expect(()=>validateStaticProductGeometry(glbFixture(m=>{m.accessors[0].min=[1,0,0]}))).toThrow('bounds mismatch')
+})
+test('strict GLB validation rejects ambiguous scenes, instancing and invalid references',()=>{
+ for(const mutate of [
+  (m:Record<string,any>)=>{m.nodes[0].children=[0]},
+  (m:Record<string,any>)=>{m.nodes.push({mesh:0});m.scenes[0].nodes.push(1)},
+  (m:Record<string,any>)=>{m.nodes.push({})},
+  (m:Record<string,any>)=>{m.scenes[0].nodes=[0,0]},
+  (m:Record<string,any>)=>{m.nodes[0].mesh=1},
+  (m:Record<string,any>)=>{m.scenes.push({nodes:[0]})},
+  (m:Record<string,any>)=>{m.nodes[0].scale=[10000,10000,10000]},
+  (m:Record<string,any>)=>{m.nodes[0].rotation=[0,0,0,0]},
+  (m:Record<string,any>)=>{m.meshes[0].primitives[0].material=9},
+  (m:Record<string,any>)=>{m.materials=[{pbrMetallicRoughness:{baseColorFactor:[2,0,0,1]}}]},
+  (m:Record<string,any>)=>{m.accessors[0].normalized=true},
+ ]){
+  expect(()=>validateStaticProductGeometry(glbFixture(mutate))).toThrow('GLB semantic validation')
+ }
+})
