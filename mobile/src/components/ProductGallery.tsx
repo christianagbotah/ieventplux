@@ -15,11 +15,11 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
  const [index,setIndex]=useState(0),[open,setOpen]=useState(false),[zoom,setZoom]=useState(1),[offset,setOffset]=useState<Point>({x:0,y:0})
  const frame=useRef({width:1,height:1}),live=useRef({zoom:1,offset:{x:0,y:0}}),gesture=useRef({distance:0,zoom:1,offset:{x:0,y:0},pinched:false,start:{x:0,y:0}})
  const selected=Math.min(index,Math.max(0,photos.length-1))
- const reset=()=>{live.current={zoom:1,offset:{x:0,y:0}};setZoom(1);setOffset({x:0,y:0})}
+ const reset=useCallback(()=>{live.current={zoom:1,offset:{x:0,y:0}};setZoom(1);setOffset({x:0,y:0})},[])
  const choose=(i:number)=>{setIndex(i);reset()}
  const close=()=>{setOpen(false);reset()}
- useEffect(()=>{setIndex(0);setOpen(false);reset()},[photoKey])
- useFocusEffect(useCallback(()=>()=>{setOpen(false);reset()},[]))
+ useEffect(()=>{setIndex(0);setOpen(false);reset()},[photoKey,reset])
+ useFocusEffect(useCallback(()=>()=>{setOpen(false);reset()},[reset]))
  const move=(z:number,p:Point)=>{
   const next=clampProductZoom(z),maxX=frame.current.width*(next-1)/2,maxY=frame.current.height*(next-1)/2
   const bounded={x:Math.max(-maxX,Math.min(maxX,p.x)),y:Math.max(-maxY,Math.min(maxY,p.y))}
@@ -32,7 +32,9 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
  const dragPhoto=(event:GestureResponderEvent)=>{
   const touches=event.nativeEvent.touches
   if(touches.length>=2){
-   const [a,b]=touches,d=Math.hypot(a.pageX-b.pageX,a.pageY-b.pageY)
+   const [a,b]=touches
+   if(!a||!b)return
+   const d=Math.hypot(a.pageX-b.pageX,a.pageY-b.pageY)
    if(!gesture.current.distance){gesture.current.distance=Math.max(1,d);gesture.current.zoom=live.current.zoom;gesture.current.pinched=true}
    move(gesture.current.zoom*d/gesture.current.distance,live.current.offset)
   }else if(!gesture.current.pinched&&live.current.zoom>1){
