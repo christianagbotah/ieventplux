@@ -202,6 +202,21 @@ try{
  assert(publicData.status===200&&listed.variants[0].available===12&&
    listed.variants[0].priceMinor===35000&&publicData.data.checkoutEnabled===false,
    'public customer sees accurate price and availability without unverified checkout')
+ // Exercise real API against isolated CI rows: details-only edit may not
+ // change stock, pricing, SKU, status or owner identity.
+ const detailsPath='/marketplace/products/'+productId+'/details'
+ const ownerId=(await db.marketplaceStore.findUniqueOrThrow({where:{id:storeId}})).ownerId
+ const metadata={name:product.name,category:product.category,description:'Synthetic textile with verified material, size and care information.',brand:product.brand,images:[],specifications:{Material:'Cotton',Origin:'Ghana',Dimensions:'150 × 90 cm'},expectedUserId:ownerId,expectedRevision:owned.data.products[0].detailsRevision}
+ assert(typeof metadata.expectedRevision==='string'&&!('detailsRevision' in listed),'metadata edit revision is owner-only')
+ assert((await send('PATCH',detailsPath,undefined,metadata)).status===401,'anonymous metadata edit denied')
+ const other=(await send('GET','/auth/me',stranger)).data.user.id
+ assert((await send('PATCH',detailsPath,stranger,{...metadata,expectedUserId:other})).status===403,'foreign owner metadata edit denied')
+ assert((await send('PATCH',detailsPath,owner,{...metadata,expectedUserId:'wrong-account'})).status===409,'stale account denied')
+ assert((await send('PATCH',detailsPath,owner,{...metadata,priceMinor:1})).status===400,'metadata endpoint rejects price injection')
+ assert((await send('PATCH',detailsPath,owner,metadata)).status===200,'seller edits existing public product')
+ assert((await send('PATCH',detailsPath,owner,metadata)).status===409,'stale metadata revision denied')
+ const changedDetails=(await send('GET','/marketplace/stores/'+slug)).data.products.find((p:Row)=>p.id===productId)
+ assert(changedDetails.description===metadata.description&&changedDetails.specifications.Dimensions==='150 × 90 cm'&&changedDetails.status==='ACTIVE'&&changedDetails.variants[0].id===variantId&&changedDetails.variants[0].priceMinor===35000&&changedDetails.variants[0].available===12,'public product details update without changing price, publication or stock')
  const search=await send('GET','/marketplace/stores?q='+encodeURIComponent('CI Ghanaian'))
  assert(search.status===200&&search.data.stores.some((x:Row)=>x.slug===slug),
    'published store appears in public marketplace discovery')
