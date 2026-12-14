@@ -1,5 +1,5 @@
-import {useEffect,useMemo,useRef,useState} from 'react'
-import {Image,Modal,PanResponder,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native'
+import {useEffect,useRef,useState} from 'react'
+import {Image,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,type GestureResponderEvent} from 'react-native'
 import {SafeAreaView} from 'react-native-safe-area-context'
 import {useFocusEffect} from '@react-navigation/native'
 import {useCallback} from 'react'
@@ -13,7 +13,7 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
  const s=useAdaptiveStyles(base),{height}=useWindowDimensions()
  const photos=productPhotos(images),photoKey=JSON.stringify(photos)
  const [index,setIndex]=useState(0),[open,setOpen]=useState(false),[zoom,setZoom]=useState(1),[offset,setOffset]=useState<Point>({x:0,y:0})
- const frame=useRef({width:1,height:1}),live=useRef({zoom:1,offset:{x:0,y:0}}),gesture=useRef({distance:0,zoom:1,offset:{x:0,y:0},pinched:false})
+ const frame=useRef({width:1,height:1}),live=useRef({zoom:1,offset:{x:0,y:0}}),gesture=useRef({distance:0,zoom:1,offset:{x:0,y:0},pinched:false,start:{x:0,y:0}})
  const selected=Math.min(index,Math.max(0,photos.length-1))
  const reset=()=>{live.current={zoom:1,offset:{x:0,y:0}};setZoom(1);setOffset({x:0,y:0})}
  const choose=(i:number)=>{setIndex(i);reset()}
@@ -25,20 +25,25 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
   const bounded={x:Math.max(-maxX,Math.min(maxX,p.x)),y:Math.max(-maxY,Math.min(maxY,p.y))}
   live.current={zoom:next,offset:bounded};setZoom(next);setOffset(bounded)
  }
- const responder=useMemo(()=>PanResponder.create({
-  onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,
-  onPanResponderGrant:()=>{gesture.current={distance:0,zoom:live.current.zoom,offset:live.current.offset,pinched:false}},
-  onPanResponderMove:(event,g)=>{
-   const touches=event.nativeEvent.touches
-   if(touches.length>=2){
-    const [a,b]=touches,d=Math.hypot(a.pageX-b.pageX,a.pageY-b.pageY)
-    if(!gesture.current.distance){gesture.current.distance=Math.max(1,d);gesture.current.zoom=live.current.zoom;gesture.current.pinched=true}
-    move(gesture.current.zoom*d/gesture.current.distance,live.current.offset)
-   }else if(!gesture.current.pinched&&live.current.zoom>1)move(live.current.zoom,{x:gesture.current.offset.x+g.dx,y:gesture.current.offset.y+g.dy})
-  },
-  onPanResponderRelease:(_event,g)=>{if(!gesture.current.pinched&&live.current.zoom===1&&Math.abs(g.dx)>55&&Math.abs(g.dx)>Math.abs(g.dy))choose(nextProductPhoto(selected,g.dx<0?1:-1,photos.length))},
-  onPanResponderTerminationRequest:()=>true,
- }),[selected,photos.length])
+ const grant=(event:GestureResponderEvent)=>{
+  const {pageX,pageY}=event.nativeEvent
+  gesture.current={distance:0,zoom:live.current.zoom,offset:live.current.offset,pinched:false,start:{x:pageX,y:pageY}}
+ }
+ const dragPhoto=(event:GestureResponderEvent)=>{
+  const touches=event.nativeEvent.touches
+  if(touches.length>=2){
+   const [a,b]=touches,d=Math.hypot(a.pageX-b.pageX,a.pageY-b.pageY)
+   if(!gesture.current.distance){gesture.current.distance=Math.max(1,d);gesture.current.zoom=live.current.zoom;gesture.current.pinched=true}
+   move(gesture.current.zoom*d/gesture.current.distance,live.current.offset)
+  }else if(!gesture.current.pinched&&live.current.zoom>1){
+   const {pageX,pageY}=event.nativeEvent,g=gesture.current
+   move(live.current.zoom,{x:g.offset.x+pageX-g.start.x,y:g.offset.y+pageY-g.start.y})
+  }
+ }
+ const release=(event:GestureResponderEvent)=>{
+  const {pageX,pageY}=event.nativeEvent,g=gesture.current,dx=pageX-g.start.x,dy=pageY-g.start.y
+  if(!g.pinched&&live.current.zoom===1&&Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy))choose(nextProductPhoto(selected,dx<0?1:-1,photos.length))
+ }
  const thumbRow=<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbs}>{photos.map((uri,i)=><Pressable key={uri} accessibilityRole="button" accessibilityLabel={'Show photo '+(i+1)+' of '+photos.length} accessibilityState={{selected:i===selected}} onPress={()=>choose(i)} style={[s.thumb,i===selected&&s.activeThumb]}><Image source={{uri:absoluteUrl(uri)??undefined}} style={s.thumbImage} resizeMode="contain"/></Pressable>)}</ScrollView>
  return <View style={s.gallery}>
   <Pressable accessibilityRole="button" accessibilityLabel={'Enlarge '+name+' photo'} disabled={!photos.length} onPress={()=>{reset();setOpen(true)}}>
@@ -50,7 +55,7 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
   <Modal visible={open&&photos.length>0} animationType="fade" onRequestClose={close} presentationStyle="fullScreen">
    <SafeAreaView style={s.modal} edges={['top','bottom','left','right']}>
     <View style={s.toolbar}><Text numberOfLines={2} style={s.modalTitle}>{name}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close product gallery" onPress={close} style={s.control}><Text style={s.controlText}>Close ×</Text></Pressable></View>
-    <View onLayout={e=>{frame.current=e.nativeEvent.layout;move(live.current.zoom,live.current.offset)}} style={[s.viewer,{minHeight:Math.min(220,height*.35)}]} {...responder.panHandlers}>
+    <View onLayout={e=>{frame.current=e.nativeEvent.layout;move(live.current.zoom,live.current.offset)}} style={[s.viewer,{minHeight:Math.min(220,height*.35)}]} onStartShouldSetResponder={()=>true} onMoveShouldSetResponder={()=>true} onResponderGrant={grant} onResponderMove={dragPhoto} onResponderRelease={release} onResponderTerminationRequest={()=>true}>
      <Image accessibilityLabel={name+' enlarged photo '+(selected+1)} source={{uri:absoluteUrl(photos[selected]??'')??undefined}} resizeMode="contain" style={{width:'100%',height:'100%',transform:[{translateX:offset.x},{translateY:offset.y},{scale:zoom}]}}/>
     </View>
     <View style={s.tools}>
