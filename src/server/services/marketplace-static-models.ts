@@ -7,11 +7,11 @@ import {MAX_SAVED_MODEL_BYTES,MAX_SAVED_MODELS_PER_OWNER,prepareSavedProductMode
 const metadata={revision:true,status:true,byteSize:true,updatedAt:true} as const
 const digest=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex')
 type Fence={expectedUserId:string;expectedProductRevision:Date;expectedModelRevision:string}
-async function productForWrite(tx:Prisma.TransactionClient,id:string,userId:string,revision:Date){
+async function productForWrite(tx:Prisma.TransactionClient,id:string,userId:string,revision:Date,removal=false){
  const row=await tx.marketplaceProduct.findUnique({where:{id},select:{status:true,productKind:true,deletedAt:true,updatedAt:true,store:{select:{ownerId:true,status:true,deletedAt:true}}}})
- if(!row||row.deletedAt||row.store.deletedAt)throw errors.notFound('Product not found.')
+ if(!row||(!removal&&(row.deletedAt||row.store.deletedAt)))throw errors.notFound('Product not found.')
  if(row.store.ownerId!==userId)throw errors.forbidden('Seller permission required.')
- if(row.store.status==='SUSPENDED'||row.status==='ARCHIVED'||row.productKind!=='GOODS')throw errors.conflict('This product cannot manage a 3D model.')
+ if(!removal&&(row.store.status==='SUSPENDED'||row.status==='ARCHIVED'||row.productKind!=='GOODS'))throw errors.conflict('This product cannot manage a 3D model.')
  if(row.updatedAt.getTime()!==revision.getTime())throw errors.conflict('Product changed. Reload before editing its model.')
  return row
 }
@@ -26,9 +26,9 @@ async function transaction<T>(run:(tx:Prisma.TransactionClient)=>Promise<T>){
   throw e
  }
 }
-async function modelForWrite(tx:Prisma.TransactionClient,id:string,userId:string,fence:Fence){
+async function modelForWrite(tx:Prisma.TransactionClient,id:string,userId:string,fence:Fence,removal=false){
  if(userId!==fence.expectedUserId)throw errors.conflict('Account changed. Reload product.')
- const product=await productForWrite(tx,id,userId,fence.expectedProductRevision)
+ const product=await productForWrite(tx,id,userId,fence.expectedProductRevision,removal)
  const current=await tx.marketplaceStaticModel.findUnique({where:{productId:id},select:metadata})
  if((current?.revision??'none')!==fence.expectedModelRevision)throw errors.conflict('Model changed elsewhere. Reload before editing.')
  return {product,current}
@@ -68,7 +68,7 @@ export async function setProductModelPublication(id:string,userId:string,fence:F
 }
 export async function removeProductModel(id:string,userId:string,fence:Fence){
  return transaction(async tx=>{
-  const {current}=await modelForWrite(tx,id,userId,fence)
+  const {current}=await modelForWrite(tx,id,userId,fence,true)
   if(!current)throw errors.notFound('No saved model.')
   await tx.marketplaceStaticModel.delete({where:{productId:id,revision:current.revision}})
   await modelAudit(tx,id,userId,'marketplace.product.model.remove',current.revision)
