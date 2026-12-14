@@ -423,6 +423,37 @@ def dark_appearance_scenario():
     print("ANDROID_HEADER_THEME_GRID_PASS",flush=True)
     print("ANDROID_DARK_APPEARANCE_PASS",flush=True)
 
+def seller_tools_scenario():
+    flag=OUT/"seller-tools-fixture.flag"
+    flag.touch()
+    try:
+        width,height=640,1440
+        shell("wm","size",f"{width}x{height}")
+        shell("wm","density","320")
+        shell("settings","put","system","font_scale","1.3")
+        launch()
+        wait("Search events")
+        wait("Switch to light theme")  # The preceding appearance test saved dark mode.
+        tap(wait("Shop"))
+        tap(open_marketplace_stores(width,height))
+        within(scroll_until("Seller tools",width,height),width,height)
+        within(scroll_until("Add product",width,height),width,height)
+        root=capture("320dp-dark-seller-tools",width,height)
+        assert find(root,"Change store logo") is None, "Branding choices should start collapsed"
+        tap(scroll_until("Store appearance",width,height))
+        within(scroll_until("Change store logo",width,height),width,height)
+        within(scroll_until("Change store banner",width,height),width,height)
+        capture("320dp-dark-seller-appearance",width,height)
+        tap(scroll_until("Publish store",width,height))
+        within(wait("Publish store?"),width,height)
+        tap(wait("Cancel"))  # Verify the prompt without publishing or making a request.
+        tap(scroll_until("Add product",width,height,up=True))
+        within(wait("New product"),width,height)
+        print("ANDROID_SELLER_TOOLS_DRAFT_APPEARANCE_AND_NAVIGATION_PASS",flush=True)
+    finally:
+        flag.unlink(missing_ok=True)
+
+
 if __name__=="__main__":
     try:
         shell("cmd","uimode","night","no")
@@ -433,6 +464,7 @@ if __name__=="__main__":
         additional_viewport_scenario("430dp-normal",860,1864)
         additional_viewport_scenario("768dp-tablet",1536,2048)
         dark_appearance_scenario()
+        seller_tools_scenario()
     except Exception:
         try:
             (OUT/"failure.png").write_bytes(adb("exec-out","screencap","-p"))
