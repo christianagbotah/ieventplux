@@ -172,8 +172,8 @@ test('model publication requires an explicit boolean and exact revision fence',(
 test('saved model request reader bounds real bytes and checks declared length',async()=>{
  const stream=(bytes:Uint8Array)=>new ReadableStream<Uint8Array>({start(controller){controller.enqueue(bytes);controller.close()}})
  const raw=glbFixture()
- expect(await readBoundedModelBody(stream(raw),String(raw.length))).toEqual(raw)
- expect(await readBoundedModelBody(stream(raw),null)).toEqual(raw)
+ expect(await readBoundedModelBody(stream(raw),String(raw.length))).toEqual(Uint8Array.from(raw))
+ expect(await readBoundedModelBody(stream(raw),null)).toEqual(Uint8Array.from(raw))
  await expect(readBoundedModelBody(stream(raw),'28')).rejects.toThrow()
  await expect(readBoundedModelBody(stream(new Uint8Array(MAX_SAVED_MODEL_BYTES+1)),null)).rejects.toThrow()
 })
