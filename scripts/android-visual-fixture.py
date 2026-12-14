@@ -120,6 +120,12 @@ class Fixture(BaseHTTPRequestHandler):
             "/api/v1/marketplace/stores":{"stores":[STORE,STORE_TWO],"checkoutEnabled":False},
             "/api/v1/marketplace/stores/visual-boutique":{"store":store,"products":PRODUCTS,"canManage":seller,"checkoutEnabled":False},
             "/api/v1/marketplace/stores/visual-crafts":{"store":STORE_TWO,"products":[OTHER_PRODUCT],"canManage":False,"checkoutEnabled":False},
+            "/api/v1/marketplace/products/visual-product/model":{"model":None,"packet":None},
+            "/api/v1/marketplace/products/visual-other-product/model":{"model":None,"packet":None},
+            "/api/v1/marketplace/products/visual-long-product/model":{
+                "model":{"revision":"fixture-static-model","status":"PUBLISHED","byteSize":256},
+                **({"packet":{"meshes":[[{"positions":[0,0,1,-1,-1,-1,1,-1,-1,0,1,-1],"indices":[0,1,2,0,2,3,0,3,1,1,3,2],"baseColor":[0.08,0.7,0.5,1],"doubleSided":True}]],"nodes":[{"mesh":0,"children":[],"translation":[0,0,0],"rotation":[0,0,0,1]}],"roots":[0]}} if parse_qs(parsed.query).get("preview",[""])[0]=="1" else {})
+            },
             "/api/v1/health":{"status":"fixture-only"}
         }
         if route=="/fixtures/cover.png":
