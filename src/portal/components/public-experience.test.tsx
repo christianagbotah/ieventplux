@@ -52,3 +52,13 @@ test('3D preview is opt-in and unavailable products do not advertise a viewer',(
  expect(markup).toContain('View 3D model')
  expect(markup).not.toContain('<canvas')
 })
+
+import { SellerLocalModelPreview } from './SellerLocalModelPreview'
+test('seller local model preview is transparent about file privacy and limitations',()=>{
+ const markup=renderToStaticMarkup(createElement(SellerLocalModelPreview,{name:'QA product',owner:'qa-seller'}))
+ expect(markup).toContain('Choose local GLB model')
+ expect(markup).toContain('not uploaded, saved or visible to buyers')
+ expect(markup).toContain('50,000 triangles')
+ expect(markup).not.toContain('View 3D model')
+ expect(markup).not.toContain('<canvas')
+})
