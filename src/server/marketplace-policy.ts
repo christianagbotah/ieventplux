@@ -128,6 +128,16 @@ export function parseProductDraft(raw: unknown): ProductDraft {
     category, brand: optionalText(x.brand, 100), productKind,
     specifications: JSON.stringify(pairs), images: JSON.stringify(images), variants }
 }
+/** Metadata edits never accept variants, price, stock or publication state. */
+export function parseProductDetails(raw:unknown){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new MarketplacePolicyError('Product details are required.')
+ const x=raw as Record<string,unknown>
+ if(Object.keys(x).some(k=>!['name','description','brand','category','specifications','images','expectedUserId','expectedRevision'].includes(k)))throw new MarketplacePolicyError('Only product details may be updated.')
+ if(typeof x.expectedUserId!=='string'||!x.expectedUserId||typeof x.expectedRevision!=='string'||!Number.isFinite(Date.parse(x.expectedRevision))||new Date(x.expectedRevision).toISOString()!==x.expectedRevision)throw new MarketplacePolicyError('Refresh the product before editing.')
+ const draft=parseProductDraft({...x,slug:'details-edit',shortDesc:typeof x.description==='string'?x.description.trim().slice(0,180):null,productKind:'GOODS',variants:[{title:'Metadata validation',sku:'DETAILS-VALIDATION',priceMinor:1}]})
+ const {name,description,shortDesc,brand,category,specifications,images}=draft
+ return {name,description,shortDesc,brand,category,specifications,images,expectedUserId:x.expectedUserId,expectedRevision:new Date(x.expectedRevision)}
+}
 export type StockAdjustment = { delta: number; reason: string; requestKey: string }
 export function parseStockAdjustment(raw: unknown): StockAdjustment {
   if (!raw || Array.isArray(raw) || typeof raw !== 'object') throw new MarketplacePolicyError('Stock adjustment required.')
