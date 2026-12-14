@@ -114,7 +114,7 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
     </View>
     <View style={styles.cartSummary}>
       <View style={styles.commerceLinks}>
-        {cartReady&&cartCount>0?<Pressable accessibilityRole="button" accessibilityLabel="My cart"
+        {cartReady&&cartCount>0?<Pressable accessibilityRole="button" accessibilityLabel={"My cart, "+cartCount+" "+(cartCount===1?"item":"items")}
           accessibilityState={{expanded:storeCarts.length>1?cartExpanded:undefined}} onPress={openCart} style={styles.commerceLink}>
           <Text style={styles.cardFooterText}>{`My cart · ${cartCount} ${cartCount===1?'item':'items'} ›`}</Text>
         </Pressable>:<Text style={styles.cartState}>{cartReady?'My cart · Empty':'My cart · Loading…'}</Text>}
