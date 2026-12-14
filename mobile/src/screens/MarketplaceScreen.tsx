@@ -11,6 +11,7 @@ import {PremiumBackdrop,SectionHeading,TileGlyph,mobileDesign} from '../ui/Premi
 import {theme} from '../theme'
 import {useSession} from '../store/session'
 import {useNativeCart,countNativeCart} from '../lib/shop-cart'
+import {nativeCartScope} from '../lib/cart-state'
 import {MarketplaceActivity} from '../components/MarketplaceActivity'
 import {CompactAction,CompactActionRow} from '../ui/CompactActions'
 import type {MarketplaceScreenProps} from '../navigation'
@@ -20,8 +21,8 @@ type ShopMode='products'|'stores'
 export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
   const styles=useAdaptiveStyles(baseStyles)
   const columns=useCatalogueColumns()
-  const {user}=useSession()
-  const {cart,ready:cartReady}=useNativeCart(user?'user:'+user.id:'guest')
+  const {user,status:sessionStatus}=useSession()
+  const {cart,ready:cartReady,error:cartError,retry:retryCart}=useNativeCart(nativeCartScope(sessionStatus,user?.id))
   const [mode,setMode]=useState<ShopMode>('products')
   const [stores,setStores]=useState<NativeMarketplaceStore[]>([])
   const [products,setProducts]=useState<NativeMarketplaceCatalogueItem[]>([])
@@ -88,7 +89,7 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
   const cartCount=countNativeCart(cart)
   const openCart=()=>{
     const [firstCart]=storeCarts
-    if(firstCart&&storeCarts.length===1)navigation.navigate('MarketplaceStore',{slug:firstCart[0],cart:true})
+    if(firstCart&&storeCarts.length===1)navigation.navigate('MarketplaceStore',{slug:firstCart[0],cart:true,productId:undefined})
     else if(storeCarts.length>1)setCartExpanded(value=>!value)
   }
   const header=<View>
@@ -113,7 +114,7 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
     </View>
     <View style={styles.cartSummary}>
       <View style={styles.commerceLinks}>
-        {cartReady&&cartCount>0?<Pressable accessibilityRole="button" accessibilityLabel="My cart"
+        {cartReady&&cartCount>0?<Pressable accessibilityRole="button" accessibilityLabel={"My cart, "+cartCount+" "+(cartCount===1?"item":"items")}
           accessibilityState={{expanded:storeCarts.length>1?cartExpanded:undefined}} onPress={openCart} style={styles.commerceLink}>
           <Text style={styles.cardFooterText}>{`My cart · ${cartCount} ${cartCount===1?'item':'items'} ›`}</Text>
         </Pressable>:<Text style={styles.cartState}>{cartReady?'My cart · Empty':'My cart · Loading…'}</Text>}
@@ -121,11 +122,12 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
           <Text style={styles.cardFooterText}>Purchase requests ›</Text>
         </Pressable>:null}
       </View>
-      {cartReady&&cartExpanded&&storeCarts.length>1?storeCarts.map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true})} style={styles.cartLink}>
+      {cartReady&&cartExpanded&&storeCarts.length>1?storeCarts.map(([slug,basket])=><Pressable key={slug} accessibilityRole="button" onPress={()=>navigation.navigate('MarketplaceStore',{slug,cart:true,productId:undefined})} style={styles.cartLink}>
         <Text style={{flex:1,color:styles.cardTitle.color}}>{stores.find(store=>store.slug===slug)?.name??products.find(item=>item.storeSlug===slug)?.storeName??slug} · {Object.values(basket).reduce((n,q)=>n+q,0)} items</Text>
         <Text style={styles.cardFooterText}>View cart ›</Text>
       </Pressable>):null}
     </View>
+    {cartError?<View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{cartError}</Text><Pressable accessibilityRole="button" style={styles.tryAgain} onPress={()=>void retryCart()}><Text style={styles.tryAgainText}>Retry saved cart</Text></Pressable></View>:null}
     {!productMode?<View style={styles.quickLinks}><CompactActionRow>
       <CompactAction label="Sell on iEventPlux" onPress={()=>navigation.navigate('SellerStudio')}/>
       <CompactAction label="Find local services" onPress={()=>navigation.navigate('Services')}/>
@@ -166,8 +168,8 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
       </Pressable>:null}
     </View>:null}
     renderItem={({item})=><View style={{width:columns===1?'100%':columns===2?'48.5%':columns===3?'32%':'24%',alignSelf:'stretch'}}>
-      {'product' in item?<ProductCard item={item} onPress={()=>navigation.navigate('MarketplaceStore',{slug:item.storeSlug,productId:item.product.id})}/>:
-        <StoreCard item={item} onPress={()=>navigation.navigate('MarketplaceStore',{slug:item.slug})}/>}
+      {'product' in item?<ProductCard item={item} onPress={()=>navigation.navigate('MarketplaceStore',{slug:item.storeSlug,productId:item.product.id,cart:false})}/>:
+        <StoreCard item={item} onPress={()=>navigation.navigate('MarketplaceStore',{slug:item.slug,productId:undefined,cart:false})}/>}
     </View>}
   />
 }
@@ -214,12 +216,12 @@ function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}
 }
 const baseStyles=StyleSheet.create({
   gridRow:{gap:8},
-  modeRow:{flexDirection:'row',gap:8,marginTop:6,flexWrap:'wrap'},
+  modeRow:{flexDirection:'row',gap:8,marginTop:4,flexWrap:'wrap'},
   modeButton:{flexGrow:1,paddingHorizontal:10,paddingVertical:8,minHeight:44,borderColor:mobileDesign.border,borderWidth:1,borderRadius:12,alignItems:'center',justifyContent:'center'},
   modeSelected:{backgroundColor:mobileDesign.emerald,borderColor:mobileDesign.emerald},
   modeText:{color:mobileDesign.ink,fontSize:13,fontWeight:'700'},
   more:{alignItems:'center',paddingVertical:4},
-  productSectionHeading:{flexDirection:'row',flexWrap:'wrap',alignItems:'baseline',justifyContent:'space-between',gap:4,paddingBottom:5},
+  productSectionHeading:{flexDirection:'row',flexWrap:'wrap',alignItems:'baseline',justifyContent:'space-between',gap:4,paddingBottom:3},
   productSectionTitle:{color:mobileDesign.ink,fontSize:17,lineHeight:23,fontWeight:'800'},
   cartState:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18,paddingVertical:4,paddingHorizontal:6,alignSelf:'center'},
   productImage:{width:'100%',aspectRatio:1},
@@ -228,13 +230,13 @@ const baseStyles=StyleSheet.create({
   productActionText:{fontSize:12,lineHeight:17,color:mobileDesign.emerald,fontWeight:'800',textAlign:'center'},
   productPrice:{color:mobileDesign.emerald,fontSize:14,fontWeight:'800',lineHeight:18},
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.white,borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,overflow:'hidden',padding:8,marginBottom:4},
-  cartSummary:{paddingHorizontal:4,borderRadius:10,marginBottom:2},commerceLinks:{flexDirection:'row',flexWrap:'wrap',gap:8},commerceLink:{minHeight:44,justifyContent:'center',paddingHorizontal:6},cartLink:{minHeight:44,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:6},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},
+  hero:{backgroundColor:mobileDesign.white,borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,overflow:'hidden',padding:6,marginBottom:2},
+  cartSummary:{paddingHorizontal:4,borderRadius:10,marginBottom:0},commerceLinks:{flexDirection:'row',flexWrap:'wrap',gap:8},commerceLink:{minHeight:44,justifyContent:'center',paddingHorizontal:6},cartLink:{minHeight:44,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:6},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},
   searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:mobileDesign.canvas,paddingHorizontal:10,minHeight:44},
   searchIcon:{fontSize:20,color:mobileDesign.emerald},search:{flex:1,color:mobileDesign.ink,fontSize:13,minHeight:44},
   find:{backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',borderRadius:22,paddingHorizontal:12,minHeight:44},
   findText:{color:'#fff',fontSize:12,fontWeight:'900'},
-  quickLinks:{backgroundColor:'#fff',borderRadius:10,marginBottom:4},advisory:{flexDirection:'row',gap:6,paddingHorizontal:4,paddingVertical:4,marginBottom:4,alignItems:'center'},
+  quickLinks:{backgroundColor:'#fff',borderRadius:10,marginBottom:4},advisory:{flexDirection:'row',gap:6,paddingHorizontal:4,paddingVertical:2,marginBottom:2,alignItems:'center'},
   advisoryIcon:{color:mobileDesign.emerald,fontWeight:'900',fontSize:17},
   advisoryText:{flex:1,color:'#3b655c',fontSize:11,lineHeight:18},loader:{margin:16},
   errorBox:{backgroundColor:'#fff4f0',borderRadius:13,padding:13,gap:9,marginBottom:12},error:{fontSize:12,color:theme.colors.danger},

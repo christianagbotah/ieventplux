@@ -22,7 +22,10 @@ test('native check-in preserves offline admission and server reconciliation',()=
 test('storefront uses real inventory and never presents a non-working checkout',()=>{
   const code=screen('MarketplaceStoreScreen')
   expect(code).toContain('api.marketplace.store(slug)')
-  expect(code).toContain('absoluteUrl(item.images[0])')
+  expect(code).toContain('<ProductGallery images={item.images} name={item.name}/>')
+  const gallery=readFileSync(new URL('../components/ProductGallery.tsx',import.meta.url),'utf8')
+  expect(gallery).toContain('productPhotos(images)')
+  expect(gallery).toContain('absoluteUrl(uri)')
   expect(code).toContain('formatMinor(variant.priceMinor,variant.currency)')
   expect(code).toContain('Checkout & delivery not yet available')
   expect(code).not.toContain('api.orders.create(')
