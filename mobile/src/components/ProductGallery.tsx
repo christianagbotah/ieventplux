@@ -5,9 +5,15 @@ import {useFocusEffect} from '@react-navigation/native'
 import {useCallback} from 'react'
 import {absoluteUrl} from '../api/client'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
-import {mobileDesign} from '../ui/PremiumUI'
+import {mobileDesign,TileGlyph} from '../ui/PremiumUI'
 import {DiscoveryArtwork} from './DiscoveryArtwork'
 import {clampProductZoom,nextProductPhoto,productPhotos} from '../lib/product-detail'
+function GalleryImage({uri,label,thumbnail=false,transform}:{uri:string;label?:string;thumbnail?:boolean;transform?:import('react-native').ImageStyle['transform']}){
+ const [failed,setFailed]=useState(false)
+ const source=absoluteUrl(uri)
+ if(failed||!source)return <View accessibilityRole="image" accessibilityLabel={label?'Photo unavailable: '+label:undefined} style={{flex:1,width:'100%',alignItems:'center',justifyContent:'center',backgroundColor:mobileDesign.forest,padding:4,gap:4}}><TileGlyph kind="store" size={thumbnail?22:42}/>{!thumbnail&&<Text style={{color:'#fff',fontSize:13}}>Photo unavailable</Text>}</View>
+ return <Image accessibilityLabel={label} source={{uri:source}} resizeMode="contain" style={{width:'100%',height:'100%',...(transform?{transform}:{})}} onError={()=>setFailed(true)}/>
+}
 type Point={x:number;y:number}
 export function ProductGallery({images,name}:{images:unknown;name:string}){
  const s=useAdaptiveStyles(base),{height}=useWindowDimensions()
@@ -46,7 +52,7 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
   const {pageX,pageY}=event.nativeEvent,g=gesture.current,dx=pageX-g.start.x,dy=pageY-g.start.y
   if(!g.pinched&&live.current.zoom===1&&Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy))choose(nextProductPhoto(selected,dx<0?1:-1,photos.length))
  }
- const thumbRow=<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbs}>{photos.map((uri,i)=><Pressable key={uri} accessibilityRole="button" accessibilityLabel={'Show photo '+(i+1)+' of '+photos.length} accessibilityState={{selected:i===selected}} onPress={()=>choose(i)} style={[s.thumb,i===selected&&s.activeThumb]}><Image source={{uri:absoluteUrl(uri)??undefined}} style={s.thumbImage} resizeMode="contain"/></Pressable>)}</ScrollView>
+ const thumbRow=<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbs}>{photos.map((uri,i)=><Pressable key={uri} accessibilityRole="button" accessibilityLabel={'Show photo '+(i+1)+' of '+photos.length} accessibilityState={{selected:i===selected}} onPress={()=>choose(i)} style={[s.thumb,i===selected&&s.activeThumb]}><GalleryImage key={uri} uri={uri} thumbnail/></Pressable>)}</ScrollView>
  return <View style={s.gallery}>
   <Pressable accessibilityRole="button" accessibilityLabel={'Enlarge '+name+' photo'} disabled={!photos.length} onPress={()=>{reset();setOpen(true)}}>
    <DiscoveryArtwork uri={photos[selected]} title={name} kind="store" style={s.main} resizeMode="contain"/>
@@ -58,7 +64,7 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
    <SafeAreaView style={s.modal} edges={['top','bottom','left','right']}>
     <View style={s.toolbar}><Text numberOfLines={2} style={s.modalTitle}>{name}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close product gallery" onPress={close} style={s.control}><Text style={s.controlText}>Close ×</Text></Pressable></View>
     <View onLayout={e=>{frame.current=e.nativeEvent.layout;move(live.current.zoom,live.current.offset)}} style={[s.viewer,{minHeight:Math.min(220,height*.35)}]} onStartShouldSetResponder={()=>true} onMoveShouldSetResponder={()=>true} onResponderGrant={grant} onResponderMove={dragPhoto} onResponderRelease={release} onResponderTerminationRequest={()=>true}>
-     <Image accessibilityLabel={name+' enlarged photo '+(selected+1)} source={{uri:absoluteUrl(photos[selected]??'')??undefined}} resizeMode="contain" style={{width:'100%',height:'100%',transform:[{translateX:offset.x},{translateY:offset.y},{scale:zoom}]}}/>
+     <GalleryImage key={photos[selected]} uri={photos[selected]??''} label={name+' enlarged photo '+(selected+1)} transform={[{translateX:offset.x},{translateY:offset.y},{scale:zoom}]}/>
     </View>
     <View style={s.tools}>
      <Pressable accessibilityRole="button" accessibilityLabel="Previous product photo" disabled={selected===0} onPress={()=>choose(selected-1)} style={[s.control,selected===0&&s.disabled]}><Text style={s.controlText}>‹</Text></Pressable>
