@@ -25,7 +25,7 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
  const choose=(i:number)=>{setIndex(i);reset()}
  const close=()=>{setOpen(false);reset()}
  useEffect(()=>{setIndex(0);setOpen(false);reset()},[photoKey,reset])
- useFocusEffect(useCallback(()=>()=>{setOpen(false);reset()},[reset]))
+ useFocusEffect(useCallback(()=>()=>{setOpen(false);reset()},[setOpen,reset]))
  const move=(z:number,p:Point)=>{
   const next=clampProductZoom(z),maxX=frame.current.width*(next-1)/2,maxY=frame.current.height*(next-1)/2
   const bounded={x:Math.max(-maxX,Math.min(maxX,p.x)),y:Math.max(-maxY,Math.min(maxY,p.y))}
