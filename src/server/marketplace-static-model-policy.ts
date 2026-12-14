@@ -38,21 +38,17 @@ export function prepareSavedProductModel(bytes:Uint8Array):Uint8Array{
 export async function readBoundedModelBody(body:ReadableStream<Uint8Array>|null,length:string|null){
  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>MAX_SAVED_MODEL_BYTES))return invalid('Choose a GLB model no larger than 2 MB.')
  if(!body)return invalid('A GLB model is required.')
- const reader=body.getReader(),parts:Uint8Array[]=[]
+ const reader=body.getReader(),result=new Uint8Array(length===null?MAX_SAVED_MODEL_BYTES:Number(length))
  let total=0
  try{
   while(true){
    const {done,value}=await reader.read()
    if(done)break
    if(!value?.length)continue
-   total+=value.length
-   if(total>MAX_SAVED_MODEL_BYTES){await reader.cancel().catch(()=>{});return invalid('Choose a GLB model no larger than 2 MB.')}
-   parts.push(value.slice())
+   if(total+value.length>result.length){await reader.cancel().catch(()=>{});return invalid('Model exceeds the permitted request size.')}
+   result.set(value,total);total+=value.length
   }
  }finally{reader.releaseLock()}
  if(total<28||(length!==null&&Number(length)!==total))return invalid('Incomplete GLB model.')
- const result=new Uint8Array(total)
- let offset=0
- for(const part of parts){result.set(part,offset);offset+=part.length}
- return result
+ return result.slice(0,total)
 }
