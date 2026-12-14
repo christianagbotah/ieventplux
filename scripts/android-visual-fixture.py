@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 BASE = "http://127.0.0.1:3137"
+SELLER_FLAG = Path("android-visual-qa/seller-tools-fixture.flag")
 ASSET_DIR = Path(__file__).with_name("android-visual-assets")
 EVENT_PHOTOS = {
     f"/fixtures/{name}": (ASSET_DIR / name).read_bytes()
@@ -96,8 +97,14 @@ class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed=urlsplit(self.path)
         route=parsed.path
+        # The runner controls a local file, not a network endpoint. The
+        # dedicated visual APK has no production API or credentials.
+        seller=SELLER_FLAG.is_file()
+        store={**STORE,"status":"DRAFT"} if seller else STORE
+        user={"id":"visual-qa-seller","displayName":"Visual QA Owner",
+              "email":"seller@example.invalid","emailVerifiedAt":NOW.isoformat()} if seller else None
         routes={
-            "/api/v1/auth/me":{"user":None,"memberships":[]},
+            "/api/v1/auth/me":{"user":user,"memberships":[]},
             "/api/v1/discovery/home":HOME,
             "/api/v1/discovery/products":{"items":[{"storeSlug":STORE["slug"],"storeName":STORE["name"],"product":{"id":"visual-product","name":"Visual QA Event Bag","images":["/fixtures/cover.png"],"variants":[{"priceMinor":4500,"currency":"GHS","active":True}]}},{"storeSlug":STORE["slug"],"storeName":"Visual QA Longer Independent Accessories Store","product":{"id":"visual-long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","images":[],"variants":[{"priceMinor":6900,"currency":"GHS","active":True}]}}]},
             "/api/v1/discovery/reels":{"clips":[]},
@@ -110,7 +117,7 @@ class Fixture(BaseHTTPRequestHandler):
             "/api/v1/events/visual-event/meeting":{"enabled":True,"canManage":False,"meeting":{"id":"visual-meeting","title":"Visual fixture meeting","status":"SCHEDULED","mediaEngine":"sfu","screenShareEnabled":False}},
             "/api/v1/marketplace/catalogue":marketplace_catalogue(parse_qs(parsed.query).get("q",[""])[0]),
             "/api/v1/marketplace/stores":{"stores":[STORE,STORE_TWO],"checkoutEnabled":False},
-            "/api/v1/marketplace/stores/visual-boutique":{"store":STORE,"products":PRODUCTS,"canManage":False,"checkoutEnabled":False},
+            "/api/v1/marketplace/stores/visual-boutique":{"store":store,"products":PRODUCTS,"canManage":seller,"checkoutEnabled":False},
             "/api/v1/health":{"status":"fixture-only"}
         }
         if route=="/fixtures/cover.png":

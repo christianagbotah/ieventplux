@@ -20,6 +20,7 @@ import {purchaseRequestBody,purchaseRequestFingerprint} from '../lib/marketplace
 import {theme} from '../theme'
 import {useSession} from '../store/session'
 import {MarketplaceRequests} from '../components/MarketplaceRequests'
+import {SellerToolsPanel} from '../components/SellerToolsPanel'
 import {LabelPill,PremiumBackdrop,PremiumButton,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import type {MarketplaceStoreScreenProps} from '../navigation'
 
@@ -178,7 +179,18 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
         <View style={styles.heroBottom}><Text style={styles.heroMeta}>{[store.city,store.country].filter(Boolean).join(', ')}  ·  {store.category}</Text>
           <Text style={styles.heroCount}>{detail.products.length} products</Text></View>
       </View>
-      {detail.canManage?<View style={styles.about}><SectionHeading title="Seller tools" subtitle="Manage your catalogue and stock here."/><LabelPill label={store.status} tone={store.status==='ACTIVE'?'mint':'light'}/>{store.status!=='SUSPENDED'?<><PremiumButton label="Change store logo" secondary disabled={manageBusy} onPress={()=>void updateBranding('logo')}/><PremiumButton label="Change store banner" secondary disabled={manageBusy} onPress={()=>void updateBranding('cover')}/><PremiumButton label="Payments & settlement" secondary disabled={manageBusy} onPress={()=>navigation.navigate('SellerPaymentSettings',{slug})}/><PremiumButton label="+ Add product" disabled={manageBusy} onPress={()=>navigation.navigate('SellerProduct',{slug})}/>{store.status!=='ACTIVE'&&!user?.emailVerifiedAt?<PremiumButton label="Verify email to publish" secondary onPress={()=>navigation.navigate('VerifyEmail')}/>:<PremiumButton label={store.status==='ACTIVE'?'Unpublish store':'Publish store'} secondary disabled={manageBusy} onPress={()=>askManage(store.status==='ACTIVE'?'Unpublish store?':'Publish store?',store.status==='ACTIVE'?'The storefront will no longer appear in public discovery.':'Your storefront will become publicly discoverable. Payment checkout remains disabled.',()=>api.marketplace.updateStore(slug,{status:store.status==='ACTIVE'?'DRAFT':'ACTIVE'}),'Store status saved.')}/>}</>:<Text style={styles.aboutText}>Suspended stores require platform review.</Text>}<PremiumButton label="All my stores" secondary onPress={()=>navigation.navigate('SellerStudio')}/></View>:null}
+      {detail.canManage?<SellerToolsPanel key={slug} status={store.status} emailVerified={!!user?.emailVerifiedAt} busy={manageBusy}
+        onAddProduct={()=>navigation.navigate('SellerProduct',{slug})}
+        onChangeLogo={()=>void updateBranding('logo')}
+        onChangeBanner={()=>void updateBranding('cover')}
+        onPayments={()=>navigation.navigate('SellerPaymentSettings',{slug})}
+        onVerify={()=>navigation.navigate('VerifyEmail')}
+        onVisibilityChange={()=>askManage(
+          store.status==='ACTIVE'?'Unpublish store?':'Publish store?',
+          store.status==='ACTIVE'?'The storefront will no longer appear in public discovery.':'Your storefront will become publicly discoverable. Payment checkout remains disabled.',
+          ()=>api.marketplace.updateStore(slug,{status:store.status==='ACTIVE'?'DRAFT':'ACTIVE'}),'Store status saved.',
+        )}
+        onAllStores={()=>navigation.navigate('SellerStudio')}/>:null}
       {detail.canManage&&store.description?<View style={styles.about}><Text style={styles.aboutTitle}>About this store</Text><Text style={styles.aboutText}>{store.description}</Text></View>:null}
       <View style={styles.notice}><Text style={styles.noticeIcon}>ⓘ</Text><View style={styles.noticeBody}>
         <Text style={styles.noticeTitle}>Product discovery & purchase requests</Text><Text style={styles.noticeText}>Request products from the seller. Online checkout and delivery are not yet available.</Text>
