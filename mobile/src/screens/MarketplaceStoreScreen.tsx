@@ -69,7 +69,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   const estimate=selected.reduce((sum,line)=>sum+(detail?.products.flatMap(p=>p.variants).find(v=>v.id===line.variantId)?.priceMinor??0)*line.quantity,0)
   const selectionKey=JSON.stringify(selected)
   useEffect(()=>{quoteEpoch.current++;setQuote(null);setQuoteError('');setQuoteLoading(false)},[scope,slug,selectionKey])
-  const checkoutLocked=submitting||quoteLoading||loading||!cartReady
+  const checkoutLocked=submitting||quoteLoading||loading||!cartReady||detail?.store.slug!==slug
   const unavailableLines=selected.filter(line=>!detail?.products.some(p=>p.variants.some(v=>v.id===line.variantId&&v.available>=line.quantity)))
   const changeQuantity=(variantId:string,next:number,available:number)=>{
     if(!Number.isSafeInteger(next)||next<0||next>20||checkoutLocked||((basket[variantId]??0)<next&&next>available))return
