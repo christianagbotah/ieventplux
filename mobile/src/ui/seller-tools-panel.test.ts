@@ -6,14 +6,18 @@ const source=(name:string)=>readFileSync(new URL(name,import.meta.url),'utf8')
 
 test('draft seller keeps an obvious way to add products and the correct publication next step',()=>{
   const verified=sellerToolState('DRAFT',true)
-  expect(verified).toMatchObject({label:'Draft',canEdit:true,visibilityAction:'publish'})
+  expect([verified.label,verified.canEdit,verified.visibilityAction]).toEqual(['Draft',true,'publish'])
   expect(sellerToolState('DRAFT',false).visibilityAction).toBe('verify')
 })
 
 test('active sellers can unpublish; suspended and unknown states expose no edit actions',()=>{
-  expect(sellerToolState('ACTIVE',false)).toMatchObject({label:'Published',canEdit:true,visibilityAction:'unpublish'})
-  expect(sellerToolState('SUSPENDED',true)).toMatchObject({label:'Suspended',canEdit:false,visibilityAction:null})
-  expect(sellerToolState('UNKNOWN',true)).toMatchObject({canEdit:false,visibilityAction:null})
+  const view=(status:string,emailVerified:boolean)=>{
+    const {label,canEdit,visibilityAction}=sellerToolState(status,emailVerified)
+    return [label,canEdit,visibilityAction]
+  }
+  expect(view('ACTIVE',false)).toEqual(['Published',true,'unpublish'])
+  expect(view('SUSPENDED',true)).toEqual(['Suspended',false,null])
+  expect(view('UNKNOWN',true)).toEqual(['Unavailable',false,null])
 })
 
 test('seller tools stay owner-only and group actions without changing the storefront controls',()=>{
