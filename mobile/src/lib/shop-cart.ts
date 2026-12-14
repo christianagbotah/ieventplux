@@ -31,7 +31,7 @@ export function updateNativeBasket(scope:string,slug:string,next:Basket|((prev:B
  const value=replaceSellerBasket(current,slug,next);if(!value)return false
  carts.set(scope,value);notify();void persist(scope,value);return true
 }
-export function useNativeBasket(scope:string,slug:string){const {cart,ready}=useNativeCart(scope);return [Object.hasOwn(cart,slug)?cart[slug]:emptyBasket,(next:Basket|((prev:Basket)=>Basket))=>updateNativeBasket(scope,slug,next),ready] as const}
+export function useNativeBasket(scope:string,slug:string){const {cart,ready}=useNativeCart(scope);return [Object.hasOwn(cart,slug)?(cart[slug]??emptyBasket):emptyBasket,(next:Basket|((prev:Basket)=>Basket))=>updateNativeBasket(scope,slug,next),ready] as const}
 export const countNativeCart=countCart
 
 export function mergeGuestBasket(previous:Basket,guest:Basket):Basket{
