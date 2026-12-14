@@ -59,9 +59,10 @@ STORE={"id":"visual-store","slug":"visual-boutique","name":"Visual QA Boutique",
 
 PRODUCTS=[
     {"id":"visual-product","slug":"event-bag","name":"Visual QA Event Bag","shortDesc":"Conference bag","description":"Synthetic catalogue product","brand":None,"category":"Accessories","productKind":"GOODS","specifications":{},"images":["/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-variant","sku":"QA-BAG","title":"Standard","priceMinor":4500,"currency":"GHS","active":True,"available":8}]},
-    {"id":"visual-long-product","slug":"long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","shortDesc":"Professional bag","description":"Synthetic long-title product","brand":None,"category":"Technology","productKind":"GOODS","specifications":{},"images":["/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-long-variant","sku":"QA-LONG","title":"Standard","priceMinor":6900,"currency":"GHS","active":True,"available":5}]},
+    {"id":"visual-long-product","slug":"long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","shortDesc":"Professional bag","description":"Synthetic long-title product with a full technical description.","brand":"Visual QA Brand","category":"Technology","productKind":"GOODS","specifications":{"Material":"Recycled polyester","Dimensions":"32 × 22 cm"},"images":[PRODUCT_PHOTO_ROUTES["visual-long-product"],"/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-long-variant","sku":"QA-LONG","title":"Standard","priceMinor":6900,"currency":"GHS","active":True,"available":5}]},
 ]
-STORE_TWO={**STORE,"id":"visual-store-two","slug":"visual-crafts","name":"Visual QA Crafts","category":"Arts and crafts"}
+STORE_TWO={**STORE,"id":"visual-store-two","slug":"visual-crafts","name":"Visual QA Crafts","category":"Arts and crafts","productCount":1}
+OTHER_PRODUCT={**PRODUCTS[0],"id":"visual-other-product","slug":"craft-bag","name":"Visual QA Craft Bag","variants":[{**PRODUCTS[0]["variants"][0],"id":"visual-other-variant","sku":"QA-CRAFT"}]}
 
 def png():
     """Deterministic geometric sample poster, no external imagery."""
@@ -111,6 +112,7 @@ class Fixture(BaseHTTPRequestHandler):
             "/api/v1/marketplace/catalogue":marketplace_catalogue(parse_qs(parsed.query).get("q",[""])[0]),
             "/api/v1/marketplace/stores":{"stores":[STORE,STORE_TWO],"checkoutEnabled":False},
             "/api/v1/marketplace/stores/visual-boutique":{"store":STORE,"products":PRODUCTS,"canManage":False,"checkoutEnabled":False},
+            "/api/v1/marketplace/stores/visual-crafts":{"store":STORE_TWO,"products":[OTHER_PRODUCT],"canManage":False,"checkoutEnabled":False},
             "/api/v1/health":{"status":"fixture-only"}
         }
         if route=="/fixtures/cover.png":
