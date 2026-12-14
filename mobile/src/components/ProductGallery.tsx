@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {Image,Modal,PanResponder,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native'
 import {SafeAreaView} from 'react-native-safe-area-context'
 import {useFocusEffect} from '@react-navigation/native'
@@ -25,7 +25,7 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
   const bounded={x:Math.max(-maxX,Math.min(maxX,p.x)),y:Math.max(-maxY,Math.min(maxY,p.y))}
   live.current={zoom:next,offset:bounded};setZoom(next);setOffset(bounded)
  }
- const responder=PanResponder.create({
+ const responder=useMemo(()=>PanResponder.create({
   onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,
   onPanResponderGrant:()=>{gesture.current={distance:0,zoom:live.current.zoom,offset:live.current.offset,pinched:false}},
   onPanResponderMove:(event,g)=>{
@@ -38,7 +38,7 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
   },
   onPanResponderRelease:(_event,g)=>{if(!gesture.current.pinched&&live.current.zoom===1&&Math.abs(g.dx)>55&&Math.abs(g.dx)>Math.abs(g.dy))choose(nextProductPhoto(selected,g.dx<0?1:-1,photos.length))},
   onPanResponderTerminationRequest:()=>true,
- })
+ }),[selected,photos.length])
  const thumbRow=<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbs}>{photos.map((uri,i)=><Pressable key={uri} accessibilityRole="button" accessibilityLabel={'Show photo '+(i+1)+' of '+photos.length} accessibilityState={{selected:i===selected}} onPress={()=>choose(i)} style={[s.thumb,i===selected&&s.activeThumb]}><Image source={{uri:absoluteUrl(uri)??undefined}} style={s.thumbImage} resizeMode="contain"/></Pressable>)}</ScrollView>
  return <View style={s.gallery}>
   <Pressable accessibilityRole="button" accessibilityLabel={'Enlarge '+name+' photo'} disabled={!photos.length} onPress={()=>{reset();setOpen(true)}}>
