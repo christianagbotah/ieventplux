@@ -16,7 +16,8 @@ function read(scope:string):ShopCart{
 function subscribe(fn:()=>void){listeners.add(fn);const changed=(event:StorageEvent)=>{if(!event.key||event.key.startsWith('ievx:shop-cart:v1:'))fn()};window.addEventListener('storage',changed);return()=>{listeners.delete(fn);window.removeEventListener('storage',changed)}}
 export function updateShopBasket(scope:string,slug:string,next:Basket|((previous:Basket)=>Basket)){
  if(!scope||!/^[a-zA-Z0-9-]{1,128}$/.test(slug))return false
- const current=read(scope)
+ let current:ShopCart
+ try{current=decodeStoredCart(localStorage.getItem(key(scope)))}catch{return false}
  const value=replaceSellerBasket(current,slug,next);if(!value)return false
  const raw=JSON.stringify(value)
  try{localStorage.setItem(key(scope),raw)}catch{return false}
@@ -24,7 +25,7 @@ export function updateShopBasket(scope:string,slug:string,next:Basket|((previous
  listeners.forEach(fn=>fn());return true
 }
 export function useShopCart(scope:string){return useSyncExternalStore(subscribe,()=>read(scope),()=>emptyCart)}
-export function useShopBasket(scope:string,slug:string){const cart=useShopCart(scope);return [cart[slug]??empty,(next:Basket|((p:Basket)=>Basket))=>updateShopBasket(scope,slug,next)] as const}
+export function useShopBasket(scope:string,slug:string){const cart=useShopCart(scope);return [Object.hasOwn(cart,slug)?cart[slug]:empty,(next:Basket|((p:Basket)=>Basket))=>updateShopBasket(scope,slug,next)] as const}
 export function countCart(cart:ShopCart){return Object.values(cart).reduce((sum,basket)=>sum+basketSelection(basket).reduce((n,line)=>n+line.quantity,0),0)}
 
 export function mergeGuestBasket(previous:Basket,guest:Basket):Basket{
