@@ -21,6 +21,7 @@ import { usePortal } from '../store'
 import {useShopBasket,useShopCart,countCart} from '../lib/shop-cart'
 import {ProductGallery} from '../components/ProductGallery'
 import {EditProductDetails} from '../components/EditProductDetails'
+import {SellerLocalModelPreview} from '../components/SellerLocalModelPreview'
 import {productSpecifications} from '../../../mobile/src/lib/product-detail'
 import {purchaseRequestBody,purchaseRequestFingerprint,type PurchaseRequestResponse} from '../lib/marketplace-requests'
 import { MARKETPLACE_CATEGORIES } from '@/lib/marketplace-options'
@@ -378,6 +379,7 @@ export default function MarketplaceStorefront({slug,initialCartOpen=false,produc
                 {data.canManage&&product.productKind==='GOODS'&&<Button size="sm" variant="outline" className="mt-2 w-full" onClick={()=>{setFormError('');setStockVariant(v);setDelta('10');setReason('New stock received from supplier')}}>Adjust inventory</Button>}
               </div>)}
             </div>
+            {data.canManage&&user&&product.productKind==='GOODS'&&product.status!=='ARCHIVED'&&data.store.status!=='SUSPENDED'&&<SellerLocalModelPreview key={user.id+':'+product.id+':'+product.detailsRevision} name={product.name} owner={user.id}/>}
             {data.canManage&&user&&product.status!=='ARCHIVED'&&data.store.status!=='SUSPENDED'&&<EditProductDetails key={product.id+':'+product.detailsRevision} product={product} slug={slug} owner={user.id} onSaved={()=>void load()}/>}
             {data.canManage&&product.status==='DRAFT'&&<Button className="w-full" disabled={busy} onClick={()=>void publishProduct(product,'ACTIVE')}>Publish product</Button>}
             {data.canManage&&product.status==='ACTIVE'&&<Button className="w-full" size="sm" variant="outline" disabled={busy} onClick={()=>void publishProduct(product,'ARCHIVED')}>Archive product</Button>}
