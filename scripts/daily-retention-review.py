@@ -24,7 +24,7 @@ def active_items(manifest):
  if len({v['sha'] for v in active.values()})!=1:raise ValueError('Incoherent active revision')
  for unit,item in active.items():
   c=item['component'];sha=item['sha']
-  if c not in COMPONENTS or unit!='ieventplux-'+c+'.service' or not re.fullmatch('[0-9a-f]{40}',sha) or not re.fullmatch(re.escape(c)+'-'+sha[:7]+r'-[0-9]{8}',item['name']):raise ValueError('Unexpected release identity')
+  if c not in COMPONENTS or unit!='ieventplux-'+c+'.service' or not re.fullmatch('[0-9a-f]{40}',sha) or not any(re.fullmatch(re.escape(c)+'-'+sha[:n]+r'-[0-9]{8}',item['name']) for n in (7,12)):raise ValueError('Unexpected release identity')
   path=R/item['name']
   if path.resolve()!=path or command('systemctl','show',unit,'-p','WorkingDirectory','--value')!=str(path) or command('systemctl','is-active',unit)!='active' or (path/'.source_sha_verified').read_text().strip()!=sha:raise ValueError('Stale active manifest')
  return list(active.values())
