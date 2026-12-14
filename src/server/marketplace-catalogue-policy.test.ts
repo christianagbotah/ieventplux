@@ -18,7 +18,7 @@ test('cursor is validated and seeks by timestamp and ID without requiring the an
 
 import { GLB_MAX_BYTES,preflightStaticProductGlb } from './marketplace-glb-preflight'
 
-function glbFixture(mutate?: (model: Record<string, any>) => void): Uint8Array {
+function glbFixture(mutate?: (model: Record<string, any>) => void, binaryLength=36): Uint8Array {
  const model: Record<string, any> = {
   asset:{version:'2.0'},buffers:[{byteLength:36}],
   bufferViews:[{buffer:0,byteLength:36}],
@@ -29,13 +29,14 @@ function glbFixture(mutate?: (model: Record<string, any>) => void): Uint8Array {
  mutate?.(model)
  const raw=new TextEncoder().encode(JSON.stringify(model))
  const length=Math.ceil(raw.length/4)*4
- const out=new Uint8Array(20+length+8+36)
+ const out=new Uint8Array(20+length+8+binaryLength)
  const view=new DataView(out.buffer)
  view.setUint32(0,0x46546c67,true);view.setUint32(4,2,true)
  view.setUint32(8,out.length,true);view.setUint32(12,length,true)
  view.setUint32(16,0x4e4f534a,true)
  out.fill(32,20,20+length);out.set(raw,20)
- view.setUint32(20+length,36,true);view.setUint32(24+length,0x004e4942,true)
+ view.setUint32(20+length,binaryLength,true);view.setUint32(24+length,0x004e4942,true)
+ view.setFloat32(28+length+12,1,true);view.setFloat32(28+length+28,1,true)
  return out
 }
 test('GLB preflight accepts a bounded embedded static triangle without authorizing rendering',()=>{
@@ -80,16 +81,17 @@ test('GLB preflight bounds binary spans and geometry before decoding',()=>{
  }
 })
 
-import { validateStaticProductGeometry } from './marketplace-glb-static-geometry'
+import { validateStaticProductGeometry, prepareStaticProductMesh } from './marketplace-glb-static-geometry'
 
 function indexedGlb(indexValue: number) {
  const bytes=glbFixture(m=>{
-  m.bufferViews.push({buffer:0,byteLength:3})
+  m.buffers[0].byteLength=39
+  m.bufferViews.push({buffer:0,byteOffset:36,byteLength:3})
   m.accessors.push({bufferView:1,componentType:5121,count:3,type:'SCALAR'})
   m.meshes[0].primitives[0].indices=1
- })
- const start=28+new DataView(bytes.buffer).getUint32(12,true)
- bytes[start]=indexValue
+ },40)
+ const start=28+new DataView(bytes.buffer).getUint32(12,true)+36
+ bytes[start]=indexValue;bytes[start+1]=0;bytes[start+2]=1
  return bytes
 }
 test('strict GLB geometry profile admits bounded static meshes and index references',()=>{
@@ -126,4 +128,27 @@ test('strict GLB validation rejects ambiguous scenes, instancing and invalid ref
  ]){
   expect(()=>validateStaticProductGeometry(glbFixture(mutate))).toThrow('GLB semantic validation')
  }
+})
+
+test('preflight does not resolve accessor types through object prototype or coercion',()=>{
+ for(const bad of ['toString','valueOf',['VEC3'],null]){
+  const bytes=glbFixture(m=>{m.accessors.push({...m.accessors[0],type:bad})})
+  expect(()=>preflightStaticProductGlb(bytes)).toThrow('unsupported accessor format')
+ }
+})
+test('viewer packet contains only decoded numeric geometry and bounded scene transforms',()=>{
+ const packet=prepareStaticProductMesh(glbFixture(m=>{
+  m.asset.generator='Untrusted seller metadata'
+  m.nodes[0].name='Private product name'
+  m.nodes[0].translation=[1,2,3]
+  m.materials=[{pbrMetallicRoughness:{baseColorFactor:[0.2,0.4,0.6,1]},doubleSided:true}]
+  m.meshes[0].primitives[0].material=0
+ }))
+ expect(packet.meshes[0][0]).toEqual({positions:[0,0,0,1,0,0,0,1,0],indices:[0,1,2],baseColor:[0.2,0.4,0.6,1],doubleSided:true})
+ expect(packet.nodes).toEqual([{mesh:0,children:[],translation:[1,2,3],rotation:[0,0,0,1]}])
+ expect(packet.roots).toEqual([0])
+ expect(JSON.stringify(packet)).not.toContain('Untrusted seller metadata')
+ expect(JSON.stringify(packet)).not.toContain('Private product name')
+ expect(prepareStaticProductMesh(indexedGlb(2)).meshes[0][0].indices).toEqual([2,0,1])
+ expect(()=>prepareStaticProductMesh(indexedGlb(3))).toThrow('index outside vertex range')
 })
