@@ -24,7 +24,7 @@ export function decodeCart(raw:string|null):Cart{
  * truncating other baskets or claiming an unsuccessful add. */
 export function replaceSellerBasket(current:Cart,slug:string,next:Basket|((previous:Basket)=>Basket)):Cart|null{
  if(!validSlug(slug))return null
- const previous=Object.hasOwn(current,slug)?current[slug]:emptyBasket
+ const previous=Object.hasOwn(current,slug)?(current[slug]??emptyBasket):emptyBasket
  const proposed=typeof next==='function'?next(previous):next
  if(proposed===previous)return null
  const entries=Object.entries(proposed)
