@@ -78,7 +78,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
   }
   const addToCart=(variant:NativeMarketplaceProduct['variants'][number])=>{
     if(checkoutLocked||!variant.active||!canAddBasketUnit(basket,variant.id,variant.available))return
-    if(!setBasket(prev=>canAddBasketUnit(prev,variant.id,variant.available)?{...prev,[variant.id]:(prev[variant.id]??0)+1}:prev))return
+    if(!setBasket(prev=>canAddBasketUnit(prev,variant.id,variant.available)?{...prev,[variant.id]:(prev[variant.id]??0)+1}:prev)){setCartNotice('Cart not updated. Check available basket capacity and retry.');return}
     const item=detail?.products.find(p=>p.variants.some(v=>v.id===variant.id))
     setCartNotice('Added to cart: '+(item?.name??variant.title));setSubmitted('')
     quoteEpoch.current++;setQuote(null);setQuoteError('')
@@ -236,7 +236,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
         {user?<PremiumButton label={submitting?'Submitting…':'Submit purchase request'} disabled={checkoutLocked} onPress={()=>void submitCheckout()}/>:<PremiumButton label="Sign in to submit request" onPress={()=>{setCartOpen(false);navigation.navigate('Login',{returnTo:'Marketplace'})}}/>}
       </View>:null}
       {!quote?<Text style={styles.basketInfo}>Review current prices before requesting seller confirmation. No payment or delivery is arranged here.</Text>:null}
-      </>:!submitted?<View style={{gap:10}}><TileGlyph kind="store" size={48}/><Text style={styles.basketTitle}>Your cart is empty</Text><Text style={styles.basketInfo}>Add products to start a purchase request.</Text>{user&&<PremiumButton secondary label="My purchase requests" onPress={()=>{setCartOpen(false);navigation.navigate('PurchaseRequests')}}/>}</View>:null}
+      </>:!submitted?<View style={{gap:10}}><TileGlyph kind="store" size={48}/><Text style={styles.basketTitle}>{otherCarts.length?'This seller’s basket is empty':'Your cart is empty'}</Text><Text style={styles.basketInfo}>Add products to start a purchase request.</Text>{user&&<PremiumButton secondary label="My purchase requests" onPress={()=>{setCartOpen(false);navigation.navigate('PurchaseRequests')}}/>}</View>:null}
     </View></ScrollView><View style={styles.cartBar}><PremiumButton label="Continue shopping" secondary disabled={submitting} onPress={()=>setCartOpen(false)}/></View></SafeAreaView></Modal>:null}
     {detail&&user?<MarketplaceRequests userId={user.id} key={user.id+':'+slug+':'+detail.canManage} slug={slug} seller={detail.canManage} quote={null} onInventoryChanged={load} onSubmitted={()=>{}}/>:null}
     {detail&&!user?<Text style={styles.basketInfo}>Sign in to submit purchase requests.</Text>:null}
