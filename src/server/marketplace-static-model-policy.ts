@@ -1,4 +1,5 @@
-import {prepareStaticProductMesh} from './marketplace-glb-static-geometry'
+import {prepareEmbeddedProductMesh} from './marketplace-embedded-textures'
+import {decodeServerProductTexture} from './marketplace-texture-decoder'
 import {decodeStaticViewerMesh} from '../portal/lib/static-product-viewer'
 
 export const MAX_SAVED_MODEL_BYTES=2*1024*1024
@@ -21,17 +22,17 @@ export function parseModelPublication(raw:unknown){
  typeof x.expectedUserId!=='string'||!x.expectedUserId||typeof x.published!=='boolean')return invalid('Invalid model publication details.')
  return {expectedUserId:x.expectedUserId,expectedProductRevision:parseProductRevision(x.expectedProductRevision),expectedModelRevision:parseModelRevision(x.expectedModelRevision),published:x.published}
 }
-export function prepareSavedProductModel(bytes:Uint8Array):Uint8Array{
+export async function prepareSavedProductModel(bytes:Uint8Array):Promise<Uint8Array>{
  if(bytes.length<28||bytes.length>MAX_SAVED_MODEL_BYTES)return invalid('Choose a GLB model no larger than 2 MB.')
  try{
-  const packet=prepareStaticProductMesh(bytes)
+  const packet=await prepareEmbeddedProductMesh(bytes,decodeServerProductTexture)
   decodeStaticViewerMesh(packet)
   const encoded=new TextEncoder().encode(JSON.stringify(packet))
   if(encoded.length>MAX_SAVED_MODEL_BYTES)return invalid('Model is too detailed for the saved preview. Simplify it and try again.')
   return encoded
  }catch(e){
   if(e instanceof ModelPolicyError)throw e
-  return invalid('Use a self-contained, static, untextured GLB with no more than 50,000 triangles.')
+  return invalid('Use a self-contained static GLB with up to 50,000 triangles and supported embedded PNG textures.')
  }
 }
 /** Bound the actual stream, even with a missing or inaccurate Content-Length. */
