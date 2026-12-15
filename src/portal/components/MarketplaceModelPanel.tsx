@@ -62,7 +62,7 @@ function ModelContent({id,name,owner,productRevision,canPublish,removalOnly}:Pro
  // Buyer view never mounts a viewer or fetches geometry for a missing model.
  if(!owner&&!model)return null
  return <section className="space-y-3 rounded-xl border bg-card p-3" aria-label={owner?'Manage saved 3D model':'Product 3D model'}>
-  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{owner?'Saved 3D model':'Explore in 3D'}</h3>{owner&&loaded&&<span className="rounded-full bg-muted px-2 py-1 text-xs">{model?.status==='PUBLISHED'?'Published':model?'Private draft':'No saved model'}</span>}</div>
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{owner?'Saved 3D model':'Explore in 3D'}</h3>{owner&&loaded&&<span className="rounded-full bg-muted px-2 py-1 text-xs">{removalOnly&&model?'Inactive listing · Saved model':model?.status==='PUBLISHED'?'Published':model?'Private draft':'No saved model'}</span>}</div>
   {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p><Button type="button" variant="outline" disabled={busy} onClick={()=>void reload()}>Refresh model status</Button></div>}
   {busy&&<p role="status" className="text-sm text-muted-foreground">Processing model…</p>}
   {removalOnly&&<p className="text-sm text-muted-foreground">This listing is inactive. You can remove its saved model to free a model slot. Previewing, replacing and publishing are unavailable.</p>}
@@ -84,5 +84,5 @@ export function MarketplaceModelPanel(props:Props){
  const [expanded,setExpanded]=useState(false)
  const account=usePortal(state=>state.user?.id??null)
  if(!props.owner)return <ModelContent key={JSON.stringify([props.id,account,props.removalOnly??false])} {...props}/>
- return <div className="space-y-2"><Button type="button" variant="outline" className="w-full" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Close model tools':'Manage 3D model'}</Button>{expanded&&account===props.owner&&<ModelContent key={JSON.stringify([props.id,account])} {...props}/>}</div>
+ return <div className="space-y-2"><Button type="button" variant="outline" className="w-full" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Close model tools':'Manage 3D model'}</Button>{expanded&&account===props.owner&&<ModelContent key={JSON.stringify([props.id,account,props.removalOnly??false])} {...props}/>}</div>
 }
