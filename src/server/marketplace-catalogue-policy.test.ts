@@ -293,3 +293,32 @@ test('AI reconstruction rejects absent consent, remote URLs and invalid encoded 
   await expect(readReconstructionImages(new Response(JSON.stringify(v)).body,null)).rejects.toThrow()
  }
 })
+
+test('AI reconstruction actually decodes and resizes authorized photos and strips metadata',async()=>{
+ const png=await sharp({create:{width:1000,height:500,channels:3,background:'#ca7855'}}).png().withMetadata({orientation:1}).toBuffer()
+ const data='data:image/png;base64,'+png.toString('base64')
+ const result=await readReconstructionImages(new Response(JSON.stringify({consent:true,images:[data]})).body,null)
+ expect(result.photos.length).toBe(1)
+ expect(result.hashes[0]).toMatch(/^[a-f0-9]{64}$/)
+ expect(result.photos[0].startsWith('data:image/jpeg;base64,')).toBe(true)
+ const bytes=Buffer.from(result.photos[0].split(',')[1],'base64'),meta=await sharp(bytes).metadata()
+ expect(meta.width).toBe(768);expect(meta.height).toBe(384)
+ expect(meta.exif).toBeUndefined();expect(meta.format).toBe('jpeg')
+ const disguised='data:image/webp;base64,'+png.toString('base64')
+ await expect(readReconstructionImages(new Response(JSON.stringify({consent:true,images:[disguised]})).body,null)).rejects.toThrow()
+ const tiny=await sharp({create:{width:16,height:16,channels:3,background:'#fff'}}).jpeg().toBuffer()
+ await expect(readReconstructionImages(new Response(JSON.stringify({consent:true,images:['data:image/jpeg;base64,'+tiny.toString('base64')]})).body,null)).rejects.toThrow()
+ const narrow=await sharp({create:{width:2000,height:32,channels:3,background:'#fff'}}).jpeg().toBuffer()
+ await expect(readReconstructionImages(new Response(JSON.stringify({consent:true,images:['data:image/jpeg;base64,'+narrow.toString('base64')]})).body,null)).rejects.toThrow()
+})
+test('AI generation uses a single geometry-only request and holds uncertain responses',async()=>{
+ let calls=0
+ const mock=(async(input:RequestInfo|URL,init?:RequestInit)=>{
+  calls++;expect(String(input)).toBe('https://api.meshy.ai/openapi/v2/multi-image-to-3d')
+  const body=JSON.parse(String(init?.body))
+  expect(body).toEqual({image_urls:['synthetic'],ai_model:'meshy-7.5',should_texture:false,should_remesh:true,topology:'triangle',target_polycount:600,target_formats:['glb'],image_enhancement:false,auto_size:false,moderation:true})
+  throw Error('Synthetic lost provider response')
+ }) as unknown as typeof fetch
+ await expect(createReconstructionProvider('synthetic',mock).start(['synthetic'])).rejects.toThrow('Do not retry')
+ expect(calls).toBe(1)
+})
