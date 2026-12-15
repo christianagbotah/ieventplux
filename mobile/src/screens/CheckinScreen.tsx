@@ -22,7 +22,7 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
  *
  * Offline loop — COMPLETE since round 30 (was a labelled stub):
  *  1. ONLINE scans hit /checkin/scan directly. NETWORK failures append to the
- *     account-scoped capped AsyncStorage FIFO queue (500; new scans refused
+ *     account-scoped device-protected FIFO queue (500; new scans refused
  *     at the cap, existing scans preserved) with local dedup (same payload + event
  *     is not queued twice).
  *  2. Offline verification is ADVISORY: against the pre-downloaded roster
@@ -413,7 +413,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
 
         <View style={styles.rosterRow}><View style={styles.rosterInfo}>
           <Text style={styles.rosterTitle}>Offline capture on a trusted device</Text>
-          <Text style={styles.rosterNote}>Pending scans are not admissions. Ticket credentials stay on this device until server reconciliation. Enable only on a trusted staff device.</Text>
+          <Text style={styles.rosterNote}>Pending scans are not admissions. Ticket credentials use device-protected storage. Unreconciled scans remain assigned to your account across sign-out so you can recover them after signing in again. Sync before sharing or resetting this device. Enable only on a trusted staff device.</Text>
           {legacyPending&&<Text style={styles.rosterNote}>Older unassigned pending scans were preserved but cannot be safely replayed. Contact your event administrator for reconciliation.</Text>}
           </View><Pressable style={styles.syncButton} accessibilityRole="switch" accessibilityState={{checked:offlineConsent}} onPress={()=>setOfflineConsent(v=>!v)}><Text style={styles.syncButtonText}>{offlineConsent?'Enabled':'Enable'}</Text></Pressable>
         </View>
