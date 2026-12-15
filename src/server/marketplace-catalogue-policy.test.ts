@@ -318,7 +318,7 @@ test('AI generation uses a single geometry-only request and holds uncertain resp
   const body=JSON.parse(String(init?.body))
   expect(body).toEqual({image_urls:['synthetic'],ai_model:'meshy-7.5',should_texture:false,should_remesh:true,topology:'triangle',target_polycount:600,target_formats:['glb'],image_enhancement:false,auto_size:false,moderation:true})
   throw Error('Synthetic lost provider response')
- }) as typeof fetch
+ }) as unknown as typeof fetch
  await expect(createReconstructionProvider('synthetic',mock).start(['synthetic'])).rejects.toThrow('Do not retry')
  expect(calls).toBe(1)
 })
