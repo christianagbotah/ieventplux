@@ -25,6 +25,7 @@ export interface QueuedScan {
   payload: string
   clientScanId: string
   capturedOfflineAt: string
+  expired?:true
 }
 
 /** A fingerprint is not a ticket credential; no ticket identity or holder name is stored. */
@@ -84,6 +85,12 @@ export async function clearCheckinCache(owner:string){
 }
 const MAX_ROSTER_AGE=24*60*60*1000
 const MAX_QUEUE = 500
+export const MAX_PENDING_AGE_MS=72*60*60*1000
+const EXPIRED_PAYLOAD='[expired credential removed]'
+export function pendingScanFresh(scan:QueuedScan,now=Date.now()){
+ const captured=Date.parse(scan.capturedOfflineAt)
+ return !scan.expired&&Number.isFinite(captured)&&captured<=now+5*60*1000&&now-captured<=MAX_PENDING_AGE_MS
+}
 const MAX_REPORT = 500
 
 // ────────────────────────────── injectable store / transport (test seam) ───
@@ -141,19 +148,36 @@ function validScan(scan:QueuedScan):boolean{
  return Boolean(scan&&typeof scan.eventId==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(scan.eventId)&&
  typeof scan.payload==='string'&&scan.payload.trim()&&scan.payload.length<=2048&&
  typeof scan.clientScanId==='string'&&/^[a-zA-Z0-9_:\-{}]{1,128}$/.test(scan.clientScanId)&&
- typeof scan.capturedOfflineAt==='string'&&Number.isFinite(Date.parse(scan.capturedOfflineAt)))
+ typeof scan.capturedOfflineAt==='string'&&Number.isFinite(Date.parse(scan.capturedOfflineAt))&&
+ (scan.expired===undefined||(scan.expired===true&&scan.payload===EXPIRED_PAYLOAD)))
 }
-export async function readQueue(owner:string):Promise<QueuedScan[]>{
+async function recoverQueue(owner:string):Promise<QueuedScan[]>{
  assertOwner(owner)
  const store=await getStore(),raw=await store.getItem(queueKey(owner))
  assertOwner(owner)
  if(!raw)return []
  const parsed:unknown=JSON.parse(raw)
- if(!Array.isArray(parsed)||!parsed.every(validScan))throw new Error('Pending scan storage is unreadable. Existing data is preserved; contact support.')
- return parsed
+ if(!Array.isArray(parsed)||parsed.length>MAX_QUEUE||!parsed.every(validScan))throw new Error('Pending scan storage is unreadable. Existing data is preserved; contact support.')
+ const now=Date.now()
+ const recovered=parsed.map((scan:QueuedScan):QueuedScan=>pendingScanFresh(scan,now)||scan.expired?scan:{eventId:scan.eventId,clientScanId:scan.clientScanId,capturedOfflineAt:scan.capturedOfflineAt,payload:EXPIRED_PAYLOAD,expired:true})
+ if(recovered.some((row,i)=>row!==parsed[i])){assertOwner(owner);await writeQueue(owner,recovered)}
+ assertOwner(owner)
+ return recovered
+}
+export function readQueue(owner:string):Promise<QueuedScan[]>{return serializeQueue(()=>recoverQueue(owner))}
+/** Clear only the exact expired records explicitly reviewed by the operator. */
+export function clearExpiredNativeScans(owner:string,reviewedIds:string[]):Promise<number>{
+ return serializeQueue(async()=>{
+  const queue=await recoverQueue(owner),ids=new Set(reviewedIds)
+  const next=queue.filter(row=>!row.expired||!ids.has(row.clientScanId))
+  if(next.length!==queue.length)await writeQueue(owner,next)
+  assertOwner(owner)
+  return queue.length-next.length
+ })
 }
 async function writeQueue(owner:string,items:QueuedScan[]){
  const store=await getStore()
+ assertOwner(owner)
  await store.setItem(queueKey(owner),JSON.stringify(items))
 }
 export interface EnqueueOutcome {
@@ -164,15 +188,15 @@ export interface EnqueueOutcome {
 export async function enqueueOfflineScan(owner:string,item:QueuedScan):Promise<EnqueueOutcome>{
  return serializeQueue(async()=>{
   assertOwner(owner)
-  if(!validScan(item))throw new Error('Invalid pending ticket scan.')
-  const queue=await readQueue(owner)
-  const duplicate=queue.some(s=>s.eventId===item.eventId&&s.payload===item.payload)
-  if(duplicate)return {pending:queue.length,droppedAtCap:0,duplicate:true}
+  if(!validScan(item)||!pendingScanFresh(item))throw new Error('Invalid or expired pending ticket scan.')
+  const queue=await recoverQueue(owner)
+  const duplicate=queue.some(s=>!s.expired&&s.eventId===item.eventId&&( /^TKT-/i.test(s.payload)?s.payload.trim().toUpperCase()===item.payload.trim().toUpperCase():s.payload.trim()===item.payload.trim()))
+  if(duplicate)return {pending:queue.filter(s=>!s.expired).length,droppedAtCap:0,duplicate:true}
   if(queue.some(s=>s.clientScanId===item.clientScanId))throw new Error('Scan identifier already queued.')
-  if(queue.length>=MAX_QUEUE)throw new Error('Queue full. This scan was NOT saved. Sync existing scans first.')
+  if(queue.length>=MAX_QUEUE)throw new Error('Queue full. This scan was NOT saved. Sync pending scans or review expired records first.')
   assertOwner(owner)
   await writeQueue(owner,[...queue,item])
-  return {pending:queue.length+1,droppedAtCap:0,duplicate:false}
+  return {pending:queue.filter(s=>!s.expired).length+1,droppedAtCap:0,duplicate:false}
  })
 }
 
@@ -296,7 +320,7 @@ export interface PendingVerdictRow {
 /** Advisory verdicts for everything currently queued (for the review panel). */
 export async function pendingVerdicts(owner:string,roster: RosterCache | null, eventId: string): Promise<PendingVerdictRow[]> {
   const queue = await readQueue(owner)
-  const rows=await Promise.all(queue.filter(s=>s.eventId===eventId).map(async s=>{
+  const rows=await Promise.all(queue.filter(s=>s.eventId===eventId&&!s.expired).map(async s=>{
     const v=await verifyOffline(roster?.eventId===eventId?roster:null,s.payload)
     return {payload:s.payload,verdict:v.verdict,note:v.note,capturedOfflineAt:s.capturedOfflineAt}
   }))
@@ -314,18 +338,19 @@ export async function syncOfflineQueue(owner:string):Promise<SyncReport>{
  return serializeQueue(async()=>{
   assertOwner(owner)
   const transport=await getTransport()
-  const queue=await readQueue(owner)
+  const queue=await recoverQueue(owner)
   let remaining=[...queue],synced=0
   // Preserve prior unreviewed exceptions; never overwrite a corrupt report.
   const previous=await readReportStrict(owner)
   let review:SyncReportEntry[]=[...(previous?.review??[])]
   const byEvent=new Map<string,QueuedScan[]>()
-  for(const item of queue){const list=byEvent.get(item.eventId)??[];list.push(item);byEvent.set(item.eventId,list)}
+  for(const item of queue){if(item.expired)continue;const list=byEvent.get(item.eventId)??[];list.push(item);byEvent.set(item.eventId,list)}
   for(const [eventId,scans] of byEvent){
    for(let start=0;start<scans.length;){
     if(owner!==currentOwner||review.length>=MAX_REPORT)break
     // Reserve enough local review space even if every result is an exception.
     const batch=scans.slice(start,start+Math.min(200,MAX_REPORT-review.length))
+    if(batch.some(scan=>!pendingScanFresh(scan)))break
     try{
      const res=await transport.sync({eventId,expectedUserId:owner,scans:batch.map(s=>({payload:s.payload,clientScanId:s.clientScanId,capturedOfflineAt:s.capturedOfflineAt}))})
      // Acknowledgements must identify the exact ordered prefix. An older
@@ -341,7 +366,7 @@ export async function syncOfflineQueue(owner:string):Promise<SyncReport>{
      })
      // Persist exception evidence first. A crash/failure before queue removal
      // retains the original scan ID; the server replay can be safely deduped.
-     await writeReport(owner,{syncedAt:new Date().toISOString(),synced,retained:remaining.length,droppedAtCap:0,review:updated})
+     await writeReport(owner,{syncedAt:new Date().toISOString(),synced,retained:remaining.filter(s=>!s.expired).length,droppedAtCap:0,review:updated})
      review=updated
      assertOwner(owner)
      await writeQueue(owner,next)
@@ -350,7 +375,7 @@ export async function syncOfflineQueue(owner:string):Promise<SyncReport>{
     }catch{break}
    }
   }
-  const report={syncedAt:new Date().toISOString(),synced,retained:remaining.length,droppedAtCap:0,review}
+  const report={syncedAt:new Date().toISOString(),synced,retained:remaining.filter(s=>!s.expired).length,droppedAtCap:0,review}
   if(owner===currentOwner)await writeReport(owner,report)
   return report
  })
