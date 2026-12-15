@@ -16,6 +16,7 @@ import { MARKETPLACE_CATEGORIES, GHANA_REGIONS } from '@/lib/marketplace-options
 import { StoreLocationFields,emptyStoreLocation,locationPayload } from '../components/StoreLocationFields'
 import { SubmissionFeedback } from '@/components/ui/submission-feedback'
 import { MarketplaceSelect } from '../components/MarketplaceSelect'
+import {SellerModelInventory} from '../components/SellerModelInventory'
 
 type StoreRow={id:string;slug:string;name:string;tagline:string|null;category:string;status:string;verificationState:string;productCount:number}
 export default function MarketplaceSellerStudio(){
@@ -107,6 +108,7 @@ export default function MarketplaceSellerStudio(){
       <p className="mt-2 text-sm text-muted-foreground">Showcase physical goods, craftsmanship and services with a memorable store address.</p>
       <Button className="mt-5" onClick={()=>setOpen(true)}><Plus className="mr-2 size-4"/>Create a store</Button>
     </div>}
+    <SellerModelInventory key={user.id} owner={user.id}/>
     <div className="rounded-xl border bg-muted/40 p-4 text-xs leading-6 text-muted-foreground">
       <strong>Safety and payments:</strong> A published product does not imply seller identity verification or an active payment option. We will enable checkout only after verified payment callbacks, stock reservations, order management, delivery and refund workflows pass acceptance tests.
     </div>
