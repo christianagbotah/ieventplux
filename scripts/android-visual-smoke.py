@@ -231,7 +231,16 @@ def scenario(tag,width,height,font_scale):
         tap(wait("Close product gallery"))
         tap(scroll_until("View 3D model",width,height))
         within(wait("Rotate right"),width,height)
+        wait("Approximate low-poly surface texture preview",contains=True)
         capture(tag+"-product-3d-initial",width,height)
+        from PIL import Image
+        pixels=Image.open(OUT/(tag+"-product-3d-initial.png")).convert("RGB")
+        red=blue=0
+        for r,g,b in pixels.getdata():
+            if r>60 and r>g+40 and r>b+40:red+=1
+            if b>60 and b>g+40 and b>r+40:blue+=1
+        assert red>100 and blue>100, "Native model must show both genuine sampled texture colours"
+        print("ANDROID_NATIVE_TEXTURE_PIXELS_PASS",flush=True)
         tap(wait("Rotate right"))
         tap(wait("Zoom in"))
         capture(tag+"-product-3d-orbit",width,height)
