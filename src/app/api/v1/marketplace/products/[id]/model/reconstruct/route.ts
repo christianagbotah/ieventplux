@@ -14,6 +14,11 @@ const audit=(a:ReconstructionApproval,kind:'reservation'|'receipt'|'imported',af
 async function record(a:ReconstructionApproval,kind:'reservation'|'receipt'|'imported'){
  const row=await db.auditLog.findUnique({where:{id:reconstructionAuditId(a.id,kind)},select:{actorUserId:true,entityId:true,action:true,after:true}})
  if(row&&(row.actorUserId!==a.ownerId||row.entityId!==a.productId||row.action!=='marketplace.product.model.ai.'+kind))throw errors.conflict('Reconstruction approval was already used.')
+ if(row&&kind==='reservation'){
+  let data:{productRevision?:string;modelRevision?:string;profile?:string}|null=null
+  try{data=JSON.parse(row.after??'null')}catch{}
+  if(data?.productRevision!==a.productRevision||data?.modelRevision!==a.modelRevision||data?.profile!=='meshy-v2-geometry-pilot')throw errors.conflict('This approval is bound to an earlier product or model revision.')
+ }
  return row
 }
 async function verify(a:ReconstructionApproval){
@@ -22,6 +27,7 @@ async function verify(a:ReconstructionApproval){
  if((model?.revision??'none')!==a.modelRevision)throw errors.conflict('Model changed. A new approval is required.')
 }
 async function task(a:ReconstructionApproval){
+ if(!await record(a,'reservation'))return null
  const receipt=await record(a,'receipt')
  if(!receipt)return null
  let v:unknown
@@ -61,6 +67,8 @@ export async function POST(req:NextRequest,ctx:Context){return handle(async()=>{
    const result=await provider().status(taskId)
    if(result.status!=='SUCCEEDED'||!result.modelUrl)throw errors.conflict('Provider model is not ready.')
    const bytes=await provider().model(result.modelUrl)
+   const current=reconstructionApproval(user.id,id)
+   if(!current||JSON.stringify(current)!==JSON.stringify(a))throw errors.conflict('Approval expired or changed. Draft was not imported.')
    // The same strict renderer-compatible GLB validator and revision fence
    // applies as for manual upload; never auto-publish provider output.
    const model=await saveProductModel(id,user.id,fence(a),bytes,'AI_ASSISTED')
