@@ -925,6 +925,7 @@ export const api = {
     withdraw: (id:string,owner?:string)=>request<{item:OwnedJob}>('PATCH','/job-listings/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action:'WITHDRAW'}),
   },
   organizer: {
+    creatorOverview:(orgId:string,viewer:string,signal?:AbortSignal)=>request<unknown>('GET','/orgs/'+encodeURIComponent(orgId)+'/overview?expectedUserId='+encodeURIComponent(viewer),undefined,signal),
     broadcasts:(orgId:string,owner:string,signal?:AbortSignal,page=1)=>request<import('../lib/native-stream-studio').NativeStudioPage>('GET','/broadcasts?'+new URLSearchParams({mine:'1',orgId,expectedUserId:owner,page:String(page),pageSize:'20'}).toString(),undefined,signal),
     scheduleBroadcast:(payload:ReturnType<typeof import('../lib/native-stream-studio').nativeSchedulePayload>)=>request<unknown>('POST','/broadcasts',payload),
     broadcastInvitationRoster:(id:string,owner:string,page:number,signal?:AbortSignal)=>request<unknown>('GET','/broadcasts/'+encodeURIComponent(id)+'/invitation?'+new URLSearchParams({expectedUserId:owner,page:String(page)}).toString(),undefined,signal),
