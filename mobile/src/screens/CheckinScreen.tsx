@@ -58,6 +58,7 @@ import { ApiClientError, api, formatDateTime, type ScanResult } from '../api/cli
 import {
   downloadRoster,
   acknowledgeSyncReview,
+  clearExpiredNativeScans,
   legacyCheckinPendingExists,
   enqueueOfflineScan,
   pendingVerdicts,
@@ -128,6 +129,8 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   const [manualCode, setManualCode] = useState('')
   const [banner, setBanner] = useState<Banner | null>(null)
   const [pendingCount, setPendingCount] = useState(0)
+  const [expiredIds,setExpiredIds]=useState<string[]>([])
+  const [reviewedExpiredIds,setReviewedExpiredIds]=useState<string[]|null>(null)
   const [deviceScanId, setDeviceScanId] = useState<string | null>(null)
   const [permission, requestPermission] = useCameraPermissions()
   const [roster, setRoster] = useState<RosterCache | null>(null)
@@ -166,7 +169,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   useEffect(() => {
     void readSyncReport(owner).then(setReport)
     void legacyCheckinPendingExists().then(setLegacyPending)
-    void readQueue(owner).then(q=>setPendingCount(q.length)).catch(()=>setBanner({kind:"error",message:"Pending storage unavailable. Existing scans have not been removed."}))
+    void readQueue(owner).then(q=>{setPendingCount(q.filter(s=>!s.expired).length);setExpiredIds(q.filter(s=>s.expired).map(s=>s.clientScanId))}).catch(()=>setBanner({kind:"error",message:"Pending storage unavailable. Existing scans have not been removed."}))
   }, [owner])
 
   // Roster cache for the selected event (advisory offline verification).
@@ -186,7 +189,8 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
 
   const refreshPending = useCallback(async () => {
     const queue = await readQueue(owner)
-    setPendingCount(queue.length)
+    setPendingCount(queue.filter(s=>!s.expired).length)
+    setExpiredIds(queue.filter(s=>s.expired).map(s=>s.clientScanId))
     if (eventId) setVerdicts(await pendingVerdicts(owner,roster,eventId))
   }, [owner,eventId,roster])
 
@@ -212,6 +216,16 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
     }
   }, [owner,refreshPending])
 
+  async function clearReviewedExpired(){
+    if(!reviewedExpiredIds||syncLock.current||scanLockRef.current||reviewLock.current)return
+    reviewLock.current=true;setReviewBusy(true)
+    try{
+      await clearExpiredNativeScans(owner,reviewedExpiredIds)
+      setReviewedExpiredIds(null);await refreshPending()
+    }catch(e){setBanner({kind:'error',message:e instanceof Error?e.message:'Expired records could not be cleared.'})}
+    finally{reviewLock.current=false;setReviewBusy(false)}
+  }
+
   async function markReviewed(){
     if(!report||!report.review.length||syncLock.current||scanLockRef.current||reviewLock.current)return
     reviewLock.current=true;setReviewBusy(true)
@@ -227,7 +241,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
     const tryAutoSync = () => {
       if (disposed||autoSyncRef.current) return
       void readQueue(owner).then((q) => {
-        if (disposed||q.length === 0) return
+        if (disposed||!q.some(s=>!s.expired)) return
         autoSyncRef.current = true
         void handleSync().finally(() => {
           autoSyncRef.current = false
@@ -414,9 +428,15 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
         <View style={styles.rosterRow}><View style={styles.rosterInfo}>
           <Text style={styles.rosterTitle}>Offline capture on a trusted device</Text>
           <Text style={styles.rosterNote}>Pending scans are not admissions. Ticket credentials stay on this device until server reconciliation. Enable only on a trusted staff device.</Text>
+          <Text style={styles.rosterNote}>Unreconciled credentials expire after 72 hours. Expired records cannot be replayed; check the server ledger or re-scan when connected.</Text>
           {legacyPending&&<Text style={styles.rosterNote}>Older unassigned pending scans were preserved but cannot be safely replayed. Contact your event administrator for reconciliation.</Text>}
           </View><Pressable style={styles.syncButton} accessibilityRole="switch" accessibilityState={{checked:offlineConsent}} onPress={()=>setOfflineConsent(v=>!v)}><Text style={styles.syncButtonText}>{offlineConsent?'Enabled':'Enable'}</Text></Pressable>
         </View>
+        {expiredIds.length>0&&<View style={styles.reviewPanel} accessibilityLabel="Expired pending scans">
+          <Text style={styles.reviewHeading}>{expiredIds.length} expired scan records</Text>
+          <Text style={styles.reviewDetail}>Ticket credentials have been removed. These records are not confirmed admissions.</Text>
+          {reviewedExpiredIds?<><Text style={styles.reviewDetail}>Clear the {reviewedExpiredIds.length} reviewed expired records from this device? Server admission records are unchanged.</Text><Pressable style={styles.syncButton} accessibilityRole="button" disabled={reviewBusy||syncing||scanning} onPress={()=>void clearReviewedExpired()}><Text style={styles.syncButtonText}>Confirm clear expired records</Text></Pressable><Pressable style={styles.syncButton} accessibilityRole="button" disabled={reviewBusy} onPress={()=>setReviewedExpiredIds(null)}><Text style={styles.syncButtonText}>Cancel</Text></Pressable></>:<Pressable style={styles.syncButton} accessibilityRole="button" disabled={reviewBusy||syncing||scanning} onPress={()=>setReviewedExpiredIds([...expiredIds])}><Text style={styles.syncButtonText}>Review expired record cleanup</Text></Pressable>}
+        </View>}
         {/* Offline roster (advisory verification source). */}
         <View style={styles.rosterRow}>
           <View style={styles.rosterInfo}>
