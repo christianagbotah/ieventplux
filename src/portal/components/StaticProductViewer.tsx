@@ -95,9 +95,9 @@ function renderer(canvas:HTMLCanvasElement,packet:unknown){
   gl.cullFace(gl.BACK);gl.frontFace(gl.CCW)
   gl.clearColor(0,0,0,0)
   const draw=(camera:ViewerCamera)=>{
-   if(gl.isContextLost())return
+   if(gl.isContextLost())throw Error('Preview context lost')
    const w=canvas.clientWidth,h=canvas.clientHeight
-   if(!w||!h)return
+   if(!w||!h)return false
    const ratio=Math.min(window.devicePixelRatio||1,2,1200/Math.max(w,h))
    const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio))
    if(canvas.width!==width)canvas.width=width
@@ -111,12 +111,14 @@ function renderer(canvas:HTMLCanvasElement,packet:unknown){
     if(group.doubleSided)gl.disable(gl.CULL_FACE);else gl.enable(gl.CULL_FACE)
     gl.bindTexture(gl.TEXTURE_2D,textures[group.texture===undefined?0:group.texture+1]);gl.drawArrays(gl.TRIANGLES,group.first,group.count)
    }
+   if(gl.getError()!==gl.NO_ERROR)throw Error('Preview rendering failed')
+   return true
   }
   return {draw,dispose}
  }catch(e){dispose();throw e}
 }
 
-function ActivePreview({packet,name,onClose}:{packet:unknown;name:string;onClose:()=>void}){
+function ActivePreview({packet,name,onClose,onAvailabilityChange}:{packet:unknown;name:string;onClose:()=>void;onAvailabilityChange?:(ready:boolean)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null)
  const live=useRef(initialViewerCamera)
  const draw=useRef<((camera:ViewerCamera)=>void)|null>(null)
@@ -132,20 +134,26 @@ function ActivePreview({packet,name,onClose}:{packet:unknown;name:string;onClose
   const element=canvas.current
   if(!element)return
   let instance:ReturnType<typeof renderer>|undefined,observer:ResizeObserver|undefined
-  const lost=(event:Event)=>{event.preventDefault();draw.current=null;setFailed(true)}
+  let ready=false
+  const fail=()=>{draw.current=null;setFailed(true);if(ready){ready=false;onAvailabilityChange?.(false)}}
+  const lost=(event:Event)=>{event.preventDefault();fail()}
+  const renderFrame=(camera:ViewerCamera)=>{
+   try{if(instance?.draw(camera)&&!ready){ready=true;onAvailabilityChange?.(true)}}catch{fail()}
+  }
   const resized=()=>draw.current?.(live.current)
   try{
-   instance=renderer(element,packet);draw.current=instance.draw
+   instance=renderer(element,packet);draw.current=renderFrame
    element.addEventListener('webglcontextlost',lost)
    if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(resized);observer.observe(element)}
    window.addEventListener('resize',resized)
    resized()
-  }catch{setFailed(true)}
+  }catch{fail()}
   return ()=>{
+   if(ready)onAvailabilityChange?.(false)
    pointer.current=null;draw.current=null;observer?.disconnect()
    window.removeEventListener('resize',resized);element.removeEventListener('webglcontextlost',lost);instance?.dispose()
   }
- },[packet])
+ },[packet,onAvailabilityChange])
  const button='min-h-11 rounded-lg border bg-background px-3 py-2 text-sm font-medium text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
  return <section aria-label={name+' 3D preview'} className="space-y-3 rounded-xl border bg-card p-3">
   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Interactive 3D preview</h3><button type="button" className={button} onClick={onClose}>Back to photos</button></div>
@@ -170,8 +178,8 @@ function ActivePreview({packet,name,onClose}:{packet:unknown;name:string;onClose
 }
 /** Prototype accepts a validated numeric packet from its eventual authorized
  * product source. No URLs, network access, publication or raw GLB parsing. */
-export function StaticProductViewer({packet,name,initialOpen=false,onClose}:{packet:unknown;name:string;initialOpen?:boolean;onClose?:()=>void}){
+export function StaticProductViewer({packet,name,initialOpen=false,onClose,onAvailabilityChange}:{packet:unknown;name:string;initialOpen?:boolean;onClose?:()=>void;onAvailabilityChange?:(ready:boolean)=>void}){
  const [open,setOpen]=useState(initialOpen)
  if(packet===null||packet===undefined)return null
- return open?<ActivePreview packet={packet} name={name} onClose={()=>{setOpen(false);onClose?.()}}/>:<button type="button" onClick={()=>setOpen(true)} className="min-h-11 rounded-lg border bg-background px-4 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">View 3D model</button>
+ return open?<ActivePreview packet={packet} name={name} onAvailabilityChange={onAvailabilityChange} onClose={()=>{setOpen(false);onClose?.()}}/>:<button type="button" onClick={()=>setOpen(true)} className="min-h-11 rounded-lg border bg-background px-4 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">View 3D model</button>
 }
