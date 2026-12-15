@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'bun:test'
 import { latestAndroidQaRelease, readAndroidQaReleasePages } from './android-qa-release-policy'
 
@@ -50,4 +51,22 @@ test('incomplete pagination fails closed instead of advertising an older build',
  try{await readAndroidQaReleasePages(async()=>{calls++;return {items:[item('android-qa-2566fa1')],hasNext:true}});throw new Error('unexpected success')}
  catch(e){expect((e as Error).message).toBe('Release index exceeds supported scan limit')}
  expect(calls).toBe(5)
+})
+
+
+test('only an explicit revision-pinned manual request can publish a public Android APK', () => {
+  const apk = readFileSync(new URL('../../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8')
+  const auto = readFileSync(new URL('../../.github/workflows/android-qa-auto-after-ci.yml', import.meta.url), 'utf8')
+  expect(apk).toMatch(/publish_public_qa:\r?\n[\s\S]*?type: boolean\r?\n[ \t]+default: false/)
+  const publish = apk.split('  publish-qa-release:')[1]
+  const condition = publish.split('\n').find(line => line.trimStart().startsWith('if:')) ?? ''
+  expect(condition).toContain("github.event_name == 'workflow_dispatch'")
+  expect(condition).toContain("github.ref == 'refs/heads/main'")
+  expect(condition).toContain('inputs.publish_public_qa == true')
+  expect(condition).toContain("inputs.tested_sha != ''")
+  expect(condition).toContain('!inputs.diagnostics_only')
+  expect(condition).toContain('inputs.standalone_qa')
+  expect(condition).toContain("needs.android-install-test.result == 'success'")
+  expect(auto).toContain('-f publish_public_qa=false')
+  expect(auto).not.toContain('-f publish_public_qa=true')
 })

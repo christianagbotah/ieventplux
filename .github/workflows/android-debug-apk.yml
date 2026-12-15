@@ -28,6 +28,11 @@ on:
         required: false
         type: boolean
         default: true
+      publish_public_qa:
+        description: "Publish a public GitHub Android QA prerelease (requires tested_sha)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -461,9 +466,8 @@ jobs:
   publish-qa-release:
     name: Publish verified Android QA APK prerelease
     needs: [debug-apk, android-install-test]
-    # Only approved main builds receive write permission. Feature branch
-    # workflow_dispatch builds can never publish a release.
-    if: ${{ github.ref == 'refs/heads/main' && !inputs.diagnostics_only && inputs.standalone_qa && needs.debug-apk.result == 'success' && needs.android-install-test.result == 'success' }}
+    # Private QA artifacts are automatic. Public publication is a separate opt-in.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_public_qa == true && inputs.tested_sha != '' && !inputs.diagnostics_only && inputs.standalone_qa && needs.debug-apk.result == 'success' && needs.android-install-test.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
