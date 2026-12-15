@@ -22,6 +22,7 @@ Additional implementation: native Following, Notifications and Service enquiries
 - [ ] `mobile/src/screens/AwardsStudioScreen.tsx`
 - [ ] `mobile/src/screens/BroadcastScreen.tsx`
 - [ ] `mobile/src/screens/CheckinScreen.tsx`
+- [ ] `mobile/src/screens/ColdCaptureScreen.tsx`
 - [ ] `mobile/src/screens/ConciergeScreen.tsx`
 - [ ] `mobile/src/screens/CreateHubScreen.tsx`
 - [ ] `mobile/src/screens/CreateOrganizerScreen.tsx`
@@ -129,6 +130,7 @@ Every route has its own source-change history. The checkboxes above remain visua
 | `mobile/src/screens/AwardsStudioScreen.tsx` | 326 | Pending complete route evidence |
 | `mobile/src/screens/BroadcastScreen.tsx` | 324 | Pending complete route evidence |
 | `mobile/src/screens/CheckinScreen.tsx` | 326 | Pending complete route evidence |
+| `mobile/src/screens/ColdCaptureScreen.tsx` | 476 | Pending physical biometric, offline interaction, visual and accessibility evidence |
 | `mobile/src/screens/ConciergeScreen.tsx` | 325 | Pending complete route evidence |
 | `mobile/src/screens/CreateHubScreen.tsx` | 326 | Pending complete route evidence |
 | `mobile/src/screens/CreateOrganizerScreen.tsx` | 326 | Pending complete route evidence |
