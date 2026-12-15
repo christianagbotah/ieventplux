@@ -29,6 +29,7 @@ import {
   readQueue,
   readRoster,
   readSyncReport,
+  REVIEW_RETENTION_MS,
   setOfflineStore,
   setOfflineCheckinOwner,
   legacyCheckinPendingExists,
@@ -307,7 +308,7 @@ describe('checkin-offline flush + sync report', () => {
     expect(persisted).toEqual(report) // the report itself survives as JSON
   })
 
-  test('non-ADMITTED results (DUPLICATE/CONFLICT/INVALID) are retained for review with code, holder and detail', async () => {
+  test('non-ADMITTED results (DUPLICATE/CONFLICT/INVALID) are retained for review without code, holder or free text', async () => {
     for (const n of [1, 2, 3, 4]) await enqueueOfflineScan("staff-a",scan(n, 'event-1'))
     transport.syncResponses.set('event-1', {
       synced: 4,
@@ -325,17 +326,19 @@ describe('checkin-offline flush + sync report', () => {
     expect(report.review).toHaveLength(3)
     expect(report.review.map((r) => r.result)).toEqual(['DUPLICATE', 'CONFLICT', 'INVALID'])
     for (const entry of report.review) {
-      expect(entry.holder).toBe(`Holder ${entry.payload}`)
-      expect(entry.detail.length).toBeGreaterThan(0)
+      expect(entry).not.toHaveProperty('holder')
+      expect(entry).not.toHaveProperty('payload')
+      expect(entry).not.toHaveProperty('detail')
       expect(entry.syncedAt).toBeTruthy()
     }
     const duplicate = report.review[0]
-    expect(duplicate?.payload).toBe('DUP-1')
-    expect(duplicate?.detail).toBe('Ticket already admitted earlier')
+    expect(duplicate?.clientScanId).toBe('scan-event-1-2')
+    expect(JSON.stringify(report)).not.toContain('DUP-1')
+    expect(JSON.stringify(report)).not.toContain('Ticket already admitted earlier')
     expect(await readQueue("staff-a")).toEqual([])
   })
 
-  test('an INVALID result without a ticket is reviewable as "(no ticket)"', async () => {
+  test('an INVALID result without a ticket retains a scan reference', async () => {
     await enqueueOfflineScan("staff-a",scan(1, 'event-1'))
     transport.syncResponses.set('event-1', {
       synced: 1,
@@ -343,9 +346,9 @@ describe('checkin-offline flush + sync report', () => {
     })
 
     const report = await syncOfflineQueue("staff-a")
-    expect(report.review[0]?.payload).toBe('(no ticket)')
+    expect(report.review[0]?.clientScanId).toBe('scan-event-1-1')
     expect(report.review[0]?.result).toBe('INVALID')
-    expect(report.review[0]?.detail).toBe('QR payload unparseable')
+    expect(JSON.stringify(report)).not.toContain('QR payload unparseable')
   })
 
   test('a failing batch is retained verbatim in FIFO order for the next flush', async () => {
@@ -386,8 +389,8 @@ describe('checkin-offline flush + sync report', () => {
 
     const report = await syncOfflineQueue("staff-a")
     expect(report.review).toHaveLength(45)
-    expect(report.review[0]?.payload).toBe('INV-0')
-    expect(report.review[44]?.payload).toBe('INV-44')
+    expect(report.review[0]?.clientScanId).toBe('scan-event-1-0')
+    expect(report.review[44]?.clientScanId).toBe('scan-event-1-44')
     expect((await syncOfflineQueue('staff-a')).review).toEqual(report.review)
     const shown=(await readSyncReport('staff-a'))!
     await expect(acknowledgeSyncReview('staff-a',{...shown,syncedAt:'stale'})).rejects.toThrow()
@@ -559,4 +562,22 @@ test('reconciliation preserves each original scanner ID and never retries revoke
  expect((await syncOfflineQueue('staff-a')).synced).toBe(2)
  expect(requests.map(r=>r.deviceSessionId)).toEqual(['revoked-device','active-device',undefined])
  expect(await readQueue('staff-a')).toEqual([{...scan(1),deviceSessionId:'revoked-device'}])
+})
+
+test('native review recovery minimizes legacy rows and expires old outcomes without touching pending scans',async()=>{
+ const now=new Date().toISOString(),old=new Date(Date.now()-REVIEW_RETENTION_MS-1000).toISOString()
+ const key='ieventplux.checkin.v2.staff-a.report'
+ setOfflineCheckinOwner('staff-a')
+ try{
+  const pending=scan(99)
+  await enqueueOfflineScan('staff-a',pending)
+  await storage.setItem(key,JSON.stringify({syncedAt:now,synced:2,retained:1,droppedAtCap:0,review:[
+   {clientScanId:'recent',eventId:'event-1',result:'CONFLICT',syncedAt:now,payload:'PRIVATE-QR',holder:'PRIVATE-NAME',detail:'PRIVATE-TEXT'},
+   {clientScanId:'expired',eventId:'event-1',result:'INVALID',syncedAt:old,payload:'OLD-PRIVATE-QR',holder:'OLD-PRIVATE-NAME',detail:'OLD-PRIVATE-TEXT'}
+  ]}))
+  const report=await readSyncReport('staff-a')
+  expect(report?.review).toEqual([{clientScanId:'recent',eventId:'event-1',result:'CONFLICT',syncedAt:now}])
+  expect(await storage.getItem(key)).not.toContain('PRIVATE')
+  expect(await readQueue('staff-a')).toEqual([pending])
+ }finally{setOfflineCheckinOwner(null)}
 })
