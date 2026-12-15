@@ -62,3 +62,27 @@ export async function readBoundedModelBody(body:ReadableStream<Uint8Array>|null,
  if(total<28||(length!==null&&Number(length)!==total))return invalid('Incomplete GLB model.')
  return result.slice(0,total)
 }
+
+export const MAX_PUBLICATION_BYTES=4096
+/** Small JSON mutation requests must be bounded before parsing, including
+ * chunked requests. Preserve the separate GLB upload limit. */
+export async function readBoundedPublication(body:ReadableStream<Uint8Array>|null,length:string|null){
+ const max=MAX_PUBLICATION_BYTES
+ if(length!==null&&(!/^\d+$/.test(length)||Number(length)>max||Number(length)===0))return invalid('Invalid publication request size.')
+ if(!body)return invalid('Publication details required.')
+ const reader=body.getReader(),bytes=new Uint8Array(length===null?max:Number(length))
+ let used=0
+ try{
+  while(true){
+   const {done,value}=await reader.read()
+   if(done)break
+   if(!value?.length)continue
+   if(used+value.length>bytes.length){void reader.cancel().catch(()=>{});return invalid('Publication request exceeds the permitted size.')}
+   bytes.set(value,used);used+=value.length
+  }
+ }finally{reader.releaseLock()}
+ if(!used||(length!==null&&used!==Number(length)))return invalid('Incomplete publication request.')
+ let raw:unknown
+ try{raw=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,used)))}catch{return invalid('Invalid publication JSON.')}
+ return parseModelPublication(raw)
+}

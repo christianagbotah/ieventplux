@@ -243,3 +243,18 @@ test('model provenance is a declaration, not platform verification, and AI publi
  expect(parseModelPublication({...data,reviewedApproximation:true}).reviewedApproximation).toBe(true)
  expect(()=>parseModelPublication({...data,reviewedApproximation:'true'})).toThrow()
 })
+
+import {readBoundedPublication,MAX_PUBLICATION_BYTES} from './marketplace-static-model-policy'
+test('publication JSON is bounded before decoding, even without Content-Length',async()=>{
+ const data={expectedUserId:'owner',expectedProductRevision:'2026-12-14T00:00:00.000Z',expectedModelRevision:'12345678-1234-4234-8234-123456789abc',published:true,reviewedApproximation:true}
+ const bytes=new TextEncoder().encode(JSON.stringify(data))
+ const stream=(...chunks:Uint8Array[])=>new ReadableStream<Uint8Array>({start(c){chunks.forEach(chunk=>c.enqueue(chunk));c.close()}})
+ expect((await readBoundedPublication(stream(bytes),String(bytes.length))).published).toBe(true)
+ expect((await readBoundedPublication(stream(bytes.slice(0,5),bytes.slice(5)),null)).reviewedApproximation).toBe(true)
+ await expect(readBoundedPublication(stream(bytes),String(bytes.length+1))).rejects.toThrow()
+ await expect(readBoundedPublication(stream(bytes),'1')).rejects.toThrow()
+ await expect(readBoundedPublication(stream(new Uint8Array(MAX_PUBLICATION_BYTES+1)),null)).rejects.toThrow()
+ await expect(readBoundedPublication(stream(bytes),String(MAX_PUBLICATION_BYTES+1))).rejects.toThrow()
+ await expect(readBoundedPublication(stream(new Uint8Array([0xff])),null)).rejects.toThrow()
+ await expect(readBoundedPublication(stream(new TextEncoder().encode('{"published":')),null)).rejects.toThrow()
+})

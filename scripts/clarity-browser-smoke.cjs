@@ -247,6 +247,7 @@ async function main(){
   const modelPacket={meshes:[[{positions:[0,0,1,-1,-1,-1,1,-1,-1,0,1,-1],indices:[0,1,2,0,2,3,0,3,1,1,3,2],baseColor:[.04,.8,.25,1],doubleSided:true}]],nodes:[{mesh:0,children:[],translation:[0,0,0],rotation:[0,0,0,1]}],roots:[0]}
   await shopper.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
    const url=new URL(route.request().url()),preview=url.searchParams.get('preview')==='1'
+   assert.equal(url.searchParams.get('view'),'public','Buyer model requests must use published-only projection')
    if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
    if(preview)previewRequests++
    return route.fulfill({json:preview?{model:modelMeta,packet:modelPacket}:{model:modelMeta}})
@@ -286,7 +287,8 @@ async function main(){
    const texturePacket={...modelPacket,meshes:[[{...modelPacket.meshes[0][0],baseColor:[1,1,1,1],texture:0,uv:[0,0,1,0,1,1,0,1]}]],textures:[{width:2,height:2,rgb:[255,0,0,0,0,255,255,0,0,0,0,255]}]}
    await page.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
     const url=new URL(route.request().url()),preview=url.searchParams.get('preview')==='1'
-    if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
+    assert.equal(url.searchParams.get('view'),'public','Buyer model requests must use published-only projection')
+   if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
     if(preview)reads++
     const model=textureMode?{...modelMeta,revision:'qa-texture-v1'}:modelMeta
     return route.fulfill({json:preview?{model,packet:textureMode?texturePacket:modelPacket}:{model}})
