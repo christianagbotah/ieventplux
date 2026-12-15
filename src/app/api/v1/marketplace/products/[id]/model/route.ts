@@ -1,7 +1,7 @@
 import {NextRequest} from 'next/server'
 import {handle,jsonOk,requireUser,rateLimit,errors,readJson} from '@/server/api'
 import {getSession} from '@/server/auth'
-import {ModelPolicyError,parseModelRevision,parseProductRevision,parseModelPublication,readBoundedModelBody} from '@/server/marketplace-static-model-policy'
+import {ModelPolicyError,parseModelRevision,parseProductRevision,parseModelPublication,readBoundedModelBody,parseModelOrigin} from '@/server/marketplace-static-model-policy'
 import {checkModelWrite,getProductModel,saveProductModel,setProductModelPublication,removeProductModel} from '@/server/services/marketplace-static-models'
 type Context={params:Promise<{id:string}>}
 const noStore={headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}
@@ -27,7 +27,7 @@ export async function POST(req:NextRequest,ctx:Context){return handle(async()=>{
   await checkModelWrite(id,user.id,expected)
   if(req.headers.get('content-type')?.split(';')[0].trim()!=='model/gltf-binary')throw errors.badRequest('A binary GLB file is required.')
   const bytes=await readBoundedModelBody(req.body,req.headers.get('content-length'))
-  return jsonOk({model:await saveProductModel(id,user.id,expected,bytes)},noStore)
+  return jsonOk({model:await saveProductModel(id,user.id,expected,bytes,parseModelOrigin(req.headers.get('x-model-origin')))},noStore)
  }catch(e){return policyError(e)}
 })}
 export async function PATCH(req:NextRequest,ctx:Context){return handle(async()=>{
@@ -37,7 +37,7 @@ export async function PATCH(req:NextRequest,ctx:Context){return handle(async()=>
   // Custom identity header is required for authenticated browser mutations.
   if(req.headers.get('x-expected-user-id')!==user.id)throw errors.conflict('Account changed. Reload product.')
   const data=parseModelPublication(await readJson(req))
-  return jsonOk({model:await setProductModelPublication(id,user.id,data,data.published)},noStore)
+  return jsonOk({model:await setProductModelPublication(id,user.id,data,data.published,data.reviewedApproximation)},noStore)
  }catch(e){return policyError(e)}
 })}
 export async function DELETE(req:NextRequest,ctx:Context){return handle(async()=>{
