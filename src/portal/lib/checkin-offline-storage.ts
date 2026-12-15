@@ -441,3 +441,18 @@ export async function clearScanReviews(scope:string,eventId:string,ids:string[],
   done(undefined)
  })
 }
+
+/** Remove in-memory scanner data promptly in tabs that were invalidated.
+ * The synchronous generation check remains the authoritative storage fence
+ * even if a sleeping tab has not yet received its storage event. */
+export function subscribeOfflineScanInvalidation(scope:string,onInvalidated:()=>void){
+ const account=accountFor(scope)
+ const listener=(event:StorageEvent)=>{
+  if(event.key!==null&&event.key!==generationKey(account))return
+  const generation=activeGenerations.get(account)
+  if(generation&&currentGeneration(account)===generation&&!blockedAccounts.has(account))return
+  onInvalidated()
+ }
+ window.addEventListener('storage',listener)
+ return ()=>window.removeEventListener('storage',listener)
+}
