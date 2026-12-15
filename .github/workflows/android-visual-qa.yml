@@ -16,6 +16,8 @@ on:
       - 'mobile/src/components/SellerToolsPanel.tsx'
       - 'mobile/src/lib/seller-tool-state.ts'
       - 'mobile/src/components/ProductGallery.tsx'
+      - 'mobile/src/components/NativeProductModel.tsx'
+      - 'mobile/src/lib/native-product-model*'
       - 'mobile/src/lib/cart-state.ts'
       - 'mobile/src/screens/MeetingAccessScreen.tsx'
       - 'mobile/src/components/EventProgrammeSections.tsx'
@@ -166,7 +168,7 @@ jobs:
               test -s "android-visual-qa/$tag-$frame.xml"
             done
           done
-          for frame in 320dp-dark-seller-tools 320dp-dark-seller-appearance 390dp-normal-product-gallery-zoom 390dp-normal-product-specifications 390dp-normal-cross-seller-cart 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop 390dp-dark-shop-products 390dp-dark-event-polls 390dp-dark-event-speaker 390dp-dark-event-agenda 390dp-normal-reference-feed 390dp-normal-shop-products 390dp-normal-shop-search 390dp-normal-catalogue 390dp-normal-catalogue-filter; do test -s "android-visual-qa/$frame.png"; test -s "android-visual-qa/$frame.xml"; done
+          for frame in 320dp-dark-seller-tools 320dp-dark-seller-appearance 390dp-normal-product-gallery-zoom 390dp-normal-product-3d-initial 390dp-normal-product-3d-orbit 390dp-normal-product-specifications 390dp-normal-cross-seller-cart 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop 390dp-dark-shop-products 390dp-dark-event-polls 390dp-dark-event-speaker 390dp-dark-event-agenda 390dp-normal-reference-feed 390dp-normal-shop-products 390dp-normal-shop-search 390dp-normal-catalogue 390dp-normal-catalogue-filter; do test -s "android-visual-qa/$frame.png"; test -s "android-visual-qa/$frame.xml"; done
 
       - name: Upload synthetic native screenshots and accessibility trees
         if: always()
