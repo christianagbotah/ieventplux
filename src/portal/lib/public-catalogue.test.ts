@@ -51,3 +51,16 @@ test('preview applies bounded orbit camera controls and reset defaults',()=>{
  expect(changeViewerCamera(initialViewerCamera,{yaw:NaN,pitch:-1000,zoom:-1000})).toEqual({yaw:30,pitch:-85,zoom:.6})
  expect(initialViewerCamera).toEqual({yaw:30,pitch:20,zoom:1})
 })
+
+test('web viewer maps a bounded embedded RGB texture to indexed UVs',()=>{
+ const fixture=viewerFixture()
+ const packet={...fixture,meshes:[[{...fixture.meshes[0][0],uv:[0,0,1,0,0,1],texture:0}]],textures:[{width:2,height:1,rgb:[255,0,0,0,255,0]}]}
+ const decoded=decodeStaticViewerMesh(packet)
+ expect(Array.from(decoded.uv!)).toEqual([0,0,1,0,0,1])
+ expect(decoded.groups[0].texture).toBe(0)
+ expect(Array.from(decoded.textures![0].rgb)).toEqual([255,0,0,0,255,0])
+ expect(()=>decodeStaticViewerMesh({...packet,textures:[{width:2,height:1,rgb:[255]}]})).toThrow()
+ expect(()=>decodeStaticViewerMesh({...packet,textures:[{width:2,height:1,rgb:[256,0,0,0,255,0]}]})).toThrow()
+ expect(()=>decodeStaticViewerMesh({...packet,meshes:[[{...packet.meshes[0][0],texture:9}]]})).toThrow()
+ expect(()=>decodeStaticViewerMesh({...packet,meshes:[[{...packet.meshes[0][0],uv:[0,0,2,0,0,1]}]]})).toThrow()
+})
