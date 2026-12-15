@@ -31,3 +31,9 @@ test('native camera wraps rotation and clamps pitch and zoom',()=>{
  expect(adjustNativeCamera(defaultNativeCamera,{yaw:-60,pitch:1000,zoom:1000})).toEqual({yaw:330,pitch:85,zoom:2.5})
  expect(adjustNativeCamera(defaultNativeCamera,{yaw:NaN,pitch:-1000,zoom:-1000})).toEqual({yaw:30,pitch:-85,zoom:.6})
 })
+
+test('native preview falls back instead of displaying textured geometry with misleading colours',()=>{
+ const data=fixture()
+ expect(()=>decodeNativeModel({...data,textures:[{width:1,height:1,rgb:[255,0,0]}]})).toThrow('native preview capabilities')
+ expect(()=>decodeNativeModel({...data,meshes:[[{...data.meshes[0]![0]!,texture:0,uv:[0,0,1,0,0,1]}]]})).toThrow('native preview capabilities')
+})
