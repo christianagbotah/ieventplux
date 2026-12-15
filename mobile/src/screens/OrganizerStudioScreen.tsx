@@ -107,11 +107,13 @@ function Studio({navigation}:OrganizerStudioScreenProps){
     setRefreshing(false)
   }
   const header=<View style={styles.header}>
-    <View style={styles.hero}>
+      {selected&&user?<CreatorStudioSummary key={user.id+':'+selected.orgId+':'+selected.role}
+        orgId={selected.orgId} orgName={selected.orgName} role={selected.role} viewer={user.id}/>:null}
+    {!selected&&<View style={styles.hero}>
       <PremiumBackdrop mode="midnight"/>
       <Text style={styles.heroTitle}>Organizer Studio</Text>
       <Text style={styles.heroSub}>Manage events across your organizations.</Text>
-    </View>
+    </View>}
     {orgError?<Text style={styles.error} accessibilityRole="alert">{orgError}</Text>:null}
     {webError?<Text style={styles.error} accessibilityRole="alert">{webError}</Text>:null}
     {orgLoading?<ActivityIndicator style={styles.loader} color={theme.colors.primary}/>:null}
@@ -123,8 +125,6 @@ function Studio({navigation}:OrganizerStudioScreenProps){
         <Text style={[styles.orgName,org.orgId===orgId&&styles.orgNameActive]} numberOfLines={1}>{org.orgName}</Text>
         <Text style={[styles.orgRole,org.orgId===orgId&&styles.orgRoleActive]}>{org.role.replaceAll('_',' ')}</Text>
       </Pressable>)}</View>
-      {selected&&user?<CreatorStudioSummary key={user.id+':'+selected.orgId+':'+selected.role}
-        orgId={selected.orgId} orgName={selected.orgName} role={selected.role} viewer={user.id}/>:null}
       {canEdit?<Pressable style={styles.create} accessibilityRole="button" onPress={()=>navigation.navigate('EventEditor',{orgId:orgId!})}><Text style={styles.createText}>＋  Create an event draft</Text></Pressable>:<Text style={styles.permissionNote}>Your {selected?.role.replaceAll('_',' ').toLowerCase()} membership can view its events. Editing requires an organizer or event manager role.</Text>}
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{selected&&['OWNER','ADMIN'].includes(selected.role)?<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('OrganizerProfileEditor',{orgId:selected.orgId,slug:selected.orgSlug})}><Text style={styles.secondaryText}>Edit organization profile & branding</Text></Pressable>:null}
       {selected&&canEdit&&<Pressable style={styles.secondaryAction} accessibilityRole="button" onPress={()=>navigation.navigate('CreatorReview',{orgId:selected.orgId,orgName:selected.orgName})}><Text style={styles.secondaryText}>Creator media · review status ›</Text></Pressable>}

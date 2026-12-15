@@ -29,3 +29,16 @@ test('switching lenses updates the mounted native view instead of remounting it'
  expect(nativePreview).not.toMatch(/\bkey\s*=/)
  expect(nativePreview).toContain('onCameraReady={()=>setReady(true)}')
 })
+
+test('Studio leads with the creator dashboard and keeps camera overlays honest',()=>{
+ const code=readFileSync(studio,'utf8')
+ expect(code.indexOf('<CreatorStudioSummary')).toBeLessThan(code.indexOf('YOUR ORGANIZATIONS'))
+ const dashboard=readFileSync(new URL('../components/CreatorStudioSummary.tsx',import.meta.url),'utf8')
+ expect(dashboard).toContain('creatorSalesGradient')
+ expect(dashboard).toContain('RECORDED GROSS TICKET SALES')
+ expect(dashboard).toContain('Not earnings or an available balance.')
+ const camera=readFileSync(preview,'utf8')
+ expect(camera).toContain('PREVIEW ONLY')
+ expect(camera).toContain('accessibilityLabel="Close camera preview"')
+ expect(camera).not.toContain('>LIVE<')
+})

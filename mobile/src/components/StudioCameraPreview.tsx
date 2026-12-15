@@ -62,32 +62,55 @@ export function StudioCameraPreview({open,onClose}:{open:boolean;onClose:()=>voi
    {canPreview?<CameraView style={StyleSheet.absoluteFill} mode="picture" facing={facing}
     onCameraReady={()=>setReady(true)} onMountError={()=>{setEnabled(false);setReady(false);setError('The camera could not open. Close other camera apps and try again.')}}/>:null}
    <SafeAreaView pointerEvents="box-none" style={styles.safe}>
-    <View style={styles.bar}><Text style={styles.title} accessibilityRole="header">Camera preview</Text>
-     <Pressable style={styles.control} accessibilityRole="button" accessibilityLabel="Close camera preview" onPress={close}><Text style={styles.controlText}>Close</Text></Pressable>
+    <View style={styles.header}>
+     <View style={styles.cameraIdentity}>
+      <Text style={styles.title} accessibilityRole="header">Camera preview</Text>
+      <View style={styles.status}><Text style={styles.statusText}>PREVIEW ONLY</Text></View>
+     </View>
+     <Pressable style={styles.closeControl} accessibilityRole="button" accessibilityLabel="Close camera preview" onPress={close}>
+      <Text style={styles.closeGlyph} accessibilityElementsHidden importantForAccessibility="no">×</Text>
+     </Pressable>
     </View>
     {!canPreview?<ScrollView style={styles.center} contentContainerStyle={styles.centerContent}>
       <Text style={styles.intro}>Check your framing before a broadcast.</Text>
       {error?<Text accessibilityRole="alert" style={styles.permissionNote}>{error}</Text>:null}
-      <Pressable accessibilityRole="button" accessibilityState={{disabled:pending,busy:pending}} disabled={pending} style={styles.cta} onPress={()=>void start()}><Text style={styles.controlText}>{pending?'Checking camera…':'Preview camera'}</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Preview camera" accessibilityState={{disabled:pending,busy:pending}} disabled={pending} style={styles.startControl} onPress={()=>void start()}>
+       <View style={styles.shutterRing} accessible={false}><View style={styles.shutterCenter}/></View>
+       <Text style={styles.controlText}>{pending?'Checking camera…':'Preview camera'}</Text>
+      </Pressable>
       {permission?.canAskAgain===false&&!permission.granted?<Pressable accessibilityRole="button" style={styles.control} onPress={()=>void settings()}><Text style={styles.controlText}>Open device settings</Text></Pressable>:null}
     </ScrollView>:<View pointerEvents="none" style={styles.spacer}/>}
-    <View style={styles.bar}><Text style={styles.note} accessibilityLiveRegion="polite">{canPreview&&!ready?'Starting camera… ':''}Local only. No recording or broadcast.</Text>
-     {canPreview?<Pressable accessibilityRole="button" accessibilityLabel="Switch preview camera" accessibilityState={{disabled:!ready}} disabled={!ready} style={styles.control} onPress={()=>{setReady(false);setFacing(v=>v==='front'?'back':'front')}}><Text style={styles.controlText}>Flip</Text></Pressable>:null}
+    <View style={styles.footer}>
+     <Text style={styles.note} accessibilityLiveRegion="polite">{canPreview&&!ready?'Starting camera… ':''}Local only. No recording or broadcast.</Text>
+     {canPreview?<Pressable accessibilityRole="button" accessibilityLabel="Switch preview camera" accessibilityState={{disabled:!ready}} disabled={!ready} style={[styles.control,!ready&&styles.pendingControl]} onPress={()=>{setReady(false);setFacing(v=>v==='front'?'back':'front')}}>
+      <Text style={styles.flipGlyph} accessibilityElementsHidden importantForAccessibility="no">↻</Text>
+      <Text style={styles.controlText}>Flip</Text>
+     </Pressable>:null}
     </View>
    </SafeAreaView>
   </View>
  </Modal>
 }
 const styles=StyleSheet.create({
- screen:{flex:1,backgroundColor:'#0b151b'},
- safe:{flex:1,gap:12,padding:12},
- bar:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8,backgroundColor:'#10272d',padding:10,borderRadius:14},
- title:{flex:1,minWidth:125,color:'#fff',fontSize:19,fontWeight:'800'},
- intro:{color:'#fff',fontSize:19,fontWeight:'800',textAlign:'center'},
- permissionNote:{color:'#e2f5ef',fontSize:14,lineHeight:21,textAlign:'center'},
- note:{flex:1,minWidth:140,color:'#e2f5ef',fontSize:14,lineHeight:21},
- control:{minHeight:44,minWidth:55,borderRadius:12,paddingHorizontal:12,justifyContent:'center',alignItems:'center',backgroundColor:'#28444a'},
- cta:{minHeight:48,borderRadius:24,paddingHorizontal:18,justifyContent:'center',alignItems:'center',backgroundColor:'#07695c'},
+ screen:{flex:1,backgroundColor:'#100f15'},
+ safe:{flex:1,gap:14,paddingHorizontal:16,paddingVertical:12},
+ header:{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:12},
+ cameraIdentity:{flexShrink:1,alignItems:'flex-start',gap:5,borderRadius:14,backgroundColor:'rgba(17,13,22,0.84)',paddingHorizontal:11,paddingVertical:8},
+ title:{color:'#fff',fontSize:17,lineHeight:23,fontWeight:'900'},
+ status:{borderRadius:12,backgroundColor:'#94214b',paddingHorizontal:8,paddingVertical:3},
+ statusText:{color:'#fff',fontSize:10,lineHeight:14,fontWeight:'900',letterSpacing:1},
+ closeControl:{width:48,height:48,borderRadius:24,justifyContent:'center',alignItems:'center',backgroundColor:'#9b264c'},
+ closeGlyph:{color:'#fff',fontSize:29,lineHeight:34,fontWeight:'600'},
+ intro:{color:'#fff',fontSize:20,lineHeight:27,fontWeight:'800',textAlign:'center'},
+ permissionNote:{color:'#f5dfeb',fontSize:14,lineHeight:21,textAlign:'center'},
+ footer:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:10,borderRadius:21,padding:9,backgroundColor:'rgba(17,13,22,0.85)'},
+ note:{flex:1,minWidth:140,color:'#f5e9f0',fontSize:13,lineHeight:19,paddingLeft:7},
+ control:{minHeight:48,minWidth:68,borderRadius:24,gap:4,flexDirection:'row',paddingHorizontal:11,justifyContent:'center',alignItems:'center',backgroundColor:'#3e283a'},
+ pendingControl:{opacity:.65},
+ flipGlyph:{color:'#ffb5d2',fontSize:19,lineHeight:23,fontWeight:'800'},
+ startControl:{minHeight:82,alignItems:'center',justifyContent:'center',gap:7,paddingHorizontal:14},
+ shutterRing:{width:57,height:57,borderRadius:29,borderWidth:2,borderColor:'#ffe3ef',alignItems:'center',justifyContent:'center'},
+ shutterCenter:{width:42,height:42,borderRadius:21,backgroundColor:'#c93870'},
  controlText:{color:'#fff',fontSize:14,fontWeight:'800'},
  center:{flex:1},centerContent:{flexGrow:1,justifyContent:'center',alignItems:'center',padding:16,gap:14},spacer:{flex:1},
 })
