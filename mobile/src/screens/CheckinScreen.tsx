@@ -26,7 +26,7 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
  *     at the cap, existing scans preserved) with local dedup (same payload + event
  *     is not queued twice).
  *  2. Offline verification is ADVISORY: against the pre-downloaded roster
- *     (GET /checkin/roster — id/code/name/status only, staff-gated server-side)
+ *     (GET /checkin/roster-proof — salted credential fingerprints and eligibility only)
  *     each queued scan gets a local verdict (roster match / not valid /
  *     not on roster / no roster). The server still decides at sync time.
  *  3. Sync triggers: NetInfo connectivity regain, AppState active, and the
@@ -300,7 +300,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
               payload: trimmed,
               pending: outcome.pending,
               droppedAtCap: outcome.droppedAtCap,
-              verdict: verifyOffline(roster?.eventId===eventId?roster:null, trimmed),
+              verdict: await verifyOffline(roster?.eventId===eventId?roster:null, trimmed),
             })
           }
           setVerdicts(await pendingVerdicts(owner,roster,eventId))
@@ -427,7 +427,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
             </Text>
             <Text style={styles.rosterNote}>
               {roster
-                ? 'Offline scans are verified against this roster (advisory) and still queue for the server verdict.'
+                ? 'Exact credentials are matched against this private snapshot (advisory only). The server still decides admission.'
                 : 'Download before doors open to get local verdicts while offline.'}
             </Text>
           </View>
