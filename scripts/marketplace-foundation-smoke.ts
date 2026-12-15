@@ -223,6 +223,16 @@ try{
  // the sanitized numeric packet, never the original seller file.
  const modelPath='/marketplace/products/'+productId+'/model'
  const modelProductRevision=(await send('GET','/marketplace/stores/'+slug,owner)).data.products.find((p:Row)=>p.id===productId).detailsRevision as string
+ // Default-disabled reconstruction must not reserve or submit any work.
+ const reconstructionPath=modelPath+'/reconstruct'
+ const approvalsBefore=await db.auditLog.count({where:{entityId:productId,action:{startsWith:'marketplace.product.model.ai.'}}})
+ assert((await send('GET',reconstructionPath+'?expectedUserId='+encodeURIComponent(ownerId))).status===401,'anonymous AI reconstruction denied')
+ assert((await send('GET',reconstructionPath+'?expectedUserId='+encodeURIComponent(ownerId),stranger)).status===409,'AI reconstruction denies stale account')
+ const disabledStatus=await send('GET',reconstructionPath+'?expectedUserId='+encodeURIComponent(ownerId),owner)
+ assert(disabledStatus.status===200&&disabledStatus.data.state==='UNAVAILABLE','AI reconstruction defaults to unavailable without approved credentials')
+ const denied=await fetch(BASE+reconstructionPath+'?action=start',{method:'POST',headers:{Cookie:owner,'Content-Type':'application/json','x-expected-user-id':ownerId,'x-expected-product-revision':modelProductRevision,'x-expected-model-revision':'none'},body:JSON.stringify({consent:true,images:[]})})
+ assert(denied.status===403,'disabled AI reconstruction refuses even an owner request')
+ assert(await db.auditLog.count({where:{entityId:productId,action:{startsWith:'marketplace.product.model.ai.'}}})===approvalsBefore,'disabled AI requests create no reservations or receipts')
  const modelJson=new TextEncoder().encode(JSON.stringify({asset:{version:'2.0',generator:'private fixture metadata'},buffers:[{byteLength:36}],bufferViews:[{buffer:0,byteLength:36}],accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3'}],meshes:[{primitives:[{attributes:{POSITION:0}}]}],nodes:[{mesh:0}],scenes:[{nodes:[0]}],scene:0}))
  const jsonLength=Math.ceil(modelJson.length/4)*4
  const glb=new Uint8Array(28+jsonLength+36),glbView=new DataView(glb.buffer)
