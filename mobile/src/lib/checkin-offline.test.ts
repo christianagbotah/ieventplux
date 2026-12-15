@@ -33,6 +33,9 @@ import {
   setOfflineCheckinOwner,
   legacyCheckinPendingExists,
   clearCheckinCache,
+  clearExpiredNativeScans,
+  pendingScanFresh,
+  MAX_PENDING_AGE_MS,
   setOfflineTransport,
   syncOfflineQueue,
   verifyOffline,
@@ -110,7 +113,7 @@ beforeEach(() => {
 
 // ─────────────────────────────────────────────────────────── test data ────
 
-const T0 = Date.UTC(2026, 0, 1, 12, 0, 0)
+const T0 = Date.now()-60*60*1000
 
 function scan(n: number, eventId = 'event-1'): QueuedScan {
   return {
@@ -488,4 +491,30 @@ test('failed queue write after review persistence preserves evidence and exact r
  storage.setItem=write
  const second=await syncOfflineQueue('staff-a')
  expect(second.synced).toBe(1);expect(second.review).toHaveLength(1);expect(await readQueue('staff-a')).toEqual([])
+})
+
+test('native pending credentials expire into metadata-only records without being replayed',async()=>{
+ const old={...scan(1),capturedOfflineAt:new Date(Date.now()-MAX_PENDING_AGE_MS-60000).toISOString()}
+ const current=scan(2)
+ await storage.setItem('ieventplux.checkin.v2.staff-a.queue',JSON.stringify([old,current]))
+ const recovered=await readQueue('staff-a')
+ expect(recovered[0]?.expired).toBe(true)
+ expect(recovered[0]?.clientScanId).toBe(old.clientScanId)
+ expect(recovered[0]?.payload).not.toContain(old.payload)
+ expect(await storage.getItem('ieventplux.checkin.v2.staff-a.queue')).not.toContain(old.payload)
+ await expect(enqueueOfflineScan('staff-a',old)).rejects.toThrow('expired')
+ transport.syncResponses.set('event-1',{synced:1,results:[admitted('current scan')]})
+ const result=await syncOfflineQueue('staff-a')
+ expect(result.synced).toBe(1)
+ expect(transport.syncRequests.flatMap(req=>req.scans.map(s=>s.clientScanId))).toEqual([current.clientScanId])
+ expect((await readQueue('staff-a'))[0]?.expired).toBe(true)
+ expect(await clearExpiredNativeScans('staff-a',[current.clientScanId])).toBe(0)
+ expect(await clearExpiredNativeScans('staff-a',[old.clientScanId])).toBe(1)
+ expect(await readQueue('staff-a')).toEqual([])
+})
+test('expiry boundary and future timestamp guard',()=>{
+ const now=Date.now()
+ expect(pendingScanFresh({...scan(1),capturedOfflineAt:new Date(now-MAX_PENDING_AGE_MS).toISOString()},now)).toBe(true)
+ expect(pendingScanFresh({...scan(1),capturedOfflineAt:new Date(now-MAX_PENDING_AGE_MS-1).toISOString()},now)).toBe(false)
+ expect(pendingScanFresh({...scan(1),capturedOfflineAt:new Date(now+5*60*1000+1).toISOString()},now)).toBe(false)
 })
