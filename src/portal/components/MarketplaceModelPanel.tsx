@@ -10,11 +10,13 @@ type Response={model:Model|null;packet?:unknown}
 type Props={id:string;name:string;owner?:string;productRevision?:string;canPublish?:boolean}
 function ModelContent({id,name,owner,productRevision,canPublish}:Props){
  const path='/marketplace/products/'+encodeURIComponent(id)+'/model'
+ const viewPath=path+(owner?'':'?view=public')
+ const account=usePortal(state=>state.user?.id??null)
  const [model,setModel]=useState<Model|null>(null),[loaded,setLoaded]=useState(false)
  const [packet,setPacket]=useState<unknown>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[confirmRemove,setConfirmRemove]=useState(false)
  const [reviewedRevision,setReviewedRevision]=useState<string|null>(null)
  const lock=useRef(false),epoch=useRef(0),controller=useRef<AbortController|null>(null)
- const active=useCallback(()=>!owner||usePortal.getState().user?.id===owner,[owner])
+ const active=useCallback(()=> (usePortal.getState().user?.id??null)===account&&(!owner||account===owner),[account,owner])
  const run=useCallback(async(action:(signal:AbortSignal,valid:()=>boolean)=>Promise<void>)=>{
   if(lock.current||!active())return
   const request=++epoch.current,abort=new AbortController()
@@ -26,18 +28,19 @@ function ModelContent({id,name,owner,productRevision,canPublish}:Props){
  },[active])
  const reload=useCallback(()=>run(async(signal,valid)=>{
   setPacket(null);setReviewedRevision(null);setLoaded(false);setConfirmRemove(false)
-  const response=await api.get<Response>(path,{signal})
-  if(valid()){setModel(response.model);setLoaded(true)}
- }),[path,run])
+  const response=await api.get<Response>(viewPath,{signal})
+  if(valid()){setModel(owner||response.model?.status==='PUBLISHED'?response.model:null);setLoaded(true)}
+ }),[viewPath,run,owner])
  useEffect(()=>{
   void reload()
   return ()=>{epoch.current++;controller.current?.abort();controller.current=null;lock.current=false}
  },[reload])
  const preview=()=>run(async(signal,valid)=>{
-  const response=await api.get<Response>(path+'?preview=1',{signal})
+  const response=await api.get<Response>(viewPath+(owner?'?':'&')+'preview=1',{signal})
   if(!valid())return
-  setModel(response.model);setReviewedRevision(null)
-  if(!response.model||!response.packet){setPacket(null);setError('This model is no longer available. Use the product photos.');return}
+  const visible=owner||response.model?.status==='PUBLISHED'?response.model:null
+  setModel(visible);setReviewedRevision(null)
+  if(!visible||!response.packet){setPacket(null);setError('This model is no longer available. Use the product photos.');return}
   setPacket(response.packet)
  })
  const mutate=(method:'POST'|'PATCH'|'DELETE',file?:File,published?:boolean,origin?:'SELLER_SUPPLIED'|'AI_ASSISTED')=>run(async(signal,valid)=>{
@@ -77,6 +80,7 @@ function ModelContent({id,name,owner,productRevision,canPublish}:Props){
 }
 export function MarketplaceModelPanel(props:Props){
  const [expanded,setExpanded]=useState(false)
- if(!props.owner)return <ModelContent {...props}/>
- return <div className="space-y-2"><Button type="button" variant="outline" className="w-full" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Close model tools':'Manage 3D model'}</Button>{expanded&&<ModelContent {...props}/>}</div>
+ const account=usePortal(state=>state.user?.id??null)
+ if(!props.owner)return <ModelContent key={JSON.stringify([props.id,account])} {...props}/>
+ return <div className="space-y-2"><Button type="button" variant="outline" className="w-full" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Close model tools':'Manage 3D model'}</Button>{expanded&&account===props.owner&&<ModelContent key={JSON.stringify([props.id,account])} {...props}/>}</div>
 }
