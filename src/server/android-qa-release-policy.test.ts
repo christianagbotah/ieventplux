@@ -70,3 +70,17 @@ test('only an explicit revision-pinned manual request can publish a public Andro
   expect(auto).toContain('-f publish_public_qa=false')
   expect(auto).not.toContain('-f publish_public_qa=true')
 })
+
+test('main APK validation filters exact successful push CI locally after fetching by SHA', () => {
+  const apk = readFileSync(new URL('../../.github/workflows/android-debug-apk.yml', import.meta.url), 'utf8')
+  const validation = apk.split('      - name: Validate pinned source and successful main CI')[1].split('      - name:')[0]
+  expect(validation).toContain('runs?head_sha=$sha&per_page=100')
+  expect(validation).toContain('--paginate --slurp')
+  expect(validation).toContain('.head_sha == $sha')
+  expect(validation).toContain('.head_branch == "main"')
+  expect(validation).toContain('.event == "push"')
+  expect(validation).toContain('.status == "completed"')
+  expect(validation).toContain('.conclusion == "success"')
+  expect(validation).toContain('test "$count" -gt 0')
+  expect(validation).not.toContain('-f status=success')
+})

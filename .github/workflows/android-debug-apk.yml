@@ -75,7 +75,7 @@ jobs:
           fi
           if [ "$GITHUB_REF" = refs/heads/main ]; then
             git merge-base --is-ancestor "$sha" origin/main
-            count="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f head_sha="$sha" -f branch=main -f event=push -f status=success --jq '.total_count')"
+            count="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=100" --paginate --slurp | jq --arg sha "$sha" '[.[].workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success")] | length')"
             test "$count" -gt 0
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
