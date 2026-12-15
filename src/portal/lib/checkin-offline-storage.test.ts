@@ -83,3 +83,25 @@ test('browser advisory roster matches the exact credential, never just a ticket 
  expect(()=>validateProofRoster({...result,count:2},eventId)).toThrow()
  expect(()=>validateProofRoster({...result,expiresAt:new Date(now+25*3600000).toISOString()},eventId)).toThrow()
 })
+
+import {nextDeviceScanBatch} from './checkin-offline-storage'
+test('browser batches use the recorded scanner, never a replacement selected after capture',()=>{
+ const common={eventId:'event-a',payload:'TKT-SYNTHETIC',at:new Date().toISOString()}
+ const rows=[{...common,clientScanId:'a',deviceSessionId:'original'},{...common,clientScanId:'b',deviceSessionId:'other'},{...common,clientScanId:'c',deviceSessionId:null},{...common,clientScanId:'d'},{...common,eventId:'event-b',clientScanId:'e',deviceSessionId:'original'}]
+ expect(nextDeviceScanBatch(rows,'event-a','replacement')).toEqual({deviceSessionId:'original',batch:[rows[0]]})
+ expect(nextDeviceScanBatch(rows.slice(1),'event-a','replacement')).toEqual({deviceSessionId:'other',batch:[rows[1]]})
+ expect(nextDeviceScanBatch(rows.slice(2),'event-a','replacement')).toEqual({deviceSessionId:null,batch:[rows[2]]})
+ expect(nextDeviceScanBatch(rows.slice(3),'event-a','replacement')).toEqual({deviceSessionId:'replacement',batch:[rows[3]]})
+})
+test('new encrypted scan records bind explicit device or null; legacy ciphertext remains readable',async()=>{
+ const scan={eventId:'event-a',clientScanId:'scan-a',at:new Date().toISOString()}
+ const key=await createOfflineScanKey(),scope=offlineScanScope('staff','org')
+ for(const binding of [{...scan,deviceSessionId:'original'},{...scan,deviceSessionId:null}]){
+  const sealed=await sealScanCredential(key,scope,'key-1',binding,'TKT-SYNTHETIC')
+  expect(await openScanCredential(key,scope,'key-1',binding,sealed)).toBe('TKT-SYNTHETIC')
+  await expect(openScanCredential(key,scope,'key-1',{...scan,deviceSessionId:'replacement'},sealed)).rejects.toThrow()
+  await expect(openScanCredential(key,scope,'key-1',scan,sealed)).rejects.toThrow()
+ }
+ const legacy=await sealScanCredential(key,scope,'key-1',scan,'TKT-LEGACY')
+ expect(await openScanCredential(key,scope,'key-1',scan,legacy)).toBe('TKT-LEGACY')
+})
