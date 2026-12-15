@@ -15,12 +15,21 @@ export function parseProductRevision(value:unknown):Date{
  if(typeof value!=='string'||!Number.isFinite(Date.parse(value))||new Date(value).toISOString()!==value)return invalid('Refresh the product before changing its model.')
  return new Date(value)
 }
+export type ModelOrigin='SELLER_SUPPLIED'|'AI_ASSISTED'|'UNDECLARED'
+export function parseModelOrigin(value:unknown):ModelOrigin{
+ if(value===null||value===undefined)return 'UNDECLARED'
+ if(value==='SELLER_SUPPLIED'||value==='AI_ASSISTED')return value
+ return invalid('Choose the model origin.')
+}
+export function requireApproximationReview(origin:ModelOrigin|string,published:boolean,reviewed:boolean){
+ if(published&&origin==='AI_ASSISTED'&&!reviewed)return invalid('Review the AI approximation against actual product photographs before publishing.')
+}
 export function parseModelPublication(raw:unknown){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return invalid('Model publication details required.')
  const x=raw as Record<string,unknown>
- if(Object.keys(x).some(k=>!['expectedUserId','expectedProductRevision','expectedModelRevision','published'].includes(k))||
- typeof x.expectedUserId!=='string'||!x.expectedUserId||typeof x.published!=='boolean')return invalid('Invalid model publication details.')
- return {expectedUserId:x.expectedUserId,expectedProductRevision:parseProductRevision(x.expectedProductRevision),expectedModelRevision:parseModelRevision(x.expectedModelRevision),published:x.published}
+ if(Object.keys(x).some(k=>!['expectedUserId','expectedProductRevision','expectedModelRevision','published','reviewedApproximation'].includes(k))||
+ typeof x.expectedUserId!=='string'||!x.expectedUserId||typeof x.published!=='boolean'||(x.reviewedApproximation!==undefined&&typeof x.reviewedApproximation!=='boolean'))return invalid('Invalid model publication details.')
+ return {expectedUserId:x.expectedUserId,expectedProductRevision:parseProductRevision(x.expectedProductRevision),expectedModelRevision:parseModelRevision(x.expectedModelRevision),published:x.published,reviewedApproximation:x.reviewedApproximation===true}
 }
 export async function prepareSavedProductModel(bytes:Uint8Array):Promise<Uint8Array>{
  if(bytes.length<28||bytes.length>MAX_SAVED_MODEL_BYTES)return invalid('Choose a GLB model no larger than 2 MB.')
