@@ -44,6 +44,10 @@ async function replayStoredScan(req: ScanRequest, existing: {
   if (!ticket || !isSameScanCredential(req.payload, ticket, verifyTicketSignature)) {
     throw errors.conflict('Scan identifier is already in use. Start a fresh scan.')
   }
+  // INVALID scans never return attendee details. In particular, a valid
+  // credential for another event is not authority to view its ticket holder.
+  if(ticket.eventId!==req.eventId)return {result:'INVALID',detail:'This ticket belongs to a different event.'}
+  if(existing.result==='INVALID')return {result:'INVALID',detail:'Previously rejected scan — no admission was recorded.'}
   return {
     result: existing.result as ScanResult['result'],
     ticket: {
@@ -97,9 +101,17 @@ export async function processScan(req: ScanRequest): Promise<ScanResult> {
   if (!ticket) return { result: 'INVALID', detail: 'Ticket not found.' }
   if(!isSameScanCredential(req.payload,ticket,verifyTicketSignature))return {result:'INVALID',detail:'Ticket credential has changed. Ask the holder to refresh their pass.'}
   if (ticket.eventId !== req.eventId) {
-    await db.admissionScan.create({
-      data: { ticketId: ticket.id, eventId: req.eventId, scannerId: req.scannerId, deviceSessionId: req.deviceSessionId ?? null, result: 'INVALID', source: req.source ?? 'ONLINE', clientScanId: req.clientScanId, note: 'Ticket belongs to another event' },
-    })
+    try {
+      await db.admissionScan.create({
+        data: { ticketId: ticket.id, eventId: req.eventId, scannerId: req.scannerId, deviceSessionId: req.deviceSessionId ?? null, result: 'INVALID', source: req.source ?? 'ONLINE', clientScanId: req.clientScanId, note: 'Ticket belongs to another event' },
+      })
+    } catch(error) {
+      if(isUniqueScanCollision(error)){
+        const committed=await db.admissionScan.findUnique({where:{clientScanId:req.clientScanId}})
+        if(committed)return replayStoredScan(req,committed)
+      }
+      throw error
+    }
     return { result: 'INVALID', detail: 'This ticket belongs to a different event.' }
   }
 
