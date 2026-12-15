@@ -82,3 +82,19 @@ test('review payloads and holder names stay in protected storage, and explicit r
  expect(f.secrets.size).toBe(0)
  expect(await q.getItem(reportKey)).toBeNull()
 })
+
+import {setOfflineStore,setOfflineTransport,setOfflineCheckinOwner,enqueueOfflineScan,readQueue,syncOfflineQueue} from './checkin-offline'
+test('actual queue integration persists credentials securely through reconciliation',async()=>{
+ const f=setup(),q=f.open()
+ setOfflineStore(q);setOfflineCheckinOwner('staff-a')
+ setOfflineTransport({roster:async()=>{throw Error('not needed')},sync:async req=>({synced:req.scans.length,results:req.scans.map(s=>({clientScanId:s.clientScanId,result:'CONFLICT',detail:'Synthetic conflict'}))})})
+ try{
+  await enqueueOfflineScan('staff-a',scan)
+  expect(f.data.get(key)).not.toContain(scan.payload)
+  expect(await readQueue('staff-a')).toEqual([scan])
+  const result=await syncOfflineQueue('staff-a')
+  expect(result.synced).toBe(1);expect(result.review.length).toBe(1)
+  expect(await readQueue('staff-a')).toEqual([])
+  expect(f.data.get(reportKey)).not.toContain('Synthetic conflict')
+ }finally{setOfflineStore(null);setOfflineTransport(null);setOfflineCheckinOwner(null)}
+})
