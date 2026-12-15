@@ -29,7 +29,7 @@ async function main(){
    })
    const q=await import('/isolated-checkin-qa/queue.mjs')
    const result=await q.loadPendingScans(scope)
-   await q.savePendingScan(scope,{eventId:'event-b',clientScanId:'web-new',payload:'IEVX1.Synthetic.Token',at})
+   await q.savePendingScan(scope,{eventId:'event-b',clientScanId:'web-new',payload:'IEVX1.Synthetic.Token',at,deviceSessionId:'original-device'})
    const roster={eventId:'event-a',format:'proof-v1',salt:'0123456789abcdef0123456789abcdef',rosterVersion:'proof-0123456789abcdef0123456789abcdef',savedAt:at,expiresAt:new Date(Date.now()+3600000).toISOString(),count:1,tickets:[{qrDigest:'a'.repeat(64),codeDigest:null,status:'VALID'}]}
    await q.saveOfflineRoster(scope,roster)
    const other=q.offlineScanScope('staff-b','org-a')
@@ -68,6 +68,8 @@ async function main(){
   })
   assert.deepEqual(recovered.before.scans.map(s=>s.clientScanId).sort(),['web-legacy','web-new'])
   assert.equal(recovered.roster.count,1);assert.equal(recovered.otherRoster,null);assert.equal(recovered.wrongEvent,null);assert.equal(recovered.afterPurge,null)
+  assert.equal(recovered.before.scans.find(s=>s.clientScanId==='web-new').deviceSessionId,'original-device')
+  assert.equal(recovered.before.scans.find(s=>s.clientScanId==='web-legacy').deviceSessionId,undefined)
   assert.equal(recovered.before.expired,1);assert.equal(recovered.refused,true)
   assert.deepEqual(recovered.after.scans.map(s=>s.clientScanId),['web-new']);assert.equal(recovered.after.expired,0)
   assert.deepEqual(recovered.empty,{scans:[],expired:0});assert.equal(recovered.other.scans[0].clientScanId,'web-other')

@@ -32,6 +32,7 @@ async function replayStoredScan(req: ScanRequest, existing: {
   eventId: string
   scannerId: string
   ticketId: string
+  deviceSessionId?:string|null
   result: string
 }): Promise<ScanResult> {
   if (!isSameScanContext(existing, req)) {

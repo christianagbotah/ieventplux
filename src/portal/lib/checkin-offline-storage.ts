@@ -4,7 +4,7 @@
  * no ticket names, bearer credentials or payment information are retained. */
 import {createOfflineScanKey,openScanCredential,pendingCredentialFresh,sealScanCredential,type SealedCredential} from './checkin-offline-crypto'
 import {validateProofRoster,MAX_ROSTER_BYTES,type ProofRoster} from './checkin-roster-proof'
-export type PendingScan={eventId:string;payload:string;clientScanId:string;at:string}
+export type PendingScan={eventId:string;payload:string;clientScanId:string;at:string;deviceSessionId?:string|null}
 type Context=Omit<PendingScan,'payload'>&{key:string;scope:string}
 type LegacyScan=Context&{payload:string}
 type ProtectedScan=Context&SealedCredential&{format:'sealed';keyId:string}
@@ -38,6 +38,7 @@ export function validatePendingScan(value:PendingScan):void{
  if(!value.eventId||!(/^[a-zA-Z0-9_-]{1,128}$/).test(value.eventId))throw Error('Invalid event context.')
  if(!value.clientScanId||!(/^[a-zA-Z0-9_-]{1,128}$/).test(value.clientScanId))throw Error('Invalid scan identifier.')
  if(typeof value.payload!=='string'||!value.payload.trim()||value.payload.length>2048)throw Error('Ticket code cannot be stored safely.')
+ if(value.deviceSessionId!==undefined&&value.deviceSessionId!==null&&(typeof value.deviceSessionId!=='string'||!(/^[a-zA-Z0-9_-]{1,128}$/).test(value.deviceSessionId)))throw Error('Invalid original scanner session.')
  if(!Number.isFinite(Date.parse(value.at)))throw Error('Scan timestamp is invalid.')
 }
 export function acknowledgedScanIds<T extends {clientScanId:string}>(batch:T[],synced:number,results:unknown):string[]{
@@ -103,7 +104,7 @@ function keyFor(scope:string,allowCreate:boolean,mayWrite:()=>boolean=()=>true):
   })
  })()
 }
-function context(row:Context):Context{return {key:row.key,scope:row.scope,eventId:row.eventId,clientScanId:row.clientScanId,at:row.at}}
+function context(row:Context):Context{return {key:row.key,scope:row.scope,eventId:row.eventId,clientScanId:row.clientScanId,at:row.at,...(row.deviceSessionId!==undefined?{deviceSessionId:row.deviceSessionId}:{})}}
 function expired(row:Context):ExpiredScan{return {...context(row),format:'expired'}}
 function isSealed(row:StoredScan):row is ProtectedScan{return 'format' in row&&row.format==='sealed'}
 function isExpired(row:StoredScan):row is ExpiredScan{return 'format' in row&&row.format==='expired'}
@@ -121,7 +122,7 @@ async function replaceRows(scope:string,replacements:{before:StoredScan;after:St
     q.onsuccess=()=>{
      const current=q.result as StoredScan|undefined
      // Never resurrect an acknowledged scan or overwrite another tab's change.
-     if(!current||current.scope!==scope||current.at!==pair.before.at||current.eventId!==pair.before.eventId||current.clientScanId!==pair.before.clientScanId)return
+     if(!current||current.scope!==scope||current.at!==pair.before.at||current.eventId!==pair.before.eventId||current.clientScanId!==pair.before.clientScanId||current.deviceSessionId!==pair.before.deviceSessionId)return
      if(isExpired(current))return
      if(isExpired(pair.after)){rows.put(pair.after);return}
      if(!isSealed(current)&&!isExpired(current)&&!isSealed(pair.before)&&!isExpired(pair.before)&&current.payload===pair.before.payload)rows.put(pair.after)
@@ -157,7 +158,7 @@ export async function loadPendingScans(scope:string,mayWrite:()=>boolean=()=>tru
    validatePendingScan({...row,payload})
    changes.push({before:row,after:{...context(row),format:'sealed',keyId:key.id,...await sealScanCredential(key.key,scope,key.id,row,payload)}})
   }
-  const scan={eventId:row.eventId,payload,clientScanId:row.clientScanId,at:row.at}
+  const scan={eventId:row.eventId,payload,clientScanId:row.clientScanId,at:row.at,...(row.deviceSessionId!==undefined?{deviceSessionId:row.deviceSessionId}:{})}
   validatePendingScan(scan);scans.push(scan)
  }
  await replaceRows(scope,changes,key,mayWrite)
@@ -303,4 +304,13 @@ export async function loadOfflineRoster(scope:string,eventId:string,mayWrite:()=
  const roster=validateProofRoster(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(decoded)),eventId)
  assertActive(scope,mayWrite)
  return roster
+}
+
+/** Preserve original scanner identity; legacy records retain the previous
+ * selected-session behavior because their original device was never recorded. */
+export function nextDeviceScanBatch(scans:PendingScan[],eventId:string,legacyDevice:string|null|undefined){
+ const candidates=scans.filter(scan=>scan.eventId===eventId)
+ const deviceFor=(scan:PendingScan)=>scan.deviceSessionId===undefined?(legacyDevice??null):scan.deviceSessionId
+ const deviceSessionId=candidates.length?deviceFor(candidates[0]):null
+ return {deviceSessionId,batch:candidates.filter(scan=>deviceFor(scan)===deviceSessionId).slice(0,200)}
 }

@@ -5,12 +5,14 @@ export interface ScanReplayContext {
   eventId: string
   scannerId: string
   ticketId: string
+  deviceSessionId?:string|null
 }
 export function isSameScanContext(
   previous: ScanReplayContext,
-  incoming: Pick<ScanReplayContext, 'eventId' | 'scannerId'>,
+  incoming: Pick<ScanReplayContext, 'eventId' | 'scannerId' | 'deviceSessionId'>,
 ): boolean {
-  return previous.eventId === incoming.eventId && previous.scannerId === incoming.scannerId
+  return previous.eventId === incoming.eventId && previous.scannerId === incoming.scannerId &&
+    (!previous.deviceSessionId || previous.deviceSessionId===incoming.deviceSessionId)
 }
 
 export function isSameScanCredential(

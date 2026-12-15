@@ -50,3 +50,12 @@ test('advisory roster contains exact salted credential proofs, not ticket IDs or
  expect(createProofRoster('event-a',tickets,sign,now).salt).not.toBe(roster.salt)
  expect(()=>createProofRoster('event-a',Array(MAX_PROOF_ROSTER+1).fill(tickets[0]),sign)).toThrow()
 })
+
+test('bound scan replay requires original scanner session; historical unbound rows remain compatible',()=>{
+ const bound={...before,deviceSessionId:'scanner-a'}
+ expect(isSameScanContext(bound,{eventId:'e1',scannerId:'staff-1',deviceSessionId:'scanner-a'})).toBe(true)
+ expect(isSameScanContext(bound,{eventId:'e1',scannerId:'staff-1',deviceSessionId:'scanner-b'})).toBe(false)
+ expect(isSameScanContext(bound,{eventId:'e1',scannerId:'staff-1'})).toBe(false)
+ expect(isSameScanContext(bound,{eventId:'e1',scannerId:'staff-1',deviceSessionId:null})).toBe(false)
+ expect(isSameScanContext(before,{eventId:'e1',scannerId:'staff-1',deviceSessionId:'scanner-a'})).toBe(true)
+})

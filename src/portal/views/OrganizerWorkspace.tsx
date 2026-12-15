@@ -32,7 +32,7 @@ import { money, dateLong, timeRange, humanize, statusTone, relative, initials } 
 import { PlayerSim } from '../components/PlayerSim'
 import { EmptyState } from '../components/EventCard'
 import { scanMayQueueOffline } from '../lib/checkin-policy'
-import { acknowledgedScanIds, acknowledgePendingScans, clearExpiredScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, clearOfflineRoster, loadOfflineRoster, saveOfflineRoster, type PendingScan } from '../lib/checkin-offline-storage'
+import { acknowledgedScanIds, nextDeviceScanBatch, acknowledgePendingScans, clearExpiredScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, clearOfflineRoster, loadOfflineRoster, saveOfflineRoster, type PendingScan } from '../lib/checkin-offline-storage'
 import {advisoryMessage,rosterFresh,rosterFromResponse,verifyWebRoster,type ProofRoster} from '../lib/checkin-roster-proof'
 import { OrganizationIdentityFields, emptyOrgFields } from '../components/OrganizationIdentityFields'
 import { OrganizerTypeDetails } from '../components/OrganizerTypeDetails'
@@ -2127,7 +2127,7 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
       const networkFailure = scanMayQueueOffline(err, online)
       if (networkFailure && !queueError && offlineConsent && currentAccount()) {
         try {
-          const pending: PendingScan = { eventId: targetEventId, payload: code, clientScanId, at: new Date().toISOString() }
+          const pending: PendingScan = { eventId: targetEventId, payload: code, clientScanId, at: new Date().toISOString(), deviceSessionId:browserSessionId??null }
           await savePendingScan(queueScope, pending,currentAccount)
           if(!currentAccount())return
           pendingRef.current = [...pendingRef.current, pending]
@@ -2221,11 +2221,11 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
       const recovered=await loadPendingScans(queueScope,currentAccount)
       if(!currentAccount()||selectedEventRef.current!==targetEventId)return
       pendingRef.current=recovered.scans;setOfflineQueue(recovered.scans);setExpiredScans(recovered.expired)
-      const batch=recovered.scans.filter(scan=>scan.eventId===targetEventId).slice(0,200)
+      const {batch,deviceSessionId}=nextDeviceScanBatch(recovered.scans,targetEventId,browserSessionId)
       if(!batch.length){toast({description:'No unexpired pending scans remain for this event. Expired captures were not admitted.'});return}
       const response = await api.post<{ synced: number; results: { result: string; detail: string;clientScanId:string }[] }>('/checkin/sync', {
         eventId: targetEventId,expectedUserId:userId,
-        ...(browserSessionId ? { deviceSessionId: browserSessionId } : {}),
+        ...(deviceSessionId ? { deviceSessionId } : {}),
         scans: batch.map((scan) => ({
           payload: scan.payload, clientScanId: scan.clientScanId, capturedOfflineAt: scan.at,
         })),
