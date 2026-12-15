@@ -258,3 +258,38 @@ test('publication JSON is bounded before decoding, even without Content-Length',
  await expect(readBoundedPublication(stream(new Uint8Array([0xff])),null)).rejects.toThrow()
  await expect(readBoundedPublication(stream(new TextEncoder().encode('{"published":')),null)).rejects.toThrow()
 })
+
+import {boundedBytes,createReconstructionProvider,parseReconstructionApproval,providerModelUrl,reconstructionAuditId,readReconstructionImages} from './marketplace-ai-reconstruction'
+test('AI reconstruction approval is exact, time-bounded and single-use keyed',()=>{
+ const a={id:'approval-1',ownerId:'seller-a',productId:'product-a',productRevision:'2026-12-14T00:00:00.000Z',modelRevision:'none',expiresAt:new Date(Date.now()+3600000).toISOString()}
+ expect(parseReconstructionApproval(JSON.stringify(a))).toEqual(a)
+ expect(parseReconstructionApproval(JSON.stringify({...a,expiresAt:new Date(Date.now()-1).toISOString()}))).toBeNull()
+ expect(parseReconstructionApproval(JSON.stringify({...a,modelRevision:'anything'}))).toBeNull()
+ expect(reconstructionAuditId(a.id,'reservation')).toBe(reconstructionAuditId(a.id,'reservation'))
+ expect(reconstructionAuditId(a.id,'reservation')).not.toBe(reconstructionAuditId(a.id,'receipt'))
+})
+test('AI provider adapter uses only fixed origins, verifies task identity and never forwards the secret to model assets',async()=>{
+ const calls:{url:string;init?:RequestInit}[]=[]
+ const mock=(async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const url=String(input);calls.push({url,init})
+  if(url.endsWith('/multi-image-to-3d'))return Response.json({id:'task-1'})
+  if(url.endsWith('/tasks/task-1'))return Response.json({id:'task-1',type:'multi-image-to-3d',status:'SUCCEEDED',output:{model_urls:{glb:'https://assets.meshy.ai/tasks/task-1/model.glb?token=synthetic'}}})
+  return new Response(new Uint8Array([1,2,3]))
+ }) as typeof fetch
+ const provider=createReconstructionProvider('synthetic-test-key',mock)
+ expect(await provider.start(['data:image/jpeg;base64,AAAA'])).toBe('task-1')
+ const result=await provider.status('task-1')
+ expect(result.status).toBe('SUCCEEDED')
+ expect(await provider.model(result.modelUrl!)).toEqual(new Uint8Array([1,2,3]))
+ expect(calls.map(c=>c.url)).toEqual(['https://api.meshy.ai/openapi/v2/multi-image-to-3d','https://api.meshy.ai/openapi/v2/tasks/task-1','https://assets.meshy.ai/tasks/task-1/model.glb?token=synthetic'])
+ expect(new Headers(calls[2].init?.headers).has('authorization')).toBe(false)
+ expect(calls.every(c=>c.init?.redirect==='error')).toBe(true)
+ for(const url of ['http://assets.meshy.ai/a.glb','https://assets.meshy.ai.evil.invalid/a.glb','https://user@assets.meshy.ai/a.glb','https://127.0.0.1/a.glb','https://assets.meshy.ai/a.png'])expect(()=>providerModelUrl(url)).toThrow()
+ await expect(provider.status('../other')).rejects.toThrow()
+ await expect(boundedBytes(new Response(new Uint8Array(5)).body,null,4)).rejects.toThrow()
+})
+test('AI reconstruction rejects absent consent, remote URLs and invalid encoded photos',async()=>{
+ for(const v of [{consent:false,images:['data:image/png;base64,AAAA']},{consent:true,images:['https://example.invalid/image.png']},{consent:true,images:['data:image/png;base64,AAAA']}]){
+  await expect(readReconstructionImages(new Response(JSON.stringify(v)).body,null)).rejects.toThrow()
+ }
+})

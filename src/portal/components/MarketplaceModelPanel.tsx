@@ -4,6 +4,7 @@ import {Button} from '@/components/ui/button'
 import {api,apiErrorMessage} from '../api'
 import {usePortal} from '../store'
 import {SellerLocalModelPreview} from './SellerLocalModelPreview'
+import {SellerAIReconstruction} from './SellerAIReconstruction'
 import {StaticProductViewer} from './StaticProductViewer'
 type Model={revision:string;status:'DRAFT'|'PUBLISHED';byteSize:number;updatedAt:string;origin?:'UNDECLARED'|'SELLER_SUPPLIED'|'AI_ASSISTED'}
 type Response={model:Model|null;packet?:unknown}
@@ -82,6 +83,7 @@ function ModelContent({id,name,owner,productRevision,canPublish,removalOnly}:Pro
    {owner&&!removalOnly&&model.status==='DRAFT'&&!canPublish&&<p className="text-xs text-muted-foreground">Publish your product and store and verify your account before publishing its model.</p>}
    {owner&&confirmRemove&&<div role="group" aria-label="Confirm model removal" className="space-y-2 rounded-lg border p-3"><p className="text-sm">Remove this saved 3D model? Product details and photos will stay unchanged.</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setConfirmRemove(false)}>Cancel</Button><Button type="button" variant="destructive" disabled={busy||!loaded} onClick={()=>void mutate('DELETE')}>Confirm remove model</Button></div></div>}
   </div>}
+  {owner&&!removalOnly&&loaded&&productRevision&&<SellerAIReconstruction key={JSON.stringify([id,owner,productRevision,model?.revision??'none'])} id={id} owner={owner} productRevision={productRevision} modelRevision={model?.revision??'none'} disabled={busy} onImported={()=>void reload()}/>}
   {owner&&!removalOnly&&loaded&&productRevision&&<SellerLocalModelPreview key={savedGeneration} name={name} owner={owner} saving={busy} onSave={(file,origin)=>void mutate('POST',file,undefined,origin)}/>}
  </section>
 }
