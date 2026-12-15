@@ -227,3 +227,19 @@ test('texture admission rejects remote maps, wrong references, unsupported sampl
  new DataView(png.buffer).setUint32(16,4096)
  expect(()=>validateTexturePng(png)).toThrow()
 })
+
+import {parseModelOrigin,requireApproximationReview} from './marketplace-static-model-policy'
+test('model provenance is a declaration, not platform verification, and AI publication requires review',()=>{
+ expect(parseModelOrigin(null)).toBe('UNDECLARED')
+ expect(parseModelOrigin('AI_ASSISTED')).toBe('AI_ASSISTED')
+ expect(parseModelOrigin('SELLER_SUPPLIED')).toBe('SELLER_SUPPLIED')
+ expect(()=>parseModelOrigin('VERIFIED_BY_PLATFORM')).toThrow()
+ expect(()=>requireApproximationReview('AI_ASSISTED',true,false)).toThrow('Review the AI approximation')
+ expect(()=>requireApproximationReview('AI_ASSISTED',true,true)).not.toThrow()
+ expect(()=>requireApproximationReview('AI_ASSISTED',false,false)).not.toThrow()
+ expect(()=>requireApproximationReview('SELLER_SUPPLIED',true,false)).not.toThrow()
+ const data={expectedUserId:'owner',expectedProductRevision:'2026-12-14T00:00:00.000Z',expectedModelRevision:'12345678-1234-4234-8234-123456789abc',published:true}
+ expect(parseModelPublication(data).reviewedApproximation).toBe(false)
+ expect(parseModelPublication({...data,reviewedApproximation:true}).reviewedApproximation).toBe(true)
+ expect(()=>parseModelPublication({...data,reviewedApproximation:'true'})).toThrow()
+})
