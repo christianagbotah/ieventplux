@@ -26,21 +26,17 @@ export interface QueuedScan {
   capturedOfflineAt: string
 }
 
-/** Minimal roster row (server returns id/code/holderName/status — nothing else). */
-export interface RosterTicket {
-  id: string
-  code: string
-  holderName: string
-  status: string
-}
-
+/** A fingerprint is not a ticket credential; no ticket identity or holder name is stored. */
+export type RosterTicket=CheckinRosterResponse['tickets'][number]
 export interface RosterCache {
-  eventId: string
-  eventTitle?: string | null
-  rosterVersion: string
-  savedAt: string
-  count: number
-  tickets: RosterTicket[]
+  eventId:string
+  format:'proof-v1'
+  salt:string
+  expiresAt:string
+  rosterVersion:string
+  savedAt:string
+  count:number
+  tickets:RosterTicket[]
 }
 
 export interface SyncReportEntry {
@@ -181,72 +177,78 @@ export async function enqueueOfflineScan(owner:string,item:QueuedScan):Promise<E
 
 // ─────────────────────────────────────────────────────────────── roster ───
 
-export async function downloadRoster(owner:string,eventId: string): Promise<RosterCache> {
-  assertOwner(owner)
-  const transport = await getTransport()
-  assertOwner(owner)
-  const roster = await transport.roster(eventId,owner)
-  assertOwner(owner)
-  if(roster.event?.id!==eventId)throw new Error("Roster event mismatch.")
-  const cache: RosterCache = {
-    eventId,
-    eventTitle: roster.event?.title ?? null,
-    rosterVersion: roster.rosterVersion,
-    savedAt: new Date().toISOString(),
-    count: roster.count,
-    tickets: roster.tickets.map((t) => ({ id: t.id, code: t.code, holderName: t.holderName, status: t.status })),
-  }
-  const store = await getStore()
-  assertOwner(owner)
-  await store.setItem(rosterKey(owner,eventId),JSON.stringify(cache))
-  return cache
+const MAX_PROOF_ROSTER=5000
+const digestPattern=/^[a-f0-9]{64}$/
+function validProof(cache:unknown,eventId:string,now=Date.now()):cache is RosterCache{
+ if(!cache||typeof cache!=='object')return false
+ const r=cache as RosterCache,age=now-Date.parse(r.savedAt),remaining=Date.parse(r.expiresAt)-now
+ return r.eventId===eventId&&r.format==='proof-v1'&&typeof r.salt==='string'&&/^[a-f0-9]{32}$/.test(r.salt)&&
+ typeof r.rosterVersion==='string'&&r.rosterVersion==='proof-'+r.salt&&age>=0&&age<=MAX_ROSTER_AGE&&remaining>0&&remaining<=MAX_ROSTER_AGE&&
+ Array.isArray(r.tickets)&&Number.isInteger(r.count)&&r.count===r.tickets.length&&r.count<=MAX_PROOF_ROSTER&&
+ r.tickets.every(t=>t&&typeof t.qrDigest==='string'&&digestPattern.test(t.qrDigest)&&(t.codeDigest===null||(typeof t.codeDigest==='string'&&digestPattern.test(t.codeDigest)))&&['VALID','NOT_VALID'].includes(t.status))
 }
-
-export async function readRoster(owner:string,eventId: string): Promise<RosterCache | null> {
-  try {
-    const store = await getStore()
-    assertOwner(owner)
-    const raw=await store.getItem(rosterKey(owner,eventId))
-    assertOwner(owner)
-    const cache=raw?JSON.parse(raw) as RosterCache:null
-    const age=cache?Date.now()-Date.parse(cache.savedAt):Infinity
-    return cache&&cache.eventId===eventId&&age>=0&&age<=MAX_ROSTER_AGE&&Array.isArray(cache.tickets)?cache:null
-  } catch {
-    return null
-  }
+export async function downloadRoster(owner:string,eventId:string):Promise<RosterCache>{
+ assertOwner(owner)
+ const transport=await getTransport()
+ assertOwner(owner)
+ const roster=await transport.roster(eventId,owner)
+ assertOwner(owner)
+ if(roster.event?.id!==eventId||!Array.isArray(roster.tickets))throw Error('Roster event or format mismatch.')
+ const cache:RosterCache={eventId,format:roster.format,salt:roster.salt,expiresAt:roster.expiresAt,rosterVersion:roster.rosterVersion,savedAt:new Date().toISOString(),count:roster.count,tickets:roster.tickets.map(t=>({qrDigest:t.qrDigest,codeDigest:t.codeDigest,status:t.status}))}
+ if(!validProof(cache,eventId))throw Error('Roster proof is invalid or expired.')
+ const store=await getStore()
+ assertOwner(owner)
+ await store.setItem(rosterKey(owner,eventId),JSON.stringify(cache))
+ return cache
 }
-
+export async function readRoster(owner:string,eventId:string):Promise<RosterCache|null>{
+ try{
+  const store=await getStore()
+  assertOwner(owner)
+  const key=rosterKey(owner,eventId),raw=await store.getItem(key)
+  assertOwner(owner)
+  if(!raw)return null
+  const cache:unknown=JSON.parse(raw)
+  if(!validProof(cache,eventId)){
+   // Never use or retain legacy bearer-code rosters after this upgrade.
+   assertOwner(owner)
+   await store.multiRemove([key])
+   return null
+  }
+  // Reproject even a tampered cache; never retain or expose extra fields.
+  return {eventId,format:cache.format,salt:cache.salt,expiresAt:cache.expiresAt,rosterVersion:cache.rosterVersion,savedAt:cache.savedAt,count:cache.count,tickets:cache.tickets.map(t=>({qrDigest:t.qrDigest,codeDigest:t.codeDigest,status:t.status}))}
+ }catch{return null}
+}
 export interface OfflineVerdict {
-  /** Roster-based advisory result — the server still decides at sync time. */
-  verdict: 'ROSTER_MATCH' | 'ROSTER_NOT_VALID' | 'NOT_ON_ROSTER' | 'NO_ROSTER'
-  holder?: string
-  status?: string
-  note: string
+ verdict:'ROSTER_MATCH'|'ROSTER_NOT_VALID'|'NOT_ON_ROSTER'|'NO_ROSTER'
+ holder?:string
+ status?:string
+ note:string
 }
-
-/**
- * Advisory offline verification. QR payloads are "IEVX1.<ticketId>.<hmac>" —
- * the roster carries ticketId + code, so both QR and manual-code scans can be
- * matched locally. A stale roster can mislead (NOT_ON_ROSTER for a ticket sold
- * after the download) — the note says so explicitly.
- */
-export function verifyOffline(roster: RosterCache | null, payload: string): OfflineVerdict {
-  if (!roster) return { verdict: 'NO_ROSTER', note: 'No roster downloaded — the server verdict arrives at sync time.' }
-  const trimmed = payload.trim()
-  let match: RosterTicket | undefined
-  const m = /^IEVX1\.([^.\s]+)\./.exec(trimmed)
-  if (m) match = roster.tickets.find((t) => t.id === m[1])
-  if (!match) match = roster.tickets.find((t) => t.code.toUpperCase() === trimmed.toUpperCase())
-  if (!match) {
-    return {
-      verdict: 'NOT_ON_ROSTER',
-      note: 'Not on the downloaded roster — could be an unknown code, or the roster is stale. Queued for the server verdict.',
-    }
+/** Exact credential match, not ticket-ID match. The snapshot can be stale.
+ * No server admission or signature authority is transferred to the device. */
+export async function verifyOffline(roster:RosterCache|null,payload:string):Promise<OfflineVerdict>{
+ if(!roster||!validProof(roster,roster.eventId))return {verdict:'NO_ROSTER',note:'No current roster downloaded — the server verdict arrives at sync time.'}
+ const raw=payload.trim()
+ const qr=/^IEVX1\.[A-Za-z0-9_-]{1,128}\.[a-f0-9]{24}$/.test(raw)
+ const code=/^TKT-[a-f0-9]{14}$/i.test(raw)
+ if(!qr&&!code)return {verdict:'NOT_ON_ROSTER',note:'Credential cannot be verified against this roster. Queued for the server verdict.'}
+ let digest:string
+ try{
+  const value=JSON.stringify(['ieventplux-roster-proof-v1',roster.eventId,roster.salt,qr?raw:raw.toUpperCase()])
+  if(globalThis.crypto?.subtle){
+   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))
+   digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+  }else{
+   const Crypto=await import('expo-crypto')
+   digest=await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,value)
   }
-  if (match.status !== 'VALID') {
-    return { verdict: 'ROSTER_NOT_VALID', holder: match.holderName, status: match.status, note: `Roster says ${match.status}. Queued — the server has the final say.` }
-  }
-  return { verdict: 'ROSTER_MATCH', holder: match.holderName, status: match.status, note: 'Roster match (valid). Queued — the server confirms at sync time.' }
+ }catch{return {verdict:'NO_ROSTER',note:'Local credential verification unavailable — the server verdict arrives at sync time.'}}
+ if(!validProof(roster,roster.eventId))return {verdict:'NO_ROSTER',note:'Roster expired — the server verdict arrives at sync time.'}
+ const match=roster.tickets.find(t=>(qr?t.qrDigest:t.codeDigest)===digest)
+ if(!match)return {verdict:'NOT_ON_ROSTER',note:'Credential not on the downloaded roster — the snapshot may be stale. Queued for the server verdict.'}
+ if(match.status!=='VALID')return {verdict:'ROSTER_NOT_VALID',status:match.status,note:'Roster marks this credential ineligible. Queued — the server has the final say.'}
+ return {verdict:'ROSTER_MATCH',status:match.status,note:'Exact credential matched the downloaded roster. Pending — only the server can confirm admission.'}
 }
 
 // ──────────────────────────────────────────────────────────── sync + report ──
@@ -293,12 +295,12 @@ export interface PendingVerdictRow {
 /** Advisory verdicts for everything currently queued (for the review panel). */
 export async function pendingVerdicts(owner:string,roster: RosterCache | null, eventId: string): Promise<PendingVerdictRow[]> {
   const queue = await readQueue(owner)
-  return queue
-    .filter((s) => s.eventId === eventId)
-    .map((s) => {
-      const v = verifyOffline(roster?.eventId===eventId?roster:null, s.payload)
-      return { payload: s.payload, verdict: v.verdict, holder: v.holder, note: v.note, capturedOfflineAt: s.capturedOfflineAt }
-    })
+  const rows=await Promise.all(queue.filter(s=>s.eventId===eventId).map(async s=>{
+    const v=await verifyOffline(roster?.eventId===eventId?roster:null,s.payload)
+    return {payload:s.payload,verdict:v.verdict,note:v.note,capturedOfflineAt:s.capturedOfflineAt}
+  }))
+  assertOwner(owner)
+  return rows
 }
 
 /**
