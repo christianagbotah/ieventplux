@@ -13,12 +13,13 @@ export function NativeProductModel({id,name}:{id:string;name:string}){
  const s=useAdaptiveStyles(base),focused=useIsFocused(),{user,status}=useSession()
  const scope=(user?.id??'guest')+':'+status
  const [model,setModel]=useState<{revision:string}|null>(null),[faces,setFaces]=useState<ReturnType<typeof decodeNativeModel>|null>(null)
+ const [textured,setTextured]=useState(false)
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[camera,setCamera]=useState(defaultNativeCamera)
  const epoch=useRef(0),request=useRef<AbortController|null>(null),lock=useRef(false)
  const pointer=useRef<{x:number;y:number}|null>(null)
  const cancel=useCallback(()=>{epoch.current++;request.current?.abort();request.current=null;lock.current=false;pointer.current=null},[])
  useEffect(()=>{
-  cancel();setModel(null);setFaces(null);setBusy(false);setError('');setCamera(defaultNativeCamera)
+  cancel();setModel(null);setFaces(null);setTextured(false);setBusy(false);setError('');setCamera(defaultNativeCamera)
   if(!focused||status==='restoring'||status==='error')return
   const current=epoch.current,abort=new AbortController()
   request.current=abort
@@ -27,7 +28,7 @@ export function NativeProductModel({id,name}:{id:string;name:string}){
   }).catch(()=>{/* Older servers, absent models and offline browsing retain photography. */})
   return cancel
  },[id,scope,focused,status,cancel])
- const close=()=>{cancel();setFaces(null);setBusy(false);setError('');setCamera(defaultNativeCamera)}
+ const close=()=>{cancel();setFaces(null);setTextured(false);setBusy(false);setError('');setCamera(defaultNativeCamera)}
  const open=async()=>{
   if(lock.current||!model||!focused)return
   cancel();const current=epoch.current,abort=new AbortController()
@@ -37,7 +38,7 @@ export function NativeProductModel({id,name}:{id:string;name:string}){
    if(current!==epoch.current||abort.signal.aborted)return
    if(!result.model||result.model.status!=='PUBLISHED'||result.model.revision!==model.revision||!result.packet){setModel(null);throw Error('Model changed. Reopen the product to check availability.')}
    const geometry=decodeNativeModel(result.packet)
-   setCamera(defaultNativeCamera);setFaces(geometry)
+   setTextured(Array.isArray((result.packet as {textures?:unknown}).textures)&&((result.packet as {textures:unknown[]}).textures.length>0));setCamera(defaultNativeCamera);setFaces(geometry)
   }catch(e){if(current===epoch.current&&!abort.signal.aborted)setError('This 3D model cannot be displayed here. Use the product photos or the web viewer.')}
   finally{if(current===epoch.current){lock.current=false;request.current=null;setBusy(false)}}
  }
@@ -59,7 +60,7 @@ export function NativeProductModel({id,name}:{id:string;name:string}){
      <Svg width="100%" height="100%" viewBox="0 0 300 300">{projected.map(f=><Polygon key={f.id} points={f.points} fill={f.color}/>)}</Svg>
     </View>
     <View style={s.tools}>{control('Rotate left','←',()=>move({yaw:-15}))}{control('Rotate right','→',()=>move({yaw:15}))}{control('Tilt up','↑',()=>move({pitch:-15}))}{control('Tilt down','↓',()=>move({pitch:15}))}{control('Zoom out','−',()=>move({zoom:-.2}),camera.zoom<=.6)}{control('Zoom in','+',()=>move({zoom:.2}),camera.zoom>=2.5)}{control('Reset view','Reset',()=>setCamera(defaultNativeCamera))}</View>
-    <Text style={s.hint}>Drag or use the controls to inspect the model. Simplified low-poly geometry preview; consult the product photos for appearance.</Text>
+    <Text style={s.hint}>Drag or use the controls to inspect the model. {textured?'Approximate low-poly surface texture preview; consult the web viewer and product photos for detail.':'Simplified low-poly geometry preview; consult the product photos for appearance.'}</Text>
    </SafeAreaView>
   </Modal>
  </View>
