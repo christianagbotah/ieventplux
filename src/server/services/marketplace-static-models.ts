@@ -33,8 +33,8 @@ async function modelForWrite(tx:Prisma.TransactionClient,id:string,userId:string
  if((current?.revision??'none')!==fence.expectedModelRevision)throw errors.conflict('Model changed elsewhere. Reload before editing.')
  return {product,current}
 }
-async function modelAudit(tx:Prisma.TransactionClient,id:string,userId:string,action:string,revision:string){
- await tx.auditLog.create({data:{actorUserId:userId,actorLabel:'store-owner',action,entityType:'MarketplaceProduct',entityId:id,after:JSON.stringify({modelRevision:revision})}})
+async function modelAudit(tx:Prisma.TransactionClient,id:string,userId:string,action:string,revision:string,origin?:string,reviewedApproximation=false,reviewedFrom?:string){
+ await tx.auditLog.create({data:{actorUserId:userId,actorLabel:'store-owner',action,entityType:'MarketplaceProduct',entityId:id,after:JSON.stringify({modelRevision:revision,origin,reviewedApproximation,reviewedFrom})}})
 }
 export async function saveProductModel(id:string,userId:string,fence:Fence,raw:Uint8Array,origin:ModelOrigin){
  await checkModelWrite(id,userId,fence)
@@ -47,7 +47,7 @@ export async function saveProductModel(id:string,userId:string,fence:Fence,raw:U
   const model=current
    ?await tx.marketplaceStaticModel.update({where:{productId:id,revision:current.revision},data,select:metadata})
    :await tx.marketplaceStaticModel.create({data:{productId:id,...data},select:metadata})
-  await modelAudit(tx,id,userId,'marketplace.product.model.save',revision)
+  await modelAudit(tx,id,userId,'marketplace.product.model.save',revision,origin)
   return model
  })
 }
@@ -63,7 +63,7 @@ export async function setProductModelPublication(id:string,userId:string,fence:F
   }
   const revision=randomUUID()
   const model=await tx.marketplaceStaticModel.update({where:{productId:id,revision:current.revision},data:{revision,status:published?'PUBLISHED':'DRAFT'},select:metadata})
-  await modelAudit(tx,id,userId,published?'marketplace.product.model.publish':'marketplace.product.model.unpublish',revision)
+  await modelAudit(tx,id,userId,published?'marketplace.product.model.publish':'marketplace.product.model.unpublish',revision,current.origin,published&&current.origin==='AI_ASSISTED'&&reviewedApproximation,published?current.revision:undefined)
   return model
  })
 }
