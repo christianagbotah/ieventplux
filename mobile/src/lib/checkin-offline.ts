@@ -84,7 +84,7 @@ function serializeQueue<T>(task:()=>Promise<T>):Promise<T>{
 }
 export async function clearCheckinCache(owner:string){
  const store=await getStore(),keys=await store.getAllKeys()
- await store.multiRemove(keys.filter(k=>k===reportKey(owner)||k.startsWith(prefix(owner)+'roster.')||k.startsWith(prefix(owner)+'scanner.')))
+ await store.multiRemove(keys.filter(k=>k===reportKey(owner)||k.startsWith(prefix(owner)+'roster.')))
 }
 const MAX_ROSTER_AGE=24*60*60*1000
 const MAX_QUEUE = 500
@@ -223,6 +223,20 @@ function validProof(cache:unknown,eventId:string,now=Date.now()):cache is Roster
  typeof r.rosterVersion==='string'&&r.rosterVersion==='proof-'+r.salt&&age>=0&&age<=MAX_ROSTER_AGE&&remaining>0&&remaining<=MAX_ROSTER_AGE&&
  Array.isArray(r.tickets)&&Number.isInteger(r.count)&&r.count===r.tickets.length&&r.count<=MAX_PROOF_ROSTER&&
  r.tickets.every(t=>t&&typeof t.qrDigest==='string'&&digestPattern.test(t.qrDigest)&&(t.codeDigest===null||(typeof t.codeDigest==='string'&&digestPattern.test(t.codeDigest)))&&['VALID','NOT_VALID'].includes(t.status))
+}
+export async function readScannerRegistration(owner:string,eventId:string):Promise<string|undefined>{
+ assertOwner(owner)
+ const store=await getStore(),value=await store.getItem(registrationKey(owner,eventId))
+ assertOwner(owner)
+ if(value===null)return undefined
+ if(!validId(value))throw Error('Saved scanner registration is unreadable. Contact your event administrator.')
+ return value
+}
+export async function invalidateRoster(owner:string,eventId:string){
+ assertOwner(owner)
+ const store=await getStore()
+ assertOwner(owner)
+ await store.multiRemove([rosterKey(owner,eventId)])
 }
 export async function downloadRoster(owner:string,eventId:string,registerDevice=false):Promise<RosterCache>{
  assertOwner(owner)
