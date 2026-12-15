@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Standalone CommonJS CI harness. */
 /* Isolated Chromium storage rehearsal. No production API calls or real QR data. */
 const {chromium}=require(process.env.IEVX_PLAYWRIGHT_MODULE)
 const {execFileSync}=require('node:child_process')
