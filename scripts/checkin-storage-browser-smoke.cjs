@@ -35,7 +35,7 @@ async function main(){
    const other=q.offlineScanScope('staff-b','org-a')
    await q.savePendingScan(other,{eventId:'event-a',clientScanId:'web-other',payload:'TKT-SYNTHETIC-OTHER',at})
    const raw=await new Promise((resolve,reject)=>{
-    const r=indexedDB.open(dbName,3)
+    const r=indexedDB.open(dbName,4)
     r.onerror=()=>reject(r.error)
     r.onsuccess=()=>{const db=r.result,tx=db.transaction(['pending','keys','rosters']),rows=tx.objectStore('pending').getAll(),keys=tx.objectStore('keys').getAll(),rosters=tx.objectStore('rosters').getAll()
      tx.oncomplete=()=>{db.close();resolve({records:rows.result.map(v=>({format:v.format,hasPlain:'payload' in v,sealed:v.ciphertext instanceof ArrayBuffer})),keys:keys.result.map(v=>({extractable:v.key.extractable,id:v.id})),rosters:rosters.result.map(v=>({sealed:v.ciphertext instanceof ArrayBuffer,hasPlain:'tickets' in v}))})}
@@ -73,6 +73,49 @@ async function main(){
   assert.equal(recovered.before.expired,1);assert.equal(recovered.refused,true)
   assert.deepEqual(recovered.after.scans.map(s=>s.clientScanId),['web-new']);assert.equal(recovered.after.expired,0)
   assert.deepEqual(recovered.empty,{scans:[],expired:0});assert.equal(recovered.other.scans[0].clientScanId,'web-other')
+  // Acknowledgement and exception history commit together, surviving reload.
+  const history=await page.evaluate(async()=>{
+   const q=await import('/isolated-checkin-qa/queue.mjs'),scope=q.offlineScanScope('staff-a','org-a'),other=q.offlineScanScope('staff-b','org-a')
+   const at=new Date().toISOString()
+   const batch=[{eventId:'event-a',clientScanId:'review-a',payload:'PRIVATE-SYNTHETIC-QR-A',at,deviceSessionId:'original-device'},{eventId:'event-a',clientScanId:'review-b',payload:'PRIVATE-SYNTHETIC-QR-B',at,deviceSessionId:'original-device'}]
+   for(const row of batch)await q.savePendingScan(scope,row)
+   let refused=false
+   try{await q.commitScanReconciliation(scope,batch,1,[{clientScanId:'wrong-id',result:'CONFLICT'}])}catch{refused=true}
+   const preserved=(await q.loadPendingScans(scope)).scans.length
+   let fenced=false
+   try{await q.commitScanReconciliation(scope,batch,1,[{clientScanId:'review-a',result:'CONFLICT'}],()=>false)}catch{fenced=true}
+   await q.commitScanReconciliation(scope,batch,2,[{clientScanId:'review-a',result:'CONFLICT',detail:'PRIVATE-SYNTHETIC-NAME',ticket:{holderName:'PRIVATE-SYNTHETIC-NAME'}},{clientScanId:'review-b',result:'ADMITTED'}])
+   await q.commitScanReconciliation(scope,batch,2,[{clientScanId:'review-a',result:'CONFLICT'},{clientScanId:'review-b',result:'ADMITTED'}])
+   const stored=await new Promise((resolve,reject)=>{
+    const r=indexedDB.open('ieventplux-checkin-pending-v1',4)
+    r.onerror=()=>reject(r.error)
+    r.onsuccess=()=>{const db=r.result,tx=db.transaction('reviews'),all=tx.objectStore('reviews').getAll();tx.oncomplete=()=>{db.close();resolve(all.result)};tx.onabort=()=>reject(tx.error)}
+   })
+   return {refused,fenced,preserved,pending:(await q.loadPendingScans(scope)).scans.length,reviews:await q.loadScanReviews(scope),otherReviews:await q.loadScanReviews(other),stored}
+  })
+  assert(history.refused&&history.fenced)
+  assert.equal(history.preserved,2);assert.equal(history.pending,0)
+  assert.equal(history.reviews.length,1);assert.equal(history.reviews[0].result,'CONFLICT')
+  assert.equal(history.reviews[0].clientScanId,'review-a');assert.equal(history.otherReviews.length,0)
+  assert.equal(history.stored.length,1);assert(!JSON.stringify(history.stored).includes('PRIVATE-SYNTHETIC'))
+  assert.deepEqual(Object.keys(history.stored[0]).sort(),['at','clientScanId','eventId','key','reconciledAt','result','scope'].sort())
+  await page.reload()
+  const cleared=await page.evaluate(async()=>{
+   const q=await import('/isolated-checkin-qa/queue.mjs'),scope=q.offlineScanScope('staff-a','org-a')
+   const recovered=await q.loadScanReviews(scope)
+   await q.clearScanReviews(scope,'event-b',['review-a'])
+   const afterWrongEvent=await q.loadScanReviews(scope)
+   await q.clearScanReviews(scope,'event-a',['review-a'])
+   const afterReview=await q.loadScanReviews(scope)
+   const scan={eventId:'event-a',clientScanId:'review-c',payload:'TKT-SYNTHETIC',at:new Date().toISOString()}
+   await q.savePendingScan(scope,scan)
+   await q.commitScanReconciliation(scope,[scan],1,[{clientScanId:'review-c',result:'INVALID'}])
+   await q.clearUserPendingScans('staff-a');q.allowOfflineScanAccount('staff-a')
+   return {recovered,afterWrongEvent,afterReview,afterSignout:await q.loadScanReviews(scope)}
+  })
+  assert.equal(cleared.recovered.length,1);assert.equal(cleared.afterWrongEvent.length,1)
+  assert.equal(cleared.afterReview.length,0);assert.equal(cleared.afterSignout.length,0)
+  console.log('CHECKIN_REVIEW_ATOMIC_RECOVERY_PASS')
   await context.close()
   console.log('PROTECTED_CHECKIN_QUEUE_BROWSER_RECOVERY_PASS')
  }finally{await browser.close();fs.rmSync(dir,{recursive:true,force:true})}
