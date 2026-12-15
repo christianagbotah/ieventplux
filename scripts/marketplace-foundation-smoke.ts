@@ -217,6 +217,42 @@ try{
  assert((await send('PATCH',detailsPath,owner,metadata)).status===409,'stale metadata revision denied')
  const changedDetails=(await send('GET','/marketplace/stores/'+slug)).data.products.find((p:Row)=>p.id===productId)
  assert(changedDetails.description===metadata.description&&changedDetails.specifications.Dimensions==='150 × 90 cm'&&changedDetails.status==='ACTIVE'&&changedDetails.variants[0].id===variantId&&changedDetails.variants[0].priceMinor===35000&&changedDetails.variants[0].available===12,'public product details update without changing price, publication or stock')
+
+ // Model publication is independent of product publication and only exposes
+ // the sanitized numeric packet, never the original seller file.
+ const modelPath='/marketplace/products/'+productId+'/model'
+ const modelProductRevision=(await send('GET','/marketplace/stores/'+slug,owner)).data.products.find((p:Row)=>p.id===productId).detailsRevision as string
+ const modelJson=new TextEncoder().encode(JSON.stringify({asset:{version:'2.0',generator:'private fixture metadata'},buffers:[{byteLength:36}],bufferViews:[{buffer:0,byteLength:36}],accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3'}],meshes:[{primitives:[{attributes:{POSITION:0}}]}],nodes:[{mesh:0}],scenes:[{nodes:[0]}],scene:0}))
+ const jsonLength=Math.ceil(modelJson.length/4)*4
+ const glb=new Uint8Array(28+jsonLength+36),glbView=new DataView(glb.buffer)
+ glbView.setUint32(0,0x46546c67,true);glbView.setUint32(4,2,true);glbView.setUint32(8,glb.length,true);glbView.setUint32(12,jsonLength,true);glbView.setUint32(16,0x4e4f534a,true)
+ glb.fill(32,20,20+jsonLength);glb.set(modelJson,20)
+ glbView.setUint32(20+jsonLength,36,true);glbView.setUint32(24+jsonLength,0x004e4942,true)
+ glbView.setFloat32(28+jsonLength+12,1,true);glbView.setFloat32(28+jsonLength+28,1,true)
+ const modelHeaders=(who:string,revision:string)=>({'x-expected-user-id':who,'x-expected-product-revision':modelProductRevision,'x-expected-model-revision':revision})
+ const modelRequest=async(method:string,cookie:string|undefined,headers:Record<string,string>,body?:BodyInit)=>{
+  const response=await fetch(BASE+modelPath,{method,headers:{...headers,...(cookie?{Cookie:cookie}:{})},body})
+  return {status:response.status,data:await response.json().catch(()=>({})) as Row}
+ }
+ const saveModel=(cookie:string|undefined,who:string,revision:string,bytes=glb)=>modelRequest('POST',cookie,{...modelHeaders(who,revision),'Content-Type':'model/gltf-binary'},bytes)
+ assert((await saveModel(undefined,ownerId,'none')).status===401,'anonymous model write rejected')
+ assert((await saveModel(stranger,other,'none')).status===403,'foreign seller model write rejected')
+ assert((await saveModel(owner,ownerId,'none',new Uint8Array(36))).status===400,'invalid model cannot be persisted')
+ const savedModel=await saveModel(owner,ownerId,'none')
+ assert(savedModel.status===200&&savedModel.data.model.status==='DRAFT','validated static model saved as private draft')
+ const draftRevision=savedModel.data.model.revision as string
+ assert((await send('GET',modelPath)).data.model===null&&(await send('GET',modelPath+'?preview=1',stranger)).data.packet===null,'private draft unavailable to buyers')
+ const privateModel=await send('GET',modelPath+'?preview=1',owner)
+ assert(privateModel.data.packet.meshes[0][0].indices.length===3&&!JSON.stringify(privateModel.data).includes('private fixture metadata'),'owner preview contains sanitized numeric geometry only')
+ const publishModel=(revision:string,published:boolean)=>modelRequest('PATCH',owner,{'x-expected-user-id':ownerId,'Content-Type':'application/json'},JSON.stringify({expectedUserId:ownerId,expectedProductRevision:modelProductRevision,expectedModelRevision:revision,published}))
+ const publishedModel=await publishModel(draftRevision,true)
+ assert(publishedModel.status===200&&publishedModel.data.model.status==='PUBLISHED','owner explicitly publishes saved model')
+ assert((await publishModel(draftRevision,false)).status===409,'stale model publication fence denied')
+ assert((await send('GET',modelPath+'?preview=1')).data.packet.meshes[0][0].indices.length===3,'public published model visible')
+ const replacement=await saveModel(owner,ownerId,publishedModel.data.model.revision)
+ assert(replacement.status===200&&replacement.data.model.status==='DRAFT'&&(await send('GET',modelPath)).data.model===null,'replacement hides previously published model until review')
+ const removedModel=await modelRequest('DELETE',owner,modelHeaders(ownerId,replacement.data.model.revision))
+ assert(removedModel.status===200&&removedModel.data.model===null&&(await send('GET',modelPath,owner)).data.model===null,'owner removes exact saved model')
  const search=await send('GET','/marketplace/stores?q='+encodeURIComponent('CI Ghanaian'))
  assert(search.status===200&&search.data.stores.some((x:Row)=>x.slug===slug),
    'published store appears in public marketplace discovery')
