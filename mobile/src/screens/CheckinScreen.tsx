@@ -496,17 +496,17 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
                   Last sync {formatDateTime(report.syncedAt)} — {report.synced} sent
                   {report.retained > 0 ? ` · ${report.retained} still queued` : ''}
                 </Text>
+                <Text style={styles.reviewDetail}>Review history contains scan references and server outcomes only. Records expire after seven days; consult the admission ledger for ticket details.</Text>
                 {report.review.length === 0 ? (
                   <Text style={styles.reviewEmpty}>No conflicts, duplicates or invalid codes.</Text>
                 ) : (
                   report.review.map((r,i) => (
-                    <View key={r.clientScanId??`${r.payload}-${r.syncedAt}-${i}`} style={styles.reviewItem}>
+                    <View key={r.clientScanId??`${r.syncedAt}-${i}`} style={styles.reviewItem}>
                       <Text style={[styles.reviewResult, { color: RESULT_COLORS[r.result] ?? theme.colors.textMuted }]}>
-                        {r.result} · {r.payload}{r.eventId?' · Event '+r.eventId:''}
+                        {r.result}{r.eventId?' · Event '+r.eventId:''}
                       </Text>
                       <Text style={styles.reviewDetail}>
-                        {r.holder ? `${r.holder} — ` : ''}
-                        {r.detail}
+                        {r.clientScanId?'Scan '+r.clientScanId+' · ':''}{formatDateTime(r.syncedAt)}
                       </Text>
                     </View>
                   ))
