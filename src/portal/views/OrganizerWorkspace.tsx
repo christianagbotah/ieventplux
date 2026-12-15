@@ -32,7 +32,7 @@ import { money, dateLong, timeRange, humanize, statusTone, relative, initials } 
 import { PlayerSim } from '../components/PlayerSim'
 import { EmptyState } from '../components/EventCard'
 import { scanMayQueueOffline } from '../lib/checkin-policy'
-import { commitScanReconciliation, loadScanReviews, clearScanReviews, nextDeviceScanBatch, type ScanReview, clearExpiredScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, clearOfflineRoster, loadOfflineRoster, saveOfflineRoster, type PendingScan } from '../lib/checkin-offline-storage'
+import { subscribeOfflineScanInvalidation, commitScanReconciliation, loadScanReviews, clearScanReviews, nextDeviceScanBatch, type ScanReview, clearExpiredScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, clearOfflineRoster, loadOfflineRoster, saveOfflineRoster, type PendingScan } from '../lib/checkin-offline-storage'
 import {advisoryMessage,rosterFresh,rosterFromResponse,verifyWebRoster,type ProofRoster} from '../lib/checkin-roster-proof'
 import { OrganizationIdentityFields, emptyOrgFields } from '../components/OrganizationIdentityFields'
 import { OrganizerTypeDetails } from '../components/OrganizerTypeDetails'
@@ -1897,6 +1897,19 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
   const pendingRef = useRef<PendingScan[]>([])
   const selectedEventRef = useRef('')
   const recentScanRef = useRef<{ payload: string; eventId: string; at: number } | null>(null)
+
+  useEffect(()=>{
+    if(!queueScope)return
+    return subscribeOfflineScanInvalidation(queueScope,()=>{
+      pendingRef.current=[];recentScanRef.current=null;rosterRef.current=null
+      rosterEpoch.current++;rosterRequest.current?.abort();rosterRequest.current=null
+      setRoster(null);setRosterBusy(false);setOfflineQueue([]);setExpiredScans(0)
+      setScanReviews([]);setReviewSelection(null);setConfirmExpiredClear(false)
+      setScanValue('');setLastResult(null);setScanMode(false);setOfflineConsent(false);setQueueReady(false)
+      setQueueError('Scanner authorization changed in another tab. Reload and sign in again.')
+    })
+  },[queueScope])
+
 
   useEffect(() => {
     setBrowserSessionId('')
