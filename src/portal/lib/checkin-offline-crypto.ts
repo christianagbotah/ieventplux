@@ -2,10 +2,10 @@
  * scripts or an unlocked browser profile. Keys are nonextractable CryptoKeys
  * and are never sent to a server. */
 export const MAX_PENDING_AGE_MS=72*60*60*1000
-export type ScanContext={eventId:string;clientScanId:string;at:string}
+export type ScanContext={eventId:string;clientScanId:string;at:string;deviceSessionId?:string|null}
 export type SealedCredential={iv:Uint8Array;ciphertext:ArrayBuffer}
 const encoder=new TextEncoder()
-const aad=(scope:string,keyId:string,context:ScanContext)=>encoder.encode(JSON.stringify(['ieventplux-checkin-v2',scope,keyId,context.eventId,context.clientScanId,context.at]))
+const aad=(scope:string,keyId:string,context:ScanContext)=>encoder.encode(JSON.stringify(context.deviceSessionId===undefined?['ieventplux-checkin-v2',scope,keyId,context.eventId,context.clientScanId,context.at]:['ieventplux-checkin-v3',scope,keyId,context.eventId,context.clientScanId,context.at,context.deviceSessionId]))
 export function pendingCredentialFresh(at:string,now=Date.now()):boolean{
  const captured=Date.parse(at)
  return Number.isFinite(captured)&&captured<=now+5*60*1000&&now-captured<=MAX_PENDING_AGE_MS
