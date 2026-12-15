@@ -56,6 +56,18 @@ async function run() {
       'same ID from another staff account cannot disclose ticket holder')
     await mustConflict(() => processScan({ ...request, payload: 'TKT-OTHER-CREDENTIAL' }),
       'same scan ID with another ticket credential cannot disclose ticket holder')
+    const device=await db.deviceSession.create({data:{eventId:ticket.eventId,userId:original.id,name:'CI synthetic replay device',tokenHash:randomUUID()}})
+    const boundId='qa-bound-device-'+randomUUID()
+    try{
+      await db.admissionScan.create({data:{eventId:ticket.eventId,ticketId:ticket.id,scannerId:original.id,deviceSessionId:device.id,clientScanId:boundId,result:'DUPLICATE',source:'ONLINE',note:'Synthetic retry scope'}})
+      const bound={...request,clientScanId:boundId,deviceSessionId:device.id}
+      assert((await processScan(bound)).result==='DUPLICATE','original registered device may safely retrieve prior result')
+      await mustConflict(()=>processScan({...bound,deviceSessionId:null}),'bound scan cannot be replayed without its original device')
+      await mustConflict(()=>processScan({...bound,deviceSessionId:'different-device'}),'bound scan cannot be replayed under another device')
+    }finally{
+      await db.admissionScan.deleteMany({where:{clientScanId:boundId}})
+      await db.deviceSession.delete({where:{id:device.id}})
+    }
     const foreignId='qa-cross-event-'+randomUUID()
     try {
       const foreign={...request,eventId:anotherEvent.id,clientScanId:foreignId}
