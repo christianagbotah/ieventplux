@@ -30,13 +30,15 @@ async function main(){
    const q=await import('/isolated-checkin-qa/queue.mjs')
    const result=await q.loadPendingScans(scope)
    await q.savePendingScan(scope,{eventId:'event-b',clientScanId:'web-new',payload:'IEVX1.Synthetic.Token',at})
+   const roster={eventId:'event-a',format:'proof-v1',salt:'0123456789abcdef0123456789abcdef',rosterVersion:'proof-0123456789abcdef0123456789abcdef',savedAt:at,expiresAt:new Date(Date.now()+3600000).toISOString(),count:1,tickets:[{qrDigest:'a'.repeat(64),codeDigest:null,status:'VALID'}]}
+   await q.saveOfflineRoster(scope,roster)
    const other=q.offlineScanScope('staff-b','org-a')
    await q.savePendingScan(other,{eventId:'event-a',clientScanId:'web-other',payload:'TKT-SYNTHETIC-OTHER',at})
    const raw=await new Promise((resolve,reject)=>{
-    const r=indexedDB.open(dbName,2)
+    const r=indexedDB.open(dbName,3)
     r.onerror=()=>reject(r.error)
-    r.onsuccess=()=>{const db=r.result,tx=db.transaction(['pending','keys']),rows=tx.objectStore('pending').getAll(),keys=tx.objectStore('keys').getAll()
-     tx.oncomplete=()=>{db.close();resolve({records:rows.result.map(v=>({format:v.format,hasPlain:'payload' in v,sealed:v.ciphertext instanceof ArrayBuffer})),keys:keys.result.map(v=>({extractable:v.key.extractable,id:v.id}))})}
+    r.onsuccess=()=>{const db=r.result,tx=db.transaction(['pending','keys','rosters']),rows=tx.objectStore('pending').getAll(),keys=tx.objectStore('keys').getAll(),rosters=tx.objectStore('rosters').getAll()
+     tx.oncomplete=()=>{db.close();resolve({records:rows.result.map(v=>({format:v.format,hasPlain:'payload' in v,sealed:v.ciphertext instanceof ArrayBuffer})),keys:keys.result.map(v=>({extractable:v.key.extractable,id:v.id})),rosters:rosters.result.map(v=>({sealed:v.ciphertext instanceof ArrayBuffer,hasPlain:'tickets' in v}))})}
      tx.onabort=()=>reject(tx.error)
     }
    })
@@ -47,11 +49,13 @@ async function main(){
   assert.equal(initial.raw.records.filter(r=>r.format==='sealed'&&r.sealed).length,3)
   assert.equal(initial.raw.records.filter(r=>r.format==='expired').length,1)
   assert.equal(initial.raw.keys.length,2);assert(initial.raw.keys.every(k=>!k.extractable))
+  assert.deepEqual(initial.raw.rosters,[{sealed:true,hasPlain:false}])
   assert.deepEqual(initial.other,['web-other'])
   await page.reload()
   const recovered=await page.evaluate(async()=>{
    const q=await import('/isolated-checkin-qa/queue.mjs'),scope=q.offlineScanScope('staff-a','org-a'),other=q.offlineScanScope('staff-b','org-a')
    const before=await q.loadPendingScans(scope)
+   const roster=await q.loadOfflineRoster(scope,'event-a'),otherRoster=await q.loadOfflineRoster(other,'event-a'),wrongEvent=await q.loadOfflineRoster(scope,'event-b')
    let refused=false
    try{await q.savePendingScan(scope,{eventId:'event-a',clientScanId:'web-denied',payload:'TKT-SYNTHETIC-DENIED',at:new Date().toISOString()},()=>false)}catch{refused=true}
    await q.acknowledgePendingScans(scope,['web-legacy'])
@@ -60,9 +64,10 @@ async function main(){
    await q.clearUserPendingScans('staff-a')
    q.allowOfflineScanAccount('staff-a')
    const empty=await q.loadPendingScans(scope)
-   return {before,after,empty,other:await q.loadPendingScans(other),refused}
+   return {before,after,empty,other:await q.loadPendingScans(other),refused,roster,otherRoster,wrongEvent,afterPurge:await q.loadOfflineRoster(scope,'event-a')}
   })
   assert.deepEqual(recovered.before.scans.map(s=>s.clientScanId).sort(),['web-legacy','web-new'])
+  assert.equal(recovered.roster.count,1);assert.equal(recovered.otherRoster,null);assert.equal(recovered.wrongEvent,null);assert.equal(recovered.afterPurge,null)
   assert.equal(recovered.before.expired,1);assert.equal(recovered.refused,true)
   assert.deepEqual(recovered.after.scans.map(s=>s.clientScanId),['web-new']);assert.equal(recovered.after.expired,0)
   assert.deepEqual(recovered.empty,{scans:[],expired:0});assert.equal(recovered.other.scans[0].clientScanId,'web-other')
