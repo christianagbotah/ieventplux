@@ -7,13 +7,14 @@ import {SellerLocalModelPreview} from './SellerLocalModelPreview'
 import {StaticProductViewer} from './StaticProductViewer'
 type Model={revision:string;status:'DRAFT'|'PUBLISHED';byteSize:number;updatedAt:string;origin?:'UNDECLARED'|'SELLER_SUPPLIED'|'AI_ASSISTED'}
 type Response={model:Model|null;packet?:unknown}
-type Props={id:string;name:string;owner?:string;productRevision?:string;canPublish?:boolean}
-function ModelContent({id,name,owner,productRevision,canPublish}:Props){
+type Props={id:string;name:string;owner?:string;productRevision?:string;canPublish?:boolean;removalOnly?:boolean}
+function ModelContent({id,name,owner,productRevision,canPublish,removalOnly}:Props){
  const path='/marketplace/products/'+encodeURIComponent(id)+'/model'
- const viewPath=path+(owner?'':'?view=public')
+ const viewPath=path+(owner?(removalOnly?'?view=cleanup&expectedUserId='+encodeURIComponent(owner):''):'?view=public')
  const account=usePortal(state=>state.user?.id??null)
  const [model,setModel]=useState<Model|null>(null),[loaded,setLoaded]=useState(false)
  const [packet,setPacket]=useState<unknown>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[confirmRemove,setConfirmRemove]=useState(false)
+ const [savedGeneration,setSavedGeneration]=useState(0)
  const [reviewedRevision,setReviewedRevision]=useState<string|null>(null)
  const lock=useRef(false),epoch=useRef(0),controller=useRef<AbortController|null>(null)
  const active=useCallback(()=> (usePortal.getState().user?.id??null)===account&&(!owner||account===owner),[account,owner])
@@ -44,7 +45,7 @@ function ModelContent({id,name,owner,productRevision,canPublish}:Props){
   setPacket(response.packet)
  })
  const mutate=(method:'POST'|'PATCH'|'DELETE',file?:File,published?:boolean,origin?:'SELLER_SUPPLIED'|'AI_ASSISTED')=>run(async(signal,valid)=>{
-  if(!owner||!productRevision||!loaded||!active())return
+  if(!owner||!productRevision||!loaded||!active()||(removalOnly&&method!=='DELETE'))return
   const headers:Record<string,string>={'x-expected-user-id':owner,'x-expected-product-revision':productRevision,'x-expected-model-revision':model?.revision??'none',Accept:'application/json'}
   let body:BodyInit|undefined
   if(method==='POST'){if(!file||file.size>2*1024*1024)throw Error('Choose a GLB file no larger than 2 MB.');if(!origin)throw Error('Choose the model origin.');headers['x-model-origin']=origin;headers['Content-Type']='model/gltf-binary';body=file}
@@ -56,7 +57,7 @@ function ModelContent({id,name,owner,productRevision,canPublish}:Props){
    if(valid()&&response.status===409){setLoaded(false);setPacket(null)}
    throw Error(apiErrorMessage(response.status,result))
   }
-  if(valid()){setModel(result.model);setPacket(null);setReviewedRevision(null);setConfirmRemove(false);setLoaded(true)}
+  if(valid()){setModel(result.model);setPacket(null);setReviewedRevision(null);setConfirmRemove(false);setLoaded(true);if(method==='POST')setSavedGeneration(n=>n+1)}
  })
  // Buyer view never mounts a viewer or fetches geometry for a missing model.
  if(!owner&&!model)return null
@@ -64,23 +65,24 @@ function ModelContent({id,name,owner,productRevision,canPublish}:Props){
   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{owner?'Saved 3D model':'Explore in 3D'}</h3>{owner&&loaded&&<span className="rounded-full bg-muted px-2 py-1 text-xs">{model?.status==='PUBLISHED'?'Published':model?'Private draft':'No saved model'}</span>}</div>
   {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p><Button type="button" variant="outline" disabled={busy} onClick={()=>void reload()}>Refresh model status</Button></div>}
   {busy&&<p role="status" className="text-sm text-muted-foreground">Processing model…</p>}
+  {removalOnly&&<p className="text-sm text-muted-foreground">This listing is inactive. You can remove its saved model to free a model slot. Previewing, replacing and publishing are unavailable.</p>}
   {model&&<div className="space-y-2">
    {model.origin==='AI_ASSISTED'?<p className="rounded-lg border p-2 text-sm">AI-assisted approximation · Compare with actual product photos; unseen details may differ.</p>:<p className="text-xs text-muted-foreground">{model.origin==='SELLER_SUPPLIED'?'Seller-declared model origin · Appearance not independently verified.':'Model origin not declared · Refer to actual product photos.'}</p>}
-   {packet!==null?<StaticProductViewer key={model.revision} packet={packet} name={name} initialOpen onClose={()=>setPacket(null)}/>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void preview()}>View 3D model</Button>}
-   {owner&&loaded&&model.status==='DRAFT'&&model.origin==='AI_ASSISTED'&&<div className="space-y-2 rounded-lg border p-2"><p className="text-xs text-muted-foreground">Open the saved model and compare it to actual product photos before confirming.</p>{packet!==null&&<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={reviewedRevision===model.revision} disabled={busy} onChange={e=>setReviewedRevision(e.target.checked?model.revision:null)}/>I reviewed this exact approximation and have permission to publish it.</label>}</div>}
+   {!removalOnly&&(packet!==null?<StaticProductViewer key={model.revision} packet={packet} name={name} initialOpen onClose={()=>setPacket(null)}/>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void preview()}>View 3D model</Button>)}
+   {owner&&!removalOnly&&loaded&&model.status==='DRAFT'&&model.origin==='AI_ASSISTED'&&<div className="space-y-2 rounded-lg border p-2"><p className="text-xs text-muted-foreground">Open the saved model and compare it to actual product photos before confirming.</p>{packet!==null&&<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={reviewedRevision===model.revision} disabled={busy} onChange={e=>setReviewedRevision(e.target.checked?model.revision:null)}/>I reviewed this exact approximation and have permission to publish it.</label>}</div>}
    {owner&&loaded&&<div className="flex flex-wrap gap-2">
-    {model.status==='DRAFT'?<Button type="button" disabled={busy||!canPublish||(model.origin==='AI_ASSISTED'&&reviewedRevision!==model.revision)} onClick={()=>void mutate('PATCH',undefined,true)}>Publish 3D model</Button>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void mutate('PATCH',undefined,false)}>Unpublish model</Button>}
+    {!removalOnly&&(model.status==='DRAFT'?<Button type="button" disabled={busy||!canPublish||(model.origin==='AI_ASSISTED'&&reviewedRevision!==model.revision)} onClick={()=>void mutate('PATCH',undefined,true)}>Publish 3D model</Button>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void mutate('PATCH',undefined,false)}>Unpublish model</Button>)}
     <Button type="button" variant="outline" disabled={busy} onClick={()=>setConfirmRemove(true)}>Remove saved model</Button>
    </div>}
-   {owner&&model.status==='DRAFT'&&!canPublish&&<p className="text-xs text-muted-foreground">Publish your product and store and verify your account before publishing its model.</p>}
+   {owner&&!removalOnly&&model.status==='DRAFT'&&!canPublish&&<p className="text-xs text-muted-foreground">Publish your product and store and verify your account before publishing its model.</p>}
    {owner&&confirmRemove&&<div role="group" aria-label="Confirm model removal" className="space-y-2 rounded-lg border p-3"><p className="text-sm">Remove this saved 3D model? Product details and photos will stay unchanged.</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setConfirmRemove(false)}>Cancel</Button><Button type="button" variant="destructive" disabled={busy||!loaded} onClick={()=>void mutate('DELETE')}>Confirm remove model</Button></div></div>}
   </div>}
-  {owner&&loaded&&productRevision&&<SellerLocalModelPreview name={name} owner={owner} saving={busy} onSave={(file,origin)=>void mutate('POST',file,undefined,origin)}/>}
+  {owner&&!removalOnly&&loaded&&productRevision&&<SellerLocalModelPreview key={savedGeneration} name={name} owner={owner} saving={busy} onSave={(file,origin)=>void mutate('POST',file,undefined,origin)}/>}
  </section>
 }
 export function MarketplaceModelPanel(props:Props){
  const [expanded,setExpanded]=useState(false)
  const account=usePortal(state=>state.user?.id??null)
- if(!props.owner)return <ModelContent key={JSON.stringify([props.id,account])} {...props}/>
+ if(!props.owner)return <ModelContent key={JSON.stringify([props.id,account,props.removalOnly??false])} {...props}/>
  return <div className="space-y-2"><Button type="button" variant="outline" className="w-full" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Close model tools':'Manage 3D model'}</Button>{expanded&&account===props.owner&&<ModelContent key={JSON.stringify([props.id,account])} {...props}/>}</div>
 }
