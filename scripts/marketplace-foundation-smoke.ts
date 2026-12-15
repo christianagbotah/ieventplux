@@ -2,7 +2,8 @@
  * Seller ownership, public catalogue visibility and atomic inventory tests.
  * ONLY against disposable seeded GitHub CI PostgreSQL, never live commerce.
  */
-import { randomUUID } from 'node:crypto'
+import { randomUUID,createHash } from 'node:crypto'
+import {prepareSavedProductModel} from '../src/server/marketplace-static-model-policy'
 import {unlink} from 'node:fs/promises'
 import sharp from 'sharp'
 import {mediaFilePath,isPublicUploadName} from '../src/server/media-storage'
@@ -270,6 +271,24 @@ try{
  assert(!JSON.stringify(publicData.data).includes('ownerId')&&
    !JSON.stringify(publicData.data).includes('stockReserved'),
    'public storefront never exposes private owner and inventory reservation fields')
+ // The owner's model inventory also includes soft-deleted products that are
+ // intentionally absent from normal catalogue reads. Use only a CI fixture.
+ const retired=await db.marketplaceProduct.create({data:{storeId,slug:'retired-model-'+unique,name:'Synthetic retired model',description:'CI-only fixture',category:product.category,status:'ARCHIVED',deletedAt:new Date()}})
+ try{
+  const bytes=await prepareSavedProductModel(glb),revision=randomUUID()
+  await db.marketplaceStaticModel.create({data:{productId:retired.id,revision,bytes:Uint8Array.from(bytes),byteSize:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}})
+  const inventoryPath='/marketplace/models?expectedUserId='+encodeURIComponent(ownerId)
+  assert((await send('GET',inventoryPath)).status===401,'anonymous saved model inventory denied')
+  assert((await send('GET',inventoryPath,stranger)).status===409,'stale account saved model inventory denied')
+  const foreign=await send('GET','/marketplace/models?expectedUserId='+encodeURIComponent(other),stranger)
+  assert(foreign.status===200&&!foreign.data.models.some((row:Row)=>row.productId===retired.id),'foreign owner cannot enumerate retired saved model')
+  const inventory=await send('GET',inventoryPath,owner)
+  const record=inventory.data.models.find((row:Row)=>row.productId===retired.id)
+  assert(inventory.status===200&&inventory.data.limit===8&&record?.inactive&&record.revision===revision&&record.productRevision===retired.updatedAt.toISOString()&&!('bytes' in record)&&!('sha256' in record),'owner inventory includes retired model metadata without geometry')
+  assert(!(await send('GET','/marketplace/stores/'+slug,owner)).data.products.some((row:Row)=>row.id===retired.id),'soft-deleted product remains absent from catalogue')
+  const response=await fetch(BASE+'/marketplace/products/'+retired.id+'/model',{method:'DELETE',headers:{Cookie:owner,'x-expected-user-id':ownerId,'x-expected-product-revision':record.productRevision,'x-expected-model-revision':record.revision}})
+  assert(response.ok&&!(await send('GET',inventoryPath,owner)).data.models.some((row:Row)=>row.productId===retired.id),'owner removes retired saved model through revision-fenced inventory action')
+ }finally{await db.marketplaceProduct.delete({where:{id:retired.id}})}
  const third=await signIn('kojo@example.dev')
  const requestPath='/marketplace/stores/'+slug+'/requests'
  assert((await send('GET',requestPath+'?expectedUserId=stale-account',stranger)).status===409,'stale storefront request history rejected')
