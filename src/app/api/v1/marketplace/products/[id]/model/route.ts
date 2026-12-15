@@ -1,7 +1,7 @@
 import {NextRequest} from 'next/server'
-import {handle,jsonOk,requireUser,rateLimit,errors,readJson} from '@/server/api'
+import {handle,jsonOk,requireUser,rateLimit,errors} from '@/server/api'
 import {getSession} from '@/server/auth'
-import {ModelPolicyError,parseModelRevision,parseProductRevision,parseModelPublication,readBoundedModelBody,parseModelOrigin} from '@/server/marketplace-static-model-policy'
+import {ModelPolicyError,parseModelRevision,parseProductRevision,readBoundedPublication,readBoundedModelBody,parseModelOrigin} from '@/server/marketplace-static-model-policy'
 import {checkModelWrite,getProductModel,saveProductModel,setProductModelPublication,removeProductModel} from '@/server/services/marketplace-static-models'
 type Context={params:Promise<{id:string}>}
 const noStore={headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}
@@ -16,8 +16,9 @@ export async function GET(req:NextRequest,ctx:Context){return handle(async()=>{
  const {id}=await ctx.params
  const session=await getSession()
  const preview=req.nextUrl.searchParams.get('preview')==='1'
+ const publicView=req.nextUrl.searchParams.get('view')==='public'
  await rateLimit(req,preview?'marketplace-model-preview':'marketplace-model-metadata',preview?30:120,60000)
- return jsonOk(await getProductModel(id,session?.user.id??null,preview),noStore)
+ return jsonOk(await getProductModel(id,publicView?null:session?.user.id??null,preview),noStore)
 })}
 export async function POST(req:NextRequest,ctx:Context){return handle(async()=>{
  const {id}=await ctx.params,user=await requireUser()
@@ -36,7 +37,8 @@ export async function PATCH(req:NextRequest,ctx:Context){return handle(async()=>
  try{
   // Custom identity header is required for authenticated browser mutations.
   if(req.headers.get('x-expected-user-id')!==user.id)throw errors.conflict('Account changed. Reload product.')
-  const data=parseModelPublication(await readJson(req))
+  if(req.headers.get('content-type')?.split(';')[0].trim()!=='application/json')throw errors.badRequest('JSON publication details required.')
+  const data=await readBoundedPublication(req.body,req.headers.get('content-length'))
   return jsonOk({model:await setProductModelPublication(id,user.id,data,data.published,data.reviewedApproximation)},noStore)
  }catch(e){return policyError(e)}
 })}
