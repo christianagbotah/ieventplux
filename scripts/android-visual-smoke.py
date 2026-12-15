@@ -127,6 +127,25 @@ def capture_launcher_anr(root):
     (OUT/"launcher-anr.png").write_bytes(adb("exec-out","screencap","-p"))
     print("ANDROID_INFRASTRUCTURE_LAUNCHER_ANR",flush=True)
 
+def open_marketplace_stores(width,height):
+    # Product catalogue is the default Shop tab; the explicit seller tab preserves browsing.
+    tap(scroll_until("Browse storefronts",width,height,up=True))
+    return scroll_until("Explore Visual QA Boutique storefront",width,height)
+
+def marketplace_grid(width,height):
+    search=wait("Search marketplace products")
+    within(search,width,height)
+    first=wait("View product Visual QA Event Bag")
+    second=wait("View product Visual QA Professional Lightweight Conference Accessories Bag")
+    within(first,width,height)
+    within(second,width,height)
+    a,b=bounds(first),bounds(second)
+    if a[1]>height*.42 or b[1]>height*.42:
+        raise AssertionError("Products must lead the Shop viewport: "+str((a,b)))
+    if abs(a[1]-b[1])>8 or a[2]>b[0] or a[2]-a[0]>width*.57:
+        raise AssertionError("Product cards are not side by side: "+str((a,b)))
+    return search
+
 def scenario(tag,width,height,font_scale):
     shell("wm","size",f"{width}x{height}")
     shell("wm","density","320")
@@ -190,8 +209,63 @@ def scenario(tag,width,height,font_scale):
     # fixture store and measure the actual rendered cover using its a11y bounds.
     within(wait("Shop"),width,height)
     tap(wait("Shop"))
-    store=scroll_until("Explore Visual QA Boutique storefront",width,height)
-    tap(store)
+    if tag=="390dp-normal":
+        search=marketplace_grid(width,height)
+        capture(tag+"-shop-products",width,height)
+        tap(search)
+        shell("input","text","Technology")
+        shell("input","keyevent","4")
+        wait("1 product")
+        long_product=wait("View product Visual QA Professional Lightweight Conference Accessories Bag")
+        assert find(tree(),"View product Visual QA Event Bag") is None,"Product search did not filter the catalogue"
+        capture(tag+"-shop-search",width,height)
+        tap(long_product)
+        wait("Visual QA Boutique storefront cover")
+        scroll_until("Product details",width,height)
+        wait("0 items in total cart",contains=True)
+        tap(scroll_until("Show photo 2 of 2",width,height))
+        tap(scroll_until("Enlarge Visual QA Professional Lightweight Conference Accessories Bag photo",width,height,up=True))
+        wait("Close product gallery")
+        tap(wait("Zoom in"))
+        capture(tag+"-product-gallery-zoom",width,height)
+        tap(wait("Close product gallery"))
+        tap(scroll_until("View 3D model",width,height))
+        within(wait("Rotate right"),width,height)
+        capture(tag+"-product-3d-initial",width,height)
+        tap(wait("Rotate right"))
+        tap(wait("Zoom in"))
+        capture(tag+"-product-3d-orbit",width,height)
+        tap(wait("Reset view"))
+        tap(wait("Back to photos"))
+        print("ANDROID_NATIVE_PRODUCT_MODEL_ORBIT_PASS",flush=True)
+        scroll_until("Product description",width,height)
+        scroll_until("Product specifications",width,height)
+        scroll_until("Recycled polyester",width,height)
+        capture(tag+"-product-specifications",width,height)
+        tap(scroll_until("Add to cart: Visual QA Professional Lightweight Conference Accessories Bag, Standard",width,height))
+        wait("1 item in total cart",contains=True)
+        shell("input","keyevent","4")
+        tap(scroll_until("Clear marketplace search",width,height,up=True))
+        tap(wait("View product Visual QA Event Bag"))
+        wait("1 item in total cart",contains=True)
+        tap(scroll_until("Add to cart: Visual QA Event Bag, Standard",width,height))
+        wait("2 items in total cart",contains=True)
+        shell("input","keyevent","4")
+        wait("My cart, 2 items")
+        tap(open_marketplace_stores(width,height))
+        shell("input","keyevent","4")
+        tap(wait("Explore Visual QA Crafts storefront"))
+        wait("2 items in total cart",contains=True)
+        tap(scroll_until("View product Visual QA Craft Bag",width,height))
+        tap(scroll_until("Add to cart: Visual QA Craft Bag, Standard",width,height))
+        wait("3 items in total cart",contains=True)
+        capture(tag+"-cross-seller-cart",width,height)
+        launch()
+        tap(wait("Shop"))
+        wait("My cart, 3 items")
+        print("ANDROID_PRODUCT_GALLERY_AND_CART_PERSISTENCE_PASS",flush=True)
+        print("ANDROID_SHOP_PRODUCT_SEARCH_AND_DETAIL_PASS",flush=True)
+    tap(open_marketplace_stores(width,height))
     cover=wait("Visual QA Boutique storefront cover")
     within(cover,width,height)
     x1,y1,x2,y2=bounds(cover)
@@ -223,7 +297,16 @@ def scenario(tag,width,height,font_scale):
     root=capture(tag+"-camera-preview",width,height)
     assert find(root,"Local preview ready",True) is not None, "Camera never reported ready or failed before capture"
     tap(scroll_until("Close local camera preview",width,height,up=True))
-    wait("Start local camera preview")
+    # Closing the preview collapses its height and may leave the toggle
+    # above the current scroll offset, especially at 320dp.
+    try:
+        within(scroll_until("Start local camera preview",width,height,up=True),width,height)
+        root=capture(tag+"-camera-closed",width,height)
+        assert find(root,"Local preview ready",True) is None, "Camera preview remained active after close"
+        assert find(root,"Close local camera preview") is None, "Camera close control remained after close"
+    except AssertionError:
+        capture(tag+"-camera-close-failure",width,height)
+        raise
 
     # Creator entry must remain visible in the bottom navigation and not hide
     # behind an external browser. All of these routes are anonymous/read-only.
@@ -274,7 +357,9 @@ def additional_viewport_scenario(tag,width,height):
     within(wait("Create"),width,height)
     capture(tag+"-discover",width,height)
     tap(wait("Shop"))
-    store=scroll_until("Explore Visual QA Boutique storefront",width,height)
+    marketplace_grid(width,height)
+    capture(tag+"-shop-products",width,height)
+    store=open_marketplace_stores(width,height)
     within(store,width,height)
     capture(tag+"-shop",width,height)
     tap(wait("Create"))
@@ -346,8 +431,10 @@ def dark_appearance_scenario():
     capture("390dp-dark-create",width,height)
     # Verify the same global selection in another route, including two-column cards.
     tap(wait("Shop"))
-    scroll_until("Explore Visual QA Boutique storefront",width,height)
-    first=wait("Explore Visual QA Boutique storefront")
+    marketplace_grid(width,height)
+    assert_surface_color(bytes.fromhex("0b151b"),width,height)
+    capture("390dp-dark-shop-products",width,height)
+    first=open_marketplace_stores(width,height)
     second=wait("Explore Visual QA Crafts storefront")
     a,b=bounds(first),bounds(second)
     if abs(a[1]-b[1])>8 or a[2]>b[0] or a[2]-a[0]>width*.57:
@@ -363,7 +450,7 @@ def dark_appearance_scenario():
     tap(wait("Switch to dark theme"))
     wait("Switch to light theme")
     tap(wait("Shop"))
-    scroll_until("Explore Visual QA Boutique storefront",width,height)
+    open_marketplace_stores(width,height)
     assert_surface_color(bytes.fromhex("0b151b"),width,height)
     # Switch the system to light so persistence cannot pass merely by following the device.
     shell("cmd","uimode","night","no")
@@ -375,6 +462,37 @@ def dark_appearance_scenario():
     print("ANDROID_HEADER_THEME_GRID_PASS",flush=True)
     print("ANDROID_DARK_APPEARANCE_PASS",flush=True)
 
+def seller_tools_scenario():
+    flag=OUT/"seller-tools-fixture.flag"
+    flag.touch()
+    try:
+        width,height=640,1440
+        shell("wm","size",f"{width}x{height}")
+        shell("wm","density","320")
+        shell("settings","put","system","font_scale","1.3")
+        launch()
+        wait("Search events")
+        wait("Switch to light theme")  # The preceding appearance test saved dark mode.
+        tap(wait("Shop"))
+        tap(open_marketplace_stores(width,height))
+        within(scroll_until("Seller tools",width,height),width,height)
+        within(scroll_until("Add product",width,height),width,height)
+        root=capture("320dp-dark-seller-tools",width,height)
+        assert find(root,"Change store logo") is None, "Branding choices should start collapsed"
+        tap(scroll_until("Store appearance",width,height))
+        within(scroll_until("Change store logo",width,height),width,height)
+        within(scroll_until("Change store banner",width,height),width,height)
+        capture("320dp-dark-seller-appearance",width,height)
+        tap(scroll_until("Publish store",width,height))
+        within(wait("Publish store?"),width,height)
+        tap(wait("Cancel"))  # Verify the prompt without publishing or making a request.
+        tap(scroll_until("Add product",width,height,up=True))
+        within(wait("New product"),width,height)
+        print("ANDROID_SELLER_TOOLS_DRAFT_APPEARANCE_AND_NAVIGATION_PASS",flush=True)
+    finally:
+        flag.unlink(missing_ok=True)
+
+
 if __name__=="__main__":
     try:
         shell("cmd","uimode","night","no")
@@ -385,6 +503,7 @@ if __name__=="__main__":
         additional_viewport_scenario("430dp-normal",860,1864)
         additional_viewport_scenario("768dp-tablet",1536,2048)
         dark_appearance_scenario()
+        seller_tools_scenario()
     except Exception:
         try:
             (OUT/"failure.png").write_bytes(adb("exec-out","screencap","-p"))

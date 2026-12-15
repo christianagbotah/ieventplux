@@ -25,6 +25,22 @@ class Tests(unittest.TestCase):
    if p.is_symlink() or not p.is_file() or st.st_nlink!=1:raise ValueError('unsafe fixture')
    return st
   self.patch=patch.object(c,'regular',side_effect=fixture_regular);self.patch.start();self.addCleanup(self.patch.stop)
+ def test_consumed_runtime_names_and_exact_marker(self):
+  with patch.object(c,'RELEASES',self.root):
+   for n in (7,12):
+    with tempfile.TemporaryDirectory() as scratch:
+     root=Path(scratch).resolve()
+     with patch.object(c,'RELEASES',root):
+      d=root/f'worker-{self.sha[:n]}-20261213';d.mkdir()
+      marker=d/'.source_sha_verified';marker.write_text(self.sha)
+      self.assertTrue(c.consumed('worker',self.sha))
+      marker.write_text('b'*40)
+      self.assertFalse(c.consumed('worker',self.sha))
+      marker.write_text(self.sha)
+      d.rename(root/f'worker-{self.sha[:7]}-not-a-date')
+      self.assertFalse(c.consumed('worker',self.sha))
+   with self.assertRaises(ValueError):c.consumed('../worker',self.sha)
+   with self.assertRaises(ValueError):c.consumed('worker','*')
  def test_valid_archive(self):
   self.assertEqual(c.prove(self.p,self.assets,self.now)[:2],('worker',self.sha))
  def test_access_time_only_does_not_change_identity(self):

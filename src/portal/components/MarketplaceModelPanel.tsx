@@ -1,0 +1,79 @@
+'use client'
+import {useCallback,useEffect,useRef,useState} from 'react'
+import {Button} from '@/components/ui/button'
+import {api,apiErrorMessage} from '../api'
+import {usePortal} from '../store'
+import {SellerLocalModelPreview} from './SellerLocalModelPreview'
+import {StaticProductViewer} from './StaticProductViewer'
+type Model={revision:string;status:'DRAFT'|'PUBLISHED';byteSize:number;updatedAt:string}
+type Response={model:Model|null;packet?:unknown}
+type Props={id:string;name:string;owner?:string;productRevision?:string;canPublish?:boolean}
+function ModelContent({id,name,owner,productRevision,canPublish}:Props){
+ const path='/marketplace/products/'+encodeURIComponent(id)+'/model'
+ const [model,setModel]=useState<Model|null>(null),[loaded,setLoaded]=useState(false)
+ const [packet,setPacket]=useState<unknown>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[confirmRemove,setConfirmRemove]=useState(false)
+ const lock=useRef(false),epoch=useRef(0),controller=useRef<AbortController|null>(null)
+ const active=useCallback(()=>!owner||usePortal.getState().user?.id===owner,[owner])
+ const run=useCallback(async(action:(signal:AbortSignal,valid:()=>boolean)=>Promise<void>)=>{
+  if(lock.current||!active())return
+  const request=++epoch.current,abort=new AbortController()
+  controller.current=abort;lock.current=true;setBusy(true);setError('')
+  const valid=()=>request===epoch.current&&!abort.signal.aborted&&active()
+  try{await action(abort.signal,valid)}
+  catch(e){if(valid())setError(e instanceof Error?e.message:'Model operation failed.')}
+  finally{if(request===epoch.current){lock.current=false;controller.current=null;if(valid())setBusy(false)}}
+ },[active])
+ const reload=useCallback(()=>run(async(signal,valid)=>{
+  setPacket(null);setLoaded(false);setConfirmRemove(false)
+  const response=await api.get<Response>(path,{signal})
+  if(valid()){setModel(response.model);setLoaded(true)}
+ }),[path,run])
+ useEffect(()=>{
+  void reload()
+  return ()=>{epoch.current++;controller.current?.abort();controller.current=null;lock.current=false}
+ },[reload])
+ const preview=()=>run(async(signal,valid)=>{
+  const response=await api.get<Response>(path+'?preview=1',{signal})
+  if(!valid())return
+  setModel(response.model)
+  if(!response.model||!response.packet){setPacket(null);setError('This model is no longer available. Use the product photos.');return}
+  setPacket(response.packet)
+ })
+ const mutate=(method:'POST'|'PATCH'|'DELETE',file?:File,published?:boolean)=>run(async(signal,valid)=>{
+  if(!owner||!productRevision||!loaded||!active())return
+  const headers:Record<string,string>={'x-expected-user-id':owner,'x-expected-product-revision':productRevision,'x-expected-model-revision':model?.revision??'none',Accept:'application/json'}
+  let body:BodyInit|undefined
+  if(method==='POST'){if(!file||file.size>2*1024*1024)throw Error('Choose a GLB file no larger than 2 MB.');headers['Content-Type']='model/gltf-binary';body=file}
+  if(method==='PATCH'){if(!model||typeof published!=='boolean')return;headers['Content-Type']='application/json';body=JSON.stringify({expectedUserId:owner,expectedProductRevision:productRevision,expectedModelRevision:model.revision,published})}
+  if(method==='DELETE'&&!model)return
+  const response=await fetch('/api/v1'+path,{method,headers,body,credentials:'same-origin',signal})
+  const result=await response.json().catch(()=>null)
+  if(!response.ok){
+   if(valid()&&response.status===409){setLoaded(false);setPacket(null)}
+   throw Error(apiErrorMessage(response.status,result))
+  }
+  if(valid()){setModel(result.model);setPacket(null);setConfirmRemove(false);setLoaded(true)}
+ })
+ // Buyer view never mounts a viewer or fetches geometry for a missing model.
+ if(!owner&&!model)return null
+ return <section className="space-y-3 rounded-xl border bg-card p-3" aria-label={owner?'Manage saved 3D model':'Product 3D model'}>
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{owner?'Saved 3D model':'Explore in 3D'}</h3>{owner&&loaded&&<span className="rounded-full bg-muted px-2 py-1 text-xs">{model?.status==='PUBLISHED'?'Published':model?'Private draft':'No saved model'}</span>}</div>
+  {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p><Button type="button" variant="outline" disabled={busy} onClick={()=>void reload()}>Refresh model status</Button></div>}
+  {busy&&<p role="status" className="text-sm text-muted-foreground">Processing model…</p>}
+  {model&&<div className="space-y-2">
+   {packet!==null?<StaticProductViewer key={model.revision} packet={packet} name={name} initialOpen onClose={()=>setPacket(null)}/>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void preview()}>View 3D model</Button>}
+   {owner&&loaded&&<div className="flex flex-wrap gap-2">
+    {model.status==='DRAFT'?<Button type="button" disabled={busy||!canPublish} onClick={()=>void mutate('PATCH',undefined,true)}>Publish 3D model</Button>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void mutate('PATCH',undefined,false)}>Unpublish model</Button>}
+    <Button type="button" variant="outline" disabled={busy} onClick={()=>setConfirmRemove(true)}>Remove saved model</Button>
+   </div>}
+   {owner&&model.status==='DRAFT'&&!canPublish&&<p className="text-xs text-muted-foreground">Publish your product and store and verify your account before publishing its model.</p>}
+   {owner&&confirmRemove&&<div role="group" aria-label="Confirm model removal" className="space-y-2 rounded-lg border p-3"><p className="text-sm">Remove this saved 3D model? Product details and photos will stay unchanged.</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setConfirmRemove(false)}>Cancel</Button><Button type="button" variant="destructive" disabled={busy||!loaded} onClick={()=>void mutate('DELETE')}>Confirm remove model</Button></div></div>}
+  </div>}
+  {owner&&loaded&&productRevision&&<SellerLocalModelPreview name={name} owner={owner} saving={busy} onSave={file=>void mutate('POST',file)}/>}
+ </section>
+}
+export function MarketplaceModelPanel(props:Props){
+ const [expanded,setExpanded]=useState(false)
+ if(!props.owner)return <ModelContent {...props}/>
+ return <div className="space-y-2"><Button type="button" variant="outline" className="w-full" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Close model tools':'Manage 3D model'}</Button>{expanded&&<ModelContent {...props}/>}</div>
+}

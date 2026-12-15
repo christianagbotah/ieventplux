@@ -32,6 +32,17 @@ class DailyReviewTests(unittest.TestCase):
     def test_all_five_components_verified(self):
         with patch.object(review, "R", self.root), patch.object(review, "command", self.systemctl):
             self.assertEqual(len(review.active_items(self.manifest)), 5)
+    def test_twelve_character_release_names_verified(self):
+        for item in self.active.values():
+            old = self.root / item["name"]
+            item["name"] = item["component"] + "-" + self.sha[:12] + "-20261213"
+            old.rename(self.root / item["name"])
+        with patch.object(review, "R", self.root), patch.object(review, "command", self.systemctl):
+            self.assertEqual(len(review.active_items(self.manifest)), 5)
+            item = self.active["ieventplux-web.service"]
+            item["name"] = "web-" + self.sha[:7] + "b"*5 + "-20261213"
+            with self.assertRaisesRegex(ValueError, "Unexpected release identity"):
+                review.active_items(self.manifest)
     def test_stale_source_marker_is_rejected(self):
         item = self.active["ieventplux-web.service"]
         (self.root / item["name"] / ".source_sha_verified").write_text("b" * 40)

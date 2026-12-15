@@ -44,3 +44,31 @@ describe('public homepage spotlight accessibility and truthful event info', () =
     expect(priceLabel({ ...event, ticketTypes: [{ priceMinor: 2000, currency: 'USD' }, { priceMinor: 3000, currency: 'GHS' }] })).toBe('View ticket prices')
   })
 })
+
+import { StaticProductViewer } from './StaticProductViewer'
+test('3D preview is opt-in and unavailable products do not advertise a viewer',()=>{
+ expect(renderToStaticMarkup(createElement(StaticProductViewer,{name:'QA product',packet:null}))).toBe('')
+ const markup=renderToStaticMarkup(createElement(StaticProductViewer,{name:'QA product',packet:{}}))
+ expect(markup).toContain('View 3D model')
+ expect(markup).not.toContain('<canvas')
+})
+
+import { SellerLocalModelPreview } from './SellerLocalModelPreview'
+test('seller local model preview is transparent about file privacy and limitations',()=>{
+ const markup=renderToStaticMarkup(createElement(SellerLocalModelPreview,{name:'QA product',owner:'qa-seller'}))
+ expect(markup).toContain('Choose local GLB model')
+ expect(markup).toContain('not uploaded, saved or visible to buyers')
+ expect(markup).toContain('50,000 triangles')
+ expect(markup).not.toContain('View 3D model')
+ expect(markup).not.toContain('<canvas')
+})
+
+import { MarketplaceModelPanel } from './MarketplaceModelPanel'
+test('saved model tools do not auto-load geometry or advertise absent buyer models',()=>{
+ const seller=renderToStaticMarkup(createElement(MarketplaceModelPanel,{id:'product',name:'QA product',owner:'qa-seller',productRevision:'2026-12-14T00:00:00.000Z'}))
+ expect(seller).toContain('Manage 3D model')
+ expect(seller).toContain('aria-expanded="false"')
+ expect(seller).not.toContain('Choose local GLB model')
+ expect(seller).not.toContain('<canvas')
+ expect(renderToStaticMarkup(createElement(MarketplaceModelPanel,{id:'product',name:'QA product'}))).toBe('')
+})

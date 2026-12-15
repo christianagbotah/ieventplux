@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { errors } from '@/server/api'
 import {
-  availableStock, parseProductDraft, parseStockAdjustment, parseStoreDraft,
+  availableStock, parseProductDraft, parseProductDetails, parseStockAdjustment, parseStoreDraft,
   stockChangeAllowed, parseVariantPriceChange, parseCoordinates,
 } from '@/server/marketplace-policy'
 import { audit } from '@/server/audit'
@@ -112,6 +112,7 @@ export async function getStoreCatalogue(slug: string, viewerId: string | null) {
       specifications:safeJson(product.specifications,{}),
       images:safeJson(product.images,[]),
       status:product.status,
+      ...(owner?{detailsRevision:product.updatedAt.toISOString()}:{}),
       variants:product.variants.filter(v => owner || v.active).map(v => ({
         id:v.id, sku:v.sku, title:v.title,
         options:safeJson(v.optionValues,{}),
@@ -195,6 +196,23 @@ export async function createProduct(storeSlug: string,userId: string,raw: unknow
     if(uniqueConflict(error))throw errors.conflict('Product address or SKU already exists in this store.')
     throw error
   }
+}
+export async function updateProductDetails(id:string,userId:string,raw:unknown){
+ const {expectedUserId,expectedRevision,...data}=parseProductDetails(raw)
+ if(expectedUserId!==userId)throw errors.conflict('Account changed. Refresh product.')
+ try{
+  return await db.$transaction(async tx=>{
+   const row=await tx.marketplaceProduct.findUnique({where:{id},include:{store:{select:{ownerId:true,status:true,deletedAt:true}}}})
+   if(!row||row.deletedAt||row.store.deletedAt)throw errors.notFound('Product not found.')
+   if(row.store.ownerId!==userId)throw errors.forbidden('Seller permission required.')
+   if(row.store.status==='SUSPENDED'||row.status==='ARCHIVED')throw errors.conflict('This product cannot be edited.')
+   if(row.updatedAt.getTime()!==expectedRevision.getTime())throw errors.conflict('Product changed elsewhere. Reload before editing.')
+   const changed=await tx.marketplaceProduct.updateMany({where:{id,updatedAt:expectedRevision,deletedAt:null,status:{not:'ARCHIVED'},store:{ownerId:userId,deletedAt:null,status:{not:'SUSPENDED'}}},data})
+   if(changed.count!==1)throw errors.conflict('Product changed elsewhere. Reload before editing.')
+   await tx.auditLog.create({data:{actorUserId:userId,actorLabel:'store-owner',action:'marketplace.product.details.update',entityType:'MarketplaceProduct',entityId:id,after:JSON.stringify({metadataUpdated:true})}})
+   return {id,updated:true}
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
+ }catch(e){if(serialConflict(e))throw errors.conflict('Product changed elsewhere. Reload before editing.');throw e}
 }
 export async function setProductPublication(productId:string,userId:string,status:'ACTIVE'|'ARCHIVED'|'DRAFT'){
   const product=await db.marketplaceProduct.findUnique({

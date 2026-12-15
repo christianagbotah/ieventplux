@@ -211,6 +211,7 @@ export interface NativeMarketplaceVariant {
   active: boolean
 }
 export interface NativeMarketplaceProduct {
+  detailsRevision?:string
   productKind: string
   status: string
   id: string
@@ -223,6 +224,14 @@ export interface NativeMarketplaceProduct {
   specifications: Record<string,string>
   variants: NativeMarketplaceVariant[]
 }
+export type NativeMarketplaceCatalogueItem = {
+  storeSlug: string
+  storeName: string
+  product: Pick<NativeMarketplaceProduct, 'id'|'name'|'images'> & {
+    variants: Pick<NativeMarketplaceVariant, 'priceMinor'|'currency'|'active'>[]
+  }
+}
+
 export interface NativeMarketplaceQuote {
   storeSlug: string
   quotedAt: string
@@ -916,6 +925,11 @@ export const api = {
     scheduleBroadcast:(payload:ReturnType<typeof import('../lib/native-stream-studio').nativeSchedulePayload>)=>request<unknown>('POST','/broadcasts',payload),
     broadcastInvitationRoster:(id:string,owner:string,page:number,signal?:AbortSignal)=>request<unknown>('GET','/broadcasts/'+encodeURIComponent(id)+'/invitation?'+new URLSearchParams({expectedUserId:owner,page:String(page)}).toString(),undefined,signal),
     changeBroadcastInvitation:(id:string,owner:string,email:string,action:'GRANT'|'REVOKE')=>request<{state:string}>('POST','/broadcasts/'+encodeURIComponent(id)+'/invitation',{expectedUserId:owner,email,action}),
+    privateRecordingStatus:(id:string,owner:string)=>request<unknown>('GET','/broadcasts/'+encodeURIComponent(id)+'/recording-certification?expectedUserId='+encodeURIComponent(owner)),
+    verifyPrivateRecording:(id:string,owner:string)=>request<unknown>('POST','/broadcasts/'+encodeURIComponent(id)+'/recording-certification',{expectedUserId:owner,acknowledgePrivateTest:true}),
+    privateStreamStartStatus:(id:string,owner:string)=>request<unknown>('GET','/broadcasts/'+encodeURIComponent(id)+'/start-certification?expectedUserId='+encodeURIComponent(owner)),
+    privateStreamStart:(id:string,owner:string)=>request<unknown>('POST','/broadcasts/'+encodeURIComponent(id)+'/start-certification',{expectedUserId:owner,acknowledgePrivateTest:true}),
+    confirmPrivateStreamIdentity:(password:string,owner:string)=>request<{elevated:boolean}>('POST','/auth/elevate',{password,expectedUserId:owner}),
     requestBroadcastStop:(id:string,owner:string)=>request<{state:string}>('POST','/broadcasts/'+encodeURIComponent(id)+'/request-stop',{expectedUserId:owner}),
     promotions:(orgId:string,owner:string,page:number,signal?:AbortSignal)=>request<import('../lib/promotion-overview').PromotionOverview>('GET','/promotions?'+new URLSearchParams({orgId,expectedUserId:owner,page:String(page)}).toString(),undefined,signal),
     creatorReview:(orgId:string,owner:string,signal?:AbortSignal)=>request<import('../lib/creator-review').CreatorReview>('GET','/orgs/'+encodeURIComponent(orgId)+'/clips?expectedUserId='+encodeURIComponent(owner),undefined,signal),
@@ -951,6 +965,10 @@ export const api = {
     ),
   },
   marketplace: {
+    productModel:(id:string,preview=false,signal?:AbortSignal)=>request<{model:{revision:string;status:string;byteSize:number}|null;packet?:unknown}>('GET','/marketplace/products/'+encodeURIComponent(id)+'/model'+(preview?'?preview=1':''),undefined,signal),
+    catalogue:(query:string,cursor:string|null)=>request<{items:NativeMarketplaceCatalogueItem[];nextCursor:string|null}>(
+      'GET','/marketplace/catalogue?q='+encodeURIComponent(query)+(cursor?'&cursor='+encodeURIComponent(cursor):'')
+    ),
     paymentSettings:(slug:string)=>request<NativeSellerPaymentSettings>('GET','/marketplace/stores/'+encodeURIComponent(slug)+'/payment-settings'),
     savePaymentSettings:(slug:string,body:NativeSellerPaymentPreferences)=>request<NativeSellerPaymentSettings>('PATCH','/marketplace/stores/'+encodeURIComponent(slug)+'/payment-settings',body),
     requestSettlement:(slug:string)=>request<{settlementStatus:string;checkoutEnabled:false}>('POST','/marketplace/stores/'+encodeURIComponent(slug)+'/settlement-onboarding',{}),
@@ -959,6 +977,7 @@ export const api = {
     createStore:(body:unknown)=>request<{store:{id:string;slug:string;name:string;status:string}}>('POST','/marketplace/stores',body),
     updateStore:(slug:string,body:unknown)=>request<{store:{id:string;slug:string;status:string}}>('PATCH','/marketplace/stores/'+encodeURIComponent(slug),body),
     createProduct:(slug:string,body:unknown)=>request<{product:{id:string;slug:string;name:string;status:string}}>('POST','/marketplace/stores/'+encodeURIComponent(slug)+'/products',body),
+    updateProductDetails:(id:string,body:unknown)=>request<{product:{id:string;updated:boolean}}>('PATCH','/marketplace/products/'+encodeURIComponent(id)+'/details',body),
     publishProduct:(id:string,status:'ACTIVE'|'DRAFT'|'ARCHIVED')=>request<unknown>('PATCH','/marketplace/products/'+encodeURIComponent(id),{status}),
     adjustStock:(id:string,body:{delta:number;reason:string;requestKey:string})=>request<unknown>('POST','/marketplace/variants/'+encodeURIComponent(id)+'/stock',body),
     stores: (q = '') => request<{ stores: NativeMarketplaceStore[]; checkoutEnabled: false }>(

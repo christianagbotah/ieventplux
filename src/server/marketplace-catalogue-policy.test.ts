@@ -1,0 +1,179 @@
+import { expect,test } from 'bun:test'
+import { catalogueCursor,catalogueSearch,decodeCatalogueCursor } from './marketplace-catalogue-policy'
+
+test('bounds product search and matches name, category or seller with literal wildcard characters',()=>{
+ const search=catalogueSearch('  50%_\\ off  ')
+ const contains={ contains:'50\\%\\_\\\\ off',mode:'insensitive' as const }
+ expect(search).toEqual({OR:[{name:contains},{category:contains},{store:{name:contains}}]})
+ expect(catalogueSearch('   ')).toEqual({})
+ expect(catalogueSearch('a'.repeat(160)).OR?.[0]).toEqual({name:{contains:'a'.repeat(90),mode:'insensitive'}})
+})
+test('cursor is validated and seeks by timestamp and ID without requiring the anchor row',()=>{
+ const createdAt=new Date('2026-12-13T12:45:11.417Z')
+ const cursor=catalogueCursor({createdAt,id:'product-1'})
+ expect(decodeCatalogueCursor(cursor)).toEqual({OR:[{createdAt:{lt:createdAt}},{createdAt,id:{lt:'product-1'}}]})
+ expect(decodeCatalogueCursor(null)).toEqual({})
+ for(const bad of ['', 'not-a-date~product', '2026-02-30T12:00:00.000Z~prod', '2026-12-13T12:45:11.417Z~a/b','x'.repeat(200)]) expect(decodeCatalogueCursor(bad)).toBeNull()
+})
+
+import { GLB_MAX_BYTES,preflightStaticProductGlb } from './marketplace-glb-preflight'
+
+function glbFixture(mutate?: (model: Record<string, any>) => void, binaryLength=36): Uint8Array {
+ const model: Record<string, any> = {
+  asset:{version:'2.0'},buffers:[{byteLength:36}],
+  bufferViews:[{buffer:0,byteLength:36}],
+  accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3'}],
+  meshes:[{primitives:[{attributes:{POSITION:0}}]}],
+  nodes:[{mesh:0}],scenes:[{nodes:[0]}],scene:0,
+ }
+ mutate?.(model)
+ const raw=new TextEncoder().encode(JSON.stringify(model))
+ const length=Math.ceil(raw.length/4)*4
+ const out=new Uint8Array(20+length+8+binaryLength)
+ const view=new DataView(out.buffer)
+ view.setUint32(0,0x46546c67,true);view.setUint32(4,2,true)
+ view.setUint32(8,out.length,true);view.setUint32(12,length,true)
+ view.setUint32(16,0x4e4f534a,true)
+ out.fill(32,20,20+length);out.set(raw,20)
+ view.setUint32(20+length,binaryLength,true);view.setUint32(24+length,0x004e4942,true)
+ view.setFloat32(28+length+12,1,true);view.setFloat32(28+length+28,1,true)
+ return out
+}
+test('GLB preflight accepts a bounded embedded static triangle without authorizing rendering',()=>{
+ const bytes=glbFixture()
+ expect(preflightStaticProductGlb(bytes)).toEqual({bytes:bytes.length,primitiveCount:1,triangles:1,accessorElements:9,profile:'static-untextured-preflight'})
+ const padded=new Uint8Array(bytes.length+8);padded.set(bytes,4)
+ expect(preflightStaticProductGlb(padded.subarray(4,4+bytes.length)).triangles).toBe(1)
+})
+test('GLB preflight rejects malformed and oversized containers',()=>{
+ const bytes=glbFixture()
+ expect(()=>preflightStaticProductGlb(bytes.subarray(0,-1))).toThrow('GLB')
+ expect(()=>preflightStaticProductGlb(new Uint8Array(GLB_MAX_BYTES+1))).toThrow('file size')
+ for(const [offset,value] of [[0,0],[4,1],[12,3],[16,0]]){
+  const bad=bytes.slice();new DataView(bad.buffer).setUint32(offset,value,true)
+  expect(()=>preflightStaticProductGlb(bad)).toThrow('GLB')
+ }
+ const bad=bytes.slice();bad[20]=255
+ expect(()=>preflightStaticProductGlb(bad)).toThrow('malformed JSON')
+})
+test('GLB preflight rejects external resources and unsupported decoding features',()=>{
+ for(const mutate of [
+  (m:Record<string, any>)=>{m.buffers[0].uri='https://example.invalid/model.bin'},
+  (m:Record<string, any>)=>{m.images=[{bufferView:0,mimeType:'image/png'}]},
+  (m:Record<string, any>)=>{m.extensionsUsed=['KHR_draco_mesh_compression']},
+  (m:Record<string, any>)=>{m.accessors[0].sparse={count:1}},
+  (m:Record<string, any>)=>{m.animations=[]},
+ ]){
+  expect(()=>preflightStaticProductGlb(glbFixture(mutate))).toThrow('unsupported resource')
+ }
+})
+test('GLB preflight bounds binary spans and geometry before decoding',()=>{
+ for(const mutate of [
+  (m:Record<string, any>)=>{m.buffers[0].byteLength=999},
+  (m:Record<string, any>)=>{m.bufferViews[0].byteOffset=4},
+  (m:Record<string, any>)=>{m.accessors[0].count=1000000},
+  (m:Record<string, any>)=>{m.accessors[0].count=4},
+  (m:Record<string, any>)=>{m.meshes[0].primitives[0].attributes.POSITION=7},
+  (m:Record<string, any>)=>{m.meshes[0].primitives[0].mode=1},
+  (m:Record<string, any>)=>{m.meshes[0].primitives=Array(129).fill(m.meshes[0].primitives[0])},
+ ]){
+  expect(()=>preflightStaticProductGlb(glbFixture(mutate))).toThrow('GLB')
+ }
+})
+
+import { validateStaticProductGeometry, prepareStaticProductMesh } from './marketplace-glb-static-geometry'
+
+function indexedGlb(indexValue: number) {
+ const bytes=glbFixture(m=>{
+  m.buffers[0].byteLength=39
+  m.bufferViews.push({buffer:0,byteOffset:36,byteLength:3})
+  m.accessors.push({bufferView:1,componentType:5121,count:3,type:'SCALAR'})
+  m.meshes[0].primitives[0].indices=1
+ },40)
+ const start=28+new DataView(bytes.buffer).getUint32(12,true)+36
+ bytes[start]=indexValue;bytes[start+1]=0;bytes[start+2]=1
+ return bytes
+}
+test('strict GLB geometry profile admits bounded static meshes and index references',()=>{
+ const result=validateStaticProductGeometry(glbFixture())
+ expect(result.vertices).toBe(3)
+ expect(result.nodes).toBe(1)
+ expect(result.semanticProfile).toBe('static-geometry-v1')
+ expect(validateStaticProductGeometry(indexedGlb(2)).triangles).toBe(1)
+ expect(()=>validateStaticProductGeometry(indexedGlb(3))).toThrow('index outside vertex range')
+})
+test('strict GLB validation rejects unbounded decoded positions and forged accessor bounds',()=>{
+ const bytes=glbFixture()
+ const start=28+new DataView(bytes.buffer).getUint32(12,true)
+ for(const value of [Infinity,NaN,10001]){
+  const bad=bytes.slice()
+  new DataView(bad.buffer).setFloat32(start,value,true)
+  expect(()=>validateStaticProductGeometry(bad)).toThrow('GLB semantic validation')
+ }
+ expect(()=>validateStaticProductGeometry(glbFixture(m=>{m.accessors[0].min=[1,0,0]}))).toThrow('bounds mismatch')
+})
+test('strict GLB validation rejects ambiguous scenes, instancing and invalid references',()=>{
+ for(const mutate of [
+  (m:Record<string,any>)=>{m.nodes[0].children=[0]},
+  (m:Record<string,any>)=>{m.nodes.push({mesh:0});m.scenes[0].nodes.push(1)},
+  (m:Record<string,any>)=>{m.nodes.push({})},
+  (m:Record<string,any>)=>{m.scenes[0].nodes=[0,0]},
+  (m:Record<string,any>)=>{m.nodes[0].mesh=1},
+  (m:Record<string,any>)=>{m.scenes.push({nodes:[0]})},
+  (m:Record<string,any>)=>{m.nodes[0].scale=[10000,10000,10000]},
+  (m:Record<string,any>)=>{m.nodes[0].rotation=[0,0,0,0]},
+  (m:Record<string,any>)=>{m.meshes[0].primitives[0].material=9},
+  (m:Record<string,any>)=>{m.materials=[{pbrMetallicRoughness:{baseColorFactor:[2,0,0,1]}}]},
+  (m:Record<string,any>)=>{m.accessors[0].normalized=true},
+ ]){
+  expect(()=>validateStaticProductGeometry(glbFixture(mutate))).toThrow('GLB semantic validation')
+ }
+})
+
+test('preflight does not resolve accessor types through object prototype or coercion',()=>{
+ for(const bad of ['toString','valueOf',['VEC3'],null]){
+  const bytes=glbFixture(m=>{m.accessors.push({...m.accessors[0],type:bad})})
+  expect(()=>preflightStaticProductGlb(bytes)).toThrow('unsupported accessor format')
+ }
+})
+test('viewer packet contains only decoded numeric geometry and bounded scene transforms',()=>{
+ const packet=prepareStaticProductMesh(glbFixture(m=>{
+  m.asset.generator='Untrusted seller metadata'
+  m.nodes[0].name='Private product name'
+  m.nodes[0].translation=[1,2,3]
+  m.materials=[{pbrMetallicRoughness:{baseColorFactor:[0.2,0.4,0.6,1]},doubleSided:true}]
+  m.meshes[0].primitives[0].material=0
+ }))
+ expect(packet.meshes[0][0]).toEqual({positions:[0,0,0,1,0,0,0,1,0],indices:[0,1,2],baseColor:[0.2,0.4,0.6,1],doubleSided:true})
+ expect(packet.nodes).toEqual([{mesh:0,children:[],translation:[1,2,3],rotation:[0,0,0,1]}])
+ expect(packet.roots).toEqual([0])
+ expect(JSON.stringify(packet)).not.toContain('Untrusted seller metadata')
+ expect(JSON.stringify(packet)).not.toContain('Private product name')
+ expect(prepareStaticProductMesh(indexedGlb(2)).meshes[0][0].indices).toEqual([2,0,1])
+ expect(()=>prepareStaticProductMesh(indexedGlb(3))).toThrow('index outside vertex range')
+})
+
+import {MAX_SAVED_MODEL_BYTES,prepareSavedProductModel,parseModelPublication,readBoundedModelBody} from './marketplace-static-model-policy'
+test('persistent preview stores only bounded sanitized mesh, not original GLB metadata',()=>{
+ const raw=glbFixture(m=>{m.asset.generator='private original metadata'})
+ const saved=prepareSavedProductModel(raw)
+ expect(saved.length).toBeLessThanOrEqual(MAX_SAVED_MODEL_BYTES)
+ const json=new TextDecoder().decode(saved)
+ expect(json).not.toContain('private original metadata')
+ expect(JSON.parse(json).meshes[0][0].indices).toEqual([0,1,2])
+ expect(()=>prepareSavedProductModel(new Uint8Array(MAX_SAVED_MODEL_BYTES+1))).toThrow('2 MB')
+ expect(()=>prepareSavedProductModel(indexedGlb(3))).toThrow('static, untextured GLB')
+})
+test('model publication requires an explicit boolean and exact revision fence',()=>{
+ const data={expectedUserId:'owner',expectedProductRevision:'2026-12-14T00:00:00.000Z',expectedModelRevision:'12345678-1234-4234-8234-123456789abc',published:true}
+ expect(parseModelPublication(data).published).toBe(true)
+ for(const change of [{published:'true'},{expectedModelRevision:'none'},{expectedProductRevision:'invalid'},{status:'PUBLISHED'}])expect(()=>parseModelPublication({...data,...change})).toThrow()
+})
+test('saved model request reader bounds real bytes and checks declared length',async()=>{
+ const stream=(bytes:Uint8Array)=>new ReadableStream<Uint8Array>({start(controller){controller.enqueue(bytes);controller.close()}})
+ const raw=glbFixture()
+ expect(await readBoundedModelBody(stream(raw),String(raw.length))).toEqual(Uint8Array.from(raw))
+ expect(await readBoundedModelBody(stream(raw),null)).toEqual(Uint8Array.from(raw))
+ await expect(readBoundedModelBody(stream(raw),'28')).rejects.toThrow()
+ await expect(readBoundedModelBody(stream(new Uint8Array(MAX_SAVED_MODEL_BYTES+1)),null)).rejects.toThrow()
+})

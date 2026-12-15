@@ -7,16 +7,39 @@ import json
 import struct
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 BASE = "http://127.0.0.1:3137"
+SELLER_FLAG = Path("android-visual-qa/seller-tools-fixture.flag")
+ASSET_DIR = Path(__file__).with_name("android-visual-assets")
+EVENT_PHOTOS = {
+    f"/fixtures/{name}": (ASSET_DIR / name).read_bytes()
+    for name in ("city-culture-weekend.jpg", "creative-technology-conference.jpg", "art-day.jpg")
+}
+if len(set(EVENT_PHOTOS.values())) != 3 or not all(
+    photo.startswith(b"\xff\xd8\xff") for photo in EVENT_PHOTOS.values()
+):
+    raise ValueError("Discovery fixtures require three distinct JPEG banners")
+PRODUCT_PHOTO_ROUTES = {
+    "visual-product": "/fixtures/shop-event-bag.jpg",
+    "visual-long-product": "/fixtures/shop-accessories-case.jpg",
+}
+PRODUCT_PHOTOS = {
+    route: (ASSET_DIR / route.rsplit("/", 1)[-1]).read_bytes()
+    for route in PRODUCT_PHOTO_ROUTES.values()
+}
+if len(set(PRODUCT_PHOTOS.values())) != 2 or not all(
+    photo.startswith(b"\xff\xd8\xff") for photo in PRODUCT_PHOTOS.values()
+):
+    raise ValueError("Shop fixtures require two distinct product JPEGs")
 NOW = dt.datetime.now(dt.timezone.utc)
 START = (NOW + dt.timedelta(days=14)).isoformat()
 END = (NOW + dt.timedelta(days=14, hours=3)).isoformat()
 ORG = {"id":"visual-org","name":"Visual QA Studio","slug":"visual-qa-studio"}
 EVENT = {"id":"visual-event","slug":"visual-event","title":"City Culture Weekend",
          "summary":"An afternoon of music, art and community.","description":"Discover local creators, exhibitions and performances.",
-         "coverImageUrl":"/fixtures/cover.png","startsAt":START,"endsAt":END,
+         "coverImageUrl":"/fixtures/city-culture-weekend.jpg","startsAt":START,"endsAt":END,
          "city":"Accra","country":"GH","timezone":"Africa/Accra","mode":"PHYSICAL",
          "categorySlug":"culture","status":"PUBLISHED","visibility":"PUBLIC","org":ORG,
          "ticketTypes":[{"id":"visual-pass","eventId":"visual-event","name":"General admission",
@@ -25,8 +48,9 @@ EVENT = {"id":"visual-event","slug":"visual-event","title":"City Culture Weekend
                          "perBuyerLimit":5,"includesVirtualAccess":False,"active":True,"sortOrder":0}],
          "venue":{"id":"visual-venue","name":"Community Arts Centre","city":"Accra","address":"Synthetic fixture venue"},
          "agenda":[{"id":"visual-session-1","title":"Visual QA Community Design Session","startsAt":START,"endsAt":END,"speaker":"Visual QA Speaker","description":"Synthetic programme details for contrast testing."}],"contributors":[{"id":"visual-speaker","name":"Visual QA Speaker","role":"SPEAKER","topic":"Community design","bio":"Synthetic biography for visual testing."}],"programmes":[],"souvenirs":[],"updates":[],"gallery":[]}
-LONG_EVENT={**EVENT,"id":"visual-long-event","slug":"visual-long-event","title":"International Creative Technology and Community Leadership Conference"}
-SHORT_EVENT={**EVENT,"id":"visual-short-event","slug":"visual-short-event","title":"Art Day"}
+LONG_EVENT={**EVENT,"id":"visual-long-event","slug":"visual-long-event","title":"International Creative Technology and Community Leadership Conference",
+            "coverImageUrl":"/fixtures/creative-technology-conference.jpg"}
+SHORT_EVENT={**EVENT,"id":"visual-short-event","slug":"visual-short-event","title":"Art Day","coverImageUrl":"/fixtures/art-day.jpg"}
 HOME = {"featured":[EVENT],"upcoming":[EVENT,LONG_EVENT,SHORT_EVENT],"liveNow":[],"categories":[{"id":"culture","slug":"culture","name":"Culture"}],
         "sponsored":[],"stats":{"upcomingEvents":3,"organizers":1,"liveNow":0}}
 DETAIL = {"event":EVENT,"stats":{"followers":4,"going":15,"comments":0},
@@ -36,9 +60,10 @@ STORE={"id":"visual-store","slug":"visual-boutique","name":"Visual QA Boutique",
 
 PRODUCTS=[
     {"id":"visual-product","slug":"event-bag","name":"Visual QA Event Bag","shortDesc":"Conference bag","description":"Synthetic catalogue product","brand":None,"category":"Accessories","productKind":"GOODS","specifications":{},"images":["/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-variant","sku":"QA-BAG","title":"Standard","priceMinor":4500,"currency":"GHS","active":True,"available":8}]},
-    {"id":"visual-long-product","slug":"long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","shortDesc":"Professional bag","description":"Synthetic long-title product","brand":None,"category":"Technology","productKind":"GOODS","specifications":{},"images":["/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-long-variant","sku":"QA-LONG","title":"Standard","priceMinor":6900,"currency":"GHS","active":True,"available":5}]},
+    {"id":"visual-long-product","slug":"long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","shortDesc":"Professional bag","description":"Synthetic long-title product with a full technical description.","brand":"Visual QA Brand","category":"Technology","productKind":"GOODS","specifications":{"Material":"Recycled polyester","Dimensions":"32 × 22 cm"},"images":[PRODUCT_PHOTO_ROUTES["visual-long-product"],"/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-long-variant","sku":"QA-LONG","title":"Standard","priceMinor":6900,"currency":"GHS","active":True,"available":5}]},
 ]
-STORE_TWO={**STORE,"id":"visual-store-two","slug":"visual-crafts","name":"Visual QA Crafts","category":"Arts and crafts"}
+STORE_TWO={**STORE,"id":"visual-store-two","slug":"visual-crafts","name":"Visual QA Crafts","category":"Arts and crafts","productCount":1}
+OTHER_PRODUCT={**PRODUCTS[0],"id":"visual-other-product","slug":"craft-bag","name":"Visual QA Craft Bag","variants":[{**PRODUCTS[0]["variants"][0],"id":"visual-other-variant","sku":"QA-CRAFT"}]}
 
 def png():
     """Deterministic geometric sample poster, no external imagery."""
@@ -61,11 +86,26 @@ def png():
 
 POSTER=png()
 
+def marketplace_catalogue(raw_query):
+    query=raw_query.strip().lower()
+    return {"items":[{"storeSlug":STORE["slug"],"storeName":STORE["name"],"product":{
+        "id":row["id"],"name":row["name"],"images":[PRODUCT_PHOTO_ROUTES[row["id"]]],
+        "variants":[{key:v[key] for key in ("priceMinor","currency","active")} for v in row["variants"] if v["active"]],
+    }} for row in PRODUCTS if any(query in value.lower() for value in (row["name"],row["category"],STORE["name"]))],
+        "nextCursor":None}
+
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
-        route=urlsplit(self.path).path
+        parsed=urlsplit(self.path)
+        route=parsed.path
+        # The runner controls a local file, not a network endpoint. The
+        # dedicated visual APK has no production API or credentials.
+        seller=SELLER_FLAG.is_file()
+        store={**STORE,"status":"DRAFT"} if seller else STORE
+        user={"id":"visual-qa-seller","displayName":"Visual QA Owner",
+              "email":"seller@example.invalid","emailVerifiedAt":NOW.isoformat()} if seller else None
         routes={
-            "/api/v1/auth/me":{"user":None,"memberships":[]},
+            "/api/v1/auth/me":{"user":user,"memberships":[]},
             "/api/v1/discovery/home":HOME,
             "/api/v1/discovery/products":{"items":[{"storeSlug":STORE["slug"],"storeName":STORE["name"],"product":{"id":"visual-product","name":"Visual QA Event Bag","images":["/fixtures/cover.png"],"variants":[{"priceMinor":4500,"currency":"GHS","active":True}]}},{"storeSlug":STORE["slug"],"storeName":"Visual QA Longer Independent Accessories Store","product":{"id":"visual-long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","images":[],"variants":[{"priceMinor":6900,"currency":"GHS","active":True}]}}]},
             "/api/v1/discovery/reels":{"clips":[]},
@@ -76,14 +116,26 @@ class Fixture(BaseHTTPRequestHandler):
             "/api/v1/events/visual-event/polls":{"polls":[],"isOrg":False},
             "/api/v1/events/visual-event/questions":{"questions":[],"isOrg":False},
             "/api/v1/events/visual-event/meeting":{"enabled":True,"canManage":False,"meeting":{"id":"visual-meeting","title":"Visual fixture meeting","status":"SCHEDULED","mediaEngine":"sfu","screenShareEnabled":False}},
+            "/api/v1/marketplace/catalogue":marketplace_catalogue(parse_qs(parsed.query).get("q",[""])[0]),
             "/api/v1/marketplace/stores":{"stores":[STORE,STORE_TWO],"checkoutEnabled":False},
-            "/api/v1/marketplace/stores/visual-boutique":{"store":STORE,"products":PRODUCTS,"canManage":False,"checkoutEnabled":False},
+            "/api/v1/marketplace/stores/visual-boutique":{"store":store,"products":PRODUCTS,"canManage":seller,"checkoutEnabled":False},
+            "/api/v1/marketplace/stores/visual-crafts":{"store":STORE_TWO,"products":[OTHER_PRODUCT],"canManage":False,"checkoutEnabled":False},
+            "/api/v1/marketplace/products/visual-product/model":{"model":None,"packet":None},
+            "/api/v1/marketplace/products/visual-other-product/model":{"model":None,"packet":None},
+            "/api/v1/marketplace/products/visual-long-product/model":{
+                "model":{"revision":"fixture-static-model","status":"PUBLISHED","byteSize":256},
+                **({"packet":{"meshes":[[{"positions":[0,0,1,-1,-1,-1,1,-1,-1,0,1,-1],"indices":[0,1,2,0,2,3,0,3,1,1,3,2],"baseColor":[0.08,0.7,0.5,1],"doubleSided":True}]],"nodes":[{"mesh":0,"children":[],"translation":[0,0,0],"rotation":[0,0,0,1]}],"roots":[0]}} if parse_qs(parsed.query).get("preview",[""])[0]=="1" else {})
+            },
             "/api/v1/health":{"status":"fixture-only"}
         }
         if route=="/fixtures/cover.png":
             data=POSTER
             self.send_response(200)
             self.send_header("Content-Type","image/png")
+        elif route in EVENT_PHOTOS or route in PRODUCT_PHOTOS:
+            data=EVENT_PHOTOS[route] if route in EVENT_PHOTOS else PRODUCT_PHOTOS[route]
+            self.send_response(200)
+            self.send_header("Content-Type","image/jpeg")
         elif route in routes:
             data=json.dumps(routes[route]).encode()
             self.send_response(200)

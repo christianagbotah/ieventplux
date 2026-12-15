@@ -40,3 +40,19 @@ DO $$ BEGIN
 END $$;
 SQL
 echo MARKETPLACE_HOLD_MIGRATION_PASS
+
+sql <<'SQL'
+CREATE TABLE "MarketplaceProduct" (id TEXT PRIMARY KEY);
+INSERT INTO "MarketplaceProduct" VALUES ('model-product');
+SQL
+for attempt in 1 2; do sql -f ops/migrations/20261214_marketplace_static_models.sql; done
+sql <<'SQL'
+INSERT INTO "MarketplaceStaticModel" ("productId","revision","bytes","byteSize","sha256","updatedAt")
+VALUES ('model-product','fixture-revision',decode('00','hex'),1,repeat('a',64),CURRENT_TIMESTAMP);
+DO $$ BEGIN
+ BEGIN UPDATE "MarketplaceStaticModel" SET status='UNKNOWN'; RAISE EXCEPTION 'invalid model status accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN UPDATE "MarketplaceStaticModel" SET "byteSize"=2; RAISE EXCEPTION 'invalid model size accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN UPDATE "MarketplaceStaticModel" SET "sha256"='bad'; RAISE EXCEPTION 'invalid digest accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+SQL
+echo MARKETPLACE_STATIC_MODEL_MIGRATION_PASS

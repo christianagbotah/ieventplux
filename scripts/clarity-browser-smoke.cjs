@@ -180,10 +180,27 @@ async function main(){
 
   // Exercise actual shopper controls with a deterministic catalogue fixture.
   const shopper=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
+  // Use actual PNG bytes served by the public media route, not intercepted
+  // image requests. This writes only disposable CI media, never live data.
+  if(process.env.CI!=='true'||process.env.NODE_ENV==='production')throw Error('Refusing product fixture media outside disposable CI.')
+  const sharp=require('sharp'),{randomUUID}=require('node:crypto')
+  const mediaDir=process.env.IEVENTPLUX_UPLOADS_DIR?.trim()||path.join(process.cwd(),'storage','uploads')
+  assert(path.isAbsolute(mediaDir),'CI media directory must be absolute')
+  fs.mkdirSync(mediaDir,{recursive:true})
+  const photoUrls=[]
+  for(const color of ['#527b71','#9a634b']){
+   const filename=randomUUID()+'.png',url='/uploads/'+filename
+   const bytes=await sharp({create:{width:200,height:200,channels:3,background:color}}).png().toBuffer()
+   fs.writeFileSync(path.join(mediaDir,filename),bytes,{flag:'wx',mode:0o600})
+   const served=await fetch(base+url)
+   assert(served.ok&&served.headers.get('content-type')==='image/png','Actual public media route must serve fixture '+served.status)
+   assert(Buffer.from(await served.arrayBuffer()).equals(bytes),'Public media bytes must match fixture')
+   photoUrls.push(url)
+  }
   const shopSlug='ci-cart-fixture'
   const variant=(id,available)=>({id,sku:id,title:'Standard',priceMinor:1500,available,currency:'GHS',active:true})
   const product=(id,name,available)=>({id,slug:id,name,description:'Cart test fixture',shortDesc:null,brand:null,category:'Event supplies',productKind:'GOODS',specifications:{},images:[],status:'ACTIVE',variants:[variant(id+'-variant',available)]})
-  await shopper.route('**/api/v1/marketplace/stores/'+shopSlug,route=>route.fulfill({json:{store:{id:shopSlug,slug:shopSlug,name:'Cart QA store',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,website:null,country:'GH',city:'Accra',currency:'GHS'},products:[product('badge','QA Badge',2),product('ribbon','QA Ribbon',0)],canManage:false,checkoutEnabled:false}}))
+  await shopper.route('**/api/v1/marketplace/stores/'+shopSlug,route=>route.fulfill({json:{store:{id:shopSlug,slug:shopSlug,name:'Cart QA store',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,website:null,country:'GH',city:'Accra',currency:'GHS'},products:[{...product('badge','QA Badge',2),description:'Full technical description with front and rear views, verified by the synthetic fixture seller.',brand:'QA Brand',specifications:{RAM:'16 GB','Storage type':'SSD',Processor:'Core i5',Dimensions:'32 × 22 cm'},images:photoUrls},product('ribbon','QA Ribbon',0),product('case','QA Case',4)],canManage:false,checkoutEnabled:false}}))
   let quoted
   await shopper.route('**/api/v1/marketplace/stores/'+shopSlug+'/quote',async route=>{
    quoted=route.request().postDataJSON()
@@ -223,7 +240,119 @@ async function main(){
   assert(await cart.getByText('QA quote only',{exact:false}).count()===0,'Removal invalidates reviewed quote')
   await shopper.getByRole('button',{name:'Continue shopping',exact:true}).click()
   await shopper.getByRole('button',{name:'My shopping cart (0)',exact:true}).waitFor()
+  // Test model availability separately from the seller's product photos.
+  // The geometry is synthetic and never a real product claim.
+  let previewRequests=0
+  const modelMeta={revision:'qa-model-v1',status:'PUBLISHED',byteSize:256,updatedAt:'2026-12-14T00:00:00.000Z'}
+  const modelPacket={meshes:[[{positions:[0,0,1,-1,-1,-1,1,-1,-1,0,1,-1],indices:[0,1,2,0,2,3,0,3,1,1,3,2],baseColor:[.04,.8,.25,1],doubleSided:true}]],nodes:[{mesh:0,children:[],translation:[0,0,0],rotation:[0,0,0,1]}],roots:[0]}
+  await shopper.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
+   const url=new URL(route.request().url()),preview=url.searchParams.get('preview')==='1'
+   if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
+   if(preview)previewRequests++
+   return route.fulfill({json:preview?{model:modelMeta,packet:modelPacket}:{model:modelMeta}})
+  })
+  // Real product detail controls and cross-seller persistence; fixture data only.
+  const secondSeller='ci-other-seller'
+  await shopper.route('**/api/v1/marketplace/stores/'+secondSeller,route=>route.fulfill({json:{store:{id:secondSeller,slug:secondSeller,name:'Other QA seller',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,country:'GH',city:'Accra',currency:'GHS'},products:[product('other','QA Other product',3)],canManage:false,checkoutEnabled:false}}))
+
+  await shopper.goto(base+'/#/shop/'+shopSlug+'?product=badge',{waitUntil:'domcontentloaded'})
+  await shopper.getByRole('heading',{name:'Product description',exact:true}).waitFor()
+  await shopper.getByRole('heading',{name:'Product specifications',exact:true}).waitFor()
+  await shopper.getByText('16 GB',{exact:true}).waitFor()
+  await shopper.getByText('SSD',{exact:true}).waitFor()
+  await shopper.getByText('32 × 22 cm',{exact:true}).waitFor()
+  await shopper.getByRole('button',{name:'My shopping cart (0)',exact:true}).waitFor()
+  await shopper.getByRole('button',{name:'Show photo 2 of 2',exact:true}).click()
+  await shopper.getByRole('img',{name:'QA Badge photo 2',exact:true}).waitFor()
+  await shopper.getByRole('img',{name:'QA Badge photo 2',exact:true}).evaluate(async (image,expected)=>{await image.decode();if(image.naturalWidth!==200||!image.currentSrc.endsWith(expected))throw Error('Selected rear photo must decode successfully')},photoUrls[1])
+  await shopper.getByRole('button',{name:'Enlarge QA Badge photo',exact:true}).click()
+  const gallery=shopper.getByRole('dialog',{name:'QA Badge · Gallery'})
+  await gallery.getByRole('img',{name:'QA Badge enlarged photo 2',exact:true}).evaluate(async image=>{await image.decode();if(image.naturalWidth!==200)throw Error('Enlarged product photo must decode')})
+  await gallery.getByRole('button',{name:'Zoom in',exact:true}).click()
+  await gallery.getByRole('button',{name:'Reset image zoom',exact:true}).getByText('150%',{exact:true}).waitFor()
+  await shopper.screenshot({path:path.join(output,'product-gallery-zoom-390.png'),animations:'disabled'})
+  await shopper.keyboard.press('Escape')
+  await gallery.waitFor({state:'hidden'})
+  const modelPanel=shopper.getByRole('region',{name:'Product 3D model',exact:true})
+  await modelPanel.getByRole('button',{name:'View 3D model',exact:true}).waitFor()
+  assert.equal(previewRequests,0,'Geometry is not requested before an explicit preview')
+  // Use a dedicated software-WebGL context on the disposable Linux runner.
+  // Keep the existing shopper cart session untouched.
+  const softwareBrowser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+  try{
+   const page=await softwareBrowser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',deviceScaleFactor:1})
+   await page.route('**/api/v1/marketplace/stores/'+shopSlug,route=>route.fulfill({json:{store:{id:shopSlug,slug:shopSlug,name:'Cart QA store',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,website:null,country:'GH',city:'Accra',currency:'GHS'},products:[{...product('badge','QA Badge',2),images:photoUrls},product('case','QA Case',4)],canManage:false,checkoutEnabled:false}}))
+   let reads=0
+   await page.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
+    const url=new URL(route.request().url()),preview=url.searchParams.get('preview')==='1'
+    if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
+    if(preview)reads++
+    return route.fulfill({json:preview?{model:modelMeta,packet:modelPacket}:{model:modelMeta}})
+   })
+   await page.goto(base+'/#/shop/'+shopSlug+'?product=badge',{waitUntil:'domcontentloaded'})
+   const panel=page.getByRole('region',{name:'Product 3D model',exact:true})
+   const open=panel.getByRole('button',{name:'View 3D model',exact:true})
+   await open.waitFor()
+   assert.equal(reads,0,'Model payload must remain lazy')
+   await open.click()
+   const viewer=panel.getByRole('region',{name:'QA Badge 3D preview',exact:true})
+   const canvas=viewer.getByRole('img',{name:'QA Badge rotatable 3D geometry',exact:true})
+   await viewer.getByRole('button',{name:'Rotate right',exact:true}).waitFor()
+   await canvas.waitFor({state:'visible'})
+   assert.equal(reads,1,'One preview request')
+   const screenshot=async(label)=>{
+    const png=await canvas.screenshot({path:path.join(output,label+'.png'),animations:'disabled'})
+    const {data,info}=await sharp(png).removeAlpha().raw().toBuffer({resolveWithObject:true})
+    let green=0
+    for(let i=0;i<data.length;i+=info.channels){if(data[i+1]>data[i]+20&&data[i+1]>data[i+2]+20)green++}
+    assert(green>100,'3D screenshot must contain shaded model pixels, not an empty canvas: '+label)
+    return png
+   }
+   const initial=await screenshot('product-3d-web-initial-390')
+   await viewer.getByRole('button',{name:'Rotate right',exact:true}).click()
+   await viewer.getByRole('button',{name:'Zoom in',exact:true}).click()
+   const orbit=await screenshot('product-3d-web-orbit-390')
+   assert(!initial.equals(orbit),'Orbit and zoom must visibly change the rendered geometry')
+   await viewer.getByRole('button',{name:'Reset view',exact:true}).click()
+   await screenshot('product-3d-web-reset-390')
+   await page.setViewportSize({width:1440,height:900})
+   await screenshot('product-3d-web-desktop-1440')
+   await viewer.getByRole('button',{name:'Back to photos',exact:true}).click()
+   await canvas.waitFor({state:'detached'})
+   await open.waitFor()
+   assert.equal(await open.count(),1,'Returning to photos exposes exactly one model entry')
+   await page.getByRole('button',{name:'Enlarge QA Badge photo',exact:true}).waitFor()
+   await open.click()
+   await canvas.waitFor({state:'visible'})
+   assert.equal(reads,2,'Reopening requests current publication state')
+   await page.goto(base+'/#/shop/'+shopSlug+'?product=case',{waitUntil:'domcontentloaded'})
+   await page.getByRole('heading',{name:'QA Case',exact:true}).waitFor()
+   await panel.waitFor({state:'hidden'})
+   assert.equal(reads,2,'Product without model must not request preview geometry')
+   console.log('MARKETPLACE_WEB_MODEL_RENDER_AND_ORBIT_PASS')
+  }finally{await softwareBrowser.close()}
+  await shopper.getByRole('button',{name:'Add to cart: QA Badge, Standard',exact:true}).click()
+  await shopper.getByRole('button',{name:'My shopping cart (1)',exact:true}).waitFor()
+  await shopper.goto(base+'/#/shop/'+shopSlug+'?product=case',{waitUntil:'domcontentloaded'})
+  await shopper.getByRole('button',{name:'Add to cart: QA Case, Standard',exact:true}).waitFor()
+  await shopper.getByRole('button',{name:'My shopping cart (1)',exact:true}).waitFor()
+  await shopper.getByRole('button',{name:'Add to cart: QA Case, Standard',exact:true}).click()
+  await shopper.getByRole('button',{name:'My shopping cart (2)',exact:true}).waitFor()
+  await shopper.goto(base+'/#/shop/'+secondSeller+'?product=other',{waitUntil:'domcontentloaded'})
+  await shopper.getByRole('button',{name:'Open shopping cart (2)',exact:true}).click()
+  await shopper.getByRole('heading',{name:'Other seller baskets',exact:true}).waitFor()
+  await shopper.getByRole('button',{name:'Continue shopping',exact:true}).click()
+  await shopper.getByRole('button',{name:'Add to cart: QA Other product, Standard',exact:true}).click()
+  await shopper.getByRole('button',{name:'My shopping cart (3)',exact:true}).waitFor()
+  await shopper.reload({waitUntil:'domcontentloaded'})
+  await shopper.getByRole('button',{name:'Open shopping cart (3)',exact:true}).click()
+  await shopper.getByRole('button',{name:shopSlug+' · 2 items · View basket ›',exact:true}).click()
+  await shopper.getByRole('heading',{name:'Other seller baskets',exact:true}).waitFor()
+  await shopper.getByText('QA Badge',{exact:true}).last().waitFor()
+  await shopper.getByText('QA Case',{exact:true}).last().waitFor()
+  await shopper.screenshot({path:path.join(output,'cross-seller-cart-390.png'),animations:'disabled'})
   await shopper.close()
+  console.log('MARKETPLACE_PRODUCT_DETAIL_AND_CROSS_SELLER_CART_PASS')
   console.log('MARKETPLACE_CART_BROWSER_PASS')
   // Real seeded owner session and draft storefront; simulate the exact 403
   // at the network boundary to reproduce the user-reported scroll failure.
@@ -287,6 +416,11 @@ async function main(){
     await page.goto(base+'/#/shop',{waitUntil:'domcontentloaded'})
     const intro=page.getByRole('region',{name:'Marketplace introduction'})
     await intro.waitFor()
+    const productSearch=page.getByRole('textbox',{name:'Search products'})
+    await productSearch.waitFor()
+    await page.getByRole('heading',{name:'Browse products',exact:true}).waitFor()
+    await verifyShell(page,width,'product-first marketplace')
+    await page.getByRole('button',{name:'Storefronts',exact:true}).click()
     const search=page.getByRole('textbox',{name:'Search stores'})
     await search.waitFor()
     const bounds=await intro.boundingBox(),field=await search.boundingBox()
@@ -300,6 +434,35 @@ async function main(){
     await page.getByRole('button',{name:'Incoming requests',exact:true}).waitFor()
     await page.screenshot({path:path.join(output,'purchase-history-'+width+'.png'),animations:'disabled'})
   }
+  // Isolated synthetic catalogue with a short and long product title.
+  // These are fixture responses only, not production media or payment data.
+  const catalogueItems=[
+    {storeSlug:'qa-store',storeName:'QA Boutique',product:{id:'qa-short',name:'QA Event Bag',images:[],variants:[{active:true,priceMinor:4500,currency:'GHS'}]}},
+    {storeSlug:'qa-store',storeName:'QA Boutique',product:{id:'qa-long',name:'QA Professional Lightweight Conference Accessories Bag',images:[],variants:[{active:true,priceMinor:6900,currency:'GHS'}]}}
+  ]
+  await page.route('**/api/v1/marketplace/catalogue?*',route=>{
+    const query=new URL(route.request().url()).searchParams.get('q')||''
+    return route.fulfill({json:{items:catalogueItems.filter(item=>item.product.name.toLowerCase().includes(query.toLowerCase())),nextCursor:null}})
+  })
+  try{
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:900})
+      await page.goto(base+'/#/shop',{waitUntil:'domcontentloaded'})
+      await page.reload({waitUntil:'domcontentloaded'})
+      const first=page.getByRole('link',{name:'View product QA Event Bag',exact:true})
+      const second=page.getByRole('link',{name:'View product QA Professional Lightweight Conference Accessories Bag',exact:true})
+      await first.waitFor();await second.waitFor()
+      const a=await first.boundingBox(),b=await second.boundingBox()
+      assert(a&&b&&Math.abs(a.y-b.y)<=2&&Math.abs(a.height-b.height)<=2&&a.x+a.width<=b.x+2,'Web product card geometry must align at '+width)
+      assert(await first.getAttribute('href')==='#/shop/qa-store?product=qa-short','Exact product target required')
+      await verifyShell(page,width,'product-first catalogue')
+      await page.screenshot({path:path.join(output,'web-shop-products-'+width+'.png'),animations:'disabled'})
+      await page.getByRole('textbox',{name:'Search products'}).fill('Conference')
+      await first.waitFor({state:'detached'});await second.waitFor()
+      assert(await second.getAttribute('href')==='#/shop/qa-store?product=qa-long','Filtered exact product target required')
+    }
+  }finally{await page.unroute('**/api/v1/marketplace/catalogue?*')}
+  console.log('WEB_PRODUCT_FIRST_CATALOGUE_PASS')
   console.log('WEB_COMMERCE_RESPONSIVE_PASS')
   console.log('SHARED_PAGE_SHELL_BROWSER_PASS')
   // Read-only seeded-owner route matrix. Screen-specific headings prevent a

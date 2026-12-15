@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/android-visual-qa.yml'
       - 'scripts/android-visual-fixture.py'
+      - 'scripts/android-visual-assets/**'
       - 'scripts/android-visual-smoke.py'
       - 'scripts/android-studio-visual-*.py'
       - 'mobile/src/screens/OrganizerStudioScreen.tsx'
@@ -15,7 +16,14 @@ on:
       - 'mobile/src/components/StudioCameraPreview.tsx'
       - 'mobile/src/lib/creator-dashboard.ts'
       - 'mobile/src/screens/DiscoverScreen.tsx'
+      - 'mobile/src/screens/MarketplaceScreen.tsx'
       - 'mobile/src/screens/MarketplaceStoreScreen.tsx'
+      - 'mobile/src/components/SellerToolsPanel.tsx'
+      - 'mobile/src/lib/seller-tool-state.ts'
+      - 'mobile/src/components/ProductGallery.tsx'
+      - 'mobile/src/components/NativeProductModel.tsx'
+      - 'mobile/src/lib/native-product-model*'
+      - 'mobile/src/lib/cart-state.ts'
       - 'mobile/src/screens/MeetingAccessScreen.tsx'
       - 'mobile/src/components/EventProgrammeSections.tsx'
       - 'mobile/src/components/EventLiveEngagement.tsx'
@@ -149,6 +157,9 @@ jobs:
           python3 scripts/android-visual-smoke.py
           grep -F 'GET /api/v1/discovery/home' android-visual-qa/fixture.log
           grep -F 'GET /api/v1/events/visual-event' android-visual-qa/fixture.log
+          for photo in city-culture-weekend creative-technology-conference art-day shop-event-bag shop-accessories-case; do
+            grep -F "GET /fixtures/$photo.jpg HTTP/1.1\" 200" android-visual-qa/fixture.log
+          done
           # Require exact expected evidence, not a count inflated by failure diagnostics.
           for tag in 320dp-normal 390dp-normal 390dp-large-text; do
             for frame in discover login event tickets storefront camera-preview create register validation-dialog verify-email; do
@@ -157,12 +168,12 @@ jobs:
             done
           done
           for tag in 360dp-normal 430dp-normal 768dp-tablet; do
-            for frame in discover shop create meeting-guest-gate; do
+            for frame in discover shop shop-products create meeting-guest-gate; do
               test -s "android-visual-qa/$tag-$frame.png"
               test -s "android-visual-qa/$tag-$frame.xml"
             done
           done
-          for frame in 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop 390dp-dark-event-polls 390dp-dark-event-speaker 390dp-dark-event-agenda 390dp-normal-reference-feed 390dp-normal-catalogue 390dp-normal-catalogue-filter; do test -s "android-visual-qa/$frame.png"; test -s "android-visual-qa/$frame.xml"; done
+          for frame in 320dp-dark-seller-tools 320dp-dark-seller-appearance 390dp-normal-product-gallery-zoom 390dp-normal-product-3d-initial 390dp-normal-product-3d-orbit 390dp-normal-product-specifications 390dp-normal-cross-seller-cart 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop 390dp-dark-shop-products 390dp-dark-event-polls 390dp-dark-event-speaker 390dp-dark-event-agenda 390dp-normal-reference-feed 390dp-normal-shop-products 390dp-normal-shop-search 390dp-normal-catalogue 390dp-normal-catalogue-filter; do test -s "android-visual-qa/$frame.png"; test -s "android-visual-qa/$frame.xml"; done
 
           kill "$fixture_pid"
           wait "$fixture_pid" || true
