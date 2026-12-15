@@ -294,7 +294,6 @@ test('AI reconstruction rejects absent consent, remote URLs and invalid encoded 
  }
 })
 
-import sharp from 'sharp'
 test('AI reconstruction actually decodes and resizes authorized photos and strips metadata',async()=>{
  const png=await sharp({create:{width:1000,height:500,channels:3,background:'#ca7855'}}).png().withMetadata({orientation:1}).toBuffer()
  const data='data:image/png;base64,'+png.toString('base64')
