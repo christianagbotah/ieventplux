@@ -1,8 +1,8 @@
 /**
  * Offline check-in support — the durable queue, roster cache and sync report
- * behind CheckinScreen. AsyncStorage-backed, deliberately dependency-free
- * (no SQLite / no ORM): a door scanner's queue is small, append-only and
- * must survive app kills — AsyncStorage satisfies all three.
+ * behind CheckinScreen. AsyncStorage stores the index; OS-protected
+ * SecureStore holds pending credentials and review records. A journal
+ * preserves acknowledged versus unacknowledged records across app kills.
  *
  * Honesty contract (mirrors src/server/services/checkin.ts):
  *  - The SERVER is the source of truth for every admission. Offline roster
@@ -18,6 +18,7 @@
 
 import type { CheckinRosterResponse, CheckinSyncResponse, ScanResult } from '../api/client'
 import { loadDefaultKVStore, type KVStore } from './kv-store'
+import {loadProtectedCheckinStore} from './protected-checkin-store'
 
 export interface QueuedScan {
   eventId: string
@@ -93,7 +94,7 @@ const MAX_REPORT = 500
 
 /**
  * Storage + transport injection seam. The app NEVER calls the setters: every
- * function defaults to AsyncStorage and the real api client, both resolved
+ * function defaults to protected native storage and the real api client, both resolved
  * lazily via dynamic import so that importing this module never evaluates
  * react-native (which would make the pure logic impossible to load under
  * `bun test`). checkin-offline.test.ts injects an in-memory KVStore and a
@@ -108,7 +109,7 @@ export function setOfflineStore(store: KVStore | null): void {
 }
 
 async function getStore(): Promise<KVStore> {
-  return storeOverride ?? loadDefaultKVStore()
+  return storeOverride ?? loadProtectedCheckinStore(await loadDefaultKVStore())
 }
 
 /** Request body of POST /checkin/sync (the shape api.checkin.sync accepts). */
