@@ -326,9 +326,9 @@ describe('checkin-offline flush + sync report', () => {
     expect(report.review).toHaveLength(3)
     expect(report.review.map((r) => r.result)).toEqual(['DUPLICATE', 'CONFLICT', 'INVALID'])
     for (const entry of report.review) {
-      expect(entry).not.toHaveProperty('holder')
-      expect(entry).not.toHaveProperty('payload')
-      expect(entry).not.toHaveProperty('detail')
+      expect('holder' in entry).toBe(false)
+      expect('payload' in entry).toBe(false)
+      expect('detail' in entry).toBe(false)
       expect(entry.syncedAt).toBeTruthy()
     }
     const duplicate = report.review[0]
