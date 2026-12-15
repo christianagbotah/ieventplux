@@ -4,7 +4,7 @@ import {protectedCheckinStore,type ProtectedRecordStore} from './protected-check
 import type {KVStore} from './kv-store'
 const key='ieventplux.checkin.v2.staff-a.queue'
 const reportKey='ieventplux.checkin.v2.staff-a.report'
-const scan={eventId:'event-a',clientScanId:'scan-a',capturedOfflineAt:'2026-12-15T10:00:00.000Z',payload:'IEVX1.synthetic.'+'a'.repeat(24)}
+const scan={eventId:'event-a',clientScanId:'scan-a',capturedOfflineAt:new Date(Date.now()-60000).toISOString(),payload:'IEVX1.synthetic.'+'a'.repeat(24)}
 function setup(){
  const data=new Map<string,string>(),secrets=new Map<string,string>()
  const index:KVStore={getItem:async k=>data.get(k)??null,setItem:async(k,v)=>{data.set(k,v)},getAllKeys:async()=>[...data.keys()],multiRemove:async keys=>{keys.forEach(k=>data.delete(k))}}
@@ -83,7 +83,7 @@ test('review payloads and holder names stay in protected storage, and explicit r
  expect(await q.getItem(reportKey)).toBeNull()
 })
 
-import {setOfflineStore,setOfflineTransport,setOfflineCheckinOwner,enqueueOfflineScan,readQueue,syncOfflineQueue} from './checkin-offline'
+import {setOfflineStore,setOfflineTransport,setOfflineCheckinOwner,enqueueOfflineScan,readQueue,syncOfflineQueue,MAX_PENDING_AGE_MS,clearExpiredNativeScans} from './checkin-offline'
 test('actual queue integration persists credentials securely through reconciliation',async()=>{
  const f=setup(),q=f.open()
  setOfflineStore(q);setOfflineCheckinOwner('staff-a')
@@ -97,4 +97,20 @@ test('actual queue integration persists credentials securely through reconciliat
   expect(await readQueue('staff-a')).toEqual([])
   expect(f.data.get(reportKey)).not.toContain('Synthetic conflict')
  }finally{setOfflineStore(null);setOfflineTransport(null);setOfflineCheckinOwner(null)}
+})
+
+test('protected expiry removes original secret chunks while preserving reviewed metadata',async()=>{
+ const f=setup(),q=f.open(),old={...scan,capturedOfflineAt:new Date(Date.now()-MAX_PENDING_AGE_MS-60000).toISOString()}
+ await q.setItem(key,JSON.stringify([old]))
+ expect([...f.secrets.values()].join('')).toContain(old.payload)
+ setOfflineStore(q);setOfflineCheckinOwner('staff-a')
+ try{
+  const recovered=await readQueue('staff-a')
+  expect(recovered[0]?.expired).toBe(true)
+  expect(recovered[0]?.clientScanId).toBe(old.clientScanId)
+  expect([...f.secrets.values()].join('')).not.toContain(old.payload)
+  expect(JSON.parse((await f.open().getItem(key))!)).toEqual(recovered)
+  expect(await clearExpiredNativeScans('staff-a',[old.clientScanId])).toBe(1)
+  expect(f.secrets.size).toBe(0)
+ }finally{setOfflineStore(null);setOfflineCheckinOwner(null)}
 })
