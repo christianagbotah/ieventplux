@@ -16,6 +16,21 @@ const DB_NAME='ieventplux-checkin-pending-v1',STORE_NAME='pending',INDEX_NAME='s
 export const MAX_PENDING_SCANS=500
 const blockedAccounts=new Set<string>()
 const purges=new Map<string,Promise<void>>()
+const failedPurges=new Set<string>()
+// The marker contains only a random authorization generation. Storage
+// operations in another tab must match the generation captured when its
+// online account bootstrap succeeded. Never adopt a new marker implicitly.
+const activeGenerations=new Map<string,string>()
+const generationKey=(account:string)=>'ieventplux.checkin.generation.v1.'+encodeURIComponent(account)
+function currentGeneration(account:string):string|null{
+ try{return localStorage.getItem(generationKey(account))}catch{return null}
+}
+function rotateGeneration(account:string):string{
+ const next=crypto.randomUUID()
+ localStorage.setItem(generationKey(account),next)
+ if(currentGeneration(account)!==next)throw Error('Scanner authorization changed in another tab.')
+ return next
+}
 
 export function offlineScanScope(userId:string,orgId:string):string{
  if(!userId||!orgId)throw Error('Offline check-in requires an authenticated organizer.')
@@ -79,7 +94,8 @@ async function operate<T>(mode:IDBTransactionMode,work:TxWork<T>):Promise<T>{
  })
 }
 function assertActive(scope:string,mayWrite:()=>boolean=()=>true){
- if(blockedAccounts.has(accountFor(scope))||!mayWrite())throw Error('Your account changed. The scan was not saved.')
+ const account=accountFor(scope),generation=activeGenerations.get(account)
+ if(blockedAccounts.has(account)||!mayWrite()||!generation||currentGeneration(account)!==generation)throw Error('Scanner authorization changed. Reload and sign in again before accessing offline records.')
 }
 async function waitForScope(scope:string,mayWrite:()=>boolean=()=>true){
  const account=accountFor(scope)
@@ -121,6 +137,7 @@ async function replaceRows(scope:string,replacements:{before:StoredScan;after:St
    for(const pair of replacements){
     const q=rows.get(pair.before.key)
     q.onsuccess=()=>{
+     try{assertActive(scope,mayWrite)}catch{abort('Account changed. Queue recovery stopped.');return}
      const current=q.result as StoredScan|undefined
      // Never resurrect an acknowledged scan or overwrite another tab's change.
      if(!current||current.scope!==scope||current.at!==pair.before.at||current.eventId!==pair.before.eventId||current.clientScanId!==pair.before.clientScanId||current.deviceSessionId!==pair.before.deviceSessionId)return
@@ -225,6 +242,9 @@ export function clearUserPendingScans(userId:string):Promise<void>{
  const previous=purges.get(userId)
  if(blockedAccounts.has(userId)&&previous)return previous
  blockedAccounts.add(userId)
+ activeGenerations.delete(userId)
+ let fenced=false
+ try{rotateGeneration(userId);fenced=true}catch{/* still attempt local cleanup; report unverifiable cross-tab protection */}
  const work=operate<void>('readwrite',(rows,keys,done,_abort,rosters,reviews)=>{
   let remaining=4
   const clear=(store:IDBObjectStore)=>{
@@ -238,10 +258,21 @@ export function clearUserPendingScans(userId:string):Promise<void>{
   }
   clear(rows);clear(keys);clear(rosters);clear(reviews)
  })
- purges.set(userId,work)
- return work
+ const completion=work.then(()=>{if(!fenced)throw Error('Cross-tab scanner sign-out could not be verified.');failedPurges.delete(userId)})
+ purges.set(userId,completion)
+ void completion.catch(()=>{failedPurges.add(userId);if(purges.get(userId)===completion)purges.delete(userId);blockedAccounts.add(userId);activeGenerations.delete(userId)})
+ return completion
 }
-export function allowOfflineScanAccount(userId:string){blockedAccounts.delete(userId)}
+/** Call only after authenticated online account adoption. Old tabs never
+ * refresh this generation on storage reads or writes. */
+export function allowOfflineScanAccount(userId:string){
+ if(failedPurges.has(userId))void clearUserPendingScans(userId).catch(()=>{})
+ try{
+  const generation=currentGeneration(userId)??rotateGeneration(userId)
+  if(!generation)throw Error('Scanner authorization unavailable.')
+  activeGenerations.set(userId,generation);blockedAccounts.delete(userId)
+ }catch{activeGenerations.delete(userId);blockedAccounts.add(userId)}
+}
 
 type StoredRoster={key:string;scope:string;eventId:string;expiresAt:string;keyId:string;iv:Uint8Array;ciphertext:ArrayBuffer}
 const rosterKey=(scope:string,eventId:string)=>JSON.stringify([scope,eventId])
@@ -409,4 +440,19 @@ export async function clearScanReviews(scope:string,eventId:string,ids:string[],
   }
   done(undefined)
  })
+}
+
+/** Remove in-memory scanner data promptly in tabs that were invalidated.
+ * The synchronous generation check remains the authoritative storage fence
+ * even if a sleeping tab has not yet received its storage event. */
+export function subscribeOfflineScanInvalidation(scope:string,onInvalidated:()=>void){
+ const account=accountFor(scope)
+ const listener=(event:StorageEvent)=>{
+  if(event.key!==null&&event.key!==generationKey(account))return
+  const generation=activeGenerations.get(account)
+  if(generation&&currentGeneration(account)===generation&&!blockedAccounts.has(account))return
+  onInvalidated()
+ }
+ window.addEventListener('storage',listener)
+ return ()=>window.removeEventListener('storage',listener)
 }

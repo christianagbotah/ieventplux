@@ -28,11 +28,13 @@ async function main(){
     }
    })
    const q=await import('/isolated-checkin-qa/queue.mjs')
+   q.allowOfflineScanAccount('staff-a')
    const result=await q.loadPendingScans(scope)
    await q.savePendingScan(scope,{eventId:'event-b',clientScanId:'web-new',payload:'IEVX1.Synthetic.Token',at,deviceSessionId:'original-device'})
    const roster={eventId:'event-a',format:'proof-v1',salt:'0123456789abcdef0123456789abcdef',rosterVersion:'proof-0123456789abcdef0123456789abcdef',savedAt:at,expiresAt:new Date(Date.now()+3600000).toISOString(),count:1,tickets:[{qrDigest:'a'.repeat(64),codeDigest:null,status:'VALID'}]}
    await q.saveOfflineRoster(scope,roster)
    const other=q.offlineScanScope('staff-b','org-a')
+   q.allowOfflineScanAccount('staff-b')
    await q.savePendingScan(other,{eventId:'event-a',clientScanId:'web-other',payload:'TKT-SYNTHETIC-OTHER',at})
    const raw=await new Promise((resolve,reject)=>{
     const r=indexedDB.open(dbName,4)
@@ -54,6 +56,7 @@ async function main(){
   await page.reload()
   const recovered=await page.evaluate(async()=>{
    const q=await import('/isolated-checkin-qa/queue.mjs'),scope=q.offlineScanScope('staff-a','org-a'),other=q.offlineScanScope('staff-b','org-a')
+   q.allowOfflineScanAccount('staff-a');q.allowOfflineScanAccount('staff-b')
    const before=await q.loadPendingScans(scope)
    const roster=await q.loadOfflineRoster(scope,'event-a'),otherRoster=await q.loadOfflineRoster(other,'event-a'),wrongEvent=await q.loadOfflineRoster(scope,'event-b')
    let refused=false
@@ -102,6 +105,7 @@ async function main(){
   await page.reload()
   const cleared=await page.evaluate(async()=>{
    const q=await import('/isolated-checkin-qa/queue.mjs'),scope=q.offlineScanScope('staff-a','org-a')
+   q.allowOfflineScanAccount('staff-a')
    const recovered=await q.loadScanReviews(scope)
    await q.clearScanReviews(scope,'event-b',['review-a'])
    const afterWrongEvent=await q.loadScanReviews(scope)
@@ -116,6 +120,47 @@ async function main(){
   assert.equal(cleared.recovered.length,1);assert.equal(cleared.afterWrongEvent.length,1)
   assert.equal(cleared.afterReview.length,0);assert.equal(cleared.afterSignout.length,0)
   console.log('CHECKIN_REVIEW_ATOMIC_RECOVERY_PASS')
+  // Both tabs initially have verified account context. Once one signs out,
+  // the stale tab must not recover credentials or recreate keys/queue records.
+  const stale=await context.newPage()
+  await stale.goto(entry)
+  await stale.evaluate(async()=>{
+   const q=await import('/isolated-checkin-qa/queue.mjs')
+   q.allowOfflineScanAccount('staff-a')
+   window.scannerInvalidated=false
+   q.subscribeOfflineScanInvalidation(q.offlineScanScope('staff-a','org-a'),()=>{window.scannerInvalidated=true})
+   await q.savePendingScan(q.offlineScanScope('staff-a','org-a'),{eventId:'event-a',clientScanId:'cross-tab-before',payload:'TKT-SYNTHETIC-CROSS-TAB',at:new Date().toISOString()})
+  })
+  await page.evaluate(async()=>{
+   const q=await import('/isolated-checkin-qa/queue.mjs')
+   await q.clearUserPendingScans('staff-a')
+  })
+  await stale.waitForFunction(()=>window.scannerInvalidated===true)
+  const blocked=await stale.evaluate(async()=>{
+   const q=await import('/isolated-checkin-qa/queue.mjs'),scope=q.offlineScanScope('staff-a','org-a')
+   const attempt=async(fn)=>{try{await fn();return false}catch{return true}}
+   return {
+    read:await attempt(()=>q.loadPendingScans(scope)),
+    write:await attempt(()=>q.savePendingScan(scope,{eventId:'event-a',clientScanId:'stale-after-logout',payload:'TKT-SYNTHETIC-STALE',at:new Date().toISOString()})),
+    review:await attempt(()=>q.loadScanReviews(scope)),
+    roster:await attempt(()=>q.loadOfflineRoster(scope,'event-a')),
+   }
+  })
+  assert.deepEqual(blocked,{read:true,write:true,review:true,roster:true})
+  const fresh=await page.evaluate(async()=>{
+   const q=await import('/isolated-checkin-qa/queue.mjs'),scope=q.offlineScanScope('staff-a','org-a')
+   q.allowOfflineScanAccount('staff-a')
+   const before=await q.loadPendingScans(scope)
+   await q.savePendingScan(scope,{eventId:'event-a',clientScanId:'fresh-after-login',payload:'TKT-SYNTHETIC-FRESH',at:new Date().toISOString()})
+   return {before,after:(await q.loadPendingScans(scope)).scans.map(s=>s.clientScanId)}
+  })
+  assert.deepEqual(fresh.before,{scans:[],expired:0});assert.deepEqual(fresh.after,['fresh-after-login'])
+  assert(await stale.evaluate(async()=>{
+   const q=await import('/isolated-checkin-qa/queue.mjs')
+   try{await q.loadPendingScans(q.offlineScanScope('staff-a','org-a'));return false}catch{return true}
+  }),'New sign-in does not implicitly reactivate stale tab')
+  await stale.close()
+  console.log('CHECKIN_CROSS_TAB_SIGNOUT_FENCE_PASS')
   await context.close()
   console.log('PROTECTED_CHECKIN_QUEUE_BROWSER_RECOVERY_PASS')
  }finally{await browser.close();fs.rmSync(dir,{recursive:true,force:true})}
