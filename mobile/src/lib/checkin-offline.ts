@@ -16,7 +16,7 @@
  *    only counted them.
  */
 
-import type { CheckinRosterResponse, CheckinSyncResponse, ScanResult } from '../api/client'
+import type { CheckinRosterResponse, CheckinSyncResponse, ScanResult, ScannerCaptureAuthorization } from '../api/client'
 import { loadDefaultKVStore, type KVStore } from './kv-store'
 import {loadProtectedCheckinStore} from './protected-checkin-store'
 
@@ -26,6 +26,7 @@ export interface QueuedScan {
   clientScanId: string
   capturedOfflineAt: string
   expired?:true
+  deviceSessionId?:string
 }
 
 /** A fingerprint is not a ticket credential; no ticket identity or holder name is stored. */
@@ -39,6 +40,7 @@ export interface RosterCache {
   savedAt:string
   count:number
   tickets:RosterTicket[]
+  captureAuthorization?:ScannerCaptureAuthorization
 }
 
 export interface SyncReportEntry {
@@ -65,6 +67,7 @@ const prefix=(owner:string)=>'ieventplux.checkin.v2.'+encodeURIComponent(owner)+
 const queueKey=(owner:string)=>prefix(owner)+'queue'
 const rosterKey=(owner:string,event:string)=>prefix(owner)+'roster.'+encodeURIComponent(event)
 const reportKey=(owner:string)=>prefix(owner)+'report'
+const registrationKey=(owner:string,event:string)=>prefix(owner)+'scanner.'+encodeURIComponent(event)
 let currentOwner:string|null=null
 export function setOfflineCheckinOwner(owner:string|null){currentOwner=owner}
 function assertOwner(owner:string){if(!owner||owner!==currentOwner)throw new Error('Check-in account changed. Sign in again.')}
@@ -81,7 +84,7 @@ function serializeQueue<T>(task:()=>Promise<T>):Promise<T>{
 }
 export async function clearCheckinCache(owner:string){
  const store=await getStore(),keys=await store.getAllKeys()
- await store.multiRemove(keys.filter(k=>k===reportKey(owner)||k.startsWith(prefix(owner)+'roster.')))
+ await store.multiRemove(keys.filter(k=>k===reportKey(owner)||k.startsWith(prefix(owner)+'roster.')||k.startsWith(prefix(owner)+'scanner.')))
 }
 const MAX_ROSTER_AGE=24*60*60*1000
 const MAX_QUEUE = 500
@@ -125,7 +128,8 @@ export interface CheckinSyncRequest {
 
 /** Transport surface this module needs from the api client (a subset of api.checkin). */
 export interface CheckinTransport {
-  roster(eventId: string,expectedUserId?:string): Promise<CheckinRosterResponse>
+  roster(eventId: string,expectedUserId?:string,deviceSessionId?:string): Promise<CheckinRosterResponse>
+  registerScanner?(eventId:string,expectedUserId:string):Promise<{deviceSessionId:string}>
   sync(payload: CheckinSyncRequest): Promise<CheckinSyncResponse>
 }
 
@@ -144,11 +148,19 @@ async function getTransport(): Promise<CheckinTransport> {
 
 // ─────────────────────────────────────────────────────────────── queue ───
 
+const validId=(value:unknown):value is string=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value)
+export function validCaptureAuthorization(value:unknown,owner:string,eventId:string,now=Date.now()):value is ScannerCaptureAuthorization{
+ if(!value||typeof value!=='object')return false
+ const a=value as ScannerCaptureAuthorization
+ const issued=Date.parse(a.issuedAt),expires=Date.parse(a.expiresAt)
+ return a.userId===owner&&a.eventId===eventId&&validId(a.deviceSessionId)&&Number.isFinite(issued)&&Number.isFinite(expires)&&issued<=now+5*60*1000&&expires>now&&expires>issued&&expires-issued<=MAX_ROSTER_AGE
+}
 function validScan(scan:QueuedScan):boolean{
  return Boolean(scan&&typeof scan.eventId==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(scan.eventId)&&
  typeof scan.payload==='string'&&scan.payload.trim()&&scan.payload.length<=2048&&
  typeof scan.clientScanId==='string'&&/^[a-zA-Z0-9_:\-{}]{1,128}$/.test(scan.clientScanId)&&
  typeof scan.capturedOfflineAt==='string'&&Number.isFinite(Date.parse(scan.capturedOfflineAt))&&
+ (scan.deviceSessionId===undefined||validId(scan.deviceSessionId))&&
  (scan.expired===undefined||(scan.expired===true&&scan.payload===EXPIRED_PAYLOAD)))
 }
 async function recoverQueue(owner:string):Promise<QueuedScan[]>{
@@ -159,7 +171,7 @@ async function recoverQueue(owner:string):Promise<QueuedScan[]>{
  const parsed:unknown=JSON.parse(raw)
  if(!Array.isArray(parsed)||parsed.length>MAX_QUEUE||!parsed.every(validScan))throw new Error('Pending scan storage is unreadable. Existing data is preserved; contact support.')
  const now=Date.now()
- const recovered=parsed.map((scan:QueuedScan):QueuedScan=>pendingScanFresh(scan,now)||scan.expired?scan:{eventId:scan.eventId,clientScanId:scan.clientScanId,capturedOfflineAt:scan.capturedOfflineAt,payload:EXPIRED_PAYLOAD,expired:true})
+ const recovered=parsed.map((scan:QueuedScan):QueuedScan=>pendingScanFresh(scan,now)||scan.expired?scan:{eventId:scan.eventId,clientScanId:scan.clientScanId,capturedOfflineAt:scan.capturedOfflineAt,payload:EXPIRED_PAYLOAD,expired:true,...(scan.deviceSessionId?{deviceSessionId:scan.deviceSessionId}:{})})
  if(recovered.some((row,i)=>row!==parsed[i])){assertOwner(owner);await writeQueue(owner,recovered)}
  assertOwner(owner)
  return recovered
@@ -212,16 +224,41 @@ function validProof(cache:unknown,eventId:string,now=Date.now()):cache is Roster
  Array.isArray(r.tickets)&&Number.isInteger(r.count)&&r.count===r.tickets.length&&r.count<=MAX_PROOF_ROSTER&&
  r.tickets.every(t=>t&&typeof t.qrDigest==='string'&&digestPattern.test(t.qrDigest)&&(t.codeDigest===null||(typeof t.codeDigest==='string'&&digestPattern.test(t.codeDigest)))&&['VALID','NOT_VALID'].includes(t.status))
 }
-export async function downloadRoster(owner:string,eventId:string):Promise<RosterCache>{
+export async function downloadRoster(owner:string,eventId:string,registerDevice=false):Promise<RosterCache>{
  assertOwner(owner)
  const transport=await getTransport()
  assertOwner(owner)
- const roster=await transport.roster(eventId,owner)
+ const store=await getStore()
+ let deviceSessionId:string|undefined
+ if(registerDevice){
+  assertOwner(owner)
+  const existing=await store.getItem(registrationKey(owner,eventId))
+  assertOwner(owner)
+  if(existing!==null){if(!validId(existing))throw Error('Saved scanner registration is unreadable. Contact your event administrator.');deviceSessionId=existing}
+  else{
+   if(!transport.registerScanner)throw Error('Scanner registration unavailable.')
+   const registered=await transport.registerScanner(eventId,owner)
+   assertOwner(owner)
+   if(!validId(registered.deviceSessionId))throw Error('Scanner registration failed.')
+   deviceSessionId=registered.deviceSessionId
+   await store.setItem(registrationKey(owner,eventId),deviceSessionId)
+  }
+ }
+ assertOwner(owner)
+ let roster:CheckinRosterResponse
+ try{roster=await transport.roster(eventId,owner,deviceSessionId)}catch(error){
+  if(registerDevice&&owner===currentOwner&&error&&typeof error==='object'&&'status' in error&&[401,403,404].includes(Number(error.status)))await store.multiRemove([rosterKey(owner,eventId)])
+  throw error
+ }
  assertOwner(owner)
  if(roster.event?.id!==eventId||!Array.isArray(roster.tickets))throw Error('Roster event or format mismatch.')
  const cache:RosterCache={eventId,format:roster.format,salt:roster.salt,expiresAt:roster.expiresAt,rosterVersion:roster.rosterVersion,savedAt:new Date().toISOString(),count:roster.count,tickets:roster.tickets.map(t=>({qrDigest:t.qrDigest,codeDigest:t.codeDigest,status:t.status}))}
  if(!validProof(cache,eventId))throw Error('Roster proof is invalid or expired.')
- const store=await getStore()
+ if(registerDevice){
+  const auth=roster.captureAuthorization
+  if(!validCaptureAuthorization(auth,owner,eventId)||auth.deviceSessionId!==deviceSessionId||auth.expiresAt!==cache.expiresAt)throw Error('Scanner capture authorization unavailable. Update the server and reconnect.')
+  cache.captureAuthorization={userId:auth.userId,eventId:auth.eventId,deviceSessionId:auth.deviceSessionId,issuedAt:auth.issuedAt,expiresAt:auth.expiresAt}
+ }
  assertOwner(owner)
  await store.setItem(rosterKey(owner,eventId),JSON.stringify(cache))
  return cache
@@ -241,7 +278,10 @@ export async function readRoster(owner:string,eventId:string):Promise<RosterCach
    return null
   }
   // Reproject even a tampered cache; never retain or expose extra fields.
-  return {eventId,format:cache.format,salt:cache.salt,expiresAt:cache.expiresAt,rosterVersion:cache.rosterVersion,savedAt:cache.savedAt,count:cache.count,tickets:cache.tickets.map(t=>({qrDigest:t.qrDigest,codeDigest:t.codeDigest,status:t.status}))}
+  const auth=cache.captureAuthorization
+  const captureAuthorization=validCaptureAuthorization(auth,owner,eventId)&&auth.expiresAt===cache.expiresAt&&auth.deviceSessionId===await store.getItem(registrationKey(owner,eventId))?{userId:auth.userId,eventId:auth.eventId,deviceSessionId:auth.deviceSessionId,issuedAt:auth.issuedAt,expiresAt:auth.expiresAt}:undefined
+  assertOwner(owner)
+  return {eventId,format:cache.format,salt:cache.salt,expiresAt:cache.expiresAt,rosterVersion:cache.rosterVersion,savedAt:cache.savedAt,count:cache.count,tickets:cache.tickets.map(t=>({qrDigest:t.qrDigest,codeDigest:t.codeDigest,status:t.status})),...(captureAuthorization?{captureAuthorization}:{})}
  }catch{return null}
 }
 export interface OfflineVerdict {
@@ -344,15 +384,16 @@ export async function syncOfflineQueue(owner:string):Promise<SyncReport>{
   const previous=await readReportStrict(owner)
   let review:SyncReportEntry[]=[...(previous?.review??[])]
   const byEvent=new Map<string,QueuedScan[]>()
-  for(const item of queue){if(item.expired)continue;const list=byEvent.get(item.eventId)??[];list.push(item);byEvent.set(item.eventId,list)}
-  for(const [eventId,scans] of byEvent){
+  for(const item of queue){if(item.expired)continue;const key=JSON.stringify([item.eventId,item.deviceSessionId??null]);const list=byEvent.get(key)??[];list.push(item);byEvent.set(key,list)}
+  for(const scans of byEvent.values()){
+   const {eventId,deviceSessionId}=scans[0]!
    for(let start=0;start<scans.length;){
     if(owner!==currentOwner||review.length>=MAX_REPORT)break
     // Reserve enough local review space even if every result is an exception.
     const batch=scans.slice(start,start+Math.min(200,MAX_REPORT-review.length))
     if(batch.some(scan=>!pendingScanFresh(scan)))break
     try{
-     const res=await transport.sync({eventId,expectedUserId:owner,scans:batch.map(s=>({payload:s.payload,clientScanId:s.clientScanId,capturedOfflineAt:s.capturedOfflineAt}))})
+     const res=await transport.sync({eventId,expectedUserId:owner,...(deviceSessionId?{deviceSessionId}:{}),scans:batch.map(s=>({payload:s.payload,clientScanId:s.clientScanId,capturedOfflineAt:s.capturedOfflineAt}))})
      // Acknowledgements must identify the exact ordered prefix. An older
      // server without IDs cannot safely confirm removal; retain for retry.
      if(!Number.isSafeInteger(res.synced)||res.synced<1||res.synced>batch.length||!Array.isArray(res.results)||res.results.length!==res.synced||
