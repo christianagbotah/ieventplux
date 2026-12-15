@@ -19,14 +19,18 @@ function cross(a:V,b:V):V{return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b
 function rotate(q:Q,v:V):V{const u:V=[q[0],q[1],q[2]],t=cross(u,v),s=cross(u,t);return add(v,[2*(q[3]*t[0]+s[0]),2*(q[3]*t[1]+s[1]),2*(q[3]*t[2]+s[2])])}
 function mul(a:Q,b:Q):Q{return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]]}
 export function decodeNativeModel(raw:unknown):Face[]{
- const root=obj(raw),meshesRaw=arr(root.meshes,64),nodesRaw=arr(root.nodes,128)
+ const root=obj(raw)
+ if(root.textures!==undefined&&(!Array.isArray(root.textures)||root.textures.length))return reject()
+ const meshesRaw=arr(root.meshes,64),nodesRaw=arr(root.nodes,128)
  if(!meshesRaw.length||!nodesRaw.length)return reject()
  let triangles=0,vertices=0,primitives=0
  const meshes=meshesRaw.map(mesh=>{
   const parts=arr(mesh,128);if(!parts.length)return reject()
   return parts.map(part=>{
    if(++primitives>128)return reject()
-   const p=obj(part),positions=arr(p.positions,NATIVE_VERTEX_LIMIT*3)
+   const p=obj(part)
+   if(p.texture!==undefined||p.uv!==undefined)return reject()
+   const positions=arr(p.positions,NATIVE_VERTEX_LIMIT*3)
    if(!positions.length||positions.length%3)return reject()
    const count=positions.length/3
    vertices+=count;if(vertices>NATIVE_VERTEX_LIMIT)return reject()
