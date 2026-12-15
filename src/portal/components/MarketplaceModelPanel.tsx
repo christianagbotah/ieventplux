@@ -55,13 +55,13 @@ function ModelContent({id,name,owner,productRevision,canPublish}:Props){
   if(valid()){setModel(result.model);setPacket(null);setConfirmRemove(false);setLoaded(true)}
  })
  // Buyer view never mounts a viewer or fetches geometry for a missing model.
- if(!owner&&!model&&!error)return null
+ if(!owner&&!model)return null
  return <section className="space-y-3 rounded-xl border bg-card p-3" aria-label={owner?'Manage saved 3D model':'Product 3D model'}>
   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{owner?'Saved 3D model':'Explore in 3D'}</h3>{owner&&loaded&&<span className="rounded-full bg-muted px-2 py-1 text-xs">{model?.status==='PUBLISHED'?'Published':model?'Private draft':'No saved model'}</span>}</div>
   {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p><Button type="button" variant="outline" disabled={busy} onClick={()=>void reload()}>Refresh model status</Button></div>}
   {busy&&<p role="status" className="text-sm text-muted-foreground">Processing model…</p>}
   {model&&<div className="space-y-2">
-   {packet!==null?<><StaticProductViewer key={model.revision} packet={packet} name={name} initialOpen/><Button type="button" variant="ghost" disabled={busy} onClick={()=>setPacket(null)}>Close 3D preview</Button></>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void preview()}>View 3D model</Button>}
+   {packet!==null?<StaticProductViewer key={model.revision} packet={packet} name={name} initialOpen onClose={()=>setPacket(null)}/>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void preview()}>View 3D model</Button>}
    {owner&&loaded&&<div className="flex flex-wrap gap-2">
     {model.status==='DRAFT'?<Button type="button" disabled={busy||!canPublish} onClick={()=>void mutate('PATCH',undefined,true)}>Publish 3D model</Button>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void mutate('PATCH',undefined,false)}>Unpublish model</Button>}
     <Button type="button" variant="outline" disabled={busy} onClick={()=>setConfirmRemove(true)}>Remove saved model</Button>
