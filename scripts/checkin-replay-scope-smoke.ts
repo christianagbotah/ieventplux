@@ -7,7 +7,7 @@ import { db } from '../src/lib/db'
 import { ApiError } from '../src/server/api'
 import { processScan } from '../src/server/services/checkin'
 
-if (process.env.NODE_ENV === 'production') {
+if (process.env.NODE_ENV === 'production' || !/^postgres(?:ql)?:\/\/(?:[^@]+@)?(?:localhost|127\.0\.0\.1):\d+\//.test(process.env.DATABASE_URL??'')) {
   throw new Error('Scan isolation regression is forbidden in production.')
 }
 
@@ -56,6 +56,18 @@ async function run() {
       'same ID from another staff account cannot disclose ticket holder')
     await mustConflict(() => processScan({ ...request, payload: 'TKT-OTHER-CREDENTIAL' }),
       'same scan ID with another ticket credential cannot disclose ticket holder')
+    const foreignId='qa-cross-event-'+randomUUID()
+    try {
+      const foreign={...request,eventId:anotherEvent.id,clientScanId:foreignId}
+      const outcomes=await Promise.all([processScan(foreign),processScan(foreign)])
+      assert(outcomes.every(row=>row.result==='INVALID'&&!row.ticket&&row.detail==='This ticket belongs to a different event.'),'simultaneous wrong-event retries never disclose a foreign ticket holder')
+      assert((await db.admissionScan.count({where:{clientScanId:foreignId}}))===1,'wrong-event replay preserves exactly one rejected audit entry')
+      const retry=await processScan(foreign)
+      assert(retry.result==='INVALID'&&!retry.ticket,'subsequent wrong-event retry remains redacted')
+      await mustConflict(()=>processScan({...foreign,payload:'TKT-OTHER-CREDENTIAL'}),'wrong-event retry still requires the original credential')
+    }finally{
+      await db.admissionScan.deleteMany({where:{clientScanId:foreignId}})
+    }
     const unchanged = await db.ticket.findUniqueOrThrow({ where: { id: ticket.id }, select: { status: true } })
     assert(unchanged.status === ticket.status, 'replay test makes no admission or ticket status change')
   } finally {
