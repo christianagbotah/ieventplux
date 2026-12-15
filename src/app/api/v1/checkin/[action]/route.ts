@@ -6,6 +6,7 @@ import { deviceToken } from '@/server/ids'
 import { sha256 } from '@/server/auth'
 import {validClientScanId,validCaptureTime} from '@/server/services/checkin-idempotency'
 import { mayManageScannerSession, scannerLabel } from '@/server/checkin-device-policy'
+import {createProofRoster,MAX_PROOF_ROSTER} from '@/server/checkin-roster-proof'
 
 /**
  * Check-in endpoints:
@@ -219,6 +220,18 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       return jsonOk(await checkinOperations(eventId, user.id, access.membership!.role), {
         headers: { 'Cache-Control': 'private, no-store' },
       })
+    }
+
+    if (action === 'roster-proof') {
+      await rateLimit(req,'checkin-roster-proof-'+user.id,12,60*60_000)
+      if(url.searchParams.get('expectedUserId')!==user.id)throw errors.forbidden('Check-in account changed.')
+      const eventId=url.searchParams.get('eventId')??''
+      const access=await eventOrgAccess(user.id,eventId,'checkin:scan')
+      if(!access.event)throw errors.notFound('Event not found.')
+      if(!access.allowed)throw errors.forbidden('Roster download requires check-in staff permissions.')
+      const tickets=await db.ticket.findMany({where:{eventId},select:{id:true,code:true,status:true},orderBy:{id:'asc'},take:MAX_PROOF_ROSTER+1})
+      if(tickets.length>MAX_PROOF_ROSTER)throw errors.conflict('This event exceeds the offline roster limit. Use online verification.')
+      return jsonOk({event:{id:eventId},...createProofRoster(eventId,tickets),note:'Advisory credential fingerprints only. Server admission remains authoritative.'},{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'roster') {
