@@ -2,7 +2,7 @@ import {NextRequest} from 'next/server'
 import {handle,jsonOk,requireUser,rateLimit,errors} from '@/server/api'
 import {getSession} from '@/server/auth'
 import {ModelPolicyError,parseModelRevision,parseProductRevision,readBoundedPublication,readBoundedModelBody,parseModelOrigin} from '@/server/marketplace-static-model-policy'
-import {checkModelWrite,getProductModel,saveProductModel,setProductModelPublication,removeProductModel} from '@/server/services/marketplace-static-models'
+import {checkModelWrite,getModelCleanupMetadata,getProductModel,saveProductModel,setProductModelPublication,removeProductModel} from '@/server/services/marketplace-static-models'
 type Context={params:Promise<{id:string}>}
 const noStore={headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}
 function fence(req:NextRequest,allowNone=false){
@@ -18,6 +18,12 @@ export async function GET(req:NextRequest,ctx:Context){return handle(async()=>{
  const preview=req.nextUrl.searchParams.get('preview')==='1'
  const publicView=req.nextUrl.searchParams.get('view')==='public'
  await rateLimit(req,preview?'marketplace-model-preview':'marketplace-model-metadata',preview?30:120,60000)
+ if(req.nextUrl.searchParams.get('view')==='cleanup'){
+  if(!session)throw errors.unauthorized('Sign in to manage saved models.')
+  if(req.nextUrl.searchParams.get('expectedUserId')!==session.user.id)throw errors.conflict('Account changed. Reload product.')
+  if(preview)throw errors.badRequest('Cleanup view does not provide geometry.')
+  return jsonOk(await getModelCleanupMetadata(id,session.user.id),noStore)
+ }
  return jsonOk(await getProductModel(id,publicView?null:session?.user.id??null,preview),noStore)
 })}
 export async function POST(req:NextRequest,ctx:Context){return handle(async()=>{

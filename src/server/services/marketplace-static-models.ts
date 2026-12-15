@@ -93,3 +93,10 @@ export async function getProductModel(id:string,userId:string|null,preview:boole
  catch{throw errors.unavailable('MODEL_UNAVAILABLE','Model preview unavailable. Use the product photos.')}
  return {model,packet}
 }
+
+/** Owner-only metadata for removal, including retired listings. Never returns
+ * model bytes or allows an inactive listing to publish or preview geometry. */
+export async function getModelCleanupMetadata(id:string,userId:string){
+ const model=await db.marketplaceStaticModel.findFirst({where:{productId:id,product:{store:{ownerId:userId}}},select:metadata})
+ return {model}
+}
