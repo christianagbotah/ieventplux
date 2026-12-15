@@ -145,8 +145,8 @@ function ActivePreview({packet,name,onClose}:{packet:unknown;name:string;onClose
 }
 /** Prototype accepts a validated numeric packet from its eventual authorized
  * product source. No URLs, network access, publication or raw GLB parsing. */
-export function StaticProductViewer({packet,name,initialOpen=false}:{packet:unknown;name:string;initialOpen?:boolean}){
+export function StaticProductViewer({packet,name,initialOpen=false,onClose}:{packet:unknown;name:string;initialOpen?:boolean;onClose?:()=>void}){
  const [open,setOpen]=useState(initialOpen)
  if(packet===null||packet===undefined)return null
- return open?<ActivePreview packet={packet} name={name} onClose={()=>setOpen(false)}/>:<button type="button" onClick={()=>setOpen(true)} className="min-h-11 rounded-lg border bg-background px-4 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">View 3D model</button>
+ return open?<ActivePreview packet={packet} name={name} onClose={()=>{setOpen(false);onClose?.()}}/>:<button type="button" onClick={()=>setOpen(true)} className="min-h-11 rounded-lg border bg-background px-4 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">View 3D model</button>
 }
