@@ -308,6 +308,8 @@ test('AI reconstruction actually decodes and resizes authorized photos and strip
  await expect(readReconstructionImages(new Response(JSON.stringify({consent:true,images:[disguised]})).body,null)).rejects.toThrow()
  const tiny=await sharp({create:{width:16,height:16,channels:3,background:'#fff'}}).jpeg().toBuffer()
  await expect(readReconstructionImages(new Response(JSON.stringify({consent:true,images:['data:image/jpeg;base64,'+tiny.toString('base64')]})).body,null)).rejects.toThrow()
+ const narrow=await sharp({create:{width:2000,height:32,channels:3,background:'#fff'}}).jpeg().toBuffer()
+ await expect(readReconstructionImages(new Response(JSON.stringify({consent:true,images:['data:image/jpeg;base64,'+narrow.toString('base64')]})).body,null)).rejects.toThrow()
 })
 test('AI generation uses a single geometry-only request and holds uncertain responses',async()=>{
  let calls=0
