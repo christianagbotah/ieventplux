@@ -262,7 +262,30 @@ try{
  const publicApproximation=await send('GET',modelPath+'?preview=1')
  assert(publicApproximation.data.model.origin==='AI_ASSISTED'&&publicApproximation.data.packet.meshes.length===1,'public model includes declared approximation provenance')
  assert((await publishModel(replacement.data.model.revision,true,true)).status===409,'stale reviewed revision cannot publish again')
- const removedModel=await modelRequest('DELETE',owner,modelHeaders(ownerId,reviewed.data.model.revision))
+ const cleanupPath=modelPath+'?view=cleanup&expectedUserId='+encodeURIComponent(ownerId)
+ assert((await send('GET',cleanupPath)).status===401,'anonymous cleanup metadata denied')
+ assert((await send('GET',cleanupPath,stranger)).status===409,'stale cleanup account denied')
+ const foreignCleanup=await send('GET',modelPath+'?view=cleanup&expectedUserId='+encodeURIComponent(other),stranger)
+ assert(foreignCleanup.status===200&&foreignCleanup.data.model===null,'foreign seller receives no cleanup metadata')
+ assert((await send('GET',cleanupPath+'&preview=1',owner)).status===400,'cleanup mode cannot return geometry')
+ // Synthetic isolated CI product: retiring a listing must not trap its model slot.
+ await db.marketplaceProduct.update({where:{id:productId},data:{status:'ARCHIVED'}})
+ let removedModel:{status:number;data:Row}
+ try{
+  assert((await send('GET',modelPath+'?view=public')).data.model===null,'archived product model hidden from public')
+  assert((await send('GET',modelPath+'?preview=1',owner)).data.packet===null,'archived product model geometry unavailable even to owner')
+  const cleanup=await send('GET',cleanupPath,owner)
+  assert(cleanup.status===200&&cleanup.data.model.revision===reviewed.data.model.revision&&!('packet' in cleanup.data),'owner can find archived model revision without geometry')
+  const retiredRevision=(await db.marketplaceProduct.findUniqueOrThrow({where:{id:productId},select:{updatedAt:true}})).updatedAt.toISOString()
+  const retiredHeaders={'x-expected-user-id':ownerId,'x-expected-product-revision':retiredRevision,'x-expected-model-revision':reviewed.data.model.revision}
+  assert((await modelRequest('POST',owner,{...retiredHeaders,'Content-Type':'model/gltf-binary','x-model-origin':'SELLER_SUPPLIED'},glb)).status===409,'archived product cannot replace model')
+  assert((await modelRequest('PATCH',owner,{'x-expected-user-id':ownerId,'Content-Type':'application/json'},JSON.stringify({expectedUserId:ownerId,expectedProductRevision:retiredRevision,expectedModelRevision:reviewed.data.model.revision,published:true,reviewedApproximation:true}))).status===409,'archived product cannot publish model')
+  assert((await modelRequest('DELETE',owner,modelHeaders(ownerId,reviewed.data.model.revision))).status===409,'stale product revision cannot remove archived model')
+  removedModel=await modelRequest('DELETE',owner,retiredHeaders)
+  assert((await send('GET',cleanupPath,owner)).data.model===null,'removed archived model releases its slot')
+ }finally{
+  await db.marketplaceProduct.update({where:{id:productId},data:{status:'ACTIVE'}})
+ }
  assert(removedModel.status===200&&removedModel.data.model===null&&(await send('GET',modelPath,owner)).data.model===null,'owner removes exact saved model')
  const search=await send('GET','/marketplace/stores?q='+encodeURIComponent('CI Ghanaian'))
  assert(search.status===200&&search.data.stores.some((x:Row)=>x.slug===slug),
