@@ -83,7 +83,7 @@ test('review payloads and holder names stay in protected storage, and explicit r
  expect(await q.getItem(reportKey)).toBeNull()
 })
 
-import {setOfflineStore,setOfflineTransport,setOfflineCheckinOwner,enqueueOfflineScan,readQueue,syncOfflineQueue,MAX_PENDING_AGE_MS,clearExpiredNativeScans} from './checkin-offline'
+import {setOfflineStore,setOfflineTransport,setOfflineCheckinOwner,enqueueOfflineScan,readQueue,syncOfflineQueue,MAX_PENDING_AGE_MS,clearExpiredNativeScans,readSyncReport,REVIEW_RETENTION_MS} from './checkin-offline'
 test('actual queue integration persists credentials securely through reconciliation',async()=>{
  const f=setup(),q=f.open()
  setOfflineStore(q);setOfflineCheckinOwner('staff-a')
@@ -112,5 +112,20 @@ test('protected expiry removes original secret chunks while preserving reviewed 
   expect(JSON.parse((await f.open().getItem(key))!)).toEqual(recovered)
   expect(await clearExpiredNativeScans('staff-a',[old.clientScanId])).toBe(1)
   expect(f.secrets.size).toBe(0)
+ }finally{setOfflineStore(null);setOfflineCheckinOwner(null)}
+})
+
+test('protected review migration removes legacy personal data and expired secret chunks',async()=>{
+ const f=setup(),q=f.open(),now=new Date().toISOString()
+ const old=new Date(Date.now()-REVIEW_RETENTION_MS-60000).toISOString()
+ await q.setItem(reportKey,JSON.stringify({syncedAt:now,synced:2,retained:0,droppedAtCap:0,review:[
+ {clientScanId:'current',eventId:'event-a',result:'CONFLICT',syncedAt:now,payload:'PRIVATE-CODE',holder:'PRIVATE-HOLDER',detail:'PRIVATE-TEXT'},
+ {clientScanId:'old',eventId:'event-a',result:'INVALID',syncedAt:old,payload:'PRIVATE-OLD'}
+ ]}))
+ expect([...f.secrets.values()].join('')).toContain('PRIVATE-HOLDER')
+ setOfflineStore(q);setOfflineCheckinOwner('staff-a')
+ try{
+  expect((await readSyncReport('staff-a'))?.review).toEqual([{clientScanId:'current',eventId:'event-a',result:'CONFLICT',syncedAt:now}])
+  expect([...f.secrets.values()].join('')).not.toContain('PRIVATE-')
  }finally{setOfflineStore(null);setOfflineCheckinOwner(null)}
 })
