@@ -1,7 +1,9 @@
 /** Browser-local durable pending scans; never confirmed admission.
  * AES-GCM protects stored credentials, not a compromised same-origin script
- * or an unlocked browser profile. No roster or payment information is stored. */
+ * or an unlocked browser profile. Roster snapshots contain fingerprints only;
+ * no ticket names, bearer credentials or payment information are retained. */
 import {createOfflineScanKey,openScanCredential,pendingCredentialFresh,sealScanCredential,type SealedCredential} from './checkin-offline-crypto'
+import {validateProofRoster,MAX_ROSTER_BYTES,type ProofRoster} from './checkin-roster-proof'
 export type PendingScan={eventId:string;payload:string;clientScanId:string;at:string}
 type Context=Omit<PendingScan,'payload'>&{key:string;scope:string}
 type LegacyScan=Context&{payload:string}
@@ -10,7 +12,7 @@ type ExpiredScan=Context&{format:'expired'}
 type StoredScan=LegacyScan|ProtectedScan|ExpiredScan
 type StoredKey={scope:string;id:string;key:CryptoKey}
 export type PendingRecovery={scans:PendingScan[];expired:number}
-const DB_NAME='ieventplux-checkin-pending-v1',STORE_NAME='pending',INDEX_NAME='scope',KEY_STORE='keys'
+const DB_NAME='ieventplux-checkin-pending-v1',STORE_NAME='pending',INDEX_NAME='scope',KEY_STORE='keys',ROSTER_STORE='rosters'
 export const MAX_PENDING_SCANS=500
 const blockedAccounts=new Set<string>()
 const purges=new Map<string,Promise<void>>()
@@ -47,29 +49,30 @@ export function acknowledgedScanIds<T extends {clientScanId:string}>(batch:T[],s
 function openQueue():Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{
   if(typeof indexedDB==='undefined'){reject(Error('Browser storage is not available. Offline queueing is disabled.'));return}
-  const request=indexedDB.open(DB_NAME,2)
+  const request=indexedDB.open(DB_NAME,3)
   let blocked=false
   request.onupgradeneeded=()=>{
    const db=request.result
    if(!db.objectStoreNames.contains(STORE_NAME)){const s=db.createObjectStore(STORE_NAME,{keyPath:'key'});s.createIndex(INDEX_NAME,'scope',{unique:false})}
    if(!db.objectStoreNames.contains(KEY_STORE))db.createObjectStore(KEY_STORE,{keyPath:'scope'})
+   if(!db.objectStoreNames.contains(ROSTER_STORE)){const s=db.createObjectStore(ROSTER_STORE,{keyPath:'key'});s.createIndex(INDEX_NAME,'scope',{unique:false})}
   }
   request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>db.close();if(blocked)db.close();else resolve(db)}
   request.onerror=()=>reject(Error('Cannot open the browser check-in queue.'))
   request.onblocked=()=>{blocked=true;reject(Error('Close old check-in tabs and retry the protected queue upgrade.'))}
  })
 }
-type TxWork<T>=(rows:IDBObjectStore,keys:IDBObjectStore,done:(value:T)=>void,abort:(message:string)=>void)=>void
+type TxWork<T>=(rows:IDBObjectStore,keys:IDBObjectStore,done:(value:T)=>void,abort:(message:string)=>void,rosters:IDBObjectStore)=>void
 async function operate<T>(mode:IDBTransactionMode,work:TxWork<T>):Promise<T>{
  const db=await openQueue()
  return new Promise((resolve,reject)=>{
   let result:T,failed:string|undefined
   try{
-   const tx=db.transaction([STORE_NAME,KEY_STORE],mode)
+   const tx=db.transaction([STORE_NAME,KEY_STORE,ROSTER_STORE],mode)
    tx.oncomplete=()=>{db.close();resolve(result)}
    tx.onabort=()=>{db.close();reject(Error(failed??'Browser could not commit the protected scan queue.'))}
    tx.onerror=()=>{}
-   work(tx.objectStore(STORE_NAME),tx.objectStore(KEY_STORE),value=>{result=value},message=>{failed=message;tx.abort()})
+   work(tx.objectStore(STORE_NAME),tx.objectStore(KEY_STORE),value=>{result=value},message=>{failed=message;tx.abort()},tx.objectStore(ROSTER_STORE))
   }catch{db.close();reject(Error('Browser storage is unavailable. The scan was not queued.'))}
  })
 }
@@ -220,8 +223,8 @@ export function clearUserPendingScans(userId:string):Promise<void>{
  const previous=purges.get(userId)
  if(blockedAccounts.has(userId)&&previous)return previous
  blockedAccounts.add(userId)
- const work=operate<void>('readwrite',(rows,keys,done)=>{
-  let remaining=2
+ const work=operate<void>('readwrite',(rows,keys,done,_abort,rosters)=>{
+  let remaining=3
   const clear=(store:IDBObjectStore)=>{
    const q=store.openCursor()
    q.onsuccess=()=>{
@@ -231,9 +234,73 @@ export function clearUserPendingScans(userId:string):Promise<void>{
     c.continue()
    }
   }
-  clear(rows);clear(keys)
+  clear(rows);clear(keys);clear(rosters)
  })
  purges.set(userId,work)
  return work
 }
 export function allowOfflineScanAccount(userId:string){blockedAccounts.delete(userId)}
+
+type StoredRoster={key:string;scope:string;eventId:string;expiresAt:string;keyId:string;iv:Uint8Array;ciphertext:ArrayBuffer}
+const rosterKey=(scope:string,eventId:string)=>JSON.stringify([scope,eventId])
+const rosterAAD=(scope:string,eventId:string,keyId:string,expiresAt:string)=>new TextEncoder().encode(JSON.stringify(['ieventplux-checkin-roster-v1',scope,eventId,keyId,expiresAt]))
+const MAX_ROSTERS_PER_SCOPE=3
+function validateRosterIdentity(eventId:string){if(!/^[a-zA-Z0-9_-]{1,128}$/.test(eventId))throw Error('Invalid roster event.')}
+export async function saveOfflineRoster(scope:string,roster:ProofRoster,mayWrite:()=>boolean=()=>true){
+ const verified=validateProofRoster(roster,roster.eventId),eventId=verified.eventId
+ await waitForScope(scope,mayWrite)
+ const key=await keyFor(scope,true,mayWrite),iv=crypto.getRandomValues(new Uint8Array(12))
+ const bytes=new TextEncoder().encode(JSON.stringify(verified))
+ const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:rosterAAD(scope,eventId,key.id,verified.expiresAt),tagLength:128},key.key,bytes)
+ const row:StoredRoster={key:rosterKey(scope,eventId),scope,eventId,expiresAt:verified.expiresAt,keyId:key.id,iv,ciphertext}
+ return operate<void>('readwrite',(_rows,keys,done,abort,rosters)=>{
+  const q=keys.get(scope)
+  q.onsuccess=()=>{
+   try{assertActive(scope,mayWrite)}catch{abort('Account changed. Roster not saved.');return}
+   if((q.result as StoredKey|undefined)?.id!==key.id){abort('Protected storage changed. Download roster again.');return}
+   const all=rosters.index(INDEX_NAME).getAll(scope,MAX_ROSTERS_PER_SCOPE+1)
+   all.onsuccess=()=>{
+    try{assertActive(scope,mayWrite)}catch{abort('Account changed. Roster not saved.');return}
+    const current=(all.result as StoredRoster[]).filter(r=>r.key!==row.key)
+    let count=0
+    for(const r of current){if(!(Date.parse(r.expiresAt)>Date.now()))rosters.delete(r.key);else count++}
+    if(count>=MAX_ROSTERS_PER_SCOPE){abort('Three current rosters are already saved for this organization. Remove an unused roster first.');return}
+    rosters.put(row);done(undefined)
+   }
+  }
+ })
+}
+export async function clearOfflineRoster(scope:string,eventId:string,mayWrite:()=>boolean=()=>true){
+ validateRosterIdentity(eventId)
+ await waitForScope(scope,mayWrite)
+ return operate<void>('readwrite',(_rows,_keys,done,abort,rosters)=>{
+  try{assertActive(scope,mayWrite)}catch{abort('Account changed. Roster cleanup stopped.');return}
+  rosters.delete(rosterKey(scope,eventId));done(undefined)
+ })
+}
+export async function loadOfflineRoster(scope:string,eventId:string,mayWrite:()=>boolean=()=>true):Promise<ProofRoster|null>{
+ validateRosterIdentity(eventId)
+ await waitForScope(scope,mayWrite)
+ const row=await operate<StoredRoster|undefined>('readonly',(_rows,_keys,done,_abort,rosters)=>{const q=rosters.get(rosterKey(scope,eventId));q.onsuccess=()=>done(q.result as StoredRoster|undefined)})
+ if(!row)return null
+ if(!(Date.parse(row.expiresAt)>Date.now())){
+  // Do not delete a newer snapshot another tab may have installed.
+  await operate<void>('readwrite',(_rows,_keys,done,abort,rosters)=>{
+   const q=rosters.get(row.key)
+   q.onsuccess=()=>{
+    try{assertActive(scope,mayWrite)}catch{abort('Account changed. Roster cleanup stopped.');return}
+    const current=q.result as StoredRoster|undefined
+    if(current&&current.expiresAt===row.expiresAt)rosters.delete(row.key)
+    done(undefined)
+   }
+  })
+  return null
+ }
+ if(row.scope!==scope||row.eventId!==eventId||row.key!==rosterKey(scope,eventId)||!(row.iv instanceof Uint8Array)||row.iv.length!==12||!(row.ciphertext instanceof ArrayBuffer)||row.ciphertext.byteLength<16||row.ciphertext.byteLength>MAX_ROSTER_BYTES+16)throw Error('Protected roster is unreadable. Download a fresh snapshot.')
+ const key=await keyFor(scope,false,mayWrite)
+ if(key.id!==row.keyId)throw Error('Protected roster key mismatch.')
+ const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:Uint8Array.from(row.iv),additionalData:rosterAAD(scope,eventId,key.id,row.expiresAt),tagLength:128},key.key,row.ciphertext)
+ const roster=validateProofRoster(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(decoded)),eventId)
+ assertActive(scope,mayWrite)
+ return roster
+}
