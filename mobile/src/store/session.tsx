@@ -10,11 +10,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
-import { api, type Membership, type User } from '../api/client'
+import { api, ApiClientError, type Membership, type User } from '../api/client'
 import {AppState} from 'react-native'
+import {disarmColdCapture,lockColdCapture,retainColdCaptureFor} from '../lib/cold-checkin-grant'
 import {setOfflineCheckinOwner,clearCheckinCache} from '../lib/checkin-offline'
 import {setTicketWalletOwner,clearTicketWallet} from '../lib/ticket-wallet'
 import {setTextRetryOwner} from '../lib/direct-text-retry'
@@ -27,6 +29,7 @@ export interface SessionContextValue {
   user: User | null
   memberships: Membership[]
   error: string | null
+  coldCaptureAllowed:boolean
   /** Called after a successful /auth/login to adopt the fresh cookie session. */
   signIn: (user: User, memberships: Membership[]) => void
   /** Re-read /auth/me (cookie jar decides whether we are still signed in). */
@@ -42,11 +45,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [memberships, setMemberships] = useState<Membership[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [coldCaptureAllowed,setColdCaptureAllowed]=useState(false)
+  const epoch=useRef(0)
 
   const refresh = useCallback(async () => {
+    const revision=++epoch.current
+    lockColdCapture();setColdCaptureAllowed(false)
     try {
       const res = await api.auth.me()
+      if(revision!==epoch.current)return
       if (res.user) {
+        await retainColdCaptureFor(res.user.id).catch(()=>disarmColdCapture().catch(()=>{}))
+        if(revision!==epoch.current)return
         setTicketWalletOwner(res.user.id)
         setTextRetryOwner(res.user.id)
         setOfflineCheckinOwner(res.user.id)
@@ -54,6 +64,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setMemberships(res.memberships ?? [])
         setStatus('authenticated')
       } else {
+        await disarmColdCapture().catch(()=>{})
+        if(revision!==epoch.current)return
         setTicketWalletOwner(null)
         setTextRetryOwner(null)
         setOfflineCheckinOwner(null)
@@ -63,6 +75,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       setError(null)
     } catch (err) {
+      if(revision!==epoch.current)return
+      const network=err instanceof ApiClientError&&err.status===0&&err.code==='NETWORK'
+      if(!network)await disarmColdCapture().catch(()=>{})
+      if(revision!==epoch.current)return
+      setColdCaptureAllowed(network);setUser(null);setMemberships([]);setTextRetryOwner(null)
       // Transport/config failure — distinct from "signed out", surfaced in the UI.
       setTicketWalletOwner(null)
       setOfflineCheckinOwner(null)
@@ -78,6 +95,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   const signIn = useCallback((nextUser: User, nextMemberships: Membership[]) => {
+    epoch.current++;setColdCaptureAllowed(false);void retainColdCaptureFor(nextUser.id).catch(()=>disarmColdCapture().catch(()=>{}))
     setTicketWalletOwner(nextUser.id)
     setTextRetryOwner(nextUser.id)
     setOfflineCheckinOwner(nextUser.id)
@@ -100,6 +118,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   },[status,user?.id])
 
   const signOut = useCallback(async () => {
+    epoch.current++;setColdCaptureAllowed(false);setStatus('restoring')
+    await disarmColdCapture().catch(()=>{})
     setTicketWalletOwner(null)
     setTextRetryOwner(null)
     setOfflineCheckinOwner(null)
@@ -118,8 +138,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [user])
 
   const value = useMemo<SessionContextValue>(
-    () => ({ status, user, memberships, error, signIn, refresh, signOut }),
-    [status, user, memberships, error, signIn, refresh, signOut]
+    () => ({ status, user, memberships, error, coldCaptureAllowed, signIn, refresh, signOut }),
+    [status, user, memberships, error, coldCaptureAllowed, signIn, refresh, signOut]
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

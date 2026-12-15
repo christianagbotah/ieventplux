@@ -19,6 +19,7 @@
 import type { CheckinRosterResponse, CheckinSyncResponse, ScannerCaptureAuthorization } from '../api/client'
 import { loadDefaultKVStore, type KVStore } from './kv-store'
 import {loadProtectedCheckinStore} from './protected-checkin-store'
+import {armColdCapture,coldCaptureActive,confirmColdCapture,lockColdCapture,type ColdCaptureGrant} from './cold-checkin-grant'
 
 export interface QueuedScan {
   eventId: string
@@ -66,7 +67,7 @@ const rosterKey=(owner:string,event:string)=>prefix(owner)+'roster.'+encodeURICo
 const reportKey=(owner:string)=>prefix(owner)+'report'
 const registrationKey=(owner:string,event:string)=>prefix(owner)+'scanner.'+encodeURIComponent(event)
 let currentOwner:string|null=null
-export function setOfflineCheckinOwner(owner:string|null){currentOwner=owner}
+export function setOfflineCheckinOwner(owner:string|null){lockColdCapture();currentOwner=owner}
 function assertOwner(owner:string){if(!owner||owner!==currentOwner)throw new Error('Check-in account changed. Sign in again.')}
 export async function legacyCheckinPendingExists():Promise<boolean>{
  try{const value=await (await getStore()).getItem(LEGACY_QUEUE_KEY);return Boolean(value&&value!=='[]')}catch{return false}
@@ -161,17 +162,17 @@ function validScan(scan:QueuedScan):boolean{
  (scan.deviceSessionId===undefined||validId(scan.deviceSessionId))&&
  (scan.expired===undefined||(scan.expired===true&&scan.payload===EXPIRED_PAYLOAD)))
 }
-async function recoverQueue(owner:string):Promise<QueuedScan[]>{
- assertOwner(owner)
+async function recoverQueue(owner:string,authorize:()=>void=()=>assertOwner(owner)):Promise<QueuedScan[]>{
+ authorize()
  const store=await getStore(),raw=await store.getItem(queueKey(owner))
- assertOwner(owner)
+ authorize()
  if(!raw)return []
  const parsed:unknown=JSON.parse(raw)
  if(!Array.isArray(parsed)||parsed.length>MAX_QUEUE||!parsed.every(validScan))throw new Error('Pending scan storage is unreadable. Existing data is preserved; contact support.')
  const now=Date.now()
  const recovered=parsed.map((scan:QueuedScan):QueuedScan=>pendingScanFresh(scan,now)||scan.expired?scan:{eventId:scan.eventId,clientScanId:scan.clientScanId,capturedOfflineAt:scan.capturedOfflineAt,payload:EXPIRED_PAYLOAD,expired:true,...(scan.deviceSessionId?{deviceSessionId:scan.deviceSessionId}:{})})
- if(recovered.some((row,i)=>row!==parsed[i])){assertOwner(owner);await writeQueue(owner,recovered)}
- assertOwner(owner)
+ if(recovered.some((row,i)=>row!==parsed[i])){authorize();await writeQueue(owner,recovered,authorize)}
+ authorize()
  return recovered
 }
 export function readQueue(owner:string):Promise<QueuedScan[]>{return serializeQueue(()=>recoverQueue(owner))}
@@ -185,9 +186,9 @@ export function clearExpiredNativeScans(owner:string,reviewedIds:string[]):Promi
   return queue.length-next.length
  })
 }
-async function writeQueue(owner:string,items:QueuedScan[]){
+async function writeQueue(owner:string,items:QueuedScan[],authorize:()=>void=()=>assertOwner(owner)){
  const store=await getStore()
- assertOwner(owner)
+ authorize()
  await store.setItem(queueKey(owner),JSON.stringify(items))
 }
 export interface EnqueueOutcome {
@@ -195,18 +196,37 @@ export interface EnqueueOutcome {
  droppedAtCap:number
  duplicate:boolean
 }
-export async function enqueueOfflineScan(owner:string,item:QueuedScan):Promise<EnqueueOutcome>{
- return serializeQueue(async()=>{
-  assertOwner(owner)
+async function enqueueAuthorized(owner:string,item:QueuedScan,authorize:()=>void):Promise<EnqueueOutcome>{
+  authorize()
   if(!validScan(item)||!pendingScanFresh(item))throw new Error('Invalid or expired pending ticket scan.')
-  const queue=await recoverQueue(owner)
+  const queue=await recoverQueue(owner,authorize)
   const duplicate=queue.some(s=>!s.expired&&s.eventId===item.eventId&&( /^TKT-/i.test(s.payload)?s.payload.trim().toUpperCase()===item.payload.trim().toUpperCase():s.payload.trim()===item.payload.trim()))
   if(duplicate)return {pending:queue.filter(s=>!s.expired).length,droppedAtCap:0,duplicate:true}
   if(queue.some(s=>s.clientScanId===item.clientScanId))throw new Error('Scan identifier already queued.')
   if(queue.length>=MAX_QUEUE)throw new Error('Queue full. This scan was NOT saved. Sync pending scans or review expired records first.')
-  assertOwner(owner)
-  await writeQueue(owner,[...queue,item])
+  authorize()
+  await writeQueue(owner,[...queue,item],authorize)
   return {pending:queue.filter(s=>!s.expired).length+1,droppedAtCap:0,duplicate:false}
+}
+export async function enqueueOfflineScan(owner:string,item:QueuedScan):Promise<EnqueueOutcome>{return serializeQueue(()=>enqueueAuthorized(owner,item,()=>assertOwner(owner)))}
+/** Enrollment must obtain a fresh server roster for the registered device. */
+export async function enableColdRestartCapture(owner:string,eventId:string,allowed:()=>boolean){
+ assertOwner(owner)
+ if(!allowed())throw Error('Offline restart consent is required.')
+ const roster=await downloadRoster(owner,eventId,true),auth=roster.captureAuthorization
+ if(!validCaptureAuthorization(auth,owner,eventId))throw Error('Current scanner authorization required.')
+ await armColdCapture(auth,()=>currentOwner===owner&&allowed())
+ return roster
+}
+/** Never sets the normal session owner, reads a ticket wallet or invokes the
+ * API. A biometric-unlocked grant may append only its own event/device. */
+export async function enqueueColdRestartScan(grant:ColdCaptureGrant,payload:string,allowed:()=>boolean):Promise<EnqueueOutcome>{
+ return serializeQueue(async()=>{
+  const authorize=()=>{if(currentOwner!==null||!allowed()||!coldCaptureActive(grant))throw Error('Offline scanner is locked. No new scan was saved.')}
+  authorize();await confirmColdCapture(grant);authorize()
+  const crypto=await import('expo-crypto'),id=Array.from(await crypto.getRandomBytesAsync(16),b=>b.toString(16).padStart(2,'0')).join('')
+  authorize()
+  return enqueueAuthorized(grant.userId,{eventId:grant.eventId,deviceSessionId:grant.deviceSessionId,clientScanId:'cold-'+id,capturedOfflineAt:new Date().toISOString(),payload:payload.trim()},authorize)
  })
 }
 
