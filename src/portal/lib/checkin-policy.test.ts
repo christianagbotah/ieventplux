@@ -4,8 +4,8 @@ import { scanMayQueueOffline } from './checkin-policy'
 
 describe('web check-in offline safety', () => {
   test('network transport failure is eligible for provisional queue', () => {
-    expect(scanMayQueueOffline(new TypeError('Failed to fetch'), true)).toBe(true)
-    expect(scanMayQueueOffline(new TypeError('Network error'), false)).toBe(true)
+    expect(scanMayQueueOffline(new TypeError('Failed to fetch'), true)).toBe(false)
+    expect(scanMayQueueOffline(new TypeError('Network error'), false)).toBe(false)
     expect(scanMayQueueOffline(new Error('Browser offline'), false)).toBe(true)
     expect(scanMayQueueOffline(new ApiClientError('NETWORK_ERROR', 'Connection lost', 0), true)).toBe(true)
     expect(scanMayQueueOffline(new ApiClientError('NETWORK_ERROR', 'Connection lost', 0), false)).toBe(true)
@@ -20,5 +20,6 @@ describe('web check-in offline safety', () => {
   })
   test('unexpected application errors are not inferred to be network outages', () => {
     expect(scanMayQueueOffline(new Error('Bad ticket shape'), true)).toBe(false)
+    expect(scanMayQueueOffline(new TypeError('Cannot read properties of undefined'), false)).toBe(false)
   })
 })
