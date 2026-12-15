@@ -323,6 +323,16 @@ async function main() {
     assert(snapshot.devices.some((device: { id: string; canManage: boolean }) =>
       device.id === sessionId && device.canManage),
       'monitor marks organizer-owned scanners manageable')
+    const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'}})
+    const scopedProof=(cookie:string,owner:string,eventId=firstOwnId,device=sessionId)=>fetch(base+'/checkin/roster-proof?eventId='+encodeURIComponent(eventId)+'&expectedUserId='+encodeURIComponent(owner)+'&deviceSessionId='+encodeURIComponent(device),{headers:{Cookie:cookie}})
+    const proofResponse=await scopedProof(pastor,staff.id)
+    const proof=await proofResponse.json()
+    assert(proofResponse.ok&&proofResponse.headers.get('cache-control')?.includes('no-store')&&proof.captureAuthorization?.deviceSessionId===sessionId&&proof.captureAuthorization?.userId===staff.id&&proof.captureAuthorization?.eventId===firstOwnId&&proof.captureAuthorization?.expiresAt===proof.expiresAt,'active scanner receives a bounded account/event capture authorization')
+    assert(!JSON.stringify(proof).includes('tokenHash')&&!JSON.stringify(proof).includes('deviceToken'),'scanner capture authorization does not expose device tokens')
+    assert((await scopedProof(pastor,ama.id)).status===403,'wrong account cannot obtain scanner capture authorization')
+    assert((await scopedProof(attendee,ama.id)).status===403,'unrelated attendee cannot obtain scanner capture authorization')
+    assert((await scopedProof(pastor,staff.id,otherOrgEvent.id)).status===403,'cross-organization scanner authorization denied')
+    assert((await scopedProof(pastor,staff.id,firstOwnId,'missing-scanner')).status===403,'unknown scanner authorization denied')
     assert((await updateSession(pastor, firstOwnId, 'REVOKE')).status === 200,
       'organizer may revoke its scanner')
     const revokedScan = await fetch(base + '/checkin/scan', {
@@ -336,7 +346,7 @@ async function main() {
       body: JSON.stringify({ eventId: firstOwnId, deviceSessionId: sessionId, scans: [] }),
     })
     assert(revokedSync.status === 403, 'revoked scanner cannot synchronize scans')
-    const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'}})
+    assert((await scopedProof(pastor,staff.id)).status===403,'revoked scanner cannot refresh local capture authorization')
     const replay=(scans:unknown[],expectedUserId=staff.id)=>fetch(base+'/checkin/sync',{
       method:'POST',headers:{Cookie:pastor,'Content-Type':'application/json'},body:JSON.stringify({eventId:firstOwnId,expectedUserId,scans}),
     })
@@ -532,10 +542,16 @@ async function main() {
       orgId: chapel.id, seriesId: seriesParent.seriesId, title: 'CI invitation-only landing',
       slug: 'ci-private-content-' + Date.now(), description: 'Public invitation landing fixture.',
       categorySlug: 'community', status: 'PUBLISHED', visibility: 'INVITE_ONLY',
+      accessibilityInfo:secret+' accessible gate',attendanceRules:secret+' room instructions',directionsUrl:'https://example.invalid/'+secret,
       startsAt: new Date(Date.now()+172800000), endsAt: new Date(Date.now()+176400000),
     } })
     let createdFollowId: string | undefined
+    let venueId:string|undefined,ticketId:string|undefined
     try {
+      const venue=await db.venue.create({data:{orgId:chapel.id,name:secret+' venue',address:secret+' address',mapsUrl:'https://example.invalid/'+secret,lat:5.6,lng:-0.18,directionsNote:secret+' directions'}})
+      venueId=venue.id
+      await db.event.update({where:{id:fixture.id},data:{venueId}})
+      await db.liveBroadcast.create({data:{eventId:fixture.id,title:secret+' private broadcast',accessPolicy:'INVITED',status:'SCHEDULED'}})
       await db.agendaItem.create({ data: { eventId: fixture.id, title: secret, startsAt: fixture.startsAt } })
       await db.eventContributor.create({ data: { eventId: fixture.id, name: secret } })
       await db.eventUpdate.create({ data: { eventId: fixture.id, orgId: chapel.id, title: secret, body: secret } })
@@ -549,7 +565,9 @@ async function main() {
         assert(response.status===200 && !JSON.stringify(payload).includes(secret) &&
           payload.event.agenda.length===0 && payload.event.contributors.length===0 &&
           payload.event.updates.length===0 && payload.event.gallery.length===0 &&
-          payload.event.series===null && payload.event.seriesId===null &&
+          payload.event.series===null && payload.event.seriesId===null && payload.event.broadcasts.length===0 &&
+          payload.event.accessibilityInfo===null && payload.event.attendanceRules===null && payload.event.directionsUrl===null &&
+          payload.event.venue?.address===null && payload.event.venue?.mapsUrl===null && payload.event.venue?.lat===null &&
           response.headers.get('cache-control')?.includes('no-store'),
           'unapproved invitation landing redacts protected relations and forbids caching')
         for (const action of ['/agenda','/series','/media','/updates','/review-digest','/waitlist','/reminder']) {
@@ -572,7 +590,7 @@ async function main() {
         assert((await read(action,attendee)).status===200,'approved guest can read '+action)
       }
       const approvedCalendar=await read('/ics',attendee)
-      assert(approvedCalendar.ok&&approvedCalendar.headers.get('cache-control')?.includes('no-store'),'approved guest calendar is non-cacheable')
+      assert(approvedCalendar.ok&&approvedCalendar.headers.get('cache-control')?.includes('no-store')&&(await approvedCalendar.text()).replace(/\r\n /g,'').includes(secret),'approved guest calendar reveals only authorized venue and is non-cacheable')
       assert((await read('/comments',attendee)).ok,'approved guest can read private discussion')
       assert((await post('/reminder',attendee)).status===200,'approved guest can subscribe to private reminder')
       const reminder = await read('/reminder',attendee)
@@ -596,6 +614,22 @@ async function main() {
       assert((await post('/reminder-cancel',attendee)).status===200,'revoked guest can cancel their own reminder')
       assert((await read('/updates',attendee)).status===403,'revoked approval removes private content access')
       assert((await read('/ics',attendee)).status===403,'revoked approval removes calendar access')
+      // A valid ticket grants access independently of declined RSVP, but a
+      // revoked ticket must no longer disclose the precise venue.
+      const tier=await db.ticketType.create({data:{eventId:fixture.id,orgId:chapel.id,name:'CI ticket',quota:2}})
+      const ticket=await db.ticket.create({data:{eventId:fixture.id,ticketTypeId:tier.id,userId:ama.id,holderName:'CI guest',code:'TKT-CI-'+randomUUID(),qrSecret:'synthetic-ticket',status:'VALID'}})
+      ticketId=ticket.id
+      const ticketDetail=await read('',attendee).then(r=>r.json())
+      assert(ticketDetail.event.venue.address===secret+' address'&&ticketDetail.event.accessibilityInfo===secret+' accessible gate'&&ticketDetail.event.broadcasts.some((b:{title:string})=>b.title===secret+' private broadcast'),'valid ticket unlocks protected invitation content')
+      for(const action of ['/agenda','/series','/media','/updates','/comments','/ics','/reminder']){
+        const response=await read(action,attendee)
+        assert(response.ok&&response.headers.get('cache-control')?.includes('no-store'),'valid ticket can read private '+action)
+      }
+      await db.ticket.update({where:{id:ticket.id},data:{status:'REVOKED'}})
+      const revokedDetail=await read('',attendee).then(r=>r.json())
+      assert(!JSON.stringify(revokedDetail).includes(secret),'revoked ticket cannot read venue, instructions or private broadcast')
+      for(const action of ['/agenda','/series','/media','/updates','/ics','/reminder'])assert((await read(action,attendee)).status===403,'revoked ticket denied '+action)
+      assert((await read('/comments',attendee)).status===404,'revoked ticket denied comments')
       // Test unlisted link access and organization suspension without modifying a real customer.
       await db.event.update({where:{id:fixture.id},data:{visibility:'UNLISTED',title:'CI calendar\rATTENDEE:injected@example.org',contactEmail:'bad\rX-INJECTED:1'}})
       assert((await read('')).ok&&(await read('/agenda')).ok,'unlisted event remains reachable by share link')
@@ -618,8 +652,10 @@ async function main() {
     } finally {
       await db.notification.deleteMany({where:{link:'#/event/'+fixture.id}})
       if(createdFollowId) await db.follow.deleteMany({where:{id:createdFollowId}})
+      if(ticketId)await db.ticket.deleteMany({where:{id:ticketId}})
       await db.mediaAsset.deleteMany({where:{eventId:fixture.id}})
       await db.event.delete({where:{id:fixture.id}})
+      if(venueId)await db.venue.deleteMany({where:{id:venueId}})
     }
   }
 

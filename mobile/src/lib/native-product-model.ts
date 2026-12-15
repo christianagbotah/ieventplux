@@ -7,6 +7,8 @@ type O=Record<string,unknown>
 type Face={points:[V,V,V];color:V;doubleSided:boolean}
 export const NATIVE_TRIANGLE_LIMIT=800
 export const NATIVE_VERTEX_LIMIT=12000
+export const NATIVE_TEXTURED_TRIANGLE_LIMIT=128
+export const NATIVE_RENDER_FACE_LIMIT=2048
 const reject=():never=>{throw Error('Model exceeds native preview capabilities')}
 const obj=(x:unknown):O=>x&&typeof x==='object'&&!Array.isArray(x)?x as O:reject()
 const arr=(x:unknown,max:number):unknown[]=>Array.isArray(x)&&x.length<=max?x:reject()
@@ -19,14 +21,20 @@ function cross(a:V,b:V):V{return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b
 function rotate(q:Q,v:V):V{const u:V=[q[0],q[1],q[2]],t=cross(u,v),s=cross(u,t);return add(v,[2*(q[3]*t[0]+s[0]),2*(q[3]*t[1]+s[1]),2*(q[3]*t[2]+s[2])])}
 function mul(a:Q,b:Q):Q{return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]]}
 export function decodeNativeModel(raw:unknown):Face[]{
- const root=obj(raw),meshesRaw=arr(root.meshes,64),nodesRaw=arr(root.nodes,128)
+ const root=obj(raw)
+ const textures=arr(root.textures??[],2).map(value=>{const t=obj(value),width=idx(t.width,129),height=idx(t.height,129);if(!width||!height)return reject();const rgb=arr(t.rgb,width*height*3);if(rgb.length!==width*height*3)return reject();return {width,height,rgb:Uint8Array.from(rgb.map(v=>idx(v,256)))}})
+ let expanded=0,textured=0
+ const meshesRaw=arr(root.meshes,64),nodesRaw=arr(root.nodes,128)
  if(!meshesRaw.length||!nodesRaw.length)return reject()
  let triangles=0,vertices=0,primitives=0
  const meshes=meshesRaw.map(mesh=>{
   const parts=arr(mesh,128);if(!parts.length)return reject()
   return parts.map(part=>{
    if(++primitives>128)return reject()
-   const p=obj(part),positions=arr(p.positions,NATIVE_VERTEX_LIMIT*3)
+   const p=obj(part)
+   const texture=p.texture===undefined?null:textures[idx(p.texture,textures.length)]!
+   if(!texture&&p.uv!==undefined)return reject()
+   const positions=arr(p.positions,NATIVE_VERTEX_LIMIT*3)
    if(!positions.length||positions.length%3)return reject()
    const count=positions.length/3
    vertices+=count;if(vertices>NATIVE_VERTEX_LIMIT)return reject()
@@ -41,12 +49,44 @@ export function decodeNativeModel(raw:unknown):Face[]{
    if(![0,3,4].includes(dims))return reject()
    const colors=p.colors===undefined?null:tuple(p.colors,count*dims,0,1)
    if(!!colors!==!!dims)return reject()
+   const uv=texture?tuple(p.uv,count*2,0,1):null
+   if(texture){textured+=indices.length/3;if(textured>NATIVE_TEXTURED_TRIANGLE_LIMIT)return reject()}
    const base:V=[rgba[0]!,rgba[1]!,rgba[2]!]
    const color=(i:number):V=>colors?[base[0]*colors[i*dims]!,base[1]*colors[i*dims+1]!,base[2]*colors[i*dims+2]!]:base
    const faces:Face[]=[]
    for(let i=0;i<indices.length;i+=3){
     const a=indices[i]!,b=indices[i+1]!,c=indices[i+2]!,ca=color(a),cb=color(b),cc=color(c)
-    faces.push({points:[pts[a]!,pts[b]!,pts[c]!],color:[(ca[0]+cb[0]+cc[0])/3,(ca[1]+cb[1]+cc[1])/3,(ca[2]+cb[2]+cc[2])/3],doubleSided:p.doubleSided})
+    const doubleSided=p.doubleSided
+    if(!texture||!uv){
+     if(++expanded>NATIVE_RENDER_FACE_LIMIT)return reject()
+     faces.push({points:[pts[a]!,pts[b]!,pts[c]!],color:[(ca[0]+cb[0]+cc[0])/3,(ca[1]+cb[1]+cc[1])/3,(ca[2]+cb[2]+cc[2])/3],doubleSided});continue
+    }
+    // Bounded barycentric surface sampling: split into 4x4 microtriangles.
+    // This is an approximate native preview, not full-resolution GPU mapping.
+    const interpolate=(u:number,v:number):V=>{
+     const pa=pts[a]!,pb=pts[b]!,pc=pts[c]!
+     return [pa[0]*(1-u-v)+pb[0]*u+pc[0]*v,pa[1]*(1-u-v)+pb[1]*u+pc[1]*v,pa[2]*(1-u-v)+pb[2]*u+pc[2]*v]
+    }
+    const sample=(u:number,v:number):V=>{
+     const x=(uv[a*2]!*(1-u-v)+uv[b*2]!*u+uv[c*2]!*v)*texture.width-.5
+     const y=(uv[a*2+1]!*(1-u-v)+uv[b*2+1]!*u+uv[c*2+1]!*v)*texture.height-.5
+     const x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0
+     const at=(px:number,py:number,d:number)=>texture.rgb[(Math.max(0,Math.min(texture.height-1,py))*texture.width+Math.max(0,Math.min(texture.width-1,px)))*3+d]!/255
+     return [0,1,2].map(d=>{
+      const colour=ca[d]!*(1-u-v)+cb[d]!*u+cc[d]!*v
+      return colour*((at(x0,y0,d)*(1-fx)+at(x0+1,y0,d)*fx)*(1-fy)+(at(x0,y0+1,d)*(1-fx)+at(x0+1,y0+1,d)*fx)*fy)
+     }) as V
+    }
+    const emit=(p0:[number,number],p1:[number,number],p2:[number,number])=>{
+     if(++expanded>NATIVE_RENDER_FACE_LIMIT)return reject()
+     const u=(p0[0]+p1[0]+p2[0])/3,v=(p0[1]+p1[1]+p2[1])/3
+     faces.push({points:[interpolate(...p0),interpolate(...p1),interpolate(...p2)],color:sample(u,v),doubleSided})
+    }
+    const n=4
+    for(let u=0;u<n;u++)for(let v=0;v<n-u;v++){
+     emit([u/n,v/n],[(u+1)/n,v/n],[u/n,(v+1)/n])
+     if(u+v<n-1)emit([(u+1)/n,v/n],[(u+1)/n,(v+1)/n],[u/n,(v+1)/n])
+    }
    }
    return faces
   }).flat()
@@ -75,7 +115,7 @@ export function decodeNativeModel(raw:unknown):Face[]{
   for(const child of n.children)walk(child,q,t,depth+1)
  }
  for(const v of arr(root.roots,nodes.length)){const id=idx(v,nodes.length);if(parents[id])return reject();walk(id,[0,0,0,1],[0,0,0],1)}
- if(seen.size!==nodes.length||faces.length!==triangles||!solid)return reject()
+ if(seen.size!==nodes.length||faces.length!==expanded||!solid)return reject()
  const center:V=[(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2]
  let radius=0
  for(const face of faces){face.points=face.points.map(v=>{const p=sub(v,center);radius=Math.max(radius,Math.hypot(...p));return p}) as [V,V,V]}

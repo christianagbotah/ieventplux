@@ -2,7 +2,8 @@
  * Seller ownership, public catalogue visibility and atomic inventory tests.
  * ONLY against disposable seeded GitHub CI PostgreSQL, never live commerce.
  */
-import { randomUUID } from 'node:crypto'
+import { randomUUID,createHash } from 'node:crypto'
+import {prepareSavedProductModel} from '../src/server/marketplace-static-model-policy'
 import {unlink} from 'node:fs/promises'
 import sharp from 'sharp'
 import {mediaFilePath,isPublicUploadName} from '../src/server/media-storage'
@@ -234,24 +235,58 @@ try{
   const response=await fetch(BASE+modelPath,{method,headers:{...headers,...(cookie?{Cookie:cookie}:{})},body})
   return {status:response.status,data:await response.json().catch(()=>({})) as Row}
  }
- const saveModel=(cookie:string|undefined,who:string,revision:string,bytes=glb)=>modelRequest('POST',cookie,{...modelHeaders(who,revision),'Content-Type':'model/gltf-binary'},bytes)
+ const saveModel=(cookie:string|undefined,who:string,revision:string,bytes=glb,origin='SELLER_SUPPLIED')=>modelRequest('POST',cookie,{...modelHeaders(who,revision),'x-model-origin':origin,'Content-Type':'model/gltf-binary'},bytes)
  assert((await saveModel(undefined,ownerId,'none')).status===401,'anonymous model write rejected')
  assert((await saveModel(stranger,other,'none')).status===403,'foreign seller model write rejected')
  assert((await saveModel(owner,ownerId,'none',new Uint8Array(36))).status===400,'invalid model cannot be persisted')
+ assert((await saveModel(owner,ownerId,'none',glb,'VERIFIED_BY_PLATFORM')).status===400,'unsupported model provenance rejected')
  const savedModel=await saveModel(owner,ownerId,'none')
- assert(savedModel.status===200&&savedModel.data.model.status==='DRAFT','validated static model saved as private draft')
+ assert(savedModel.status===200&&savedModel.data.model.status==='DRAFT'&&savedModel.data.model.origin==='SELLER_SUPPLIED','validated static model saved as private draft')
  const draftRevision=savedModel.data.model.revision as string
  assert((await send('GET',modelPath)).data.model===null&&(await send('GET',modelPath+'?preview=1',stranger)).data.packet===null,'private draft unavailable to buyers')
+ assert((await send('GET',modelPath+'?view=public',owner)).data.model===null&&(await send('GET',modelPath+'?view=public&preview=1',owner)).data.packet===null,'owner buyer-facing view never returns private draft metadata or geometry')
  const privateModel=await send('GET',modelPath+'?preview=1',owner)
  assert(privateModel.data.packet.meshes[0][0].indices.length===3&&!JSON.stringify(privateModel.data).includes('private fixture metadata'),'owner preview contains sanitized numeric geometry only')
- const publishModel=(revision:string,published:boolean)=>modelRequest('PATCH',owner,{'x-expected-user-id':ownerId,'Content-Type':'application/json'},JSON.stringify({expectedUserId:ownerId,expectedProductRevision:modelProductRevision,expectedModelRevision:revision,published}))
+ const publishModel=(revision:string,published:boolean,reviewedApproximation=false)=>modelRequest('PATCH',owner,{'x-expected-user-id':ownerId,'Content-Type':'application/json'},JSON.stringify({expectedUserId:ownerId,expectedProductRevision:modelProductRevision,expectedModelRevision:revision,published,reviewedApproximation}))
+ assert((await modelRequest('PATCH',owner,{'x-expected-user-id':ownerId,'Content-Type':'application/json'},' '.repeat(4097))).status===400,'oversized publication JSON rejected')
+ assert((await modelRequest('PATCH',owner,{'x-expected-user-id':ownerId,'Content-Type':'text/plain'},'{}')).status===400,'wrong publication content type rejected')
  const publishedModel=await publishModel(draftRevision,true)
  assert(publishedModel.status===200&&publishedModel.data.model.status==='PUBLISHED','owner explicitly publishes saved model')
  assert((await publishModel(draftRevision,false)).status===409,'stale model publication fence denied')
  assert((await send('GET',modelPath+'?preview=1')).data.packet.meshes[0][0].indices.length===3,'public published model visible')
- const replacement=await saveModel(owner,ownerId,publishedModel.data.model.revision)
- assert(replacement.status===200&&replacement.data.model.status==='DRAFT'&&(await send('GET',modelPath)).data.model===null,'replacement hides previously published model until review')
- const removedModel=await modelRequest('DELETE',owner,modelHeaders(ownerId,replacement.data.model.revision))
+ assert((await send('GET',modelPath+'?view=public&preview=1',owner)).data.model.revision===publishedModel.data.model.revision,'published model visible in owner buyer-facing view')
+ const replacement=await saveModel(owner,ownerId,publishedModel.data.model.revision,glb,'AI_ASSISTED')
+ assert(replacement.status===200&&replacement.data.model.status==='DRAFT'&&replacement.data.model.origin==='AI_ASSISTED'&&(await send('GET',modelPath)).data.model===null,'replacement hides previously published model until review')
+ assert((await publishModel(replacement.data.model.revision,true)).status===400,'AI-assisted draft cannot be published without exact review')
+ const reviewed=await publishModel(replacement.data.model.revision,true,true)
+ assert(reviewed.status===200&&reviewed.data.model.origin==='AI_ASSISTED','seller explicitly reviews and publishes AI approximation')
+ const publicApproximation=await send('GET',modelPath+'?preview=1')
+ assert(publicApproximation.data.model.origin==='AI_ASSISTED'&&publicApproximation.data.packet.meshes.length===1,'public model includes declared approximation provenance')
+ assert((await publishModel(replacement.data.model.revision,true,true)).status===409,'stale reviewed revision cannot publish again')
+ const cleanupPath=modelPath+'?view=cleanup&expectedUserId='+encodeURIComponent(ownerId)
+ assert((await send('GET',cleanupPath)).status===401,'anonymous cleanup metadata denied')
+ assert((await send('GET',cleanupPath,stranger)).status===409,'stale cleanup account denied')
+ const foreignCleanup=await send('GET',modelPath+'?view=cleanup&expectedUserId='+encodeURIComponent(other),stranger)
+ assert(foreignCleanup.status===200&&foreignCleanup.data.model===null,'foreign seller receives no cleanup metadata')
+ assert((await send('GET',cleanupPath+'&preview=1',owner)).status===400,'cleanup mode cannot return geometry')
+ // Synthetic isolated CI product: retiring a listing must not trap its model slot.
+ await db.marketplaceProduct.update({where:{id:productId},data:{status:'ARCHIVED'}})
+ let removedModel:{status:number;data:Row}
+ try{
+  assert((await send('GET',modelPath+'?view=public')).data.model===null,'archived product model hidden from public')
+  assert((await send('GET',modelPath+'?preview=1',owner)).data.packet===null,'archived product model geometry unavailable even to owner')
+  const cleanup=await send('GET',cleanupPath,owner)
+  assert(cleanup.status===200&&cleanup.data.model.revision===reviewed.data.model.revision&&!('packet' in cleanup.data),'owner can find archived model revision without geometry')
+  const retiredRevision=(await db.marketplaceProduct.findUniqueOrThrow({where:{id:productId},select:{updatedAt:true}})).updatedAt.toISOString()
+  const retiredHeaders={'x-expected-user-id':ownerId,'x-expected-product-revision':retiredRevision,'x-expected-model-revision':reviewed.data.model.revision}
+  assert((await modelRequest('POST',owner,{...retiredHeaders,'Content-Type':'model/gltf-binary','x-model-origin':'SELLER_SUPPLIED'},glb)).status===409,'archived product cannot replace model')
+  assert((await modelRequest('PATCH',owner,{'x-expected-user-id':ownerId,'Content-Type':'application/json'},JSON.stringify({expectedUserId:ownerId,expectedProductRevision:retiredRevision,expectedModelRevision:reviewed.data.model.revision,published:true,reviewedApproximation:true}))).status===409,'archived product cannot publish model')
+  assert((await modelRequest('DELETE',owner,modelHeaders(ownerId,reviewed.data.model.revision))).status===409,'stale product revision cannot remove archived model')
+  removedModel=await modelRequest('DELETE',owner,retiredHeaders)
+  assert((await send('GET',cleanupPath,owner)).data.model===null,'removed archived model releases its slot')
+ }finally{
+  await db.marketplaceProduct.update({where:{id:productId},data:{status:'ACTIVE'}})
+ }
  assert(removedModel.status===200&&removedModel.data.model===null&&(await send('GET',modelPath,owner)).data.model===null,'owner removes exact saved model')
  const search=await send('GET','/marketplace/stores?q='+encodeURIComponent('CI Ghanaian'))
  assert(search.status===200&&search.data.stores.some((x:Row)=>x.slug===slug),
@@ -259,6 +294,25 @@ try{
  assert(!JSON.stringify(publicData.data).includes('ownerId')&&
    !JSON.stringify(publicData.data).includes('stockReserved'),
    'public storefront never exposes private owner and inventory reservation fields')
+ // The owner's model inventory also includes soft-deleted products that are
+ // intentionally absent from normal catalogue reads. Use only a CI fixture.
+ if(!storeId)throw Error('Missing isolated CI store fixture.')
+ const retired=await db.marketplaceProduct.create({data:{storeId,slug:'retired-model-'+unique,name:'Synthetic retired model',description:'CI-only fixture',category:product.category,status:'ARCHIVED',deletedAt:new Date()}})
+ try{
+  const bytes=await prepareSavedProductModel(glb),revision=randomUUID()
+  await db.marketplaceStaticModel.create({data:{productId:retired.id,revision,bytes:Uint8Array.from(bytes),byteSize:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}})
+  const inventoryPath='/marketplace/models?expectedUserId='+encodeURIComponent(ownerId)
+  assert((await send('GET',inventoryPath)).status===401,'anonymous saved model inventory denied')
+  assert((await send('GET',inventoryPath,stranger)).status===409,'stale account saved model inventory denied')
+  const foreign=await send('GET','/marketplace/models?expectedUserId='+encodeURIComponent(other),stranger)
+  assert(foreign.status===200&&!foreign.data.models.some((row:Row)=>row.productId===retired.id),'foreign owner cannot enumerate retired saved model')
+  const inventory=await send('GET',inventoryPath,owner)
+  const record=inventory.data.models.find((row:Row)=>row.productId===retired.id)
+  assert(inventory.status===200&&inventory.data.limit===8&&record?.inactive&&record.revision===revision&&record.productRevision===retired.updatedAt.toISOString()&&!('bytes' in record)&&!('sha256' in record),'owner inventory includes retired model metadata without geometry')
+  assert(!(await send('GET','/marketplace/stores/'+slug,owner)).data.products.some((row:Row)=>row.id===retired.id),'soft-deleted product remains absent from catalogue')
+  const response=await fetch(BASE+'/marketplace/products/'+retired.id+'/model',{method:'DELETE',headers:{Cookie:owner,'x-expected-user-id':ownerId,'x-expected-product-revision':record.productRevision,'x-expected-model-revision':record.revision}})
+  assert(response.ok&&!(await send('GET',inventoryPath,owner)).data.models.some((row:Row)=>row.productId===retired.id),'owner removes retired saved model through revision-fenced inventory action')
+ }finally{await db.marketplaceProduct.delete({where:{id:retired.id}})}
  const third=await signIn('kojo@example.dev')
  const requestPath='/marketplace/stores/'+slug+'/requests'
  assert((await send('GET',requestPath+'?expectedUserId=stale-account',stranger)).status===409,'stale storefront request history rejected')

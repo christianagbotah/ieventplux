@@ -32,7 +32,8 @@ import { money, dateLong, timeRange, humanize, statusTone, relative, initials } 
 import { PlayerSim } from '../components/PlayerSim'
 import { EmptyState } from '../components/EventCard'
 import { scanMayQueueOffline } from '../lib/checkin-policy'
-import { acknowledgedScanIds, acknowledgePendingScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, type PendingScan } from '../lib/checkin-offline-storage'
+import { subscribeOfflineScanInvalidation, commitScanReconciliation, loadScanReviews, clearScanReviews, nextDeviceScanBatch, type ScanReview, clearExpiredScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, clearOfflineRoster, loadOfflineRoster, saveOfflineRoster, type PendingScan } from '../lib/checkin-offline-storage'
+import {advisoryMessage,rosterFresh,rosterFromResponse,verifyWebRoster,type ProofRoster} from '../lib/checkin-roster-proof'
 import { OrganizationIdentityFields, emptyOrgFields } from '../components/OrganizationIdentityFields'
 import { OrganizerTypeDetails } from '../components/OrganizerTypeDetails'
 import { ORGANIZER_TYPE_CONFIG, organizerType, type OrganizerType, type ProfileDetails } from '@/lib/organization-types'
@@ -1870,8 +1871,20 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
   const [lookupError, setLookupError] = useState('')
   const [lastResult, setLastResult] = useState<{ result: string; detail: string; ticket?: { holderName: string; ticketType: string } } | null>(null)
   const [offlineQueue, setOfflineQueue] = useState<PendingScan[]>([])
+  const [scanReviews,setScanReviews]=useState<ScanReview[]>([])
+  const [reviewSelection,setReviewSelection]=useState<{eventId:string;ids:string[]}|null>(null)
+  const [reviewError,setReviewError]=useState('')
   const [queueReady, setQueueReady] = useState(false)
   const [offlineConsent,setOfflineConsent]=useState(false)
+  const [roster,setRoster]=useState<ProofRoster|null>(null)
+  const [rosterBusy,setRosterBusy]=useState(false)
+  const [rosterError,setRosterError]=useState('')
+  const rosterRef=useRef<ProofRoster|null>(null)
+  const rosterEpoch=useRef(0)
+  const rosterRequest=useRef<AbortController|null>(null)
+  const [expiredScans,setExpiredScans]=useState(0)
+  const [confirmExpiredClear,setConfirmExpiredClear]=useState(false)
+  const currentAccount=()=>!!userId&&usePortal.getState().user?.id===userId
   const syncLock=useRef(false)
   const [queueError, setQueueError] = useState('')
   const [syncBusy, setSyncBusy] = useState(false)
@@ -1885,6 +1898,19 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
   const selectedEventRef = useRef('')
   const recentScanRef = useRef<{ payload: string; eventId: string; at: number } | null>(null)
 
+  useEffect(()=>{
+    if(!queueScope)return
+    return subscribeOfflineScanInvalidation(queueScope,()=>{
+      pendingRef.current=[];recentScanRef.current=null;rosterRef.current=null
+      rosterEpoch.current++;rosterRequest.current?.abort();rosterRequest.current=null
+      setRoster(null);setRosterBusy(false);setOfflineQueue([]);setExpiredScans(0)
+      setScanReviews([]);setReviewSelection(null);setConfirmExpiredClear(false)
+      setScanValue('');setLastResult(null);setScanMode(false);setOfflineConsent(false);setQueueReady(false)
+      setQueueError('Scanner authorization changed in another tab. Reload and sign in again.')
+    })
+  },[queueScope])
+
+
   useEffect(() => {
     setBrowserSessionId('')
     if (!userId || !orgId || !eventId) return
@@ -1896,6 +1922,54 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
     }
   }, [eventId, userId, orgId])
 
+  useEffect(()=>{
+    const epoch=++rosterEpoch.current
+    rosterRequest.current?.abort();rosterRequest.current=null
+    rosterRef.current=null;setRoster(null);setRosterError('');setRosterBusy(false)
+    const valid=()=>epoch===rosterEpoch.current&&currentAccount()&&selectedEventRef.current===eventId
+    if(offlineConsent&&queueScope&&eventId){
+      void loadOfflineRoster(queueScope,eventId,valid).then(value=>{
+        if(valid()){rosterRef.current=value;setRoster(value)}
+      }).catch(()=>{if(valid())setRosterError('Saved roster unavailable. Download a fresh snapshot while connected.')})
+    }
+    return ()=>{rosterEpoch.current++;rosterRequest.current?.abort();rosterRequest.current=null;rosterRef.current=null}
+  },[queueScope,eventId,offlineConsent])
+  useEffect(()=>{
+    if(!roster)return
+    const delay=Math.max(0,Date.parse(roster.expiresAt)-Date.now())
+    const timer=setTimeout(()=>{if(rosterRef.current===roster){rosterRef.current=null;setRoster(null);setRosterError('Roster expired. Download a fresh snapshot.');}},delay)
+    return ()=>clearTimeout(timer)
+  },[roster])
+  const downloadRoster=async()=>{
+    if(!offlineConsent||!queueScope||!eventId||!online||rosterBusy||!currentAccount()||rosterRequest.current)return
+    const target=eventId,epoch=++rosterEpoch.current,controller=new AbortController()
+    rosterRequest.current=controller;setRosterBusy(true);setRosterError('')
+    const valid=()=>!controller.signal.aborted&&epoch===rosterEpoch.current&&currentAccount()&&selectedEventRef.current===target
+    try{
+      const result=await api.get<unknown>('/checkin/roster-proof?eventId='+encodeURIComponent(target)+'&expectedUserId='+encodeURIComponent(userId!),{signal:controller.signal})
+      const snapshot=rosterFromResponse(result,target)
+      if(!valid())return
+      await saveOfflineRoster(queueScope,snapshot,valid)
+      if(valid()){rosterRef.current=snapshot;setRoster(snapshot)}
+    }catch(error){
+      if(valid()){
+        if(error instanceof ApiClientError&&[401,403,404].includes(error.status)){
+          rosterRef.current=null;setRoster(null)
+          await clearOfflineRoster(queueScope,target,valid).catch(()=>{})
+        }
+        if(valid())setRosterError(error instanceof Error?error.message:'Roster download failed.')
+      }
+    }finally{if(epoch===rosterEpoch.current){rosterRequest.current=null;setRosterBusy(false)}}
+  }
+  const removeRoster=async()=>{
+    if(!queueScope||!eventId||rosterBusy||!currentAccount())return
+    const target=eventId,epoch=++rosterEpoch.current
+    const valid=()=>epoch===rosterEpoch.current&&currentAccount()&&selectedEventRef.current===target
+    setRosterBusy(true);setRosterError('')
+    try{await clearOfflineRoster(queueScope,target,valid);if(valid()){rosterRef.current=null;setRoster(null)}}
+    catch{if(valid())setRosterError('Could not remove this saved roster. Retry.')}
+    finally{if(valid())setRosterBusy(false)}
+  }
   const registerBrowserSession = (id: string) => {
     if (!userId || !eventId || !id) return
     try {
@@ -1916,11 +1990,13 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
       setQueueReady(false)
       setQueueError('')
       setOfflineQueue([])
+      setExpiredScans(0)
+      setConfirmExpiredClear(false)
       pendingRef.current = []
       if (!queueScope) return
       try {
-        const pending = await loadPendingScans(queueScope)
-        if (!disposed) { pendingRef.current = pending; setOfflineQueue(pending); setQueueReady(true) }
+        const recovered = await loadPendingScans(queueScope,()=>!disposed&&currentAccount())
+        if (!disposed&&currentAccount()) { pendingRef.current = recovered.scans; setOfflineQueue(recovered.scans); setExpiredScans(recovered.expired); setQueueReady(true) }
       } catch (error) {
         if (!disposed) {
           setQueueError(error instanceof Error ? error.message : 'Local storage is unavailable.')
@@ -2018,8 +2094,9 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
   }, [eventId, refresh])
 
   const changeEvent = (nextEventId: string) => {
-    if (scanBusyRef.current || !events.some((item) => item.id === nextEventId)) return
+    if (scanBusyRef.current || syncLock.current || !events.some((item) => item.id === nextEventId)) return
     selectedEventRef.current = nextEventId
+    rosterRef.current=null
     setScanMode(false)
     setLastResult(null)
     setScanValue('')
@@ -2064,16 +2141,18 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
       // HTTP 400/401/403/409/429 errors are authoritative server decisions,
       // NOT evidence that this device is offline. Never queue rejected codes.
       const networkFailure = scanMayQueueOffline(err, online)
-      if (networkFailure && !queueError && offlineConsent) {
+      if (networkFailure && !queueError && offlineConsent && currentAccount()) {
         try {
-          const pending: PendingScan = { eventId: targetEventId, payload: code, clientScanId, at: new Date().toISOString() }
-          await savePendingScan(queueScope, pending)
+          const pending: PendingScan = { eventId: targetEventId, payload: code, clientScanId, at: new Date().toISOString(), deviceSessionId:browserSessionId??null }
+          await savePendingScan(queueScope, pending,currentAccount)
+          if(!currentAccount())return
           pendingRef.current = [...pendingRef.current, pending]
           setOfflineQueue(pendingRef.current)
-          if (selectedEventRef.current === targetEventId) {
+          const verdict=await verifyWebRoster(rosterRef.current,targetEventId,code)
+          if (currentAccount()&&selectedEventRef.current === targetEventId) {
             setLastResult({
               result: 'QUEUED_OFFLINE',
-              detail: 'Scan saved on this device for later verification. It is NOT an admission. Sync when connected.',
+              detail: advisoryMessage(verdict)+' Scan saved for later reconciliation. It is NOT an admission.',
             })
             setScanValue('')
           }
@@ -2148,28 +2227,45 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
     }
   }, [scanMode,eventId,queueScope,queueReady,queueError,offlineConsent,online,browserSessionId])
 
+  useEffect(()=>{
+    let disposed=false
+    setScanReviews([]);setReviewSelection(null);setReviewError('')
+    if(queueScope)void loadScanReviews(queueScope,()=>!disposed&&currentAccount()).then(rows=>{if(!disposed&&currentAccount())setScanReviews(rows)}).catch(()=>{if(!disposed&&currentAccount())setReviewError('Saved reconciliation history unavailable. Reopen this workspace to retry.')})
+    return ()=>{disposed=true}
+  },[queueScope])
+  const activeReviews=scanReviews.filter(row=>row.eventId===eventId)
   const activeOfflineQueue = offlineQueue.filter((scan) => scan.eventId === eventId)
   const syncOffline = async () => {
     if (activeOfflineQueue.length === 0 || !eventId || !queueReady || !queueScope || syncLock.current || scanBusyRef.current || !online || usePortal.getState().user?.id!==userId) return
     const targetEventId = eventId
-    const batch = activeOfflineQueue.slice(0, 200)
     syncLock.current=true
     setSyncBusy(true)
     try {
+      const recovered=await loadPendingScans(queueScope,currentAccount)
+      if(!currentAccount()||selectedEventRef.current!==targetEventId)return
+      pendingRef.current=recovered.scans;setOfflineQueue(recovered.scans);setExpiredScans(recovered.expired)
+      const {batch,deviceSessionId}=nextDeviceScanBatch(recovered.scans,targetEventId,browserSessionId)
+      if(!batch.length){toast({description:'No unexpired pending scans remain for this event. Expired captures were not admitted.'});return}
       const response = await api.post<{ synced: number; results: { result: string; detail: string;clientScanId:string }[] }>('/checkin/sync', {
         eventId: targetEventId,expectedUserId:userId,
-        ...(browserSessionId ? { deviceSessionId: browserSessionId } : {}),
+        ...(deviceSessionId ? { deviceSessionId } : {}),
         scans: batch.map((scan) => ({
           payload: scan.payload, clientScanId: scan.clientScanId, capturedOfflineAt: scan.at,
         })),
       })
       // The API processes scans in order, but may acknowledge only part of the
       // batch; delete only corresponding IDs after validating its response.
-      const acknowledged = acknowledgedScanIds(batch, response.synced, response.results)
-      await acknowledgePendingScans(queueScope, acknowledged)
-      const remaining = await loadPendingScans(queueScope)
+      if(!currentAccount())return
+      await commitScanReconciliation(queueScope,batch,response.synced,response.results,currentAccount)
+      const reviews=await loadScanReviews(queueScope,currentAccount)
+      if(!currentAccount())return
+      setScanReviews(reviews);setReviewSelection(null);setReviewError('')
+      const recoveredAfterSync = await loadPendingScans(queueScope,currentAccount)
+      if(!currentAccount())return
+      const remaining=recoveredAfterSync.scans
       pendingRef.current = remaining
       setOfflineQueue(remaining)
+      setExpiredScans(recoveredAfterSync.expired)
       const admitted = response.results.filter((entry) => entry.result === 'ADMITTED').length
       const conflicts = response.results.filter((entry) => ['CONFLICT', 'DUPLICATE', 'INVALID'].includes(entry.result)).length
       toast({
@@ -2193,6 +2289,23 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
       syncLock.current=false
       setSyncBusy(false)
     }
+  }
+
+  const dismissReviewedScans=async()=>{
+    if(!reviewSelection||!queueScope||!currentAccount()||syncLock.current||scanBusyRef.current||reviewSelection.eventId!==eventId)return
+    const selection=reviewSelection
+    syncLock.current=true;setSyncBusy(true);setReviewError('')
+    try{
+      await clearScanReviews(queueScope,selection.eventId,selection.ids,currentAccount)
+      const reviews=await loadScanReviews(queueScope,currentAccount)
+      if(currentAccount()){setScanReviews(reviews);setReviewSelection(null)}
+    }catch{if(currentAccount())setReviewError('Could not clear reviewed outcomes. Existing records are preserved.')}
+    finally{syncLock.current=false;setSyncBusy(false)}
+  }
+  const discardExpired=async()=>{
+    if(!queueScope||!currentAccount()||syncLock.current||scanBusyRef.current)return
+    syncLock.current=true;setSyncBusy(true)
+    try{await clearExpiredScans(queueScope,currentAccount);const recovered=await loadPendingScans(queueScope,currentAccount);if(currentAccount()){pendingRef.current=recovered.scans;setOfflineQueue(recovered.scans);setExpiredScans(recovered.expired);setConfirmExpiredClear(false)}}catch{toast({description:'Could not clear expired records. Retry when browser storage is available.',variant:'destructive'})}finally{syncLock.current=false;setSyncBusy(false)}
   }
 
   // Debounce server-side lookup. Prevent late results from a previous query
@@ -2282,7 +2395,7 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
               {offlineQueue.length > 0 && <Badge variant="secondary">{offlineQueue.length} pending</Badge>}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {queueReady ? 'Pending scans are kept in this browser between reloads until server reconciliation.' : 'Checking this browser for saved scans…'}
+              {queueReady ? 'Pending scans are encrypted in this browser between reloads for up to 72 hours, until reconciliation or sign-out.' : 'Checking this browser for saved scans…'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -2296,6 +2409,22 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
           </div>
         </div>
         <label className="mt-3 flex items-center gap-2 text-sm"><Switch checked={offlineConsent} onCheckedChange={setOfflineConsent}/> Enable offline capture on this trusted device</label>
+        <p className="mt-1 text-xs text-muted-foreground">Sync before signing out or changing accounts; local unsynced credentials are cleared. Browser encryption does not protect an unlocked or compromised device. Roster snapshots contain only credential fingerprints and expire within 24 hours.</p>
+        {offlineConsent&&eventId&&<div className="mt-3 space-y-2 rounded-lg border bg-background/50 p-3" aria-label="Offline roster verification">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">Offline roster snapshot</p><p className="text-xs text-muted-foreground">{roster&&roster.eventId===eventId&&rosterFresh(roster)?roster.count+' credential fingerprints · expires '+new Date(roster.expiresAt).toLocaleString():'No current roster saved for this event.'}</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!online||rosterBusy||scanBusy||syncBusy} onClick={()=>void downloadRoster()}>{rosterBusy?'Working…':roster?'Refresh roster':'Download roster'}</Button><Button variant="ghost" disabled={rosterBusy||scanBusy||syncBusy} onClick={()=>void removeRoster()}>Remove saved roster</Button></div></div>
+          <p className="text-xs text-muted-foreground">Advisory only: a matching credential is not an admission. No holder names, raw ticket codes or payment details are stored. Use only on a trusted device.</p>
+          {rosterError&&<p role="alert" className="text-xs text-destructive">{rosterError}</p>}
+        </div>}
+        {reviewError&&<p role="alert" className="mt-2 text-sm text-destructive">{reviewError}</p>}
+        {activeReviews.length>0&&<section aria-label="Offline reconciliation review" className="mt-3 space-y-2 rounded-lg border bg-background/50 p-3">
+          <h3 className="font-semibold">Reconciliation exceptions ({activeReviews.length})</h3>
+          <p className="text-xs text-muted-foreground">Server-confirmed duplicate, invalid or conflict outcomes. Retained locally for seven days or until reviewed. No ticket codes or holder names are stored. Confirm details against the admission ledger.</p>
+          <div className="max-h-64 space-y-1 overflow-auto rounded-md border p-2">
+            {activeReviews.map(row=><div className="flex flex-wrap items-center justify-between gap-1 border-b py-2 last:border-0" key={row.clientScanId}><div className="min-w-0"><p className="break-all text-xs font-medium">{row.clientScanId}</p><p className="text-xs text-muted-foreground">{new Date(row.at).toLocaleString()}</p></div><Badge variant="outline">{row.result==='DUPLICATE'?'Duplicate':row.result==='INVALID'?'Invalid':'Conflict'}</Badge></div>)}
+          </div>
+          {reviewSelection?.eventId===eventId?<div role="group" aria-label="Confirm exception review" className="space-y-2"><p className="text-sm">Clear {reviewSelection.ids.length} reviewed local outcomes? The server admission ledger will remain unchanged.</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={syncBusy} onClick={()=>setReviewSelection(null)}>Cancel</Button><Button variant="destructive" disabled={syncBusy||scanBusy} onClick={()=>void dismissReviewedScans()}>Confirm reviewed outcomes</Button></div></div>:<Button variant="outline" disabled={syncBusy||scanBusy} onClick={()=>setReviewSelection({eventId,ids:activeReviews.map(row=>row.clientScanId)})}>Mark exceptions reviewed</Button>}
+        </section>}
+        {expiredScans>0&&<div role="alert" className="mt-2 space-y-2 rounded-lg border border-amber-500/30 p-3 text-sm"><p>{expiredScans} expired scan record{expiredScans===1?'':'s'}: credentials have expired and these captures cannot be replayed. Check the server ledger or re-scan the ticket when connected.</p>{confirmExpiredClear?<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>setConfirmExpiredClear(false)} disabled={syncBusy}>Cancel</Button><Button variant="destructive" onClick={()=>void discardExpired()} disabled={syncBusy||scanBusy}>Clear expired records</Button></div>:<Button variant="outline" onClick={()=>setConfirmExpiredClear(true)} disabled={syncBusy||scanBusy}>Review expired record cleanup</Button>}</div>}
         {queueError && <p role="alert" className="mt-2 rounded-lg border border-destructive/25 bg-destructive/5 p-2.5 text-xs text-destructive">
           Offline storage is unavailable: {queueError} Scans cannot be saved for later.
         </p>}

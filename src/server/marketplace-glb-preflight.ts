@@ -24,7 +24,7 @@ function list(value: unknown, max: number): unknown[] {
   return value
 }
 const forbidden = new Set(['uri','extensions','extensionsUsed','extensionsRequired','extras','__proto__','constructor','prototype','sparse','images','textures','samplers','skins','animations','targets','weights','cameras'])
-export function preflightStaticProductGlb(input: Uint8Array) {
+export function preflightStaticProductGlb(input: Uint8Array, embeddedTextureProfile=false) {
   if (input.byteLength < 28 || input.byteLength > GLB_MAX_BYTES) fail('file size')
   const data = new DataView(input.buffer, input.byteOffset, input.byteLength)
   if (data.getUint32(0,true) !== 0x46546c67 || data.getUint32(4,true) !== 2 || data.getUint32(8,true) !== input.byteLength) fail('GLB version or length')
@@ -51,7 +51,7 @@ export function preflightStaticProductGlb(input: Uint8Array) {
         const entries=Object.entries(object(value))
         if (entries.length>MAX_ENTRIES-visited-stack.length) fail('JSON complexity')
         for(const [key,child] of entries) {
-          if (forbidden.has(key)) fail('unsupported resource or feature: '+key)
+          if (forbidden.has(key)&&!(embeddedTextureProfile&&['images','textures','samplers'].includes(key))) fail('unsupported resource or feature: '+key)
           stack.push({value:child,depth:depth+1})
         }
       }

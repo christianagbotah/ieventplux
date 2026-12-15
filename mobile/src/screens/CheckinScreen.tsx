@@ -22,11 +22,11 @@ import {useAdaptiveStyles} from '../ui/AppearanceProvider'
  *
  * Offline loop — COMPLETE since round 30 (was a labelled stub):
  *  1. ONLINE scans hit /checkin/scan directly. NETWORK failures append to the
- *     account-scoped capped AsyncStorage FIFO queue (500; new scans refused
+ *     account-scoped device-protected FIFO queue (500; new scans refused
  *     at the cap, existing scans preserved) with local dedup (same payload + event
  *     is not queued twice).
  *  2. Offline verification is ADVISORY: against the pre-downloaded roster
- *     (GET /checkin/roster — id/code/name/status only, staff-gated server-side)
+ *     (GET /checkin/roster-proof — salted credential fingerprints and eligibility only)
  *     each queued scan gets a local verdict (roster match / not valid /
  *     not on roster / no roster). The server still decides at sync time.
  *  3. Sync triggers: NetInfo connectivity regain, AppState active, and the
@@ -58,6 +58,7 @@ import { ApiClientError, api, formatDateTime, type ScanResult } from '../api/cli
 import {
   downloadRoster,
   acknowledgeSyncReview,
+  clearExpiredNativeScans,
   legacyCheckinPendingExists,
   enqueueOfflineScan,
   pendingVerdicts,
@@ -66,6 +67,9 @@ import {
   readSyncReport,
   syncOfflineQueue,
   verifyOffline,
+  validCaptureAuthorization,
+  readScannerRegistration,
+  invalidateRoster,
   type OfflineVerdict,
   type PendingVerdictRow,
   type RosterCache,
@@ -128,6 +132,8 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   const [manualCode, setManualCode] = useState('')
   const [banner, setBanner] = useState<Banner | null>(null)
   const [pendingCount, setPendingCount] = useState(0)
+  const [expiredIds,setExpiredIds]=useState<string[]>([])
+  const [reviewedExpiredIds,setReviewedExpiredIds]=useState<string[]|null>(null)
   const [deviceScanId, setDeviceScanId] = useState<string | null>(null)
   const [permission, requestPermission] = useCameraPermissions()
   const [roster, setRoster] = useState<RosterCache | null>(null)
@@ -166,7 +172,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   useEffect(() => {
     void readSyncReport(owner).then(setReport)
     void legacyCheckinPendingExists().then(setLegacyPending)
-    void readQueue(owner).then(q=>setPendingCount(q.length)).catch(()=>setBanner({kind:"error",message:"Pending storage unavailable. Existing scans have not been removed."}))
+    void readQueue(owner).then(q=>{setPendingCount(q.filter(s=>!s.expired).length);setExpiredIds(q.filter(s=>s.expired).map(s=>s.clientScanId))}).catch(()=>setBanner({kind:"error",message:"Pending storage unavailable. Existing scans have not been removed."}))
   }, [owner])
 
   // Roster cache for the selected event (advisory offline verification).
@@ -186,7 +192,8 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
 
   const refreshPending = useCallback(async () => {
     const queue = await readQueue(owner)
-    setPendingCount(queue.length)
+    setPendingCount(queue.filter(s=>!s.expired).length)
+    setExpiredIds(queue.filter(s=>s.expired).map(s=>s.clientScanId))
     if (eventId) setVerdicts(await pendingVerdicts(owner,roster,eventId))
   }, [owner,eventId,roster])
 
@@ -212,6 +219,16 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
     }
   }, [owner,refreshPending])
 
+  async function clearReviewedExpired(){
+    if(!reviewedExpiredIds||syncLock.current||scanLockRef.current||reviewLock.current)return
+    reviewLock.current=true;setReviewBusy(true)
+    try{
+      await clearExpiredNativeScans(owner,reviewedExpiredIds)
+      setReviewedExpiredIds(null);await refreshPending()
+    }catch(e){setBanner({kind:'error',message:e instanceof Error?e.message:'Expired records could not be cleared.'})}
+    finally{reviewLock.current=false;setReviewBusy(false)}
+  }
+
   async function markReviewed(){
     if(!report||!report.review.length||syncLock.current||scanLockRef.current||reviewLock.current)return
     reviewLock.current=true;setReviewBusy(true)
@@ -227,7 +244,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
     const tryAutoSync = () => {
       if (disposed||autoSyncRef.current) return
       void readQueue(owner).then((q) => {
-        if (disposed||q.length === 0) return
+        if (disposed||!q.some(s=>!s.expired)) return
         autoSyncRef.current = true
         void handleSync().finally(() => {
           autoSyncRef.current = false
@@ -252,14 +269,15 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   }, [owner,handleSync])
 
   const handleRoster = useCallback(async () => {
-    if (!eventId || rosterBusy||!offlineConsent) return
+    if (!eventId || rosterBusy||!offlineConsent||scanLockRef.current||syncLock.current) return
     setRosterBusy(true)
     try {
-      const cache = await downloadRoster(owner,eventId)
+      const cache = await downloadRoster(owner,eventId,true)
       setRoster(cache)
       setBanner({ kind: 'roster', count: cache.count, savedAt: cache.savedAt })
       setVerdicts(await pendingVerdicts(owner,cache,eventId))
     } catch (err) {
+      if(err instanceof ApiClientError&&[401,403,404].includes(err.status)){setRoster(null);setOfflineConsent(false)}
       setBanner({
         kind: 'error',
         message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Roster download failed.',
@@ -274,22 +292,27 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   const handleScan = useCallback(
     async (payload: string,manual=false) => {
       const trimmed = payload.trim()
-      if (!captureActive.current||AppState.currentState!=='active'||!trimmed || !eventId || !deviceScanId || scanLockRef.current||syncLock.current) return
+      if (!captureActive.current||AppState.currentState!=='active'||!trimmed || !eventId || !deviceScanId || scanLockRef.current||syncLock.current||rosterBusy) return
       scanLockRef.current = true;setScanning(true)
       const clearManual=()=>{if(manual)setManualCode(value=>value.trim()===trimmed?'':value)}
       const clientScanId = `${deviceScanId}:${Date.now()}:${randomHex(4)}`
+      const auth=roster?.captureAuthorization
+      let scannerId:string|undefined
       try {
-        const scan = await api.checkin.scan({ eventId,expectedUserId:owner,payload: trimmed, clientScanId, source: 'ONLINE' })
+        scannerId=await readScannerRegistration(owner,eventId)
+        const scan = await api.checkin.scan({ eventId,expectedUserId:owner,payload: trimmed, clientScanId, ...(scannerId?{deviceSessionId:scannerId}:{}), source: 'ONLINE' })
         setBanner({ kind: 'result', scan });clearManual()
       } catch (err) {
         if (err instanceof ApiClientError && err.code === 'NETWORK'&&err.status===0) {
           if(!offlineConsent){setBanner({kind:'error',message:'Offline capture is disabled. This scan was NOT saved or admitted. Enable offline capture on a trusted device.'});return}
+          if(!scannerId||!validCaptureAuthorization(auth,owner,eventId)||auth.deviceSessionId!==scannerId){setBanner({kind:'error',message:'No current scanner authorization. Connect and download the offline roster first. This scan was NOT saved or admitted.'});return}
           try{
           const outcome = await enqueueOfflineScan(owner,{
             eventId,
             payload: trimmed,
             clientScanId,
             capturedOfflineAt: new Date().toISOString(),
+            deviceSessionId:scannerId,
           })
           setPendingCount(outcome.pending);clearManual()
           if (outcome.duplicate) {
@@ -300,12 +323,13 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
               payload: trimmed,
               pending: outcome.pending,
               droppedAtCap: outcome.droppedAtCap,
-              verdict: verifyOffline(roster?.eventId===eventId?roster:null, trimmed),
+              verdict: await verifyOffline(roster?.eventId===eventId?roster:null, trimmed),
             })
           }
           setVerdicts(await pendingVerdicts(owner,roster,eventId))
           }catch(e){setBanner({kind:'error',message:e instanceof Error?e.message:'Offline scan was NOT saved.'})}
         } else {
+          if(err instanceof ApiClientError&&[401,403,404].includes(err.status)){setRoster(null);setOfflineConsent(false);await invalidateRoster(owner,eventId).catch(()=>{})}
           setBanner({
             kind: 'error',
             message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Scan failed.',
@@ -313,7 +337,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
         }
       }finally{setTimeout(()=>{scanLockRef.current=false;setScanning(false)},1500)}
     },
-    [owner,eventId,deviceScanId,roster,offlineConsent]
+    [owner,eventId,deviceScanId,roster,offlineConsent,rosterBusy]
   )
 
   // ── No event selected yet: manual entry (organizer staff fetch the event id
@@ -413,10 +437,16 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
 
         <View style={styles.rosterRow}><View style={styles.rosterInfo}>
           <Text style={styles.rosterTitle}>Offline capture on a trusted device</Text>
-          <Text style={styles.rosterNote}>Pending scans are not admissions. Ticket credentials stay on this device until server reconciliation. Enable only on a trusted staff device.</Text>
+          <Text style={styles.rosterNote}>Pending scans are not admissions. Ticket credentials use device-protected storage. Unreconciled scans remain assigned to your account across sign-out so you can recover them after signing in again. Sync before sharing or resetting this device. Enable only on a trusted staff device.</Text>
+          <Text style={styles.rosterNote}>Download a roster while connected to authorize this scanner for up to 24 hours. Unreconciled credentials expire after 72 hours. Expired records cannot be replayed; check the server ledger or re-scan when connected.</Text>
           {legacyPending&&<Text style={styles.rosterNote}>Older unassigned pending scans were preserved but cannot be safely replayed. Contact your event administrator for reconciliation.</Text>}
           </View><Pressable style={styles.syncButton} accessibilityRole="switch" accessibilityState={{checked:offlineConsent}} onPress={()=>setOfflineConsent(v=>!v)}><Text style={styles.syncButtonText}>{offlineConsent?'Enabled':'Enable'}</Text></Pressable>
         </View>
+        {expiredIds.length>0&&<View style={styles.reviewPanel} accessibilityLabel="Expired pending scans">
+          <Text style={styles.reviewHeading}>{expiredIds.length} expired scan records</Text>
+          <Text style={styles.reviewDetail}>Ticket credentials have been removed. These records are not confirmed admissions.</Text>
+          {reviewedExpiredIds?<><Text style={styles.reviewDetail}>Clear the {reviewedExpiredIds.length} reviewed expired records from this device? Server admission records are unchanged.</Text><Pressable style={styles.syncButton} accessibilityRole="button" disabled={reviewBusy||syncing||scanning} onPress={()=>void clearReviewedExpired()}><Text style={styles.syncButtonText}>Confirm clear expired records</Text></Pressable><Pressable style={styles.syncButton} accessibilityRole="button" disabled={reviewBusy} onPress={()=>setReviewedExpiredIds(null)}><Text style={styles.syncButtonText}>Cancel</Text></Pressable></>:<Pressable style={styles.syncButton} accessibilityRole="button" disabled={reviewBusy||syncing||scanning} onPress={()=>setReviewedExpiredIds([...expiredIds])}><Text style={styles.syncButtonText}>Review expired record cleanup</Text></Pressable>}
+        </View>}
         {/* Offline roster (advisory verification source). */}
         <View style={styles.rosterRow}>
           <View style={styles.rosterInfo}>
@@ -427,7 +457,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
             </Text>
             <Text style={styles.rosterNote}>
               {roster
-                ? 'Offline scans are verified against this roster (advisory) and still queue for the server verdict.'
+                ? 'Exact credentials are matched against this private snapshot (advisory only). The server still decides admission.'
                 : 'Download before doors open to get local verdicts while offline.'}
             </Text>
           </View>

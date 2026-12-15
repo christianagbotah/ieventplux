@@ -529,11 +529,16 @@ export interface CheckinSyncResponse {
 }
 
 /** GET /api/v1/checkin/roster — minimized offline roster (id/code/name/status only). */
+export interface ScannerCaptureAuthorization {userId:string;eventId:string;deviceSessionId:string;issuedAt:string;expiresAt:string}
 export interface CheckinRosterResponse {
-  event: { id: string; title?: string | null; startsAt?: string | null }
+  captureAuthorization?:ScannerCaptureAuthorization
+  event: { id: string }
+  format:'proof-v1'
+  salt:string
+  expiresAt:string
   rosterVersion: string
   count: number
-  tickets: { id: string; code: string; holderName: string; status: string }[]
+  tickets: {qrDigest:string;codeDigest:string|null;status:'VALID'|'NOT_VALID'}[]
   note: string
 }
 
@@ -965,7 +970,7 @@ export const api = {
     ),
   },
   marketplace: {
-    productModel:(id:string,preview=false,signal?:AbortSignal)=>request<{model:{revision:string;status:string;byteSize:number}|null;packet?:unknown}>('GET','/marketplace/products/'+encodeURIComponent(id)+'/model'+(preview?'?preview=1':''),undefined,signal),
+    productModel:(id:string,preview=false,signal?:AbortSignal)=>request<{model:{revision:string;status:string;byteSize:number;origin?:string}|null;packet?:unknown}>('GET','/marketplace/products/'+encodeURIComponent(id)+'/model'+(preview?'?preview=1':''),undefined,signal),
     catalogue:(query:string,cursor:string|null)=>request<{items:NativeMarketplaceCatalogueItem[];nextCursor:string|null}>(
       'GET','/marketplace/catalogue?q='+encodeURIComponent(query)+(cursor?'&cursor='+encodeURIComponent(cursor):'')
     ),
@@ -1103,9 +1108,10 @@ export const api = {
     /** Offline batch replay — conflicts are preserved as CONFLICT results. */
     sync: (payload: { eventId: string; deviceSessionId?: string; expectedUserId?:string; scans: { payload: string; clientScanId: string; capturedOfflineAt?: string }[] }) =>
       request<CheckinSyncResponse>('POST', '/checkin/sync', payload),
+    registerScanner:(eventId:string,expectedUserId:string)=>request<{deviceSessionId:string}>('POST','/checkin/device-sessions',{eventId,expectedUserId,name:'Native check-in scanner'}),
     /** Minimized offline roster (staff-gated server-side). */
-    roster: (eventId: string,expectedUserId?:string) =>
-      request<CheckinRosterResponse>('GET', `/checkin/roster?eventId=${encodeURIComponent(eventId)}`+(expectedUserId?'&expectedUserId='+encodeURIComponent(expectedUserId):'')),
+    roster: (eventId: string,expectedUserId?:string,deviceSessionId?:string) =>
+      request<CheckinRosterResponse>('GET', `/checkin/roster-proof?eventId=${encodeURIComponent(eventId)}`+(expectedUserId?'&expectedUserId='+encodeURIComponent(expectedUserId):'')+(deviceSessionId?'&deviceSessionId='+encodeURIComponent(deviceSessionId):'')),
   },
   broadcasts: {
     /** Detail + viewer access verdict + replay surface + delivery mode. */

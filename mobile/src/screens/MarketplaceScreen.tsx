@@ -178,14 +178,14 @@ function ProductCard({item,onPress}:{item:NativeMarketplaceCatalogueItem;onPress
   const range=cataloguePrice(item.product.variants)
   const price=range?(range.from?'From ':'')+formatMinor(range.minor,range.currency):null
   return <Pressable accessibilityRole="button" accessibilityLabel={'View product '+item.product.name}
-    accessibilityHint={(price?price+' from '+item.storeName:item.storeName)+'. Choose product options and add eligible items to your cart.'} onPress={onPress}
+    accessibilityHint={(price?price+' from '+item.storeName:item.storeName)+'. Open product details. Adding to your cart is a separate action.'} onPress={onPress}
     style={({pressed})=>[styles.card,pressed&&{opacity:.82}]}>
     <DiscoveryArtwork uri={item.product.images[0]} title={item.product.name} kind="store" style={styles.productImage} resizeMode="contain"/>
     <View style={styles.productCopy}>
       <Text style={[styles.productPrice,{minHeight:textSlot(2,18,fontScale)}]} numberOfLines={2}>{price??'See product'}</Text>
       <Text style={[styles.cardTitle,{minHeight:textSlot(2,19,fontScale),lineHeight:19}]} numberOfLines={2} ellipsizeMode="tail">{item.product.name}</Text>
       <Text style={styles.cartSub} numberOfLines={1}>{item.storeName}</Text>
-      <View style={styles.productAction}><Text style={styles.productActionText}>Choose &amp; add ›</Text></View>
+      <View style={styles.productAction}><Text style={styles.productActionText}>View product ›</Text></View>
     </View>
   </Pressable>
 }

@@ -31,3 +31,18 @@ test('native camera wraps rotation and clamps pitch and zoom',()=>{
  expect(adjustNativeCamera(defaultNativeCamera,{yaw:-60,pitch:1000,zoom:1000})).toEqual({yaw:330,pitch:85,zoom:2.5})
  expect(adjustNativeCamera(defaultNativeCamera,{yaw:NaN,pitch:-1000,zoom:-1000})).toEqual({yaw:30,pitch:-85,zoom:.6})
 })
+
+test('native preview samples genuine texture colours and bounds subdivision',()=>{
+ const data=fixture()
+ const primitive={...data.meshes[0]![0]!,baseColor:[1,1,1,1],texture:0,uv:[0,0,1,0,0,1]}
+ const packet={...data,meshes:[[primitive]],textures:[{width:2,height:1,rgb:[255,0,0,0,0,255]}]}
+ const faces=decodeNativeModel(packet)
+ expect(faces.length).toBe(16)
+ expect(faces.some(f=>f.color[0]>.9&&f.color[2]<.1)).toBe(true)
+ expect(faces.some(f=>f.color[2]>.9&&f.color[0]<.1)).toBe(true)
+ expect(projectNativeModel(faces,defaultNativeCamera).length).toBe(16)
+ expect(()=>decodeNativeModel({...packet,textures:[{width:2,height:1,rgb:[255]}]})).toThrow('native preview capabilities')
+ expect(()=>decodeNativeModel({...packet,meshes:[[{...primitive,uv:[0,0,2,0,0,1]}]]})).toThrow('native preview capabilities')
+ expect(()=>decodeNativeModel({...packet,meshes:[[{...primitive,indices:Array.from({length:129*3},(_,i)=>i%3)}]]})).toThrow('native preview capabilities')
+ expect(()=>decodeNativeModel({...packet,meshes:[[{...primitive,texture:1}]]})).toThrow('native preview capabilities')
+})

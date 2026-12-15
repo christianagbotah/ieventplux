@@ -2,9 +2,9 @@ import {createHash,randomUUID} from 'node:crypto'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
 import {errors} from '@/server/api'
-import {MAX_SAVED_MODEL_BYTES,MAX_SAVED_MODELS_PER_OWNER,prepareSavedProductModel} from '../marketplace-static-model-policy'
+import {MAX_SAVED_MODEL_BYTES,MAX_SAVED_MODELS_PER_OWNER,prepareSavedProductModel,requireApproximationReview,type ModelOrigin} from '../marketplace-static-model-policy'
 
-const metadata={revision:true,status:true,byteSize:true,updatedAt:true} as const
+const metadata={revision:true,status:true,origin:true,byteSize:true,updatedAt:true} as const
 const digest=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex')
 type Fence={expectedUserId:string;expectedProductRevision:Date;expectedModelRevision:string}
 async function productForWrite(tx:Prisma.TransactionClient,id:string,userId:string,revision:Date,removal=false){
@@ -33,28 +33,29 @@ async function modelForWrite(tx:Prisma.TransactionClient,id:string,userId:string
  if((current?.revision??'none')!==fence.expectedModelRevision)throw errors.conflict('Model changed elsewhere. Reload before editing.')
  return {product,current}
 }
-async function modelAudit(tx:Prisma.TransactionClient,id:string,userId:string,action:string,revision:string){
- await tx.auditLog.create({data:{actorUserId:userId,actorLabel:'store-owner',action,entityType:'MarketplaceProduct',entityId:id,after:JSON.stringify({modelRevision:revision})}})
+async function modelAudit(tx:Prisma.TransactionClient,id:string,userId:string,action:string,revision:string,origin?:string,reviewedApproximation=false,reviewedFrom?:string){
+ await tx.auditLog.create({data:{actorUserId:userId,actorLabel:'store-owner',action,entityType:'MarketplaceProduct',entityId:id,after:JSON.stringify({modelRevision:revision,origin,reviewedApproximation,reviewedFrom})}})
 }
-export async function saveProductModel(id:string,userId:string,fence:Fence,raw:Uint8Array){
+export async function saveProductModel(id:string,userId:string,fence:Fence,raw:Uint8Array,origin:ModelOrigin){
  await checkModelWrite(id,userId,fence)
- const bytes=prepareSavedProductModel(raw)
+ const bytes=await prepareSavedProductModel(raw)
  const sha256=digest(bytes),revision=randomUUID()
  return transaction(async tx=>{
   const {current}=await modelForWrite(tx,id,userId,fence)
   if(!current&&await tx.marketplaceStaticModel.count({where:{product:{store:{ownerId:userId}}}})>=MAX_SAVED_MODELS_PER_OWNER)throw errors.conflict('Saved 3D model limit reached. Remove an existing model first.')
-  const data={revision,status:'DRAFT',bytes:Uint8Array.from(bytes),byteSize:bytes.length,sha256}
+  const data={revision,status:'DRAFT',origin,bytes:Uint8Array.from(bytes),byteSize:bytes.length,sha256}
   const model=current
    ?await tx.marketplaceStaticModel.update({where:{productId:id,revision:current.revision},data,select:metadata})
    :await tx.marketplaceStaticModel.create({data:{productId:id,...data},select:metadata})
-  await modelAudit(tx,id,userId,'marketplace.product.model.save',revision)
+  await modelAudit(tx,id,userId,'marketplace.product.model.save',revision,origin)
   return model
  })
 }
-export async function setProductModelPublication(id:string,userId:string,fence:Fence,published:boolean){
+export async function setProductModelPublication(id:string,userId:string,fence:Fence,published:boolean,reviewedApproximation=false){
  return transaction(async tx=>{
   const {product,current}=await modelForWrite(tx,id,userId,fence)
   if(!current)throw errors.notFound('No saved model.')
+  requireApproximationReview(current.origin,published,reviewedApproximation)
   if(published){
    const owner=await tx.user.findUnique({where:{id:userId},select:{status:true,emailVerifiedAt:true,deletedAt:true}})
    if(!owner||owner.status!=='ACTIVE'||owner.deletedAt||!owner.emailVerifiedAt)throw errors.forbidden('Verify your active seller account before publishing a model.')
@@ -62,7 +63,7 @@ export async function setProductModelPublication(id:string,userId:string,fence:F
   }
   const revision=randomUUID()
   const model=await tx.marketplaceStaticModel.update({where:{productId:id,revision:current.revision},data:{revision,status:published?'PUBLISHED':'DRAFT'},select:metadata})
-  await modelAudit(tx,id,userId,published?'marketplace.product.model.publish':'marketplace.product.model.unpublish',revision)
+  await modelAudit(tx,id,userId,published?'marketplace.product.model.publish':'marketplace.product.model.unpublish',revision,current.origin,published&&current.origin==='AI_ASSISTED'&&reviewedApproximation,published?current.revision:undefined)
   return model
  })
 }
@@ -91,4 +92,11 @@ export async function getProductModel(id:string,userId:string|null,preview:boole
  try{packet=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}
  catch{throw errors.unavailable('MODEL_UNAVAILABLE','Model preview unavailable. Use the product photos.')}
  return {model,packet}
+}
+
+/** Owner-only metadata for removal, including retired listings. Never returns
+ * model bytes or allows an inactive listing to publish or preview geometry. */
+export async function getModelCleanupMetadata(id:string,userId:string){
+ const model=await db.marketplaceStaticModel.findFirst({where:{productId:id,product:{store:{ownerId:userId}}},select:metadata})
+ return {model}
 }

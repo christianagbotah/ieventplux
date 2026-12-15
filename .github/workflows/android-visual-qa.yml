@@ -73,6 +73,9 @@ jobs:
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
 
+      - name: Install screenshot pixel decoder
+        run: python3 -m pip install --user Pillow==11.3.0
+
       - name: Install mobile locked dependencies
         working-directory: mobile
         run: bun install --frozen-lockfile

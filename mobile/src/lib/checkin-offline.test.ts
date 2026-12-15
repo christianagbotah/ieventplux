@@ -19,6 +19,7 @@
  */
 
 import { beforeEach, describe, expect, test } from 'bun:test'
+import {createHash} from 'node:crypto'
 
 import {
   downloadRoster,
@@ -32,6 +33,11 @@ import {
   setOfflineCheckinOwner,
   legacyCheckinPendingExists,
   clearCheckinCache,
+  clearExpiredNativeScans,
+  validCaptureAuthorization,
+  readScannerRegistration,
+  pendingScanFresh,
+  MAX_PENDING_AGE_MS,
   setOfflineTransport,
   syncOfflineQueue,
   verifyOffline,
@@ -109,7 +115,7 @@ beforeEach(() => {
 
 // ─────────────────────────────────────────────────────────── test data ────
 
-const T0 = Date.UTC(2026, 0, 1, 12, 0, 0)
+const T0 = Date.now()-60*60*1000
 
 function scan(n: number, eventId = 'event-1'): QueuedScan {
   return {
@@ -120,16 +126,19 @@ function scan(n: number, eventId = 'event-1'): QueuedScan {
   }
 }
 
-function rosterCache(tickets: { id: string; code: string; holderName: string; status: string }[]): RosterCache {
-  return {
-    eventId: 'event-1',
-    eventTitle: 'Accra Tech Summit',
-    rosterVersion: 'rv-1',
-    savedAt: new Date(T0).toISOString(),
-    count: tickets.length,
-    tickets,
-  }
+const salt='0123456789abcdef0123456789abcdef'
+const qrValid='IEVX1.ticket-qr.'+'a'.repeat(24)
+const qrUsed='IEVX1.ticket-used.'+'b'.repeat(24)
+const codeValid='TKT-1234567890ABCD'
+const codeUsed='TKT-ABCDEF12345678'
+const fingerprint=(raw:string,event='event-1')=>createHash('sha256').update(JSON.stringify(['ieventplux-roster-proof-v1',event,salt,raw])).digest('hex')
+function rosterCache(tickets:RosterCache['tickets']):RosterCache{
+ return {eventId:'event-1',format:'proof-v1',salt,rosterVersion:'proof-'+salt,savedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString(),count:tickets.length,tickets}
 }
+const proofRows:RosterCache['tickets']=[
+ {qrDigest:fingerprint(qrValid),codeDigest:fingerprint(codeValid),status:'VALID'},
+ {qrDigest:fingerprint(qrUsed),codeDigest:fingerprint(codeUsed),status:'NOT_VALID'},
+]
 
 function admitted(detail: string): ScanResult {
   return { result: 'ADMITTED', detail }
@@ -222,104 +231,60 @@ describe('checkin-offline queue', () => {
 
 // ───────────────────────────────────────────── advisory roster verdicts ───
 
-describe('checkin-offline advisory verdicts', () => {
-  const roster = rosterCache([
-    { id: 'ticket-qr', code: 'QR-CODE-1', holderName: 'Ama Mensah', status: 'VALID' },
-    { id: 'ticket-used', code: 'USED-CODE', holderName: 'Kofi Boateng', status: 'USED' },
-  ])
-
-  test('no roster downloaded -> NO_ROSTER (the server verdict arrives at sync time)', () => {
-    const v = verifyOffline(null, 'anything')
-    expect(v.verdict).toBe('NO_ROSTER')
-    expect(v.holder).toBeUndefined()
-    expect(v.note).toContain('No roster')
-  })
-
-  test('QR payload "IEVX1.<ticketId>.<hmac>" matches the roster by ticket id -> ROSTER_MATCH', () => {
-    const v = verifyOffline(roster, 'IEVX1.ticket-qr.deadbeef')
-    expect(v.verdict).toBe('ROSTER_MATCH')
-    expect(v.holder).toBe('Ama Mensah')
-    expect(v.status).toBe('VALID')
-  })
-
-  test('manual code entry matches case-insensitively -> ROSTER_MATCH', () => {
-    expect(verifyOffline(roster, 'qr-code-1').verdict).toBe('ROSTER_MATCH')
-  })
-
-  test('a roster match on a non-VALID ticket -> ROSTER_NOT_VALID with the status surfaced', () => {
-    const v = verifyOffline(roster, 'IEVX1.ticket-used.sig')
-    expect(v.verdict).toBe('ROSTER_NOT_VALID')
-    expect(v.status).toBe('USED')
-    expect(v.holder).toBe('Kofi Boateng')
-    expect(v.note).toContain('USED')
-  })
-
-  test('unknown code or payload -> NOT_ON_ROSTER', () => {
-    const v = verifyOffline(roster, 'NOT-A-KNOWN-CODE')
-    expect(v.verdict).toBe('NOT_ON_ROSTER')
-    expect(v.holder).toBeUndefined()
-  })
-
-  test('pendingVerdicts lists only the given event, in FIFO order, with one advisory verdict per scan', async () => {
-    await enqueueOfflineScan("staff-a",scan(1)) // IEVX1.ticket-event-1-1... not on the roster above
-    await enqueueOfflineScan("staff-a",{ ...scan(2), payload: 'QR-CODE-1' }) // manual code -> roster match
-    await enqueueOfflineScan("staff-a",scan(1, 'event-2')) // different event -> filtered out
-
-    const rows = await pendingVerdicts("staff-a",roster, 'event-1')
-    expect(rows).toHaveLength(2)
-    expect(rows[0]?.verdict).toBe('NOT_ON_ROSTER')
-    expect(rows[0]?.payload).toBe(scan(1).payload)
-    expect(rows[1]?.verdict).toBe('ROSTER_MATCH')
-    expect(rows[1]?.holder).toBe('Ama Mensah')
-    expect(rows[1]?.capturedOfflineAt).toBe(scan(2).capturedOfflineAt)
-  })
+describe('checkin-offline advisory verdicts',()=>{
+ test('no roster or stale roster gives no local verdict',async()=>{
+  expect((await verifyOffline(null,'anything')).verdict).toBe('NO_ROSTER')
+  expect((await verifyOffline({...rosterCache(proofRows),expiresAt:new Date(Date.now()-1).toISOString()},qrValid)).verdict).toBe('NO_ROSTER')
+ })
+ test('exact signed QR matches but forged signature and ticket ID do not',async()=>{
+  const roster=rosterCache(proofRows)
+  expect((await verifyOffline(roster,qrValid)).verdict).toBe('ROSTER_MATCH')
+  expect((await verifyOffline(roster,'IEVX1.ticket-qr.'+'0'.repeat(24))).verdict).toBe('NOT_ON_ROSTER')
+  expect((await verifyOffline(roster,'IEVX1.ticket-qr.deadbeef')).verdict).toBe('NOT_ON_ROSTER')
+  expect((await verifyOffline({...roster,eventId:'other'},qrValid)).verdict).toBe('NOT_ON_ROSTER')
+  expect((await verifyOffline(roster,qrValid)).holder).toBeUndefined()
+ })
+ test('manual code normalizes case and only platform format is eligible',async()=>{
+  expect((await verifyOffline(rosterCache(proofRows),codeValid.toLowerCase())).verdict).toBe('ROSTER_MATCH')
+  expect((await verifyOffline(rosterCache(proofRows),'QR-CODE-1')).verdict).toBe('NOT_ON_ROSTER')
+ })
+ test('exact ineligible credential returns advisory NOT_VALID',async()=>{
+  const result=await verifyOffline(rosterCache(proofRows),qrUsed)
+  expect(result.verdict).toBe('ROSTER_NOT_VALID');expect(result.status).toBe('NOT_VALID')
+ })
+ test('pendingVerdicts keeps event scope and FIFO order',async()=>{
+  await enqueueOfflineScan('staff-a',scan(1))
+  await enqueueOfflineScan('staff-a',{...scan(2),payload:codeValid})
+  await enqueueOfflineScan('staff-a',scan(1,'event-2'))
+  const rows=await pendingVerdicts('staff-a',rosterCache(proofRows),'event-1')
+  expect(rows).toHaveLength(2)
+  expect(rows[0]?.verdict).toBe('NOT_ON_ROSTER')
+  expect(rows[1]?.verdict).toBe('ROSTER_MATCH')
+  expect(rows[1]?.holder).toBeUndefined()
+  expect(rows[1]?.capturedOfflineAt).toBe(scan(2).capturedOfflineAt)
+ })
 })
-
-// ─────────────────────────────────────────────────────── roster cache ─────
-
-describe('checkin-offline roster cache', () => {
-  test('readRoster returns null before any download', async () => {
-    expect(await readRoster("staff-a",'event-1')).toBeNull()
-  })
-
-  test('downloadRoster stores the minimized cache (id/code/holder/status only — server-only fields dropped)', async () => {
-    transport.rosterResponse = {
-      event: { id: 'event-1', title: 'Accra Tech Summit', startsAt: '2026-05-01T18:00:00.000Z' },
-      rosterVersion: 'rv-9',
-      count: 2,
-      tickets: [
-        { id: 't1', code: 'C1', holderName: 'Ama', status: 'VALID' },
-        { id: 't2', code: 'C2', holderName: 'Kofi', status: 'USED' },
-      ],
-      note: 'server-only note that must not be cached',
-    }
-
-    const cache = await downloadRoster("staff-a",'event-1')
-
-    expect(cache.eventId).toBe('event-1')
-    expect(cache.eventTitle).toBe('Accra Tech Summit')
-    expect(cache.rosterVersion).toBe('rv-9')
-    expect(cache.count).toBe(2)
-    expect(cache.tickets).toEqual([
-      { id: 't1', code: 'C1', holderName: 'Ama', status: 'VALID' },
-      { id: 't2', code: 'C2', holderName: 'Kofi', status: 'USED' },
-    ])
-
-    const stored = await readRoster("staff-a",'event-1')
-    expect(stored).toEqual(cache)
-    // Exactly the six RosterCache fields persisted — nothing more.
-    expect(Object.keys(stored ?? {}).sort()).toEqual(
-      ['count', 'eventId', 'eventTitle', 'rosterVersion', 'savedAt', 'tickets'].sort(),
-    )
-  })
-
-  test('readRoster degrades to null on corrupted storage', async () => {
-    await storage.setItem('ieventplux.checkin.v2.staff-a.roster.event-1', '{not json')
-    expect(await readRoster("staff-a",'event-1')).toBeNull()
-  })
+describe('checkin-offline roster cache',()=>{
+ test('readRoster returns null before download',async()=>{expect(await readRoster('staff-a','event-1')).toBeNull()})
+ test('download persists only credential fingerprints and advisory eligibility',async()=>{
+  const fixture=rosterCache(proofRows)
+  transport.rosterResponse={event:{id:'event-1'},format:fixture.format,salt,expiresAt:fixture.expiresAt,rosterVersion:fixture.rosterVersion,count:2,tickets:proofRows,note:'server-only note'}
+  const cache=await downloadRoster('staff-a','event-1')
+  expect(cache.tickets).toEqual(proofRows)
+  expect(await readRoster('staff-a','event-1')).toEqual(cache)
+  expect(Object.keys(cache).sort()).toEqual(['count','eventId','format','salt','expiresAt','rosterVersion','savedAt','tickets'].sort())
+  const raw=await storage.getItem('ieventplux.checkin.v2.staff-a.roster.event-1')
+  expect(raw).not.toContain(qrValid);expect(raw).not.toContain(codeValid);expect(raw).not.toContain('holderName')
+ })
+ test('legacy plaintext and expired caches are not reused',async()=>{
+  const key='ieventplux.checkin.v2.staff-a.roster.event-1'
+  await storage.setItem(key,JSON.stringify({eventId:'event-1',savedAt:new Date().toISOString(),tickets:[{id:'t1',code:'C1',holderName:'Synthetic',status:'VALID'}]}))
+  expect(await readRoster('staff-a','event-1')).toBeNull()
+  expect(await storage.getItem(key)).toBeNull()
+  await storage.setItem(key,'{not json')
+  expect(await readRoster('staff-a','event-1')).toBeNull()
+ })
 })
-
-// ─────────────────────────────────────────────── flush + sync report ───────
 
 describe('checkin-offline flush + sync report', () => {
   test('a successful flush drains the queue, sums synced counts per event batch and persists the report', async () => {
@@ -487,7 +452,7 @@ test('bounded 200-scan batches acknowledge every exact id and do not lose remain
  expect(await readQueue('staff-a')).toEqual([])
 })
 test('expired roster is not returned to UI',async()=>{
- await storage.setItem('ieventplux.checkin.v2.staff-a.roster.event-1',JSON.stringify(rosterCache([])))
+ await storage.setItem('ieventplux.checkin.v2.staff-a.roster.event-1',JSON.stringify({...rosterCache([]),expiresAt:new Date(Date.now()-1000).toISOString()}))
  expect(await readRoster('staff-a','event-1')).toBeNull()
 })
 test('concurrent writes are serialized and no unacknowledged scan disappears',async()=>{
@@ -528,4 +493,70 @@ test('failed queue write after review persistence preserves evidence and exact r
  storage.setItem=write
  const second=await syncOfflineQueue('staff-a')
  expect(second.synced).toBe(1);expect(second.review).toHaveLength(1);expect(await readQueue('staff-a')).toEqual([])
+})
+
+test('native pending credentials expire into metadata-only records without being replayed',async()=>{
+ const old={...scan(1),capturedOfflineAt:new Date(Date.now()-MAX_PENDING_AGE_MS-60000).toISOString()}
+ const current=scan(2)
+ await storage.setItem('ieventplux.checkin.v2.staff-a.queue',JSON.stringify([old,current]))
+ const recovered=await readQueue('staff-a')
+ expect(recovered[0]?.expired).toBe(true)
+ expect(recovered[0]?.clientScanId).toBe(old.clientScanId)
+ expect(recovered[0]?.payload).not.toContain(old.payload)
+ expect(await storage.getItem('ieventplux.checkin.v2.staff-a.queue')).not.toContain(old.payload)
+ await expect(enqueueOfflineScan('staff-a',old)).rejects.toThrow('expired')
+ transport.syncResponses.set('event-1',{synced:1,results:[admitted('current scan')]})
+ const result=await syncOfflineQueue('staff-a')
+ expect(result.synced).toBe(1)
+ expect(transport.syncRequests.flatMap(req=>req.scans.map(s=>s.clientScanId))).toEqual([current.clientScanId])
+ expect((await readQueue('staff-a'))[0]?.expired).toBe(true)
+ expect(await clearExpiredNativeScans('staff-a',[current.clientScanId])).toBe(0)
+ expect(await clearExpiredNativeScans('staff-a',[old.clientScanId])).toBe(1)
+ expect(await readQueue('staff-a')).toEqual([])
+})
+test('expiry boundary and future timestamp guard',()=>{
+ const now=Date.now()
+ expect(pendingScanFresh({...scan(1),capturedOfflineAt:new Date(now-MAX_PENDING_AGE_MS).toISOString()},now)).toBe(true)
+ expect(pendingScanFresh({...scan(1),capturedOfflineAt:new Date(now-MAX_PENDING_AGE_MS-1).toISOString()},now)).toBe(false)
+ expect(pendingScanFresh({...scan(1),capturedOfflineAt:new Date(now+5*60*1000+1).toISOString()},now)).toBe(false)
+})
+
+test('registered device authorization is event/account bounded and reused without silently re-registering',async()=>{
+ const base=rosterCache(proofRows),expiresAt=base.expiresAt
+ let registrations=0,requestedDevice:string|undefined
+ const captureAuthorization={userId:'staff-a',eventId:'event-1',deviceSessionId:'scanner-a',issuedAt:base.savedAt,expiresAt}
+ setOfflineTransport({
+  registerScanner:async(event,owner)=>{expect(event).toBe('event-1');expect(owner).toBe('staff-a');registrations++;return {deviceSessionId:'scanner-a'}},
+  roster:async(_event,_owner,device)=>{requestedDevice=device;return {...base,event:{id:'event-1'},captureAuthorization,note:'advisory'}},
+  sync:async()=>{throw Error('not needed')},
+ })
+ const downloaded=await downloadRoster('staff-a','event-1',true)
+ expect(downloaded.captureAuthorization).toEqual(captureAuthorization)
+ expect(requestedDevice).toBe('scanner-a')
+ expect((await readRoster('staff-a','event-1'))?.captureAuthorization).toEqual(captureAuthorization)
+ await downloadRoster('staff-a','event-1',true)
+ expect(registrations).toBe(1)
+ expect(validCaptureAuthorization(captureAuthorization,'staff-b','event-1')).toBe(false)
+ expect(validCaptureAuthorization(captureAuthorization,'staff-a','event-2')).toBe(false)
+ expect(validCaptureAuthorization(captureAuthorization,'staff-a','event-1',Date.parse(expiresAt))).toBe(false)
+ setOfflineTransport({roster:async()=>{throw Object.assign(Error('Revoked scanner'),{status:403})},registerScanner:async()=>{throw Error('must not re-register')},sync:async()=>{throw Error('not needed')}})
+ await expect(downloadRoster('staff-a','event-1',true)).rejects.toThrow('Revoked scanner')
+ expect(await readRoster('staff-a','event-1')).toBeNull()
+ expect(await readScannerRegistration('staff-a','event-1')).toBe('scanner-a')
+ await clearCheckinCache('staff-a')
+ expect(await readScannerRegistration('staff-a','event-1')).toBe('scanner-a')
+})
+test('reconciliation preserves each original scanner ID and never retries revoked batches without it',async()=>{
+ await enqueueOfflineScan('staff-a',{...scan(1),deviceSessionId:'revoked-device'})
+ await enqueueOfflineScan('staff-a',{...scan(2),deviceSessionId:'active-device'})
+ await enqueueOfflineScan('staff-a',scan(3))
+ const requests:CheckinSyncRequest[]=[]
+ setOfflineTransport({roster:async()=>{throw Error('not needed')},sync:async req=>{
+  requests.push(req)
+  if(req.deviceSessionId==='revoked-device')throw Object.assign(Error('Revoked scanner'),{status:403})
+  return {synced:req.scans.length,results:req.scans.map(s=>({...admitted('synthetic'),clientScanId:s.clientScanId}))}
+ }})
+ expect((await syncOfflineQueue('staff-a')).synced).toBe(2)
+ expect(requests.map(r=>r.deviceSessionId)).toEqual(['revoked-device','active-device',undefined])
+ expect(await readQueue('staff-a')).toEqual([{...scan(1),deviceSessionId:'revoked-device'}])
 })

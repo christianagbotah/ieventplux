@@ -10,5 +10,5 @@ export function scanMayQueueOffline(error: unknown, online: boolean): boolean {
   // Never treat a server HTTP response, cancelled request or local programming
   // error as evidence of a safe offline scan.
   if (error instanceof ApiClientError) return error.status === 0 && error.code === 'NETWORK_ERROR'
-  return error instanceof TypeError || (!online && error instanceof Error && error.message === 'Browser offline')
+  return !online && error instanceof Error && error.message === 'Browser offline'
 }

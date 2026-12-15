@@ -6,6 +6,8 @@ import { deviceToken } from '@/server/ids'
 import { sha256 } from '@/server/auth'
 import {validClientScanId,validCaptureTime} from '@/server/services/checkin-idempotency'
 import { mayManageScannerSession, scannerLabel } from '@/server/checkin-device-policy'
+import {createProofRoster,MAX_PROOF_ROSTER} from '@/server/checkin-roster-proof'
+import {ticketQrPayload} from '@/server/qr'
 
 /**
  * Check-in endpoints:
@@ -34,7 +36,8 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (action === 'device-sessions') {
       await rateLimit(req, 'register-scanner', 12, 60 * 60_000)
-      const body = await readJson<{ eventId?: string; name?: string }>(req)
+      const body = await readJson<{ eventId?: string; name?: string; expectedUserId?:string }>(req)
+      if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.forbidden('Check-in account changed.')
       const eventId = String(body.eventId ?? '')
       const access = await eventOrgAccess(user.id, eventId, 'checkin:scan')
       if (!access.event) throw errors.notFound('Event not found.')
@@ -219,6 +222,25 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       return jsonOk(await checkinOperations(eventId, user.id, access.membership!.role), {
         headers: { 'Cache-Control': 'private, no-store' },
       })
+    }
+
+    if (action === 'roster-proof') {
+      await rateLimit(req,'checkin-roster-proof-'+user.id,12,60*60_000)
+      if(url.searchParams.get('expectedUserId')!==user.id)throw errors.forbidden('Check-in account changed.')
+      const eventId=url.searchParams.get('eventId')??''
+      const access=await eventOrgAccess(user.id,eventId,'checkin:scan')
+      if(!access.event)throw errors.notFound('Event not found.')
+      if(!access.allowed)throw errors.forbidden('Roster download requires check-in staff permissions.')
+      const requestedDevice=url.searchParams.get('deviceSessionId')
+      if(requestedDevice!==null&&!/^[a-zA-Z0-9_-]{1,128}$/.test(requestedDevice))throw errors.badRequest('Invalid scanner session.')
+      const deviceSessionId=await checkOwnedDeviceSession(requestedDevice??undefined,eventId,user.id)
+      const tickets=await db.ticket.findMany({where:{eventId},select:{id:true,code:true,status:true},orderBy:{id:'asc'},take:MAX_PROOF_ROSTER+1})
+      if(tickets.length>MAX_PROOF_ROSTER)throw errors.conflict('This event exceeds the offline roster limit. Use online verification.')
+      const proof=createProofRoster(eventId,tickets,ticketQrPayload)
+      // This is an advisory local capture window, not a session credential.
+      // Online sync still requires current membership and a non-revoked device.
+      const captureAuthorization=deviceSessionId?{userId:user.id,eventId,deviceSessionId,issuedAt:new Date().toISOString(),expiresAt:proof.expiresAt}:undefined
+      return jsonOk({event:{id:eventId},...proof,...(captureAuthorization?{captureAuthorization}:{}),note:'Advisory credential fingerprints only. Server admission remains authoritative.'},{headers:{'Cache-Control':'private, no-store'}})
     }
 
     if (action === 'roster') {

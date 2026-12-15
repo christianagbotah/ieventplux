@@ -247,6 +247,7 @@ async function main(){
   const modelPacket={meshes:[[{positions:[0,0,1,-1,-1,-1,1,-1,-1,0,1,-1],indices:[0,1,2,0,2,3,0,3,1,1,3,2],baseColor:[.04,.8,.25,1],doubleSided:true}]],nodes:[{mesh:0,children:[],translation:[0,0,0],rotation:[0,0,0,1]}],roots:[0]}
   await shopper.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
    const url=new URL(route.request().url()),preview=url.searchParams.get('preview')==='1'
+   assert.equal(url.searchParams.get('view'),'public','Buyer model requests must use published-only projection')
    if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
    if(preview)previewRequests++
    return route.fulfill({json:preview?{model:modelMeta,packet:modelPacket}:{model:modelMeta}})
@@ -282,12 +283,15 @@ async function main(){
   try{
    const page=await softwareBrowser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',deviceScaleFactor:1})
    await page.route('**/api/v1/marketplace/stores/'+shopSlug,route=>route.fulfill({json:{store:{id:shopSlug,slug:shopSlug,name:'Cart QA store',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,website:null,country:'GH',city:'Accra',currency:'GHS'},products:[{...product('badge','QA Badge',2),images:photoUrls},product('case','QA Case',4)],canManage:false,checkoutEnabled:false}}))
-   let reads=0
+   let reads=0,textureMode=false
+   const texturePacket={...modelPacket,meshes:[[{...modelPacket.meshes[0][0],baseColor:[1,1,1,1],texture:0,uv:[0,0,1,0,1,1,0,1]}]],textures:[{width:2,height:2,rgb:[255,0,0,0,0,255,255,0,0,0,0,255]}]}
    await page.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
     const url=new URL(route.request().url()),preview=url.searchParams.get('preview')==='1'
-    if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
+    assert.equal(url.searchParams.get('view'),'public','Buyer model requests must use published-only projection')
+   if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
     if(preview)reads++
-    return route.fulfill({json:preview?{model:modelMeta,packet:modelPacket}:{model:modelMeta}})
+    const model=textureMode?{...modelMeta,revision:'qa-texture-v1'}:modelMeta
+    return route.fulfill({json:preview?{model,packet:textureMode?texturePacket:modelPacket}:{model}})
    })
    await page.goto(base+'/#/shop/'+shopSlug+'?product=badge',{waitUntil:'domcontentloaded'})
    const panel=page.getByRole('region',{name:'Product 3D model',exact:true})
@@ -325,11 +329,63 @@ async function main(){
    await open.click()
    await canvas.waitFor({state:'visible'})
    assert.equal(reads,2,'Reopening requests current publication state')
+   await viewer.getByRole('button',{name:'Back to photos',exact:true}).click()
+   textureMode=true
+   await open.click()
+   await viewer.getByRole('button',{name:'Rotate right',exact:true}).waitFor()
+   await canvas.waitFor({state:'visible'})
+   const texturePng=await canvas.screenshot({path:path.join(output,'product-3d-web-texture-1440.png'),animations:'disabled'})
+   const {data:texels,info:texelInfo}=await sharp(texturePng).removeAlpha().raw().toBuffer({resolveWithObject:true})
+   let red=0,blue=0
+   for(let i=0;i<texels.length;i+=texelInfo.channels){
+    if(texels[i]>texels[i+1]+25&&texels[i]>texels[i+2]+25)red++
+    if(texels[i+2]>texels[i]+25&&texels[i+2]>texels[i+1]+25)blue++
+   }
+   assert(red>100&&blue>100,'Actual rendered surface map must show both texture colours')
+   assert.equal(reads,3,'Texture model is fetched after explicit preview')
    await page.goto(base+'/#/shop/'+shopSlug+'?product=case',{waitUntil:'domcontentloaded'})
    await page.getByRole('heading',{name:'QA Case',exact:true}).waitFor()
    await panel.waitFor({state:'hidden'})
-   assert.equal(reads,2,'Product without model must not request preview geometry')
+   assert.equal(reads,3,'Product without model must not request preview geometry')
    console.log('MARKETPLACE_WEB_MODEL_RENDER_AND_ORBIT_PASS')
+   // Synthetic authenticated seller projection; no real model mutations.
+   const seller=await softwareBrowser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',deviceScaleFactor:1})
+   const ownerId='qa-render-review-owner',ownerRevision='2026-12-14T00:00:00.000Z'
+   await seller.route('**/api/v1/auth/me',route=>route.fulfill({json:{user:{id:ownerId,email:'qa-seller@example.invalid',emailVerifiedAt:ownerRevision,displayName:'QA seller',role:'USER',avatarUrl:null,phone:null,country:'GH',city:'Accra',timezone:'Africa/Accra',notifPrefs:{},status:'ACTIVE',elevated:false},memberships:[]}}))
+   await seller.route('**/api/v1/marketplace/stores/'+shopSlug,route=>route.fulfill({json:{store:{id:shopSlug,slug:shopSlug,name:'QA seller store',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,website:null,country:'GH',city:'Accra',currency:'GHS'},products:[{...product('badge','QA Badge',2),detailsRevision:ownerRevision,images:photoUrls}],canManage:true,checkoutEnabled:false}}))
+   let invalidPacket=true,mutations=0
+   const aiModel={...modelMeta,status:'DRAFT',origin:'AI_ASSISTED'}
+   await seller.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
+    if(route.request().method()!=='GET'){mutations++;return route.fulfill({status:409,json:{error:{message:'Synthetic UI only'}}})}
+    const preview=new URL(route.request().url()).searchParams.get('preview')==='1'
+    return route.fulfill({json:preview?{model:aiModel,packet:invalidPacket?{meshes:[]}:modelPacket}:{model:aiModel}})
+   })
+   await seller.goto(base+'/#/shop/'+shopSlug,{waitUntil:'domcontentloaded'})
+   await seller.getByRole('button',{name:'Manage 3D model',exact:true}).click()
+   const ownerPanel=seller.getByRole('region',{name:'Manage saved 3D model',exact:true})
+   const publish=ownerPanel.getByRole('button',{name:'Publish 3D model',exact:true})
+   const review=ownerPanel.getByRole('checkbox',{name:'I reviewed this exact approximation and have permission to publish it.'})
+   await publish.waitFor()
+   assert(await publish.isDisabled(),'AI draft cannot publish before rendered review')
+   await ownerPanel.getByRole('button',{name:'View 3D model',exact:true}).click()
+   await ownerPanel.getByText('3D preview unavailable on this device or for this model.',{exact:false}).waitFor()
+   assert.equal(await review.count(),0,'Failed geometry cannot be reviewed')
+   assert(await publish.isDisabled(),'Failed renderer cannot unlock publication')
+   await ownerPanel.getByRole('button',{name:'Back to photos',exact:true}).click()
+   invalidPacket=false
+   await ownerPanel.getByRole('button',{name:'View 3D model',exact:true}).click()
+   await review.waitFor()
+   assert(await publish.isDisabled(),'Rendered preview alone does not constitute seller review')
+   await review.check()
+   assert(await publish.isEnabled(),'Explicit review of rendered exact revision unlocks publication')
+   await ownerPanel.locator('canvas').evaluate(canvas=>canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true})))
+   await ownerPanel.getByText('3D preview unavailable on this device or for this model.',{exact:false}).waitFor()
+   assert(await publish.isDisabled(),'Context loss revokes review eligibility')
+   assert.equal(await review.count(),0,'Review control removed on renderer failure')
+   assert.equal(mutations,0,'Review fixture never publishes or changes a model')
+   await seller.close()
+   console.log('MARKETPLACE_AI_RENDER_REVIEW_GATE_PASS')
+
   }finally{await softwareBrowser.close()}
   await shopper.getByRole('button',{name:'Add to cart: QA Badge, Standard',exact:true}).click()
   await shopper.getByRole('button',{name:'My shopping cart (1)',exact:true}).waitFor()
