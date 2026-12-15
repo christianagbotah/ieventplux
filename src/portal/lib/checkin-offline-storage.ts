@@ -202,9 +202,23 @@ export async function clearExpiredScans(scope:string,mayWrite:()=>boolean=()=>tr
   }
  })
 }
+/** Count without exposing or decrypting credentials, including other org scopes. */
+export async function countUserPendingScans(userId:string):Promise<number>{
+ return operate<number>('readonly',(rows,_,done)=>{
+  let count=0
+  const q=rows.openCursor()
+  q.onsuccess=()=>{
+   const c=q.result;if(!c){done(count);return}
+   try{if(accountFor(c.value.scope)===userId&&!isExpired(c.value as StoredScan))count++}catch{}
+   c.continue()
+  }
+ })
+}
 /** Sign-out or account switch discards local credentials and their keys.
  * This does not change the server admission ledger. */
 export function clearUserPendingScans(userId:string):Promise<void>{
+ const previous=purges.get(userId)
+ if(blockedAccounts.has(userId)&&previous)return previous
  blockedAccounts.add(userId)
  const work=operate<void>('readwrite',(rows,keys,done)=>{
   let remaining=2
