@@ -240,6 +240,17 @@ async function main(){
   assert(await cart.getByText('QA quote only',{exact:false}).count()===0,'Removal invalidates reviewed quote')
   await shopper.getByRole('button',{name:'Continue shopping',exact:true}).click()
   await shopper.getByRole('button',{name:'My shopping cart (0)',exact:true}).waitFor()
+  // Test model availability separately from the seller's product photos.
+  // The geometry is synthetic and never a real product claim.
+  let previewRequests=0
+  const modelMeta={revision:'qa-model-v1',status:'PUBLISHED',byteSize:256,updatedAt:'2026-12-14T00:00:00.000Z'}
+  const modelPacket={meshes:[[{positions:[0,0,1,-1,-1,-1,1,-1,-1,0,1,-1],indices:[0,1,2,0,2,3,0,3,1,1,3,2],baseColor:[.04,.8,.25,1],doubleSided:true}]],nodes:[{mesh:0,children:[],translation:[0,0,0],rotation:[0,0,0,1]}],roots:[0]}
+  await shopper.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
+   const url=new URL(route.request().url()),preview=url.searchParams.get('preview')==='1'
+   if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
+   if(preview)previewRequests++
+   return route.fulfill({json:preview?{model:modelMeta,packet:modelPacket}:{model:modelMeta}})
+  })
   // Real product detail controls and cross-seller persistence; fixture data only.
   const secondSeller='ci-other-seller'
   await shopper.route('**/api/v1/marketplace/stores/'+secondSeller,route=>route.fulfill({json:{store:{id:secondSeller,slug:secondSeller,name:'Other QA seller',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,country:'GH',city:'Accra',currency:'GHS'},products:[product('other','QA Other product',3)],canManage:false,checkoutEnabled:false}}))
@@ -262,6 +273,64 @@ async function main(){
   await shopper.screenshot({path:path.join(output,'product-gallery-zoom-390.png'),animations:'disabled'})
   await shopper.keyboard.press('Escape')
   await gallery.waitFor({state:'hidden'})
+  const modelPanel=shopper.getByRole('region',{name:'Product 3D model',exact:true})
+  await modelPanel.getByRole('button',{name:'View 3D model',exact:true}).waitFor()
+  assert.equal(previewRequests,0,'Geometry is not requested before an explicit preview')
+  // Use a dedicated software-WebGL context on the disposable Linux runner.
+  // Keep the existing shopper cart session untouched.
+  const softwareBrowser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+  try{
+   const page=await softwareBrowser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',deviceScaleFactor:1})
+   await page.route('**/api/v1/marketplace/stores/'+shopSlug,route=>route.fulfill({json:{store:{id:shopSlug,slug:shopSlug,name:'Cart QA store',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,website:null,country:'GH',city:'Accra',currency:'GHS'},products:[{...product('badge','QA Badge',2),images:photoUrls},product('case','QA Case',4)],canManage:false,checkoutEnabled:false}}))
+   let reads=0
+   await page.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
+    const url=new URL(route.request().url()),preview=url.searchParams.get('preview')==='1'
+    if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
+    if(preview)reads++
+    return route.fulfill({json:preview?{model:modelMeta,packet:modelPacket}:{model:modelMeta}})
+   })
+   await page.goto(base+'/#/shop/'+shopSlug+'?product=badge',{waitUntil:'domcontentloaded'})
+   const panel=page.getByRole('region',{name:'Product 3D model',exact:true})
+   const open=panel.getByRole('button',{name:'View 3D model',exact:true})
+   await open.waitFor()
+   assert.equal(reads,0,'Model payload must remain lazy')
+   await open.click()
+   const viewer=panel.getByRole('region',{name:'QA Badge 3D preview',exact:true})
+   const canvas=viewer.getByRole('img',{name:'QA Badge rotatable 3D geometry',exact:true})
+   await viewer.getByRole('button',{name:'Rotate right',exact:true}).waitFor()
+   await canvas.waitFor({state:'visible'})
+   assert.equal(reads,1,'One preview request')
+   const screenshot=async(label)=>{
+    const png=await canvas.screenshot({path:path.join(output,label+'.png'),animations:'disabled'})
+    const {data,info}=await sharp(png).removeAlpha().raw().toBuffer({resolveWithObject:true})
+    let green=0
+    for(let i=0;i<data.length;i+=info.channels){if(data[i+1]>data[i]+20&&data[i+1]>data[i+2]+20)green++}
+    assert(green>100,'3D screenshot must contain shaded model pixels, not an empty canvas: '+label)
+    return png
+   }
+   const initial=await screenshot('product-3d-web-initial-390')
+   await viewer.getByRole('button',{name:'Rotate right',exact:true}).click()
+   await viewer.getByRole('button',{name:'Zoom in',exact:true}).click()
+   const orbit=await screenshot('product-3d-web-orbit-390')
+   assert(!initial.equals(orbit),'Orbit and zoom must visibly change the rendered geometry')
+   await viewer.getByRole('button',{name:'Reset view',exact:true}).click()
+   await screenshot('product-3d-web-reset-390')
+   await page.setViewportSize({width:1440,height:900})
+   await screenshot('product-3d-web-desktop-1440')
+   await viewer.getByRole('button',{name:'Back to photos',exact:true}).click()
+   await canvas.waitFor({state:'detached'})
+   await open.waitFor()
+   assert.equal(await open.count(),1,'Returning to photos exposes exactly one model entry')
+   await page.getByRole('button',{name:'Enlarge QA Badge photo',exact:true}).waitFor()
+   await open.click()
+   await canvas.waitFor({state:'visible'})
+   assert.equal(reads,2,'Reopening requests current publication state')
+   await page.goto(base+'/#/shop/'+shopSlug+'?product=case',{waitUntil:'domcontentloaded'})
+   await page.getByRole('heading',{name:'QA Case',exact:true}).waitFor()
+   await panel.waitFor({state:'hidden'})
+   assert.equal(reads,2,'Product without model must not request preview geometry')
+   console.log('MARKETPLACE_WEB_MODEL_RENDER_AND_ORBIT_PASS')
+  }finally{await softwareBrowser.close()}
   await shopper.getByRole('button',{name:'Add to cart: QA Badge, Standard',exact:true}).click()
   await shopper.getByRole('button',{name:'My shopping cart (1)',exact:true}).waitFor()
   await shopper.goto(base+'/#/shop/'+shopSlug+'?product=case',{waitUntil:'domcontentloaded'})
