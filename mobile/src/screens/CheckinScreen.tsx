@@ -57,6 +57,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { ApiClientError, api, formatDateTime, type ScanResult } from '../api/client'
 import {
   downloadRoster,
+  enableColdRestartCapture,
   acknowledgeSyncReview,
   clearExpiredNativeScans,
   legacyCheckinPendingExists,
@@ -75,6 +76,7 @@ import {
   type RosterCache,
   type SyncReport,
 } from '../lib/checkin-offline'
+import {disarmColdCapture} from '../lib/cold-checkin-grant'
 import { theme } from '../theme'
 import {PremiumBackdrop,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import type { CheckinScreenProps } from '../navigation'
@@ -144,6 +146,9 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   const [reviewOpen, setReviewOpen] = useState(false)
   const [reviewBusy,setReviewBusy]=useState(false),reviewLock=useRef(false)
   const [offlineConsent,setOfflineConsent]=useState(false)
+  const [coldPreparing,setColdPreparing]=useState(false),[coldNotice,setColdNotice]=useState('')
+  const coldConsentRef=useRef(false)
+  const selectedEventRef=useRef(eventId);selectedEventRef.current=eventId
   const [legacyPending,setLegacyPending]=useState(false)
   const syncLock=useRef(false),scanLockRef=useRef(false),captureActive=useRef(false)
   const focused=useIsFocused(),[appActive,setAppActive]=useState(AppState.currentState==='active'),[scanning,setScanning]=useState(false)
@@ -268,8 +273,24 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
     }
   }, [owner,handleSync])
 
+  async function prepareColdRestart(){
+    if(!eventId||!offlineConsent||coldPreparing||rosterBusy||scanLockRef.current||syncLock.current)return
+    const target=eventId
+    coldConsentRef.current=true;setColdPreparing(true);setColdNotice('')
+    try{
+      const cache=await enableColdRestartCapture(owner,target,()=>coldConsentRef.current&&captureActive.current&&selectedEventRef.current===target)
+      if(selectedEventRef.current===target){setRoster(cache);setColdNotice('Offline restart capture authorized for this event until '+formatDateTime(cache.expiresAt)+'.')}
+    }catch(e){setColdNotice(e instanceof Error?e.message:'Could not prepare offline restart access.')}
+    finally{coldConsentRef.current=false;setColdPreparing(false)}
+  }
+  async function disableColdRestart(){
+    coldConsentRef.current=false;setColdPreparing(true);setColdNotice('')
+    try{await disarmColdCapture();setColdNotice('Offline restart access disabled. Existing queued scans are unchanged.')}
+    catch{setColdNotice('Could not verify offline restart access was disabled. Do not share this device.')}
+    finally{setColdPreparing(false)}
+  }
   const handleRoster = useCallback(async () => {
-    if (!eventId || rosterBusy||!offlineConsent||scanLockRef.current||syncLock.current) return
+    if (!eventId || rosterBusy||coldPreparing||!offlineConsent||scanLockRef.current||syncLock.current) return
     setRosterBusy(true)
     try {
       const cache = await downloadRoster(owner,eventId,true)
@@ -277,7 +298,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
       setBanner({ kind: 'roster', count: cache.count, savedAt: cache.savedAt })
       setVerdicts(await pendingVerdicts(owner,cache,eventId))
     } catch (err) {
-      if(err instanceof ApiClientError&&[401,403,404].includes(err.status)){setRoster(null);setOfflineConsent(false)}
+      if(err instanceof ApiClientError&&[401,403,404].includes(err.status)){setRoster(null);setOfflineConsent(false);void disarmColdCapture().catch(()=>{})}
       setBanner({
         kind: 'error',
         message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Roster download failed.',
@@ -285,7 +306,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
     } finally {
       setRosterBusy(false)
     }
-  }, [owner,eventId,rosterBusy,offlineConsent])
+  }, [owner,eventId,rosterBusy,offlineConsent,coldPreparing])
 
   // Throttle the scanner: expo-camera keeps firing while a code is in view.
 
@@ -329,7 +350,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
           setVerdicts(await pendingVerdicts(owner,roster,eventId))
           }catch(e){setBanner({kind:'error',message:e instanceof Error?e.message:'Offline scan was NOT saved.'})}
         } else {
-          if(err instanceof ApiClientError&&[401,403,404].includes(err.status)){setRoster(null);setOfflineConsent(false);await invalidateRoster(owner,eventId).catch(()=>{})}
+          if(err instanceof ApiClientError&&[401,403,404].includes(err.status)){setRoster(null);setOfflineConsent(false);void disarmColdCapture().catch(()=>{});await invalidateRoster(owner,eventId).catch(()=>{})}
           setBanner({
             kind: 'error',
             message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Scan failed.',
@@ -440,7 +461,14 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
           <Text style={styles.rosterNote}>Pending scans are not admissions. Ticket credentials use device-protected storage. Unreconciled scans remain assigned to your account across sign-out so you can recover them after signing in again. Sync before sharing or resetting this device. Enable only on a trusted staff device.</Text>
           <Text style={styles.rosterNote}>Download a roster while connected to authorize this scanner for up to 24 hours. Unreconciled credentials expire after 72 hours. Expired records cannot be replayed; check the server ledger or re-scan when connected.</Text>
           {legacyPending&&<Text style={styles.rosterNote}>Older unassigned pending scans were preserved but cannot be safely replayed. Contact your event administrator for reconciliation.</Text>}
-          </View><Pressable style={styles.syncButton} accessibilityRole="switch" accessibilityState={{checked:offlineConsent}} onPress={()=>setOfflineConsent(v=>!v)}><Text style={styles.syncButtonText}>{offlineConsent?'Enabled':'Enable'}</Text></Pressable>
+          </View><Pressable style={styles.syncButton} accessibilityRole="switch" accessibilityState={{checked:offlineConsent}} disabled={coldPreparing} onPress={()=>{if(offlineConsent){coldConsentRef.current=false;void disableColdRestart()}setOfflineConsent(v=>!v)}}><Text style={styles.syncButtonText}>{offlineConsent?'Enabled':'Enable'}</Text></Pressable>
+        </View>
+        <View style={styles.reviewPanel} accessibilityLabel="Offline restart access">
+          <Text style={styles.reviewHeading}>Prepare for an offline app restart</Text>
+          <Text style={styles.reviewDetail}>On a trusted staff device only: authenticate with device biometrics to prepare this event for a capture-only restart. The permit expires within 24 hours. It does not restore your account session or confirm admissions.</Text>
+          <Pressable accessibilityRole="button" style={[styles.syncButton,(!offlineConsent||coldPreparing||rosterBusy||syncing||scanning)&&styles.buttonDisabled]} disabled={!offlineConsent||coldPreparing||rosterBusy||syncing||scanning} onPress={()=>void prepareColdRestart()}><Text style={styles.syncButtonText}>{coldPreparing?'Preparing…':'Authorize offline restart'}</Text></Pressable>
+          <Pressable accessibilityRole="button" style={styles.syncButton} disabled={coldPreparing} onPress={()=>void disableColdRestart()}><Text style={styles.syncButtonText}>Disable offline restart</Text></Pressable>
+          {!!coldNotice&&<Text accessibilityRole="alert" style={styles.reviewDetail}>{coldNotice}</Text>}
         </View>
         {expiredIds.length>0&&<View style={styles.reviewPanel} accessibilityLabel="Expired pending scans">
           <Text style={styles.reviewHeading}>{expiredIds.length} expired scan records</Text>
@@ -463,7 +491,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
           </View>
           <Pressable
             style={[styles.syncButton, rosterBusy && styles.buttonDisabled]}
-            disabled={rosterBusy||!offlineConsent}
+            disabled={rosterBusy||coldPreparing||!offlineConsent}
             onPress={() => void handleRoster()}
             accessibilityRole="button"
             accessibilityLabel={roster ? 'Refresh offline roster' : 'Download offline roster'}
