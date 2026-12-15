@@ -154,15 +154,15 @@ test('viewer packet contains only decoded numeric geometry and bounded scene tra
 })
 
 import {MAX_SAVED_MODEL_BYTES,prepareSavedProductModel,parseModelPublication,readBoundedModelBody} from './marketplace-static-model-policy'
-test('persistent preview stores only bounded sanitized mesh, not original GLB metadata',()=>{
+test('persistent preview stores only bounded sanitized mesh, not original GLB metadata',async()=>{
  const raw=glbFixture(m=>{m.asset.generator='private original metadata'})
- const saved=prepareSavedProductModel(raw)
+ const saved=await prepareSavedProductModel(raw)
  expect(saved.length).toBeLessThanOrEqual(MAX_SAVED_MODEL_BYTES)
  const json=new TextDecoder().decode(saved)
  expect(json).not.toContain('private original metadata')
  expect(JSON.parse(json).meshes[0][0].indices).toEqual([0,1,2])
- expect(()=>prepareSavedProductModel(new Uint8Array(MAX_SAVED_MODEL_BYTES+1))).toThrow('2 MB')
- expect(()=>prepareSavedProductModel(indexedGlb(3))).toThrow('static, untextured GLB')
+ await expect(prepareSavedProductModel(new Uint8Array(MAX_SAVED_MODEL_BYTES+1))).rejects.toThrow('2 MB')
+ await expect(prepareSavedProductModel(indexedGlb(3))).rejects.toThrow('self-contained static GLB')
 })
 test('model publication requires an explicit boolean and exact revision fence',()=>{
  const data={expectedUserId:'owner',expectedProductRevision:'2026-12-14T00:00:00.000Z',expectedModelRevision:'12345678-1234-4234-8234-123456789abc',published:true}
@@ -176,4 +176,54 @@ test('saved model request reader bounds real bytes and checks declared length',a
  expect(await readBoundedModelBody(stream(raw),null)).toEqual(Uint8Array.from(raw))
  await expect(readBoundedModelBody(stream(raw),'28')).rejects.toThrow()
  await expect(readBoundedModelBody(stream(new Uint8Array(MAX_SAVED_MODEL_BYTES+1)),null)).rejects.toThrow()
+})
+
+import sharp from 'sharp'
+import {prepareEmbeddedProductMesh,validateTexturePng} from './marketplace-embedded-textures'
+import {decodeServerProductTexture} from './marketplace-texture-decoder'
+async function texturedFixture(change?:(m:Record<string,any>)=>void){
+ const png=await sharp({create:{width:2,height:2,channels:3,background:'#20a040'}}).png().toBuffer()
+ const length=60+png.length,padded=Math.ceil(length/4)*4
+ const bytes=glbFixture(m=>{
+  m.buffers[0].byteLength=length
+  m.bufferViews.push({buffer:0,byteOffset:36,byteLength:24},{buffer:0,byteOffset:60,byteLength:png.length})
+  m.accessors.push({bufferView:1,componentType:5126,count:3,type:'VEC2'})
+  m.images=[{bufferView:2,mimeType:'image/png'}]
+  m.textures=[{source:0}]
+  m.materials=[{pbrMetallicRoughness:{baseColorTexture:{index:0}}}]
+  m.meshes[0].primitives[0].attributes.TEXCOORD_0=1
+  m.meshes[0].primitives[0].material=0
+  change?.(m)
+ },padded)
+ const offset=28+new DataView(bytes.buffer).getUint32(12,true)
+ const view=new DataView(bytes.buffer)
+ ;[0,0,1,0,0,1].forEach((v,i)=>view.setFloat32(offset+36+4*i,v,true))
+ bytes.set(png,offset+60)
+ return bytes
+}
+test('embedded PNG and UV mapping produce real RGB texture packets without retaining original files',async()=>{
+ const bytes=await texturedFixture()
+ expect(()=>preflightStaticProductGlb(bytes)).toThrow()
+ const packet=await prepareEmbeddedProductMesh(bytes,decodeServerProductTexture)
+ expect(packet.meshes[0][0].texture).toBe(0)
+ expect(packet.meshes[0][0].uv).toEqual([0,0,1,0,0,1])
+ expect(packet.textures).toEqual([{width:2,height:2,rgb:[32,160,64,32,160,64,32,160,64,32,160,64]}])
+ const saved=JSON.parse(new TextDecoder().decode(await prepareSavedProductModel(bytes)))
+ expect(saved.textures).toEqual(packet.textures)
+ expect(saved.images).toBeUndefined()
+})
+test('texture admission rejects remote maps, wrong references, unsupported sampling and oversized headers',async()=>{
+ for(const change of [
+  (m:Record<string,any>)=>{m.images[0].uri='https://example.invalid/texture.png'},
+  (m:Record<string,any>)=>{m.images[0].bufferView=0},
+  (m:Record<string,any>)=>{m.textures[0].source=9},
+  (m:Record<string,any>)=>{m.materials[0].pbrMetallicRoughness.baseColorTexture.texCoord=1},
+  (m:Record<string,any>)=>{m.samplers=[{wrapS:10497}];m.textures[0].sampler=0},
+ ]){
+  const bytes=await texturedFixture(change)
+  await expect(prepareEmbeddedProductMesh(bytes,decodeServerProductTexture)).rejects.toThrow()
+ }
+ const png=Uint8Array.from(await sharp({create:{width:2,height:2,channels:3,background:'#20a040'}}).png().toBuffer())
+ new DataView(png.buffer).setUint32(16,4096)
+ expect(()=>validateTexturePng(png)).toThrow()
 })
