@@ -9,8 +9,9 @@ test('Shop lands on a searchable real product grid with a separate storefront ta
  expect(screen).toContain('Online checkout and delivery are not yet enabled.')
 })
 
-test('product-first cards advertise the existing option and cart workflow',()=>{
- expect(screen).toContain('Choose &amp; add')
- expect(screen).toContain('Choose product options and add eligible items to your cart.')
+test('product-first cards distinguish detail navigation from an explicit cart action',()=>{
+ expect(screen).toContain('>View product ›</Text>')
+ expect(screen).not.toContain('Choose &amp; add')
+ expect(screen).toContain('Open product details. Adding to your cart is a separate action.')
  expect(screen).toContain('productAction:{marginTop:6,minHeight:44')
 })
