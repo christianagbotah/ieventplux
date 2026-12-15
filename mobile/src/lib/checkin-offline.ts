@@ -190,12 +190,12 @@ export async function enqueueOfflineScan(owner:string,item:QueuedScan):Promise<E
   if(!validScan(item)||!pendingScanFresh(item))throw new Error('Invalid or expired pending ticket scan.')
   const queue=await recoverQueue(owner)
   const duplicate=queue.some(s=>!s.expired&&s.eventId===item.eventId&&( /^TKT-/i.test(s.payload)?s.payload.trim().toUpperCase()===item.payload.trim().toUpperCase():s.payload.trim()===item.payload.trim()))
-  if(duplicate)return {pending:queue.length,droppedAtCap:0,duplicate:true}
+  if(duplicate)return {pending:queue.filter(s=>!s.expired).length,droppedAtCap:0,duplicate:true}
   if(queue.some(s=>s.clientScanId===item.clientScanId))throw new Error('Scan identifier already queued.')
   if(queue.length>=MAX_QUEUE)throw new Error('Queue full. This scan was NOT saved. Sync pending scans or review expired records first.')
   assertOwner(owner)
   await writeQueue(owner,[...queue,item])
-  return {pending:queue.length+1,droppedAtCap:0,duplicate:false}
+  return {pending:queue.filter(s=>!s.expired).length+1,droppedAtCap:0,duplicate:false}
  })
 }
 
