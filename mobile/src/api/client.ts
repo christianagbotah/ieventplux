@@ -530,10 +530,13 @@ export interface CheckinSyncResponse {
 
 /** GET /api/v1/checkin/roster — minimized offline roster (id/code/name/status only). */
 export interface CheckinRosterResponse {
-  event: { id: string; title?: string | null; startsAt?: string | null }
+  event: { id: string }
+  format:'proof-v1'
+  salt:string
+  expiresAt:string
   rosterVersion: string
   count: number
-  tickets: { id: string; code: string; holderName: string; status: string }[]
+  tickets: {qrDigest:string;codeDigest:string|null;status:'VALID'|'NOT_VALID'}[]
   note: string
 }
 
@@ -1104,7 +1107,7 @@ export const api = {
       request<CheckinSyncResponse>('POST', '/checkin/sync', payload),
     /** Minimized offline roster (staff-gated server-side). */
     roster: (eventId: string,expectedUserId?:string) =>
-      request<CheckinRosterResponse>('GET', `/checkin/roster?eventId=${encodeURIComponent(eventId)}`+(expectedUserId?'&expectedUserId='+encodeURIComponent(expectedUserId):'')),
+      request<CheckinRosterResponse>('GET', `/checkin/roster-proof?eventId=${encodeURIComponent(eventId)}`+(expectedUserId?'&expectedUserId='+encodeURIComponent(expectedUserId):'')),
   },
   broadcasts: {
     /** Detail + viewer access verdict + replay surface + delivery mode. */
