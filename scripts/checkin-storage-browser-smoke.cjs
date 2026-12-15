@@ -127,12 +127,15 @@ async function main(){
   await stale.evaluate(async()=>{
    const q=await import('/isolated-checkin-qa/queue.mjs')
    q.allowOfflineScanAccount('staff-a')
+   window.scannerInvalidated=false
+   q.subscribeOfflineScanInvalidation(q.offlineScanScope('staff-a','org-a'),()=>{window.scannerInvalidated=true})
    await q.savePendingScan(q.offlineScanScope('staff-a','org-a'),{eventId:'event-a',clientScanId:'cross-tab-before',payload:'TKT-SYNTHETIC-CROSS-TAB',at:new Date().toISOString()})
   })
   await page.evaluate(async()=>{
    const q=await import('/isolated-checkin-qa/queue.mjs')
    await q.clearUserPendingScans('staff-a')
   })
+  await stale.waitForFunction(()=>window.scannerInvalidated===true)
   const blocked=await stale.evaluate(async()=>{
    const q=await import('/isolated-checkin-qa/queue.mjs'),scope=q.offlineScanScope('staff-a','org-a')
    const attempt=async(fn)=>{try{await fn();return false}catch{return true}}
