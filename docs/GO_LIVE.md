@@ -65,7 +65,7 @@ Promote only the verified code artifact. Confirm exact process working directori
 
 | # | Check | Pass condition |
 |---|---|---|
-| 4.1 | `PROD_SMOKE_BASE_URL=https://<domain>/api/v1 REQUIRE_LIVE_INTEGRATIONS=1 bun run prod:smoke` | Read-only GET checks pass; no simulated payment/SMS and live provider keys configured. This is NOT proof that providers work — verify Gate 1. Do NOT run `bun run smoke` on production (demo logins, orders, callbacks, and password reset writes). |
+| 4.1 | `PROD_SMOKE_BASE_URL=https://<domain>/api/v1 REQUIRE_LIVE_INTEGRATIONS=1 bun run prod:smoke` | Read-only GET checks pass; no simulated collections/SMS; legacy Hubtel Send Money dispatch remains unavailable. The strict gate requires real configured Paystack direct settlement, Hubtel platform checkout/SMS, streaming and SMTP adapters; test-only configuration is insufficient. This is NOT proof that providers work — verify Gate 1. Do NOT run `bun run smoke` on production (demo logins, orders, callbacks, and password reset writes). |
 | 4.2 | Authorized financial acceptance | Independently verified per-purpose provider evidence, exact entitlement and allocation/settlement/refund reconciliation; separately approved live test only |
 | 4.3 | Ops monitor cycle on prod | `bun run ops:monitor -- --once` → 4/4 UP; admin Ops Health shows the targets |
 | 4.4 | Backup + RESTORE rehearsal from production data | Verify scheduled snapshots, restore to separate infrastructure, compare counts and file references, authenticate encrypted documents. Never overwrite live data. |
@@ -73,6 +73,8 @@ Promote only the verified code artifact. Confirm exact process working directori
 | 4.6 | Audit trail | admin Audit shows the launch actions (org verify, event publish, test charge) |
 
 ---
+
+The default read-only smoke without REQUIRE_LIVE_INTEGRATIONS=1 verifies controlled-pilot health only. It must never be used to claim commercial launch readiness.
 
 ## Gate 5 — Physical-device and distribution acceptance
 
