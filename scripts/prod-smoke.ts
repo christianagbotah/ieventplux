@@ -6,6 +6,8 @@
  * Usage: PROD_SMOKE_BASE_URL=https://events.example.com/api/v1 bun run prod:smoke
  * Optional launch gate: REQUIRE_LIVE_INTEGRATIONS=1 (credentials present != verified).
  */
+import {productionProviderGates} from './lib/production-provider-gates'
+
 const rawBase = process.env.PROD_SMOKE_BASE_URL ?? ''
 if (!rawBase) {
   console.error('PROD_SMOKE_BASE_URL is required (e.g. https://events.example.com/api/v1)')
@@ -45,12 +47,10 @@ async function main() {
   if (health.status !== 'healthy' || health.database !== 'up' || (health.validation?.errors?.length ?? 1) !== 0) {
     throw new Error('Production health check failed: database, status, or env validation')
   }
-  const integrations = health.integrations ?? []
-  for (const key of ['hubtel-checkout', 'hubtel-sms']) {
-    const item = integrations.find((i) => i.key === key)
-    if (!item || item.mode === 'simulated') throw new Error(`Unsafe provider state for ${key}`)
-  }
-  console.log('PASS health: app/database healthy, zero config errors, payment/SMS not simulated')
+  const commercial=process.env.REQUIRE_LIVE_INTEGRATIONS==='1'
+  const gates=productionProviderGates(health.integrations,commercial)
+  if(gates.unsafe.length)throw new Error('Unsafe or missing payment/delivery policy status: '+gates.unsafe.join(', '))
+  console.log('PASS health: app/database healthy, zero config errors, collection/SMS not simulated, legacy payout dispatch disabled')
   // Safe GET only: synthetic checkout must be inaccessible in production.
   const simulatorRes = await fetch(new URL('payments/simulator/production-probe', base), {
     method: 'GET', redirect: 'error', signal: AbortSignal.timeout(10_000),
@@ -62,14 +62,11 @@ async function main() {
   await getJson('openapi')
   console.log('PASS OpenAPI: HTTP 200 with JSON')
 
-  if (process.env.REQUIRE_LIVE_INTEGRATIONS === '1') {
-    const keys = ['hubtel-checkout', 'hubtel-sendmoney', 'hubtel-sms', 'cloudflare-stream', 'smtp-email']
-    const missing = keys.filter((key) => {
-      const item = integrations.find((i) => i.key === key)
-      return !item?.configured || item.mode !== 'real'
-    })
-    if (missing.length) throw new Error(`Live integration credentials missing/unavailable: ${missing.join(', ')}`)
-    console.log('PASS live integration configuration (NOT proof of provider verification)')
+  if(commercial){
+    if(gates.missing.length)throw new Error('Commercial configuration gate held: '+gates.missing.join(', ')+' (direct-settlement and real delivery required; no legacy payout fallback)')
+    console.log('PASS commercial integration configuration only (NOT provider acceptance, settlement, or go-live approval)')
+  }else{
+    console.log('PASS controlled-pilot checks only; no commercial readiness claim')
   }
   console.log('All read-only production checks passed.')
 }
