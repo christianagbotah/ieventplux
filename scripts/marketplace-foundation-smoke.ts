@@ -273,6 +273,7 @@ try{
    'public storefront never exposes private owner and inventory reservation fields')
  // The owner's model inventory also includes soft-deleted products that are
  // intentionally absent from normal catalogue reads. Use only a CI fixture.
+ if(!storeId)throw Error('Missing isolated CI store fixture.')
  const retired=await db.marketplaceProduct.create({data:{storeId,slug:'retired-model-'+unique,name:'Synthetic retired model',description:'CI-only fixture',category:product.category,status:'ARCHIVED',deletedAt:new Date()}})
  try{
   const bytes=await prepareSavedProductModel(glb),revision=randomUUID()
