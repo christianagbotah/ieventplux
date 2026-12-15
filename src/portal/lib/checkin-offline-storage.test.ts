@@ -105,3 +105,14 @@ test('new encrypted scan records bind explicit device or null; legacy ciphertext
  const legacy=await sealScanCredential(key,scope,'key-1',scan,'TKT-LEGACY')
  expect(await openScanCredential(key,scope,'key-1',scan,legacy)).toBe('TKT-LEGACY')
 })
+
+import {projectScanReviews} from './checkin-offline-storage'
+test('browser exception history retains only bounded server outcome metadata',()=>{
+ const at=new Date().toISOString(),batch=[{eventId:'event-a',clientScanId:'a',payload:'PRIVATE-QR',at},{eventId:'event-a',clientScanId:'b',payload:'PRIVATE-QR-2',at}]
+ const results=[{clientScanId:'a',result:'CONFLICT',detail:'PRIVATE-NAME',ticket:{holderName:'PRIVATE-NAME'}},{clientScanId:'b',result:'ADMITTED'}]
+ expect(projectScanReviews(batch,2,results)).toEqual([{eventId:'event-a',clientScanId:'a',at,reconciledAt:expect.any(String),result:'CONFLICT'}])
+ expect(JSON.stringify(projectScanReviews(batch,2,results))).not.toContain('PRIVATE')
+ expect(()=>projectScanReviews(batch,2,results.slice(0,1))).toThrow()
+ expect(()=>projectScanReviews(batch,1,[{clientScanId:'wrong',result:'INVALID'}])).toThrow()
+ expect(projectScanReviews(batch,0,[])).toEqual([])
+})

@@ -32,7 +32,7 @@ import { money, dateLong, timeRange, humanize, statusTone, relative, initials } 
 import { PlayerSim } from '../components/PlayerSim'
 import { EmptyState } from '../components/EventCard'
 import { scanMayQueueOffline } from '../lib/checkin-policy'
-import { acknowledgedScanIds, nextDeviceScanBatch, acknowledgePendingScans, clearExpiredScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, clearOfflineRoster, loadOfflineRoster, saveOfflineRoster, type PendingScan } from '../lib/checkin-offline-storage'
+import { commitScanReconciliation, loadScanReviews, clearScanReviews, nextDeviceScanBatch, type ScanReview, clearExpiredScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, clearOfflineRoster, loadOfflineRoster, saveOfflineRoster, type PendingScan } from '../lib/checkin-offline-storage'
 import {advisoryMessage,rosterFresh,rosterFromResponse,verifyWebRoster,type ProofRoster} from '../lib/checkin-roster-proof'
 import { OrganizationIdentityFields, emptyOrgFields } from '../components/OrganizationIdentityFields'
 import { OrganizerTypeDetails } from '../components/OrganizerTypeDetails'
@@ -1871,6 +1871,9 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
   const [lookupError, setLookupError] = useState('')
   const [lastResult, setLastResult] = useState<{ result: string; detail: string; ticket?: { holderName: string; ticketType: string } } | null>(null)
   const [offlineQueue, setOfflineQueue] = useState<PendingScan[]>([])
+  const [scanReviews,setScanReviews]=useState<ScanReview[]>([])
+  const [reviewSelection,setReviewSelection]=useState<{eventId:string;ids:string[]}|null>(null)
+  const [reviewError,setReviewError]=useState('')
   const [queueReady, setQueueReady] = useState(false)
   const [offlineConsent,setOfflineConsent]=useState(false)
   const [roster,setRoster]=useState<ProofRoster|null>(null)
@@ -2211,6 +2214,13 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
     }
   }, [scanMode,eventId,queueScope,queueReady,queueError,offlineConsent,online,browserSessionId])
 
+  useEffect(()=>{
+    let disposed=false
+    setScanReviews([]);setReviewSelection(null);setReviewError('')
+    if(queueScope)void loadScanReviews(queueScope,()=>!disposed&&currentAccount()).then(rows=>{if(!disposed&&currentAccount())setScanReviews(rows)}).catch(()=>{if(!disposed&&currentAccount())setReviewError('Saved reconciliation history unavailable. Reopen this workspace to retry.')})
+    return ()=>{disposed=true}
+  },[queueScope])
+  const activeReviews=scanReviews.filter(row=>row.eventId===eventId)
   const activeOfflineQueue = offlineQueue.filter((scan) => scan.eventId === eventId)
   const syncOffline = async () => {
     if (activeOfflineQueue.length === 0 || !eventId || !queueReady || !queueScope || syncLock.current || scanBusyRef.current || !online || usePortal.getState().user?.id!==userId) return
@@ -2232,9 +2242,11 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
       })
       // The API processes scans in order, but may acknowledge only part of the
       // batch; delete only corresponding IDs after validating its response.
-      const acknowledged = acknowledgedScanIds(batch, response.synced, response.results)
       if(!currentAccount())return
-      await acknowledgePendingScans(queueScope, acknowledged,currentAccount)
+      await commitScanReconciliation(queueScope,batch,response.synced,response.results,currentAccount)
+      const reviews=await loadScanReviews(queueScope,currentAccount)
+      if(!currentAccount())return
+      setScanReviews(reviews);setReviewSelection(null);setReviewError('')
       const recoveredAfterSync = await loadPendingScans(queueScope,currentAccount)
       if(!currentAccount())return
       const remaining=recoveredAfterSync.scans
@@ -2266,6 +2278,17 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
     }
   }
 
+  const dismissReviewedScans=async()=>{
+    if(!reviewSelection||!queueScope||!currentAccount()||syncLock.current||scanBusyRef.current||reviewSelection.eventId!==eventId)return
+    const selection=reviewSelection
+    syncLock.current=true;setSyncBusy(true);setReviewError('')
+    try{
+      await clearScanReviews(queueScope,selection.eventId,selection.ids,currentAccount)
+      const reviews=await loadScanReviews(queueScope,currentAccount)
+      if(currentAccount()){setScanReviews(reviews);setReviewSelection(null)}
+    }catch{if(currentAccount())setReviewError('Could not clear reviewed outcomes. Existing records are preserved.')}
+    finally{syncLock.current=false;setSyncBusy(false)}
+  }
   const discardExpired=async()=>{
     if(!queueScope||!currentAccount()||syncLock.current||scanBusyRef.current)return
     syncLock.current=true;setSyncBusy(true)
@@ -2379,6 +2402,15 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
           <p className="text-xs text-muted-foreground">Advisory only: a matching credential is not an admission. No holder names, raw ticket codes or payment details are stored. Use only on a trusted device.</p>
           {rosterError&&<p role="alert" className="text-xs text-destructive">{rosterError}</p>}
         </div>}
+        {reviewError&&<p role="alert" className="mt-2 text-sm text-destructive">{reviewError}</p>}
+        {activeReviews.length>0&&<section aria-label="Offline reconciliation review" className="mt-3 space-y-2 rounded-lg border bg-background/50 p-3">
+          <h3 className="font-semibold">Reconciliation exceptions ({activeReviews.length})</h3>
+          <p className="text-xs text-muted-foreground">Server-confirmed duplicate, invalid or conflict outcomes. Retained locally for seven days or until reviewed. No ticket codes or holder names are stored. Confirm details against the admission ledger.</p>
+          <div className="max-h-64 space-y-1 overflow-auto rounded-md border p-2">
+            {activeReviews.map(row=><div className="flex flex-wrap items-center justify-between gap-1 border-b py-2 last:border-0" key={row.clientScanId}><div className="min-w-0"><p className="break-all text-xs font-medium">{row.clientScanId}</p><p className="text-xs text-muted-foreground">{new Date(row.at).toLocaleString()}</p></div><Badge variant="outline">{row.result==='DUPLICATE'?'Duplicate':row.result==='INVALID'?'Invalid':'Conflict'}</Badge></div>)}
+          </div>
+          {reviewSelection?.eventId===eventId?<div role="group" aria-label="Confirm exception review" className="space-y-2"><p className="text-sm">Clear {reviewSelection.ids.length} reviewed local outcomes? The server admission ledger will remain unchanged.</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={syncBusy} onClick={()=>setReviewSelection(null)}>Cancel</Button><Button variant="destructive" disabled={syncBusy||scanBusy} onClick={()=>void dismissReviewedScans()}>Confirm reviewed outcomes</Button></div></div>:<Button variant="outline" disabled={syncBusy||scanBusy} onClick={()=>setReviewSelection({eventId,ids:activeReviews.map(row=>row.clientScanId)})}>Mark exceptions reviewed</Button>}
+        </section>}
         {expiredScans>0&&<div role="alert" className="mt-2 space-y-2 rounded-lg border border-amber-500/30 p-3 text-sm"><p>{expiredScans} expired scan record{expiredScans===1?'':'s'}: credentials have expired and these captures cannot be replayed. Check the server ledger or re-scan the ticket when connected.</p>{confirmExpiredClear?<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>setConfirmExpiredClear(false)} disabled={syncBusy}>Cancel</Button><Button variant="destructive" onClick={()=>void discardExpired()} disabled={syncBusy||scanBusy}>Clear expired records</Button></div>:<Button variant="outline" onClick={()=>setConfirmExpiredClear(true)} disabled={syncBusy||scanBusy}>Review expired record cleanup</Button>}</div>}
         {queueError && <p role="alert" className="mt-2 rounded-lg border border-destructive/25 bg-destructive/5 p-2.5 text-xs text-destructive">
           Offline storage is unavailable: {queueError} Scans cannot be saved for later.

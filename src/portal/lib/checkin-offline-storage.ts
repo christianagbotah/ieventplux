@@ -12,7 +12,7 @@ type ExpiredScan=Context&{format:'expired'}
 type StoredScan=LegacyScan|ProtectedScan|ExpiredScan
 type StoredKey={scope:string;id:string;key:CryptoKey}
 export type PendingRecovery={scans:PendingScan[];expired:number}
-const DB_NAME='ieventplux-checkin-pending-v1',STORE_NAME='pending',INDEX_NAME='scope',KEY_STORE='keys',ROSTER_STORE='rosters'
+const DB_NAME='ieventplux-checkin-pending-v1',STORE_NAME='pending',INDEX_NAME='scope',KEY_STORE='keys',ROSTER_STORE='rosters',REVIEW_STORE='reviews'
 export const MAX_PENDING_SCANS=500
 const blockedAccounts=new Set<string>()
 const purges=new Map<string,Promise<void>>()
@@ -50,30 +50,31 @@ export function acknowledgedScanIds<T extends {clientScanId:string}>(batch:T[],s
 function openQueue():Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{
   if(typeof indexedDB==='undefined'){reject(Error('Browser storage is not available. Offline queueing is disabled.'));return}
-  const request=indexedDB.open(DB_NAME,3)
+  const request=indexedDB.open(DB_NAME,4)
   let blocked=false
   request.onupgradeneeded=()=>{
    const db=request.result
    if(!db.objectStoreNames.contains(STORE_NAME)){const s=db.createObjectStore(STORE_NAME,{keyPath:'key'});s.createIndex(INDEX_NAME,'scope',{unique:false})}
    if(!db.objectStoreNames.contains(KEY_STORE))db.createObjectStore(KEY_STORE,{keyPath:'scope'})
    if(!db.objectStoreNames.contains(ROSTER_STORE)){const s=db.createObjectStore(ROSTER_STORE,{keyPath:'key'});s.createIndex(INDEX_NAME,'scope',{unique:false})}
+   if(!db.objectStoreNames.contains(REVIEW_STORE)){const s=db.createObjectStore(REVIEW_STORE,{keyPath:'key'});s.createIndex(INDEX_NAME,'scope',{unique:false})}
   }
   request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>db.close();if(blocked)db.close();else resolve(db)}
   request.onerror=()=>reject(Error('Cannot open the browser check-in queue.'))
   request.onblocked=()=>{blocked=true;reject(Error('Close old check-in tabs and retry the protected queue upgrade.'))}
  })
 }
-type TxWork<T>=(rows:IDBObjectStore,keys:IDBObjectStore,done:(value:T)=>void,abort:(message:string)=>void,rosters:IDBObjectStore)=>void
+type TxWork<T>=(rows:IDBObjectStore,keys:IDBObjectStore,done:(value:T)=>void,abort:(message:string)=>void,rosters:IDBObjectStore,reviews:IDBObjectStore)=>void
 async function operate<T>(mode:IDBTransactionMode,work:TxWork<T>):Promise<T>{
  const db=await openQueue()
  return new Promise((resolve,reject)=>{
   let result:T,failed:string|undefined
   try{
-   const tx=db.transaction([STORE_NAME,KEY_STORE,ROSTER_STORE],mode)
+   const tx=db.transaction([STORE_NAME,KEY_STORE,ROSTER_STORE,REVIEW_STORE],mode)
    tx.oncomplete=()=>{db.close();resolve(result)}
    tx.onabort=()=>{db.close();reject(Error(failed??'Browser could not commit the protected scan queue.'))}
    tx.onerror=()=>{}
-   work(tx.objectStore(STORE_NAME),tx.objectStore(KEY_STORE),value=>{result=value},message=>{failed=message;tx.abort()},tx.objectStore(ROSTER_STORE))
+   work(tx.objectStore(STORE_NAME),tx.objectStore(KEY_STORE),value=>{result=value},message=>{failed=message;tx.abort()},tx.objectStore(ROSTER_STORE),tx.objectStore(REVIEW_STORE))
   }catch{db.close();reject(Error('Browser storage is unavailable. The scan was not queued.'))}
  })
 }
@@ -224,8 +225,8 @@ export function clearUserPendingScans(userId:string):Promise<void>{
  const previous=purges.get(userId)
  if(blockedAccounts.has(userId)&&previous)return previous
  blockedAccounts.add(userId)
- const work=operate<void>('readwrite',(rows,keys,done,_abort,rosters)=>{
-  let remaining=3
+ const work=operate<void>('readwrite',(rows,keys,done,_abort,rosters,reviews)=>{
+  let remaining=4
   const clear=(store:IDBObjectStore)=>{
    const q=store.openCursor()
    q.onsuccess=()=>{
@@ -235,7 +236,7 @@ export function clearUserPendingScans(userId:string):Promise<void>{
     c.continue()
    }
   }
-  clear(rows);clear(keys);clear(rosters)
+  clear(rows);clear(keys);clear(rosters);clear(reviews)
  })
  purges.set(userId,work)
  return work
@@ -313,4 +314,99 @@ export function nextDeviceScanBatch(scans:PendingScan[],eventId:string,legacyDev
  const deviceFor=(scan:PendingScan)=>scan.deviceSessionId===undefined?(legacyDevice??null):scan.deviceSessionId
  const deviceSessionId=candidates.length?deviceFor(candidates[0]):null
  return {deviceSessionId,batch:candidates.filter(scan=>deviceFor(scan)===deviceSessionId).slice(0,200)}
+}
+
+export type ScanReview={eventId:string;clientScanId:string;at:string;reconciledAt:string;result:'DUPLICATE'|'INVALID'|'CONFLICT'}
+type StoredReview=ScanReview&{key:string;scope:string}
+export const MAX_SCAN_REVIEWS=500
+const REVIEW_TTL=7*24*60*60*1000
+const reviewFresh=(row:ScanReview,now=Date.now())=>Number.isFinite(Date.parse(row.reconciledAt))&&Date.parse(row.reconciledAt)<=now+5*60_000&&now-Date.parse(row.reconciledAt)<=REVIEW_TTL
+export function projectScanReviews(batch:PendingScan[],synced:number,results:unknown,now=Date.now()):ScanReview[]{
+ acknowledgedScanIds(batch,synced,results)
+ return (results as {result:string}[]).flatMap((r,i)=>{
+  if(r.result==='ADMITTED')return []
+  const scan=batch[i]
+  validatePendingScan(scan)
+  return [{eventId:scan.eventId,clientScanId:scan.clientScanId,at:scan.at,reconciledAt:new Date(now).toISOString(),result:r.result as ScanReview['result']}]
+ })
+}
+function reviewProjection(row:StoredReview,scope:string):ScanReview{
+ if(row.scope!==scope||row.key!==scanKey(scope,row.clientScanId)||!['DUPLICATE','INVALID','CONFLICT'].includes(row.result))throw Error('Invalid stored reconciliation review.')
+ validatePendingScan({eventId:row.eventId,clientScanId:row.clientScanId,at:row.at,payload:'placeholder'})
+ return {eventId:row.eventId,clientScanId:row.clientScanId,at:row.at,reconciledAt:row.reconciledAt,result:row.result}
+}
+/** Commit exception metadata and remove only the acknowledged queue records
+ * in ONE IndexedDB transaction. Server text, ticket data and credentials
+ * never enter the review store. A full review store leaves scans replayable. */
+export async function commitScanReconciliation(scope:string,batch:PendingScan[],synced:number,results:unknown,mayWrite:()=>boolean=()=>true){
+ const ids=acknowledgedScanIds(batch,synced,results)
+ if(!ids.length)return
+ const exceptions=new Map(projectScanReviews(batch,synced,results).map(row=>[row.clientScanId,row]))
+ await waitForScope(scope,mayWrite)
+ return operate<void>('readwrite',(rows,_keys,done,abort,_rosters,reviews)=>{
+  const existing=reviews.index(INDEX_NAME).getAll(scope,MAX_SCAN_REVIEWS+1)
+  existing.onsuccess=()=>{
+   try{assertActive(scope,mayWrite)}catch{abort('Account changed. Reconciliation stopped.');return}
+   const live=new Set<string>()
+   for(const row of existing.result as StoredReview[]){
+    if(reviewFresh(row))live.add(row.key);else reviews.delete(row.key)
+   }
+   // Validate each still-present queue record, then update both stores.
+   // Concurrent tabs that already acknowledged a scan cannot resurrect it.
+   let remaining=ids.length
+   for(let i=0;i<ids.length;i++){
+    const scan=batch[i],key=scanKey(scope,ids[i]),q=rows.get(key)
+    q.onsuccess=()=>{
+     try{assertActive(scope,mayWrite)}catch{abort('Account changed. Reconciliation stopped.');return}
+     const current=q.result as StoredScan|undefined
+     if(current){
+      if(current.scope!==scope||current.clientScanId!==scan.clientScanId||current.eventId!==scan.eventId||current.at!==scan.at||current.deviceSessionId!==scan.deviceSessionId){abort('Pending scan changed. Reconciliation must be retried.');return}
+      const exception=exceptions.get(scan.clientScanId)
+      if(exception&&!live.has(key)){
+       if(live.size>=MAX_SCAN_REVIEWS){abort('Review history is full. Review and clear previous outcomes, then retry synchronization.');return}
+       reviews.put({...exception,key,scope});live.add(key)
+      }
+      rows.delete(key)
+     }
+     if(--remaining===0)done(undefined)
+    }
+   }
+  }
+ })
+}
+export async function loadScanReviews(scope:string,mayWrite:()=>boolean=()=>true):Promise<ScanReview[]>{
+ await waitForScope(scope,mayWrite)
+ return operate<ScanReview[]>('readwrite',(_rows,_keys,done,abort,_rosters,reviews)=>{
+  const q=reviews.index(INDEX_NAME).getAll(scope,MAX_SCAN_REVIEWS+1)
+  q.onsuccess=()=>{
+   try{
+    assertActive(scope,mayWrite)
+    if(q.result.length>MAX_SCAN_REVIEWS)throw Error('Review storage exceeds its limit.')
+    const result:ScanReview[]=[]
+    for(const row of q.result as StoredReview[]){
+     if(!reviewFresh(row)){reviews.delete(row.key);continue}
+     result.push(reviewProjection(row,scope))
+    }
+    done(result.sort((a,b)=>b.reconciledAt.localeCompare(a.reconciledAt)||a.clientScanId.localeCompare(b.clientScanId)))
+   }catch{abort('Review history is unavailable. Existing pending scans are preserved.')}
+  }
+ })
+}
+/** Only explicit reviewed scan IDs for the current event are removed. */
+export async function clearScanReviews(scope:string,eventId:string,ids:string[],mayWrite:()=>boolean=()=>true){
+ validateRosterIdentity(eventId)
+ if(ids.length>MAX_SCAN_REVIEWS||ids.some(id=>!(/^[a-zA-Z0-9_-]{1,128}$/).test(id)))throw Error('Invalid review selection.')
+ await waitForScope(scope,mayWrite)
+ return operate<void>('readwrite',(_rows,_keys,done,abort,_rosters,reviews)=>{
+  try{assertActive(scope,mayWrite)}catch{abort('Account changed. Review cleanup stopped.');return}
+  for(const id of new Set(ids)){
+   const q=reviews.get(scanKey(scope,id))
+   q.onsuccess=()=>{
+    try{assertActive(scope,mayWrite)}catch{abort('Account changed. Review cleanup stopped.');return}
+    const row=q.result as StoredReview|undefined
+    if(row?.scope===scope&&row.eventId===eventId)reviews.delete(row.key)
+   }
+  }
+  done(undefined)
+ })
 }
