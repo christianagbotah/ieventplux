@@ -1,6 +1,6 @@
 import {useCallback,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
-import {Pressable,StyleSheet,Text,View} from 'react-native'
+import {Pressable,StyleSheet,Text,View,type LayoutChangeEvent} from 'react-native'
 import {api,formatMinor} from '../api/client'
 import {creatorDashboardSummary} from '../lib/creator-dashboard'
 import Svg,{Defs,LinearGradient,Rect,Stop} from 'react-native-svg'
@@ -8,6 +8,11 @@ import Svg,{Defs,LinearGradient,Rect,Stop} from 'react-native-svg'
 type Summary=NonNullable<ReturnType<typeof creatorDashboardSummary>>
 export function CreatorStudioSummary({orgId,orgName,role,viewer}:{orgId:string;orgName:string;role:string;viewer:string}){
  const [data,setData]=useState<Summary|null>(null),[error,setError]=useState(false),[attempt,retry]=useState(0)
+ const [salesCard,setSalesCard]=useState({width:0,height:0})
+ const measureSalesCard=useCallback(({nativeEvent}:LayoutChangeEvent)=>{
+  const {width,height}=nativeEvent.layout
+  setSalesCard(previous=>previous.width===width&&previous.height===height?previous:{width,height})
+ },[])
  useFocusEffect(useCallback(()=>{
   setData(null);setError(false)
   const request=new AbortController()
@@ -28,14 +33,14 @@ export function CreatorStudioSummary({orgId,orgName,role,viewer}:{orgId:string;o
   </View>
   <Text accessibilityRole="header" style={styles.title}>Welcome, Creator</Text>
   <Text style={styles.subtitle}>{orgName}</Text>
-  {amounts!==null?<View style={styles.moneyBlock}>
-   <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false}>
+  {amounts!==null?<View style={styles.moneyBlock} onLayout={measureSalesCard}>
+   {salesCard.width>0&&salesCard.height>0?<Svg width={salesCard.width} height={salesCard.height} style={styles.moneyGradient} pointerEvents="none" accessible={false}>
     <Defs><LinearGradient id="creatorSalesGradient" x1="0%" y1="100%" x2="100%" y2="0%">
      <Stop offset="0%" stopColor="#006982"/><Stop offset="40%" stopColor="#5f399b"/>
      <Stop offset="72%" stopColor="#a81d59"/><Stop offset="100%" stopColor="#9f362d"/>
     </LinearGradient></Defs>
-    <Rect width="100%" height="100%" fill="url(#creatorSalesGradient)"/>
-   </Svg>
+    <Rect width={salesCard.width} height={salesCard.height} fill="url(#creatorSalesGradient)"/>
+   </Svg>:null}
    <Text style={styles.kicker}>RECORDED GROSS TICKET SALES</Text>
    <Text style={styles.amount}>{amounts}</Text>
    <Text style={styles.moneyNote}>Paid ticket orders only. Not earnings or an available balance.</Text>
@@ -60,6 +65,7 @@ const styles=StyleSheet.create({
  title:{color:'#fff',fontSize:23,lineHeight:29,fontWeight:'900',marginTop:4},
  subtitle:{color:'#d8cfd9',fontSize:13,lineHeight:19},
  moneyBlock:{overflow:'hidden',borderRadius:16,backgroundColor:'#6b2859',padding:15,gap:5},
+ moneyGradient:{position:'absolute',top:0,left:0},
  kicker:{color:'#fff',fontSize:11,lineHeight:16,fontWeight:'900',letterSpacing:.7},
  amount:{color:'#fff',fontSize:34,lineHeight:40,fontWeight:'900',fontVariant:['tabular-nums']},
  moneyNote:{color:'#fff',fontSize:13,lineHeight:19},

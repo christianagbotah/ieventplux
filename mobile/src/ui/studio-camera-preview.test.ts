@@ -42,3 +42,11 @@ test('Studio leads with the creator dashboard and keeps camera overlays honest',
  expect(camera).toContain('accessibilityLabel="Close camera preview"')
  expect(camera).not.toContain('>LIVE<')
 })
+
+test('Studio sales gradient uses the measured outer card bounds, including padding',()=>{
+ const dashboard=readFileSync(new URL('../components/CreatorStudioSummary.tsx',import.meta.url),'utf8')
+ expect(dashboard).toContain('onLayout={measureSalesCard}')
+ expect(dashboard).toContain('nativeEvent.layout')
+ expect(dashboard).toContain('<Svg width={salesCard.width} height={salesCard.height}')
+ expect(dashboard).toContain('<Rect width={salesCard.width} height={salesCard.height}')
+})
