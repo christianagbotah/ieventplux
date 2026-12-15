@@ -88,12 +88,12 @@ const access=createColdCaptureAccess({
  writeMarker:async value=> (await loadDefaultKVStore()).setItem(MARKER,value),
  readProtected:async()=>{
   const s=await import('expo-secure-store')
-  if(!await s.isAvailableAsync())throw Error('Biometric-protected storage is unavailable.')
+  if(!await s.isAvailableAsync()||!s.canUseBiometricAuthentication())throw Error('Biometric-protected storage is unavailable. Enable supported device biometrics first.')
   return s.getItemAsync(SLOT,{requireAuthentication:true,keychainAccessible:s.WHEN_UNLOCKED_THIS_DEVICE_ONLY,authenticationPrompt:'Unlock offline ticket capture'})
  },
  writeProtected:async value=>{
   const s=await import('expo-secure-store')
-  if(!await s.isAvailableAsync())throw Error('Biometric-protected storage is unavailable.')
+  if(!await s.isAvailableAsync()||!s.canUseBiometricAuthentication())throw Error('Biometric-protected storage is unavailable. Enable supported device biometrics first.')
   await s.setItemAsync(SLOT,value,{requireAuthentication:true,keychainAccessible:s.WHEN_UNLOCKED_THIS_DEVICE_ONLY,authenticationPrompt:'Authorize offline ticket capture'})
  },
  deleteProtected:async()=>{const s=await import('expo-secure-store');await s.deleteItemAsync(SLOT,{requireAuthentication:true})},
