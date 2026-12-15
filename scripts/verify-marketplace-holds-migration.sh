@@ -56,3 +56,13 @@ DO $$ BEGIN
 END $$;
 SQL
 echo MARKETPLACE_STATIC_MODEL_MIGRATION_PASS
+
+for attempt in 1 2; do sql -f ops/migrations/20261215_marketplace_model_origin.sql; done
+sql <<'SQL'
+DO $$ BEGIN
+ IF (SELECT origin FROM "MarketplaceStaticModel" WHERE "productId"='model-product') <> 'UNDECLARED' THEN RAISE EXCEPTION 'legacy model origin must remain undeclared'; END IF;
+ BEGIN UPDATE "MarketplaceStaticModel" SET origin='VERIFIED_BY_PLATFORM'; RAISE EXCEPTION 'invalid model origin accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+ UPDATE "MarketplaceStaticModel" SET origin='AI_ASSISTED';
+END $$;
+SQL
+echo MARKETPLACE_MODEL_ORIGIN_MIGRATION_PASS

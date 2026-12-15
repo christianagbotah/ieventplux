@@ -1833,6 +1833,7 @@ model MarketplaceStaticModel {
   productId String @id
   revision String @unique
   status String @default("DRAFT")
+  origin String @default("UNDECLARED") // UNDECLARED | SELLER_SUPPLIED | AI_ASSISTED
   bytes Bytes
   byteSize Int
   sha256 String

@@ -964,7 +964,7 @@ export const api = {
     ),
   },
   marketplace: {
-    productModel:(id:string,preview=false,signal?:AbortSignal)=>request<{model:{revision:string;status:string;byteSize:number}|null;packet?:unknown}>('GET','/marketplace/products/'+encodeURIComponent(id)+'/model'+(preview?'?preview=1':''),undefined,signal),
+    productModel:(id:string,preview=false,signal?:AbortSignal)=>request<{model:{revision:string;status:string;byteSize:number;origin?:string}|null;packet?:unknown}>('GET','/marketplace/products/'+encodeURIComponent(id)+'/model'+(preview?'?preview=1':''),undefined,signal),
     catalogue:(query:string,cursor:string|null)=>request<{items:NativeMarketplaceCatalogueItem[];nextCursor:string|null}>(
       'GET','/marketplace/catalogue?q='+encodeURIComponent(query)+(cursor?'&cursor='+encodeURIComponent(cursor):'')
     ),
