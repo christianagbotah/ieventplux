@@ -72,6 +72,7 @@ export async function prepareEmbeddedProductMesh(input:Uint8Array,decode:Texture
   return id
  })
  const used=new Set<number>()
+ let uvVertices=0
  const bindings=list(root.meshes,64).map(row=>list(obj(row).primitives,128).map(value=>{
   const p=obj(value),attrs=obj(p.attributes)
   const texture=p.material===undefined?null:materials[index(p.material,materials.length)]
@@ -80,6 +81,8 @@ export async function prepareEmbeddedProductMesh(input:Uint8Array,decode:Texture
   const a=accessors[index(rawUV,accessors.length)],v=views[index(a.bufferView,views.length)]
   const position=accessors[index(attrs.POSITION,accessors.length)]
   if(a.type!=='VEC2'||a.componentType!==5126||a.normalized!==undefined&&a.normalized!==false||a.count!==position.count||v.target===34963)fail('UV accessor')
+  uvVertices+=Number(a.count)
+  if(uvVertices>200000)fail('UV vertex budget')
   const uv:number[]=[],start=Number(v.byteOffset??0)+Number(a.byteOffset??0),stride=Number(v.byteStride??8)
   const raw=new DataView(binary.buffer,binary.byteOffset,binary.byteLength)
   for(let i=0;i<Number(a.count);i++)for(let d=0;d<2;d++){
