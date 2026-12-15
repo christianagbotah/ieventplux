@@ -280,7 +280,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
     try{
       const cache=await enableColdRestartCapture(owner,target,()=>coldConsentRef.current&&captureActive.current&&selectedEventRef.current===target)
       if(selectedEventRef.current===target){setRoster(cache);setColdNotice('Offline restart capture authorized for this event until '+formatDateTime(cache.expiresAt)+'.')}
-    }catch(e){setColdNotice(e instanceof Error?e.message:'Could not prepare offline restart access.')}
+    }catch(e){if(e instanceof ApiClientError&&[401,403,404].includes(e.status))void disarmColdCapture().catch(()=>{});setColdNotice(e instanceof Error?e.message:'Could not prepare offline restart access.')}
     finally{coldConsentRef.current=false;setColdPreparing(false)}
   }
   async function disableColdRestart(){
