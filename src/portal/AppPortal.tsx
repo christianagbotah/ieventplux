@@ -4,6 +4,8 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Compass, Radio, Film, Plus, UsersRound, ShoppingBag, ShoppingCart, Search, Ticket, LayoutDashboard, ShieldCheck, LogOut, Bell, MessageCircle, Sparkles, UserRound, Command as CommandIcon } from 'lucide-react'
 import { connectRealtime } from './realtime'
 import { Button } from '@/components/ui/button'
+import {AlertDialog,AlertDialogContent,AlertDialogTitle,AlertDialogDescription,AlertDialogHeader,AlertDialogFooter,AlertDialogCancel} from '@/components/ui/alert-dialog'
+import {countUserPendingScans,clearUserPendingScans} from './lib/checkin-offline-storage'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -98,6 +100,9 @@ export default function AppPortal() {
   const viewRef = useRef<HTMLDivElement>(null)
   const prevPathRef = useRef<string>('')
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [logoutPending,setLogoutPending]=useState<{userId:string;count:number|null}|null>(null)
+  const [logoutBusy,setLogoutBusy]=useState(false)
+  const logoutLock=useRef(false)
 
   // Session bootstrap.
   useEffect(() => {
@@ -203,13 +208,33 @@ export default function AppPortal() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const doLogout = useCallback(async () => {
-    await api.post('/auth/logout').catch(() => {})
-    setUser(null)
-    setMemberships([])
-    navigate('/')
-    toast({ title: 'Signed out', description: 'Your session was revoked on this device.' })
-  }, [setUser, setMemberships, toast])
+  const finishLogout=useCallback(async(expectedUserId:string)=>{
+    if(logoutLock.current||usePortal.getState().user?.id!==expectedUserId)return
+    logoutLock.current=true;setLogoutBusy(true)
+    try{
+      // A failed logout request is not evidence of server-side revocation.
+      await api.post('/auth/logout')
+      let cleared=true
+      try{if(typeof indexedDB!=='undefined')await clearUserPendingScans(expectedUserId)}
+      catch{cleared=false}
+      if(usePortal.getState().user?.id!==expectedUserId)return
+      setUser(null);setMemberships([]);setLogoutPending(null);navigate('/')
+      toast({title:'Signed out',description:cleared?'Your session was revoked and local pending scan credentials were cleared.':'Your session was revoked, but local scanner cleanup could not be verified. Clear site data before sharing this device.',...(cleared?{}:{variant:'destructive' as const})})
+    }catch{
+      toast({description:'Sign-out could not be confirmed. Pending scans remain on this device. Reconnect and try again.',variant:'destructive'})
+    }finally{logoutLock.current=false;setLogoutBusy(false)}
+  },[setUser,setMemberships,toast])
+  const doLogout=useCallback(async()=>{
+    const account=usePortal.getState().user?.id
+    if(!account||logoutLock.current)return
+    logoutLock.current=true;setLogoutBusy(true)
+    let count:number|null=null
+    try{count=typeof indexedDB==='undefined'?0:await countUserPendingScans(account)}catch{/* storage status unknown: require explicit choice */}
+    finally{logoutLock.current=false;setLogoutBusy(false)}
+    if(usePortal.getState().user?.id!==account)return
+    if(count===0){void finishLogout(account);return}
+    setLogoutPending({userId:account,count})
+  },[finishLogout])
 
   const view = (() => {
     const [head, param] = route.segments
@@ -518,6 +543,12 @@ export default function AppPortal() {
 
       {!workspaceMode && <VoiceAssistant />}
 
+      <AlertDialog open={!!logoutPending} onOpenChange={open=>{if(!open&&!logoutBusy)setLogoutPending(null)}}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Sign out with pending scans?</AlertDialogTitle><AlertDialogDescription>{logoutPending?.count===null?'This browser could not verify whether unsynced scans remain.':`${logoutPending?.count??0} local scan record${logoutPending?.count===1?'':'s'} have not been reconciled.`} Signing out clears local scan credentials. These scans may never reach the admission ledger. Stay signed in to sync them first.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel disabled={logoutBusy}>Stay signed in</AlertDialogCancel><Button variant="destructive" disabled={logoutBusy||!logoutPending} onClick={()=>{if(logoutPending)void finishLogout(logoutPending.userId)}}>{logoutBusy?'Signing out…':'Sign out and clear local scans'}</Button></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

@@ -1,0 +1,73 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Standalone CommonJS CI harness. */
+/* Isolated Chromium storage rehearsal. No production API calls or real QR data. */
+const {chromium}=require(process.env.IEVX_PLAYWRIGHT_MODULE)
+const {execFileSync}=require('node:child_process')
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
+const assert=require('node:assert/strict')
+async function main(){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'checkin-storage-qa-')),bundle=path.join(dir,'queue.mjs')
+ execFileSync('bun',['build','src/portal/lib/checkin-offline-storage.ts','--target=browser','--format=esm','--outfile='+bundle],{stdio:'inherit'})
+ const browser=await chromium.launch({headless:true})
+ try{
+  const context=await browser.newContext(),page=await context.newPage()
+  const origin='http://127.0.0.1:3000',entry=origin+'/isolated-checkin-qa'
+  await context.route(entry,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Isolated offline queue QA</title>'}))
+  await context.route(entry+'/queue.mjs',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(bundle,'utf8')}))
+  await page.goto(entry)
+  const initial=await page.evaluate(async()=>{
+   const dbName='ieventplux-checkin-pending-v1',scope=JSON.stringify(['staff-a','org-a'])
+   const at=new Date().toISOString(),old=new Date(Date.now()-73*3600000).toISOString()
+   // Rehearse a real version-one database, including a stale credential.
+   await new Promise((resolve,reject)=>{
+    const r=indexedDB.open(dbName,1)
+    r.onupgradeneeded=()=>{const store=r.result.createObjectStore('pending',{keyPath:'key'});store.createIndex('scope','scope')}
+    r.onerror=()=>reject(r.error)
+    r.onsuccess=()=>{const db=r.result,tx=db.transaction('pending','readwrite')
+     for(const [clientScanId,payload,stamp] of [['web-legacy','TKT-SYNTHETIC-LEGACY',at],['web-expired','TKT-SYNTHETIC-EXPIRED',old]])tx.objectStore('pending').add({key:scope+':'+clientScanId,scope,eventId:'event-a',clientScanId,payload,at:stamp})
+     tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>reject(tx.error)
+    }
+   })
+   const q=await import('/isolated-checkin-qa/queue.mjs')
+   const result=await q.loadPendingScans(scope)
+   await q.savePendingScan(scope,{eventId:'event-b',clientScanId:'web-new',payload:'IEVX1.Synthetic.Token',at})
+   const other=q.offlineScanScope('staff-b','org-a')
+   await q.savePendingScan(other,{eventId:'event-a',clientScanId:'web-other',payload:'TKT-SYNTHETIC-OTHER',at})
+   const raw=await new Promise((resolve,reject)=>{
+    const r=indexedDB.open(dbName,2)
+    r.onerror=()=>reject(r.error)
+    r.onsuccess=()=>{const db=r.result,tx=db.transaction(['pending','keys']),rows=tx.objectStore('pending').getAll(),keys=tx.objectStore('keys').getAll()
+     tx.oncomplete=()=>{db.close();resolve({records:rows.result.map(v=>({format:v.format,hasPlain:'payload' in v,sealed:v.ciphertext instanceof ArrayBuffer})),keys:keys.result.map(v=>({extractable:v.key.extractable,id:v.id}))})}
+     tx.onabort=()=>reject(tx.error)
+    }
+   })
+   return {result,raw,other:(await q.loadPendingScans(other)).scans.map(s=>s.clientScanId)}
+  })
+  assert.equal(initial.result.scans[0].clientScanId,'web-legacy');assert.equal(initial.result.expired,1)
+  assert.equal(initial.raw.records.length,4);assert(initial.raw.records.every(r=>!r.hasPlain))
+  assert.equal(initial.raw.records.filter(r=>r.format==='sealed'&&r.sealed).length,3)
+  assert.equal(initial.raw.records.filter(r=>r.format==='expired').length,1)
+  assert.equal(initial.raw.keys.length,2);assert(initial.raw.keys.every(k=>!k.extractable))
+  assert.deepEqual(initial.other,['web-other'])
+  await page.reload()
+  const recovered=await page.evaluate(async()=>{
+   const q=await import('/isolated-checkin-qa/queue.mjs'),scope=q.offlineScanScope('staff-a','org-a'),other=q.offlineScanScope('staff-b','org-a')
+   const before=await q.loadPendingScans(scope)
+   let refused=false
+   try{await q.savePendingScan(scope,{eventId:'event-a',clientScanId:'web-denied',payload:'TKT-SYNTHETIC-DENIED',at:new Date().toISOString()},()=>false)}catch{refused=true}
+   await q.acknowledgePendingScans(scope,['web-legacy'])
+   await q.clearExpiredScans(scope)
+   const after=await q.loadPendingScans(scope)
+   await q.clearUserPendingScans('staff-a')
+   q.allowOfflineScanAccount('staff-a')
+   const empty=await q.loadPendingScans(scope)
+   return {before,after,empty,other:await q.loadPendingScans(other),refused}
+  })
+  assert.deepEqual(recovered.before.scans.map(s=>s.clientScanId).sort(),['web-legacy','web-new'])
+  assert.equal(recovered.before.expired,1);assert.equal(recovered.refused,true)
+  assert.deepEqual(recovered.after.scans.map(s=>s.clientScanId),['web-new']);assert.equal(recovered.after.expired,0)
+  assert.deepEqual(recovered.empty,{scans:[],expired:0});assert.equal(recovered.other.scans[0].clientScanId,'web-other')
+  await context.close()
+  console.log('PROTECTED_CHECKIN_QUEUE_BROWSER_RECOVERY_PASS')
+ }finally{await browser.close();fs.rmSync(dir,{recursive:true,force:true})}
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1})

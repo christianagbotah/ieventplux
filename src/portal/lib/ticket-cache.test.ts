@@ -7,7 +7,9 @@ test('web wallet cache namespaces by owner and ignores unscoped legacy entries',
  expect(source).toContain('listKey(owner)')
  expect(source).toContain('detailPrefix(owner)+encodeURIComponent(id)')
  expect(source).not.toContain('>(LEGACY_LIST_KEY)')
- expect(read('../store.ts')).toContain('if(state.user&&state.user.id!==user?.id)clearTicketCache()')
+ const store=read('../store.ts')
+ expect(store).toMatch(/if\(state\.user&&state\.user\.id!==user\?\.id\)\s*\{\s*clearTicketCache\(\)/)
+ expect(store).toContain('clearUserPendingScans(state.user.id)')
 })
 test('web wallet remounts by account and does not reuse cache after authorization failures',()=>{
  const source=read('../views/Me.tsx')

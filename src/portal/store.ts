@@ -2,6 +2,7 @@
 
 import { create } from 'zustand'
 import {clearTicketCache} from './lib/ticket-cache'
+import {allowOfflineScanAccount,clearUserPendingScans} from './lib/checkin-offline-storage'
 
 export interface SessionUser {
   id: string
@@ -57,7 +58,11 @@ export const usePortal = create<PortalState>((set) => ({
   assistantOpen: false,
   booted: false,
   setUser: (user) => set(state=>{
-    if(state.user&&state.user.id!==user?.id)clearTicketCache()
+    if(state.user&&state.user.id!==user?.id){
+      clearTicketCache()
+      if(typeof indexedDB!=='undefined')void clearUserPendingScans(state.user.id).catch(()=>{console.warn('Offline scanner cleanup could not complete. Clear site data on this device before sharing it.')})
+    }
+    if(user&&state.user?.id!==user.id)allowOfflineScanAccount(user.id)
     return state.user?.id!==user?.id?{user,unread:0,memberships:[],activeOrgId:null,realtimeConnected:false}:{user}
   }),
   setBooted: (booted) => set({ booted }),
