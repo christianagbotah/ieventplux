@@ -68,6 +68,8 @@ import {
   syncOfflineQueue,
   verifyOffline,
   validCaptureAuthorization,
+  readScannerRegistration,
+  invalidateRoster,
   type OfflineVerdict,
   type PendingVerdictRow,
   type RosterCache,
@@ -267,7 +269,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   }, [owner,handleSync])
 
   const handleRoster = useCallback(async () => {
-    if (!eventId || rosterBusy||!offlineConsent) return
+    if (!eventId || rosterBusy||!offlineConsent||scanLockRef.current||syncLock.current) return
     setRosterBusy(true)
     try {
       const cache = await downloadRoster(owner,eventId,true)
@@ -275,6 +277,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
       setBanner({ kind: 'roster', count: cache.count, savedAt: cache.savedAt })
       setVerdicts(await pendingVerdicts(owner,cache,eventId))
     } catch (err) {
+      if(err instanceof ApiClientError&&[401,403,404].includes(err.status)){setRoster(null);setOfflineConsent(false)}
       setBanner({
         kind: 'error',
         message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Roster download failed.',
@@ -289,19 +292,20 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
   const handleScan = useCallback(
     async (payload: string,manual=false) => {
       const trimmed = payload.trim()
-      if (!captureActive.current||AppState.currentState!=='active'||!trimmed || !eventId || !deviceScanId || scanLockRef.current||syncLock.current) return
+      if (!captureActive.current||AppState.currentState!=='active'||!trimmed || !eventId || !deviceScanId || scanLockRef.current||syncLock.current||rosterBusy) return
       scanLockRef.current = true;setScanning(true)
       const clearManual=()=>{if(manual)setManualCode(value=>value.trim()===trimmed?'':value)}
       const clientScanId = `${deviceScanId}:${Date.now()}:${randomHex(4)}`
       const auth=roster?.captureAuthorization
-      const scannerId=validCaptureAuthorization(auth,owner,eventId)?auth.deviceSessionId:undefined
+      let scannerId:string|undefined
       try {
+        scannerId=await readScannerRegistration(owner,eventId)
         const scan = await api.checkin.scan({ eventId,expectedUserId:owner,payload: trimmed, clientScanId, ...(scannerId?{deviceSessionId:scannerId}:{}), source: 'ONLINE' })
         setBanner({ kind: 'result', scan });clearManual()
       } catch (err) {
         if (err instanceof ApiClientError && err.code === 'NETWORK'&&err.status===0) {
           if(!offlineConsent){setBanner({kind:'error',message:'Offline capture is disabled. This scan was NOT saved or admitted. Enable offline capture on a trusted device.'});return}
-          if(!scannerId){setBanner({kind:'error',message:'No current scanner authorization. Connect and download the offline roster first. This scan was NOT saved or admitted.'});return}
+          if(!scannerId||!validCaptureAuthorization(auth,owner,eventId)||auth.deviceSessionId!==scannerId){setBanner({kind:'error',message:'No current scanner authorization. Connect and download the offline roster first. This scan was NOT saved or admitted.'});return}
           try{
           const outcome = await enqueueOfflineScan(owner,{
             eventId,
@@ -325,7 +329,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
           setVerdicts(await pendingVerdicts(owner,roster,eventId))
           }catch(e){setBanner({kind:'error',message:e instanceof Error?e.message:'Offline scan was NOT saved.'})}
         } else {
-          if(err instanceof ApiClientError&&[401,403,404].includes(err.status)){setRoster(null);setOfflineConsent(false)}
+          if(err instanceof ApiClientError&&[401,403,404].includes(err.status)){setRoster(null);setOfflineConsent(false);await invalidateRoster(owner,eventId).catch(()=>{})}
           setBanner({
             kind: 'error',
             message: err instanceof ApiClientError ? `${err.code}: ${err.message}` : 'Scan failed.',
@@ -333,7 +337,7 @@ function AccountCheckin({route,owner}:CheckinScreenProps&{owner:string}){
         }
       }finally{setTimeout(()=>{scanLockRef.current=false;setScanning(false)},1500)}
     },
-    [owner,eventId,deviceScanId,roster,offlineConsent]
+    [owner,eventId,deviceScanId,roster,offlineConsent,rosterBusy]
   )
 
   // ── No event selected yet: manual entry (organizer staff fetch the event id
