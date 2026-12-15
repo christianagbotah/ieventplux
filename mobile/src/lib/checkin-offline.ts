@@ -16,7 +16,7 @@
  *    only counted them.
  */
 
-import type { CheckinRosterResponse, CheckinSyncResponse, ScanResult, ScannerCaptureAuthorization } from '../api/client'
+import type { CheckinRosterResponse, CheckinSyncResponse, ScannerCaptureAuthorization } from '../api/client'
 import { loadDefaultKVStore, type KVStore } from './kv-store'
 import {loadProtectedCheckinStore} from './protected-checkin-store'
 
