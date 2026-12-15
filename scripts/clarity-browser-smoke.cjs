@@ -282,12 +282,14 @@ async function main(){
   try{
    const page=await softwareBrowser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',deviceScaleFactor:1})
    await page.route('**/api/v1/marketplace/stores/'+shopSlug,route=>route.fulfill({json:{store:{id:shopSlug,slug:shopSlug,name:'Cart QA store',tagline:null,description:null,category:'Event supplies',status:'ACTIVE',verificationState:'UNVERIFIED',logoUrl:null,coverUrl:null,website:null,country:'GH',city:'Accra',currency:'GHS'},products:[{...product('badge','QA Badge',2),images:photoUrls},product('case','QA Case',4)],canManage:false,checkoutEnabled:false}}))
-   let reads=0
+   let reads=0,textureMode=false
+   const texturePacket={...modelPacket,meshes:[[{...modelPacket.meshes[0][0],baseColor:[1,1,1,1],texture:0,uv:[0,0,1,0,1,1,0,1]}]],textures:[{width:2,height:2,rgb:[255,0,0,0,0,255,255,0,0,0,0,255]}]}
    await page.route(/\/api\/v1\/marketplace\/products\/[^/]+\/model(?:\?.*)?$/,route=>{
     const url=new URL(route.request().url()),preview=url.searchParams.get('preview')==='1'
     if(!url.pathname.endsWith('/badge/model'))return route.fulfill({json:{model:null,packet:null}})
     if(preview)reads++
-    return route.fulfill({json:preview?{model:modelMeta,packet:modelPacket}:{model:modelMeta}})
+    const model=textureMode?{...modelMeta,revision:'qa-texture-v1'}:modelMeta
+    return route.fulfill({json:preview?{model,packet:textureMode?texturePacket:modelPacket}:{model}})
    })
    await page.goto(base+'/#/shop/'+shopSlug+'?product=badge',{waitUntil:'domcontentloaded'})
    const panel=page.getByRole('region',{name:'Product 3D model',exact:true})
@@ -325,10 +327,24 @@ async function main(){
    await open.click()
    await canvas.waitFor({state:'visible'})
    assert.equal(reads,2,'Reopening requests current publication state')
+   await viewer.getByRole('button',{name:'Back to photos',exact:true}).click()
+   textureMode=true
+   await open.click()
+   await viewer.getByRole('button',{name:'Rotate right',exact:true}).waitFor()
+   await canvas.waitFor({state:'visible'})
+   const texturePng=await canvas.screenshot({path:path.join(output,'product-3d-web-texture-1440.png'),animations:'disabled'})
+   const {data:texels,info:texelInfo}=await sharp(texturePng).removeAlpha().raw().toBuffer({resolveWithObject:true})
+   let red=0,blue=0
+   for(let i=0;i<texels.length;i+=texelInfo.channels){
+    if(texels[i]>texels[i+1]+25&&texels[i]>texels[i+2]+25)red++
+    if(texels[i+2]>texels[i]+25&&texels[i+2]>texels[i+1]+25)blue++
+   }
+   assert(red>100&&blue>100,'Actual rendered surface map must show both texture colours')
+   assert.equal(reads,3,'Texture model is fetched after explicit preview')
    await page.goto(base+'/#/shop/'+shopSlug+'?product=case',{waitUntil:'domcontentloaded'})
    await page.getByRole('heading',{name:'QA Case',exact:true}).waitFor()
    await panel.waitFor({state:'hidden'})
-   assert.equal(reads,2,'Product without model must not request preview geometry')
+   assert.equal(reads,3,'Product without model must not request preview geometry')
    console.log('MARKETPLACE_WEB_MODEL_RENDER_AND_ORBIT_PASS')
   }finally{await softwareBrowser.close()}
   await shopper.getByRole('button',{name:'Add to cart: QA Badge, Standard',exact:true}).click()

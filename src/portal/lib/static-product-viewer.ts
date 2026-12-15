@@ -36,14 +36,15 @@ function multiply(a:Quat,b:Quat):Quat{
   a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],
   a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]]
 }
-type Primitive={positions:number[];indices:number[];colors?:number[];colorDimensions:number;baseColor:number[];doubleSided:boolean}
+type Primitive={positions:number[];indices:number[];colors?:number[];colorDimensions:number;baseColor:number[];doubleSided:boolean;uv?:number[];texture?:number}
 type Node={mesh:number|null;children:number[];translation:Vec3;rotation:Quat}
-export type ViewerMesh={vertices:Float32Array;triangleCount:number;groups:{first:number;count:number;doubleSided:boolean}[]}
+export type ViewerMesh={vertices:Float32Array;triangleCount:number;groups:{first:number;count:number;doubleSided:boolean;texture?:number}[];uv?:Float32Array;textures?:{width:number;height:number;rgb:Uint8Array}[]}
 /** Output is interleaved normalized position, RGB, face normal. The lower
  * preview budget is intentional; larger verified products retain photo fallback. */
 export function decodeStaticViewerMesh(raw:unknown):ViewerMesh{
  const root=record(raw),meshRows=list(root.meshes,64),nodeRows=list(root.nodes,128)
  if(!meshRows.length||!nodeRows.length)return bad()
+ const textures=list(root.textures??[],2).map(value=>{const t=record(value),width=idx(t.width,129),height=idx(t.height,129);if(!width||!height)return bad();const rgb=list(t.rgb,width*height*3);if(rgb.length!==width*height*3)return bad();return {width,height,rgb:Uint8Array.from(rgb.map(v=>idx(v,256)))}})
  let triangles=0,sourceVertices=0,primitiveCount=0
  const meshes:Primitive[][]=meshRows.map(row=>{
   const primitives=list(row,128)
@@ -67,7 +68,10 @@ export function decodeStaticViewerMesh(raw:unknown):ViewerMesh{
     if(!colorDimensions)return bad()
     colors=vec(p.colors,count*colorDimensions,0,1)
    }else if(colorDimensions)return bad()
-   return {positions,indices,colors,colorDimensions,baseColor,doubleSided:p.doubleSided}
+   const texture=p.texture===undefined?undefined:idx(p.texture,textures.length)
+   const uv=texture===undefined?undefined:vec(p.uv,count*2,0,1)
+   if(texture===undefined&&p.uv!==undefined)return bad()
+   return {positions,indices,colors,colorDimensions,baseColor,doubleSided:p.doubleSided,texture,uv}
   })
  })
  const parents=Array<number>(nodeRows.length).fill(0),meshUses=new Set<number>()
@@ -83,6 +87,7 @@ export function decodeStaticViewerMesh(raw:unknown):ViewerMesh{
  })
  if(meshUses.size!==meshes.length)return bad()
  const out=new Float32Array(triangles*27),seen=new Set<number>()
+ const uvOut=textures.length?new Float32Array(triangles*6):undefined
  const groups:ViewerMesh['groups']=[]
  const lo:Vec3=[Infinity,Infinity,Infinity],hi:Vec3=[-Infinity,-Infinity,-Infinity]
  let offset=0,nondegenerate=0
@@ -102,10 +107,11 @@ export function decodeStaticViewerMesh(raw:unknown):ViewerMesh{
      const point=points[k],index=p.indices[j+k]
      for(let d=0;d<3;d++){lo[d]=Math.min(lo[d],point[d]);hi[d]=Math.max(hi[d],point[d])}
      const color=p.baseColor.slice(0,3).map((v,d)=>v*(p.colors?p.colors[index*p.colorDimensions+d]:1))
+     if(uvOut&&p.uv)uvOut.set([p.uv[index*2],p.uv[index*2+1]],offset/9*2)
      out.set([...point,...color,...normal],offset);offset+=9
     }
    }
-   groups.push({first,count:offset/9-first,doubleSided:p.doubleSided})
+   groups.push({first,count:offset/9-first,doubleSided:p.doubleSided,...(p.texture===undefined?{}:{texture:p.texture})})
   }
   for(const child of n.children)walk(child,q,t,depth+1)
  }
@@ -121,7 +127,7 @@ export function decodeStaticViewerMesh(raw:unknown):ViewerMesh{
  }
  if(!Number.isFinite(radius)||radius<1e-8)return bad()
  for(let i=0;i<out.length;i+=9)for(let d=0;d<3;d++)out[i+d]/=radius
- return {vertices:out,triangleCount:triangles,groups}
+ return {vertices:out,triangleCount:triangles,groups,...(uvOut?{uv:uvOut,textures}:{})}
 }
 export type ViewerCamera={yaw:number;pitch:number;zoom:number}
 export const initialViewerCamera:ViewerCamera={yaw:30,pitch:20,zoom:1}

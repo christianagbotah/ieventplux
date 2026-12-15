@@ -38,7 +38,7 @@ async function modelAudit(tx:Prisma.TransactionClient,id:string,userId:string,ac
 }
 export async function saveProductModel(id:string,userId:string,fence:Fence,raw:Uint8Array){
  await checkModelWrite(id,userId,fence)
- const bytes=prepareSavedProductModel(raw)
+ const bytes=await prepareSavedProductModel(raw)
  const sha256=digest(bytes),revision=randomUUID()
  return transaction(async tx=>{
   const {current}=await modelForWrite(tx,id,userId,fence)

@@ -7,11 +7,13 @@ const vertexSource=`
 attribute vec3 aPosition;
 attribute vec3 aColor;
 attribute vec3 aNormal;
+attribute vec2 aUV;
 uniform vec2 uAngles;
 uniform vec2 uFit;
 uniform float uZoom;
 varying vec3 vColor;
 varying vec3 vNormal;
+varying vec2 vUV;
 vec3 orbit(vec3 p) {
  float cy=cos(uAngles.x),sy=sin(uAngles.x);
  float cx=cos(uAngles.y),sx=sin(uAngles.y);
@@ -21,26 +23,31 @@ vec3 orbit(vec3 p) {
 void main(){
  vec3 p=orbit(aPosition);
  gl_Position=vec4(p.xy*uFit*uZoom*.85,-p.z*.4,1.);
- vColor=aColor;vNormal=orbit(aNormal);
+ vColor=aColor;vNormal=orbit(aNormal);vUV=aUV;
 }`
 const fragmentSource=`
 precision mediump float;
+uniform sampler2D uTexture;
 varying vec3 vColor;
 varying vec3 vNormal;
+varying vec2 vUV;
 void main(){
  vec3 n=normalize(vNormal);
  if(!gl_FrontFacing)n=-n;
  float light=.38+.62*max(dot(n,normalize(vec3(.4,.6,1.))),0.);
- gl_FragColor=vec4(vColor*light,1.);
+ gl_FragColor=vec4(vColor*texture2D(uTexture,vUV).rgb*light,1.);
 }`
 function renderer(canvas:HTMLCanvasElement,packet:unknown){
  const mesh=decodeStaticViewerMesh(packet)
  const gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true,preserveDrawingBuffer:false})
  if(!gl)throw Error('WebGL unavailable')
  const shaders:WebGLShader[]=[]
- let program:WebGLProgram|null=null,buffer:WebGLBuffer|null=null
+ let program:WebGLProgram|null=null,buffer:WebGLBuffer|null=null,uvBuffer:WebGLBuffer|null=null
+ const textures:WebGLTexture[]=[]
  const dispose=()=>{
   if(buffer)gl.deleteBuffer(buffer)
+  if(uvBuffer)gl.deleteBuffer(uvBuffer)
+  textures.forEach(texture=>gl.deleteTexture(texture))
   if(program)gl.deleteProgram(program)
   shaders.forEach(shader=>gl.deleteShader(shader))
  }
@@ -64,6 +71,24 @@ function renderer(canvas:HTMLCanvasElement,packet:unknown){
    if(location<0)throw Error('Geometry attribute unavailable')
    gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,3,gl.FLOAT,false,36,offset)
   }
+  const uvLocation=gl.getAttribLocation(program,'aUV')
+  if(uvLocation<0)throw Error('UV attribute unavailable')
+  if(mesh.uv){
+   uvBuffer=gl.createBuffer();if(!uvBuffer)throw Error('UV buffer unavailable')
+   gl.bindBuffer(gl.ARRAY_BUFFER,uvBuffer);gl.bufferData(gl.ARRAY_BUFFER,mesh.uv,gl.STATIC_DRAW)
+   gl.enableVertexAttribArray(uvLocation);gl.vertexAttribPointer(uvLocation,2,gl.FLOAT,false,0,0)
+  }else{gl.disableVertexAttribArray(uvLocation);gl.vertexAttrib2f(uvLocation,0,0)}
+  gl.activeTexture(gl.TEXTURE0);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+  for(const source of [{width:1,height:1,rgb:Uint8Array.from([255,255,255])},...(mesh.textures??[])]){
+   const texture=gl.createTexture();if(!texture)throw Error('Texture unavailable')
+   textures.push(texture);gl.bindTexture(gl.TEXTURE_2D,texture)
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,source.width,source.height,0,gl.RGB,gl.UNSIGNED_BYTE,source.rgb)
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+  }
+  const sampler=gl.getUniformLocation(program,'uTexture')
+  if(!sampler||gl.getError()!==gl.NO_ERROR)throw Error('Texture upload unavailable')
+  gl.uniform1i(sampler,0)
   const angles=gl.getUniformLocation(program,'uAngles'),fit=gl.getUniformLocation(program,'uFit'),zoom=gl.getUniformLocation(program,'uZoom')
   if(!angles||!fit||!zoom)throw Error('Camera unavailable')
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL)
@@ -84,7 +109,7 @@ function renderer(canvas:HTMLCanvasElement,packet:unknown){
    gl.uniform1f(zoom,camera.zoom)
    for(const group of mesh.groups){
     if(group.doubleSided)gl.disable(gl.CULL_FACE);else gl.enable(gl.CULL_FACE)
-    gl.drawArrays(gl.TRIANGLES,group.first,group.count)
+    gl.bindTexture(gl.TEXTURE_2D,textures[group.texture===undefined?0:group.texture+1]);gl.drawArrays(gl.TRIANGLES,group.first,group.count)
    }
   }
   return {draw,dispose}
