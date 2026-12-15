@@ -16,6 +16,11 @@ function ModelContent({id,name,owner,productRevision,canPublish,removalOnly}:Pro
  const [packet,setPacket]=useState<unknown>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[confirmRemove,setConfirmRemove]=useState(false)
  const [savedGeneration,setSavedGeneration]=useState(0)
  const [reviewedRevision,setReviewedRevision]=useState<string|null>(null)
+ const [renderedRevision,setRenderedRevision]=useState<string|null>(null)
+ const onPreviewAvailability=useCallback((ready:boolean)=>{
+  setRenderedRevision(ready?model?.revision??null:null)
+  if(!ready)setReviewedRevision(null)
+ },[model?.revision])
  const lock=useRef(false),epoch=useRef(0),controller=useRef<AbortController|null>(null)
  const active=useCallback(()=> (usePortal.getState().user?.id??null)===account&&(!owner||account===owner),[account,owner])
  const run=useCallback(async(action:(signal:AbortSignal,valid:()=>boolean)=>Promise<void>)=>{
@@ -49,7 +54,7 @@ function ModelContent({id,name,owner,productRevision,canPublish,removalOnly}:Pro
   const headers:Record<string,string>={'x-expected-user-id':owner,'x-expected-product-revision':productRevision,'x-expected-model-revision':model?.revision??'none',Accept:'application/json'}
   let body:BodyInit|undefined
   if(method==='POST'){if(!file||file.size>2*1024*1024)throw Error('Choose a GLB file no larger than 2 MB.');if(!origin)throw Error('Choose the model origin.');headers['x-model-origin']=origin;headers['Content-Type']='model/gltf-binary';body=file}
-  if(method==='PATCH'){if(!model||typeof published!=='boolean')return;headers['Content-Type']='application/json';body=JSON.stringify({expectedUserId:owner,expectedProductRevision:productRevision,expectedModelRevision:model.revision,published,reviewedApproximation:reviewedRevision===model.revision})}
+  if(method==='PATCH'){if(!model||typeof published!=='boolean')return;headers['Content-Type']='application/json';body=JSON.stringify({expectedUserId:owner,expectedProductRevision:productRevision,expectedModelRevision:model.revision,published,reviewedApproximation:reviewedRevision===model.revision&&renderedRevision===model.revision})}
   if(method==='DELETE'&&!model)return
   const response=await fetch('/api/v1'+path,{method,headers,body,credentials:'same-origin',signal})
   const result=await response.json().catch(()=>null)
@@ -68,10 +73,10 @@ function ModelContent({id,name,owner,productRevision,canPublish,removalOnly}:Pro
   {removalOnly&&<p className="text-sm text-muted-foreground">This listing is inactive. You can remove its saved model to free a model slot. Previewing, replacing and publishing are unavailable.</p>}
   {model&&<div className="space-y-2">
    {model.origin==='AI_ASSISTED'?<p className="rounded-lg border p-2 text-sm">AI-assisted approximation · Compare with actual product photos; unseen details may differ.</p>:<p className="text-xs text-muted-foreground">{model.origin==='SELLER_SUPPLIED'?'Seller-declared model origin · Appearance not independently verified.':'Model origin not declared · Refer to actual product photos.'}</p>}
-   {!removalOnly&&(packet!==null?<StaticProductViewer key={model.revision} packet={packet} name={name} initialOpen onClose={()=>setPacket(null)}/>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void preview()}>View 3D model</Button>)}
-   {owner&&!removalOnly&&loaded&&model.status==='DRAFT'&&model.origin==='AI_ASSISTED'&&<div className="space-y-2 rounded-lg border p-2"><p className="text-xs text-muted-foreground">Open the saved model and compare it to actual product photos before confirming.</p>{packet!==null&&<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={reviewedRevision===model.revision} disabled={busy} onChange={e=>setReviewedRevision(e.target.checked?model.revision:null)}/>I reviewed this exact approximation and have permission to publish it.</label>}</div>}
+   {!removalOnly&&(packet!==null?<StaticProductViewer key={model.revision} packet={packet} name={name} initialOpen onAvailabilityChange={onPreviewAvailability} onClose={()=>{setPacket(null);setReviewedRevision(null);setRenderedRevision(null)}}/>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void preview()}>View 3D model</Button>)}
+   {owner&&!removalOnly&&loaded&&model.status==='DRAFT'&&model.origin==='AI_ASSISTED'&&<div className="space-y-2 rounded-lg border p-2"><p className="text-xs text-muted-foreground">Open the saved model and compare it to actual product photos before confirming.</p>{packet!==null&&renderedRevision===model.revision&&<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={reviewedRevision===model.revision} disabled={busy} onChange={e=>setReviewedRevision(e.target.checked?model.revision:null)}/>I reviewed this exact approximation and have permission to publish it.</label>}</div>}
    {owner&&loaded&&<div className="flex flex-wrap gap-2">
-    {!removalOnly&&(model.status==='DRAFT'?<Button type="button" disabled={busy||!canPublish||(model.origin==='AI_ASSISTED'&&reviewedRevision!==model.revision)} onClick={()=>void mutate('PATCH',undefined,true)}>Publish 3D model</Button>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void mutate('PATCH',undefined,false)}>Unpublish model</Button>)}
+    {!removalOnly&&(model.status==='DRAFT'?<Button type="button" disabled={busy||!canPublish||(model.origin==='AI_ASSISTED'&&(reviewedRevision!==model.revision||renderedRevision!==model.revision))} onClick={()=>void mutate('PATCH',undefined,true)}>Publish 3D model</Button>:<Button type="button" variant="outline" disabled={busy} onClick={()=>void mutate('PATCH',undefined,false)}>Unpublish model</Button>)}
     <Button type="button" variant="outline" disabled={busy} onClick={()=>setConfirmRemove(true)}>Remove saved model</Button>
    </div>}
    {owner&&!removalOnly&&model.status==='DRAFT'&&!canPublish&&<p className="text-xs text-muted-foreground">Publish your product and store and verify your account before publishing its model.</p>}
