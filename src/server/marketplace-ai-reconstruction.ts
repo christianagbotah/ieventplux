@@ -56,7 +56,9 @@ export async function readReconstructionImages(body:ReadableStream<Uint8Array>|n
    const decoder=sharp(input,{limitInputPixels:4_000_000,failOn:'error'})
    const m=await decoder.metadata()
    if(m.format!==match[1]||!m.width||!m.height||m.width<32||m.height<32||(m.pages??1)!==1)return fail('Unsupported or animated product photo.')
-   clean=await decoder.rotate().resize({width:768,height:768,fit:'inside',withoutEnlargement:true}).flatten({background:'#fff'}).jpeg({quality:85}).toBuffer()
+   const normalized=await decoder.rotate().resize({width:768,height:768,fit:'inside',withoutEnlargement:true}).flatten({background:'#fff'}).jpeg({quality:85}).toBuffer({resolveWithObject:true})
+   if(normalized.info.width<32||normalized.info.height<32)return fail('Photo is too narrow after resizing. Choose a closer product view.')
+   clean=normalized.data
   }catch{return fail('Invalid or oversized product photo.')}
   photos.push('data:image/jpeg;base64,'+clean.toString('base64'))
   hashes.push(createHash('sha256').update(clean).digest('hex'))
