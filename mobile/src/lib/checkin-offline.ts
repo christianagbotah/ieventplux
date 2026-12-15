@@ -46,10 +46,7 @@ export interface RosterCache {
 export interface SyncReportEntry {
   clientScanId?:string
   eventId?:string
-  payload: string
-  result: ScanResult['result']
-  detail: string
-  holder?: string
+  result: 'DUPLICATE'|'INVALID'|'CONFLICT'
   syncedAt: string
 }
 
@@ -95,6 +92,7 @@ export function pendingScanFresh(scan:QueuedScan,now=Date.now()){
  return !scan.expired&&Number.isFinite(captured)&&captured<=now+5*60*1000&&now-captured<=MAX_PENDING_AGE_MS
 }
 const MAX_REPORT = 500
+export const REVIEW_RETENTION_MS=7*24*60*60*1000
 
 // ────────────────────────────── injectable store / transport (test seam) ───
 
@@ -344,12 +342,25 @@ async function readReportStrict(owner:string):Promise<SyncReport|null>{
  const raw=await store.getItem(reportKey(owner))
  assertOwner(owner)
  if(!raw)return null
- const report=JSON.parse(raw) as SyncReport
- if(!report||!Array.isArray(report.review)||report.review.length>MAX_REPORT||!report.review.every(r=>r&&typeof r.payload==='string'&&typeof r.detail==='string'&&typeof r.syncedAt==='string'&&['DUPLICATE','INVALID','CONFLICT'].includes(r.result)))throw Error('Sync review storage is unreadable. Pending scans have been preserved.')
+ const stored=JSON.parse(raw) as SyncReport
+ const validReference=(value:unknown)=>value===undefined||(typeof value==='string'&&/^[a-zA-Z0-9_:-]{1,200}$/.test(value))
+ const validDate=(value:unknown)=>typeof value==='string'&&Number.isFinite(Date.parse(value))
+ const validCount=(value:unknown)=>Number.isSafeInteger(value)&&Number(value)>=0&&Number(value)<=MAX_QUEUE
+ if(!stored||!validDate(stored.syncedAt)||![stored.synced,stored.retained,stored.droppedAtCap].every(validCount)||!Array.isArray(stored.review)||stored.review.length>MAX_REPORT||!stored.review.every(r=>r&&validReference(r.clientScanId)&&validReference(r.eventId)&&validDate(r.syncedAt)&&['DUPLICATE','INVALID','CONFLICT'].includes(r.result)))throw Error('Sync review storage is unreadable. Pending scans have been preserved.')
+ const now=Date.now()
+ // Reproject legacy review rows, even if they contain ticket credentials,
+ // holder names or server text. Expired operational metadata is discarded.
+ const report:SyncReport={syncedAt:stored.syncedAt,synced:stored.synced,retained:stored.retained,droppedAtCap:stored.droppedAtCap,review:stored.review.filter(row=>Date.parse(row.syncedAt)<=now+5*60*1000&&now-Date.parse(row.syncedAt)<=REVIEW_RETENTION_MS).map(row=>({
+  ...(row.clientScanId===undefined?{}:{clientScanId:row.clientScanId}),
+  ...(row.eventId===undefined?{}:{eventId:row.eventId}),
+  result:row.result,syncedAt:row.syncedAt,
+ }))}
+ if(JSON.stringify(report)!==JSON.stringify(stored))await writeReport(owner,report)
+ assertOwner(owner)
  return report
 }
 export async function readSyncReport(owner:string): Promise<SyncReport | null> {
- try{return await readReportStrict(owner)}catch{return null}
+ try{return await serializeQueue(()=>readReportStrict(owner))}catch{return null}
 }
 /** Only acknowledge the exact review the staff member saw; never remove server records. */
 export async function acknowledgeSyncReview(owner:string,shown:SyncReport):Promise<SyncReport>{
@@ -417,7 +428,7 @@ export async function syncOfflineQueue(owner:string):Promise<SyncReport>{
      const next=remaining.filter(s=>!ids.has(s.clientScanId))
      const updated=[...review]
      for(const r of res.results)if(r.result!=='ADMITTED'&&!updated.some(entry=>entry.clientScanId===r.clientScanId&&entry.eventId===eventId))updated.push({
-      clientScanId:r.clientScanId,eventId,payload:r.ticket?.code??'(no ticket)',result:r.result,detail:r.detail,holder:r.ticket?.holderName,syncedAt:new Date().toISOString(),
+      clientScanId:r.clientScanId,eventId,result:r.result,syncedAt:new Date().toISOString(),
      })
      // Persist exception evidence first. A crash/failure before queue removal
      // retains the original scan ID; the server replay can be safely deduped.
