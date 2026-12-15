@@ -99,6 +99,10 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         tags: parseTags(event.tags),
         venueId: redactVenue ? null : event.venueId,
         directionsUrl: redactVenue ? null : event.directionsUrl,
+        // Organizer-authored venue instructions can contain exact gate, room
+        // or address information even when the structured venue is redacted.
+        accessibilityInfo: redactVenue ? null : event.accessibilityInfo,
+        attendanceRules: redactVenue ? null : event.attendanceRules,
         agenda: redactVenue ? [] : event.agenda,
         contributors: redactVenue ? [] : event.contributors.map(publicSpeaker),
         updates: redactVenue ? [] : event.updates,
@@ -111,7 +115,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         souvenirs: event.souvenirs.map((p) => ({
           ...p, available: Math.max(0, p.stockTotal - p.stockSold - p.stockReserved), onlineOrderingEnabled: false,
         })),
-        broadcasts,
+        broadcasts: redactVenue ? [] : broadcasts,
         venue: venueSafe,
         feeNote: event.ticketTypes.some((t) => t.priceMinor > 0) ? 'Platform commission is borne by the organizer.' : null,
       },
