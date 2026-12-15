@@ -68,6 +68,7 @@ import EventCompareScreen from './src/screens/EventCompareScreen'
 import EventDetailScreen from './src/screens/EventDetailScreen'
 import MyTicketsScreen from './src/screens/MyTicketsScreen'
 import CheckinScreen from './src/screens/CheckinScreen'
+import ColdCaptureScreen from './src/screens/ColdCaptureScreen'
 import BroadcastScreen from './src/screens/BroadcastScreen'
 import PersonalMeetingsScreen from './src/screens/PersonalMeetingsScreen'
 import MeetingAccessScreen from './src/screens/MeetingAccessScreen'
@@ -179,7 +180,8 @@ const AdaptiveReels=withDarkSurface(ReelsScreen)
 
 function AppRoutes() {
   const {dark}=useAppearance()
-  const { status, error, refresh } = useSession()
+  const { status, error, refresh, coldCaptureAllowed } = useSession()
+  const [coldOpen,setColdOpen]=useState(false)
 
   // Session restore (cookie jar → GET /auth/me) happens before navigation mounts,
   // so initialRouteName is decided once, after the real session state is known.
@@ -194,12 +196,14 @@ function AppRoutes() {
   }
 
   if (status === 'error') {
+    if(coldOpen&&coldCaptureAllowed)return <ColdCaptureScreen onExit={()=>setColdOpen(false)}/>
     return (
       <View style={[styles.splash,dark&&{backgroundColor:darkSurface.canvas}]}>
         <Image source={nativeBrandLogo} style={styles.splashLogo} resizeMode="contain" accessible={false}/>
         <Text style={[styles.splashBrand,dark&&{color:darkSurface.accent}]}>iEventPlux</Text>
         <Text style={[styles.splashMessage,dark&&{color:darkSurface.muted}]}>We couldn't connect right now. Please check your internet and try again.</Text>
         <Pressable style={styles.retry} accessibilityRole="button" accessibilityLabel="Retry connection" onPress={() => void refresh()}><Text style={styles.retryText}>Try again</Text></Pressable>
+        {coldCaptureAllowed&&<Pressable style={styles.retry} accessibilityRole="button" onPress={()=>setColdOpen(true)}><Text style={styles.retryText}>Open prepared offline scanner</Text></Pressable>}
       </View>
     )
   }
