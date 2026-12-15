@@ -323,6 +323,16 @@ async function main() {
     assert(snapshot.devices.some((device: { id: string; canManage: boolean }) =>
       device.id === sessionId && device.canManage),
       'monitor marks organizer-owned scanners manageable')
+    const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'}})
+    const scopedProof=(cookie:string,owner:string,eventId=firstOwnId,device=sessionId)=>fetch(base+'/checkin/roster-proof?eventId='+encodeURIComponent(eventId)+'&expectedUserId='+encodeURIComponent(owner)+'&deviceSessionId='+encodeURIComponent(device),{headers:{Cookie:cookie}})
+    const proofResponse=await scopedProof(pastor,staff.id)
+    const proof=await proofResponse.json()
+    assert(proofResponse.ok&&proofResponse.headers.get('cache-control')?.includes('no-store')&&proof.captureAuthorization?.deviceSessionId===sessionId&&proof.captureAuthorization?.userId===staff.id&&proof.captureAuthorization?.eventId===firstOwnId&&proof.captureAuthorization?.expiresAt===proof.expiresAt,'active scanner receives a bounded account/event capture authorization')
+    assert(!JSON.stringify(proof).includes('tokenHash')&&!JSON.stringify(proof).includes('deviceToken'),'scanner capture authorization does not expose device tokens')
+    assert((await scopedProof(pastor,ama.id)).status===403,'wrong account cannot obtain scanner capture authorization')
+    assert((await scopedProof(attendee,ama.id)).status===403,'unrelated attendee cannot obtain scanner capture authorization')
+    assert((await scopedProof(pastor,staff.id,otherOrgEvent.id)).status===403,'cross-organization scanner authorization denied')
+    assert((await scopedProof(pastor,staff.id,firstOwnId,'missing-scanner')).status===403,'unknown scanner authorization denied')
     assert((await updateSession(pastor, firstOwnId, 'REVOKE')).status === 200,
       'organizer may revoke its scanner')
     const revokedScan = await fetch(base + '/checkin/scan', {
@@ -336,7 +346,7 @@ async function main() {
       body: JSON.stringify({ eventId: firstOwnId, deviceSessionId: sessionId, scans: [] }),
     })
     assert(revokedSync.status === 403, 'revoked scanner cannot synchronize scans')
-    const staff=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'}})
+    assert((await scopedProof(pastor,staff.id)).status===403,'revoked scanner cannot refresh local capture authorization')
     const replay=(scans:unknown[],expectedUserId=staff.id)=>fetch(base+'/checkin/sync',{
       method:'POST',headers:{Cookie:pastor,'Content-Type':'application/json'},body:JSON.stringify({eventId:firstOwnId,expectedUserId,scans}),
     })
