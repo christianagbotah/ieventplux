@@ -34,6 +34,8 @@ import {
   legacyCheckinPendingExists,
   clearCheckinCache,
   clearExpiredNativeScans,
+  validCaptureAuthorization,
+  readScannerRegistration,
   pendingScanFresh,
   MAX_PENDING_AGE_MS,
   setOfflineTransport,
@@ -517,4 +519,44 @@ test('expiry boundary and future timestamp guard',()=>{
  expect(pendingScanFresh({...scan(1),capturedOfflineAt:new Date(now-MAX_PENDING_AGE_MS).toISOString()},now)).toBe(true)
  expect(pendingScanFresh({...scan(1),capturedOfflineAt:new Date(now-MAX_PENDING_AGE_MS-1).toISOString()},now)).toBe(false)
  expect(pendingScanFresh({...scan(1),capturedOfflineAt:new Date(now+5*60*1000+1).toISOString()},now)).toBe(false)
+})
+
+test('registered device authorization is event/account bounded and reused without silently re-registering',async()=>{
+ const base=rosterCache(proofRows),expiresAt=base.expiresAt
+ let registrations=0,requestedDevice:string|undefined
+ const captureAuthorization={userId:'staff-a',eventId:'event-1',deviceSessionId:'scanner-a',issuedAt:base.savedAt,expiresAt}
+ setOfflineTransport({
+  registerScanner:async(event,owner)=>{expect(event).toBe('event-1');expect(owner).toBe('staff-a');registrations++;return {deviceSessionId:'scanner-a'}},
+  roster:async(_event,_owner,device)=>{requestedDevice=device;return {...base,event:{id:'event-1'},captureAuthorization,note:'advisory'}},
+  sync:async()=>{throw Error('not needed')},
+ })
+ const downloaded=await downloadRoster('staff-a','event-1',true)
+ expect(downloaded.captureAuthorization).toEqual(captureAuthorization)
+ expect(requestedDevice).toBe('scanner-a')
+ expect((await readRoster('staff-a','event-1'))?.captureAuthorization).toEqual(captureAuthorization)
+ await downloadRoster('staff-a','event-1',true)
+ expect(registrations).toBe(1)
+ expect(validCaptureAuthorization(captureAuthorization,'staff-b','event-1')).toBe(false)
+ expect(validCaptureAuthorization(captureAuthorization,'staff-a','event-2')).toBe(false)
+ expect(validCaptureAuthorization(captureAuthorization,'staff-a','event-1',Date.parse(expiresAt))).toBe(false)
+ setOfflineTransport({roster:async()=>{throw Object.assign(Error('Revoked scanner'),{status:403})},registerScanner:async()=>{throw Error('must not re-register')},sync:async()=>{throw Error('not needed')}})
+ await expect(downloadRoster('staff-a','event-1',true)).rejects.toThrow('Revoked scanner')
+ expect(await readRoster('staff-a','event-1')).toBeNull()
+ expect(await readScannerRegistration('staff-a','event-1')).toBe('scanner-a')
+ await clearCheckinCache('staff-a')
+ expect(await readScannerRegistration('staff-a','event-1')).toBe('scanner-a')
+})
+test('reconciliation preserves each original scanner ID and never retries revoked batches without it',async()=>{
+ await enqueueOfflineScan('staff-a',{...scan(1),deviceSessionId:'revoked-device'})
+ await enqueueOfflineScan('staff-a',{...scan(2),deviceSessionId:'active-device'})
+ await enqueueOfflineScan('staff-a',scan(3))
+ const requests:CheckinSyncRequest[]=[]
+ setOfflineTransport({roster:async()=>{throw Error('not needed')},sync:async req=>{
+  requests.push(req)
+  if(req.deviceSessionId==='revoked-device')throw Object.assign(Error('Revoked scanner'),{status:403})
+  return {synced:req.scans.length,results:req.scans.map(s=>({...admitted('synthetic'),clientScanId:s.clientScanId}))}
+ }})
+ expect((await syncOfflineQueue('staff-a')).synced).toBe(2)
+ expect(requests.map(r=>r.deviceSessionId)).toEqual(['revoked-device','active-device',undefined])
+ expect(await readQueue('staff-a')).toEqual([{...scan(1),deviceSessionId:'revoked-device'}])
 })
