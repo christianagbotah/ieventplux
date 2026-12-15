@@ -43,3 +43,31 @@ describe('provider health reflects admin-saved configuration', () => {
     expect(result.warnings).toEqual(missing.filter((warning) => !warning.startsWith('SMTP_*')))
   })
 })
+
+import {productionProviderGates} from '../../scripts/lib/production-provider-gates'
+describe('production smoke enforces direct settlement rather than legacy payouts',()=>{
+ const safe=[provider('paystack-checkout',false),provider('hubtel-checkout',true),provider('hubtel-sms',true),provider('hubtel-sendmoney',false),provider('cloudflare-stream',false),provider('smtp-email',true)]
+ test('a controlled pilot can be healthy without commercial readiness',()=>{
+  expect(productionProviderGates(safe,false)).toEqual({unsafe:[],missing:[]})
+  expect(productionProviderGates(safe,true)).toEqual({unsafe:[],missing:['paystack-checkout','cloudflare-stream']})
+ })
+ test('test-only Paystack credentials do not satisfy the live configuration gate',()=>{
+  const testOnly=safe.map(p=>p.key==='paystack-checkout'?{...p,configured:true}:p)
+  expect(productionProviderGates(testOnly,true).missing).toContain('paystack-checkout')
+ })
+ test('real commercial adapter readiness still requires disabled legacy payouts',()=>{
+  const real=safe.map(p=>['paystack-checkout','cloudflare-stream'].includes(p.key)?{...p,configured:true,mode:'real'}:p)
+  expect(productionProviderGates(real,true)).toEqual({unsafe:[],missing:[]})
+  const forbidden=real.map(p=>p.key==='hubtel-sendmoney'?{...p,configured:true,mode:'real'}:p)
+  expect(productionProviderGates(forbidden,true).unsafe).toContain('hubtel-sendmoney')
+  const historical=real.map(p=>p.key==='hubtel-sendmoney'?{...p,configured:true}:p)
+  expect(productionProviderGates(historical,true)).toEqual({unsafe:[],missing:[]})
+ })
+ test('missing, simulated or ambiguous status fails closed',()=>{
+  expect(productionProviderGates(safe.filter(p=>p.key!=='paystack-checkout'),false).unsafe).toContain('paystack-checkout')
+  expect(productionProviderGates(safe.map(p=>p.key==='hubtel-sms'?{...p,mode:'simulated'}:p),false).unsafe).toContain('hubtel-sms')
+  expect(()=>productionProviderGates([...safe,safe[0]],false)).toThrow()
+  expect(()=>productionProviderGates(null,false)).toThrow()
+  expect(()=>productionProviderGates([{key:'hubtel-sms',configured:true,mode:'unknown'}],false)).toThrow()
+ })
+})
