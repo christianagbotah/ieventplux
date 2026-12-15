@@ -32,7 +32,8 @@ import { money, dateLong, timeRange, humanize, statusTone, relative, initials } 
 import { PlayerSim } from '../components/PlayerSim'
 import { EmptyState } from '../components/EventCard'
 import { scanMayQueueOffline } from '../lib/checkin-policy'
-import { acknowledgedScanIds, acknowledgePendingScans, clearExpiredScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, type PendingScan } from '../lib/checkin-offline-storage'
+import { acknowledgedScanIds, acknowledgePendingScans, clearExpiredScans, isAlreadyPending, loadPendingScans, offlineScanScope, savePendingScan, clearOfflineRoster, loadOfflineRoster, saveOfflineRoster, type PendingScan } from '../lib/checkin-offline-storage'
+import {advisoryMessage,rosterFresh,rosterFromResponse,verifyWebRoster,type ProofRoster} from '../lib/checkin-roster-proof'
 import { OrganizationIdentityFields, emptyOrgFields } from '../components/OrganizationIdentityFields'
 import { OrganizerTypeDetails } from '../components/OrganizerTypeDetails'
 import { ORGANIZER_TYPE_CONFIG, organizerType, type OrganizerType, type ProfileDetails } from '@/lib/organization-types'
@@ -1872,6 +1873,12 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
   const [offlineQueue, setOfflineQueue] = useState<PendingScan[]>([])
   const [queueReady, setQueueReady] = useState(false)
   const [offlineConsent,setOfflineConsent]=useState(false)
+  const [roster,setRoster]=useState<ProofRoster|null>(null)
+  const [rosterBusy,setRosterBusy]=useState(false)
+  const [rosterError,setRosterError]=useState('')
+  const rosterRef=useRef<ProofRoster|null>(null)
+  const rosterEpoch=useRef(0)
+  const rosterRequest=useRef<AbortController|null>(null)
   const [expiredScans,setExpiredScans]=useState(0)
   const [confirmExpiredClear,setConfirmExpiredClear]=useState(false)
   const currentAccount=()=>!!userId&&usePortal.getState().user?.id===userId
@@ -1899,6 +1906,54 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
     }
   }, [eventId, userId, orgId])
 
+  useEffect(()=>{
+    const epoch=++rosterEpoch.current
+    rosterRequest.current?.abort();rosterRequest.current=null
+    rosterRef.current=null;setRoster(null);setRosterError('');setRosterBusy(false)
+    const valid=()=>epoch===rosterEpoch.current&&currentAccount()&&selectedEventRef.current===eventId
+    if(offlineConsent&&queueScope&&eventId){
+      void loadOfflineRoster(queueScope,eventId,valid).then(value=>{
+        if(valid()){rosterRef.current=value;setRoster(value)}
+      }).catch(()=>{if(valid())setRosterError('Saved roster unavailable. Download a fresh snapshot while connected.')})
+    }
+    return ()=>{rosterEpoch.current++;rosterRequest.current?.abort();rosterRequest.current=null;rosterRef.current=null}
+  },[queueScope,eventId,offlineConsent])
+  useEffect(()=>{
+    if(!roster)return
+    const delay=Math.max(0,Date.parse(roster.expiresAt)-Date.now())
+    const timer=setTimeout(()=>{if(rosterRef.current===roster){rosterRef.current=null;setRoster(null);setRosterError('Roster expired. Download a fresh snapshot.');}},delay)
+    return ()=>clearTimeout(timer)
+  },[roster])
+  const downloadRoster=async()=>{
+    if(!offlineConsent||!queueScope||!eventId||!online||rosterBusy||!currentAccount()||rosterRequest.current)return
+    const target=eventId,epoch=++rosterEpoch.current,controller=new AbortController()
+    rosterRequest.current=controller;setRosterBusy(true);setRosterError('')
+    const valid=()=>!controller.signal.aborted&&epoch===rosterEpoch.current&&currentAccount()&&selectedEventRef.current===target
+    try{
+      const result=await api.get<unknown>('/checkin/roster-proof?eventId='+encodeURIComponent(target)+'&expectedUserId='+encodeURIComponent(userId!),{signal:controller.signal})
+      const snapshot=rosterFromResponse(result,target)
+      if(!valid())return
+      await saveOfflineRoster(queueScope,snapshot,valid)
+      if(valid()){rosterRef.current=snapshot;setRoster(snapshot)}
+    }catch(error){
+      if(valid()){
+        if(error instanceof ApiClientError&&[401,403,404].includes(error.status)){
+          rosterRef.current=null;setRoster(null)
+          await clearOfflineRoster(queueScope,target,valid).catch(()=>{})
+        }
+        if(valid())setRosterError(error instanceof Error?error.message:'Roster download failed.')
+      }
+    }finally{if(epoch===rosterEpoch.current){rosterRequest.current=null;setRosterBusy(false)}}
+  }
+  const removeRoster=async()=>{
+    if(!queueScope||!eventId||rosterBusy||!currentAccount())return
+    const target=eventId,epoch=++rosterEpoch.current
+    const valid=()=>epoch===rosterEpoch.current&&currentAccount()&&selectedEventRef.current===target
+    setRosterBusy(true);setRosterError('')
+    try{await clearOfflineRoster(queueScope,target,valid);if(valid()){rosterRef.current=null;setRoster(null)}}
+    catch{if(valid())setRosterError('Could not remove this saved roster. Retry.')}
+    finally{if(valid())setRosterBusy(false)}
+  }
   const registerBrowserSession = (id: string) => {
     if (!userId || !eventId || !id) return
     try {
@@ -2025,6 +2080,7 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
   const changeEvent = (nextEventId: string) => {
     if (scanBusyRef.current || syncLock.current || !events.some((item) => item.id === nextEventId)) return
     selectedEventRef.current = nextEventId
+    rosterRef.current=null
     setScanMode(false)
     setLastResult(null)
     setScanValue('')
@@ -2076,10 +2132,11 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
           if(!currentAccount())return
           pendingRef.current = [...pendingRef.current, pending]
           setOfflineQueue(pendingRef.current)
-          if (selectedEventRef.current === targetEventId) {
+          const verdict=await verifyWebRoster(rosterRef.current,targetEventId,code)
+          if (currentAccount()&&selectedEventRef.current === targetEventId) {
             setLastResult({
               result: 'QUEUED_OFFLINE',
-              detail: 'Scan saved on this device for later verification. It is NOT an admission. Sync when connected.',
+              detail: advisoryMessage(verdict)+' Scan saved for later reconciliation. It is NOT an admission.',
             })
             setScanValue('')
           }
@@ -2316,7 +2373,12 @@ function AccountAttendeesView({ orgId, initialEventId }: { orgId: string; initia
           </div>
         </div>
         <label className="mt-3 flex items-center gap-2 text-sm"><Switch checked={offlineConsent} onCheckedChange={setOfflineConsent}/> Enable offline capture on this trusted device</label>
-        <p className="mt-1 text-xs text-muted-foreground">Sync before signing out or changing accounts; local unsynced credentials are cleared. Browser encryption does not protect an unlocked or compromised device. No offline roster is stored.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Sync before signing out or changing accounts; local unsynced credentials are cleared. Browser encryption does not protect an unlocked or compromised device. Roster snapshots contain only credential fingerprints and expire within 24 hours.</p>
+        {offlineConsent&&eventId&&<div className="mt-3 space-y-2 rounded-lg border bg-background/50 p-3" aria-label="Offline roster verification">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">Offline roster snapshot</p><p className="text-xs text-muted-foreground">{roster&&roster.eventId===eventId&&rosterFresh(roster)?roster.count+' credential fingerprints · expires '+new Date(roster.expiresAt).toLocaleString():'No current roster saved for this event.'}</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!online||rosterBusy||scanBusy||syncBusy} onClick={()=>void downloadRoster()}>{rosterBusy?'Working…':roster?'Refresh roster':'Download roster'}</Button><Button variant="ghost" disabled={rosterBusy||scanBusy||syncBusy} onClick={()=>void removeRoster()}>Remove saved roster</Button></div></div>
+          <p className="text-xs text-muted-foreground">Advisory only: a matching credential is not an admission. No holder names, raw ticket codes or payment details are stored. Use only on a trusted device.</p>
+          {rosterError&&<p role="alert" className="text-xs text-destructive">{rosterError}</p>}
+        </div>}
         {expiredScans>0&&<div role="alert" className="mt-2 space-y-2 rounded-lg border border-amber-500/30 p-3 text-sm"><p>{expiredScans} expired scan record{expiredScans===1?'':'s'}: credentials have expired and these captures cannot be replayed. Check the server ledger or re-scan the ticket when connected.</p>{confirmExpiredClear?<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>setConfirmExpiredClear(false)} disabled={syncBusy}>Cancel</Button><Button variant="destructive" onClick={()=>void discardExpired()} disabled={syncBusy||scanBusy}>Clear expired records</Button></div>:<Button variant="outline" onClick={()=>setConfirmExpiredClear(true)} disabled={syncBusy||scanBusy}>Review expired record cleanup</Button>}</div>}
         {queueError && <p role="alert" className="mt-2 rounded-lg border border-destructive/25 bg-destructive/5 p-2.5 text-xs text-destructive">
           Offline storage is unavailable: {queueError} Scans cannot be saved for later.

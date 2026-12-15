@@ -64,3 +64,22 @@ test('queue credentials expire after 72 hours and reject fabricated future times
  expect(pendingCredentialFresh(new Date(now+5*60*1000+1).toISOString(),now)).toBe(false)
  expect(pendingCredentialFresh('invalid',now)).toBe(false)
 })
+
+import {validateProofRoster,rosterFromResponse,verifyWebRoster,advisoryMessage} from './checkin-roster-proof'
+test('browser advisory roster matches the exact credential, never just a ticket ID',async()=>{
+ const eventId='event-a',salt='0123456789abcdef0123456789abcdef',qr='IEVX1.synthetic.'+'a'.repeat(24),code='TKT-1234567890ABCD'
+ const fingerprint=async(raw:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['ieventplux-roster-proof-v1',eventId,salt,raw])))),x=>x.toString(16).padStart(2,'0')).join('')
+ const now=Date.now()
+ const result=rosterFromResponse({event:{id:eventId},format:'proof-v1',salt,rosterVersion:'proof-'+salt,expiresAt:new Date(now+3600000).toISOString(),count:1,tickets:[{qrDigest:await fingerprint(qr),codeDigest:await fingerprint(code),status:'VALID',holderName:'Synthetic hidden field',code}]},eventId,now)
+ expect(JSON.stringify(result)).not.toContain('Synthetic hidden field')
+ expect(JSON.stringify(result)).not.toContain(code)
+ expect(await verifyWebRoster(result,eventId,qr)).toBe('ROSTER_MATCH')
+ expect(await verifyWebRoster(result,eventId,code.toLowerCase())).toBe('ROSTER_MATCH')
+ expect(await verifyWebRoster(result,eventId,'IEVX1.synthetic.'+'b'.repeat(24))).toBe('NOT_ON_ROSTER')
+ expect(await verifyWebRoster(result,'other-event',qr)).toBe('NO_ROSTER')
+ expect(await verifyWebRoster({...result,expiresAt:new Date(now-1).toISOString()},eventId,qr)).toBe('NO_ROSTER')
+ expect(await verifyWebRoster({...result,tickets:[{...result.tickets[0],status:'NOT_VALID'}]},eventId,qr)).toBe('ROSTER_NOT_VALID')
+ expect(advisoryMessage('ROSTER_MATCH')).toContain('Pending server verification')
+ expect(()=>validateProofRoster({...result,count:2},eventId)).toThrow()
+ expect(()=>validateProofRoster({...result,expiresAt:new Date(now+25*3600000).toISOString()},eventId)).toThrow()
+})
