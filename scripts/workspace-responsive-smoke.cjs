@@ -76,6 +76,51 @@ async function main(){
     await page.screenshot({path:'ui-qa/workspace-'+kind+'-'+width+'.png',animations:'disabled'})
     passed++
    }
+   if(kind==='organizer'){
+    // Exercise the real crop upload against the explicitly disposable CI database.
+    const sharp=require('sharp')
+    const red=await sharp({create:{width:320,height:180,channels:3,background:'#ff0000'}}).png().toBuffer()
+    const blue=await sharp({create:{width:320,height:180,channels:3,background:'#0000ff'}}).png().toBuffer()
+    const source=await sharp({create:{width:640,height:180,channels:3,background:'#ffffff'}}).composite([{input:red,left:0,top:0},{input:blue,left:320,top:0}]).png().toBuffer()
+    await page.getByRole('button',{name:'New event',exact:true}).click()
+    const editor=page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Create your event',exact:true})})
+    await editor.waitFor()
+    const file=editor.locator('input[type=file][accept="image/jpeg,image/png,image/webp"]')
+    const cover=editor.locator('#cover')
+    const old=await cover.inputValue()
+    const choose=()=>file.setInputFiles({name:'synthetic-cover.png',mimeType:'image/png',buffer:source})
+    const crop=editor.getByRole('region',{name:'Adjust event cover'})
+    await choose()
+    await crop.getByRole('button',{name:'Cancel',exact:true}).click()
+    assert.equal(await cover.inputValue(),old,'Cancelling keeps the prior cover')
+    await choose()
+    const preview=crop.getByLabel('Cover crop preview',{exact:true})
+    await crop.getByRole('button',{name:'Apply cover',exact:true}).waitFor()
+    await page.waitForFunction(()=>{const img=document.querySelector('[aria-label="Cover crop preview"] img');return img?.complete&&img.naturalWidth===640})
+    await preview.scrollIntoViewIfNeeded()
+    const box=await preview.boundingBox()
+    assert(box&&box.width>100,'Cover preview must be usable')
+    await page.mouse.move(box.x+box.width*.85,box.y+box.height*.5)
+    await page.mouse.down()
+    await page.mouse.move(box.x+box.width*.1,box.y+box.height*.5,{steps:8})
+    await page.mouse.up()
+    await page.screenshot({path:'ui-qa/workspace-cover-crop.png',animations:'disabled'})
+    const uploaded=page.waitForResponse(response=>response.url().endsWith('/api/v1/uploads')&&response.request().method()==='POST')
+    await crop.getByRole('button',{name:'Apply cover',exact:true}).click()
+    const response=await uploaded
+    assert(response.ok(),'Cover crop upload failed: HTTP '+response.status())
+    await crop.waitFor({state:'detached'})
+    const url=await cover.inputValue()
+    assert(/^\/uploads\/[0-9a-f-]+\.webp$/.test(url),'Cover must point to a persisted WebP')
+    const asset=await page.request.get(base+url)
+    assert(asset.ok(),'Cropped cover is not retrievable')
+    const bytes=await asset.body(),meta=await sharp(bytes).metadata(),rgb=await sharp(bytes).raw().toBuffer()
+    assert.equal(meta.width,320)
+    assert.equal(meta.height,180)
+    assert(rgb[2]>230&&rgb[0]<20,'Dragged cover must contain actual selected blue pixels')
+    console.log('ORGANIZER_COVER_CROP_BROWSER_PASS')
+    await editor.getByRole('button',{name:'Close',exact:true}).click()
+   }
    if(kind==='admin'){
     let attempts=0
     const intercept=async route=>{
