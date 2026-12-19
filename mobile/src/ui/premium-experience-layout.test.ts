@@ -66,3 +66,21 @@ test('studio uses adaptive surfaces, restrained typography, and large text reflo
  expect(s).toContain('data.grossSalesMinor!==null')
  expect(s).toContain('Not earnings or an available balance.')
 })
+
+test('product detail uses open readable sections and genuine seller information',()=>{
+ const detail=read('../screens/MarketplaceStoreScreen.tsx'),gallery=read('../components/ProductGallery.tsx'),web=read('../../../src/portal/components/ProductGallery.tsx')
+ for(const token of ['detailCard:{gap:10}','Product description','Product specifications','productSpecifications(item)','No additional technical specifications supplied by the seller.','onPress={()=>onAddToCart(variant)}'])expect(detail).toContain(token)
+ expect(detail).toContain("specTitle:{fontSize:15,lineHeight:21,fontWeight:'600'")
+ expect(detail).toContain("specValue:{color:mobileDesign.ink,fontSize:13,lineHeight:19,fontWeight:'500'")
+ for(const token of ['neutralSurface','width:56,height:56','minWidth:44,minHeight:44','Pinch to zoom','Reset image zoom','clampProductZoom'])expect(gallery).toContain(token)
+ for(const token of ['size-14 shrink-0','min-h-11 min-w-11','object-contain','clampProductZoom','Reset image zoom'])expect(web).toContain(token)
+})
+test('full-screen camera has minimal contrast-backed preview-only overlays',()=>{
+ const camera=read('../components/StudioCameraPreview.tsx')
+ expect(camera).toContain("footer:{alignItems:'center',gap:10,paddingVertical:4}")
+ expect(camera).toContain("closeControl:{width:48,height:48")
+ expect(camera).toContain("status:{borderRadius:6,backgroundColor:'#43434a'")
+ expect(camera).toContain('PREVIEW ONLY')
+ expect(camera).toContain('Local only. No recording or broadcast.')
+ expect(camera).not.toContain("fontWeight:'900'")
+})
