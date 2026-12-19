@@ -296,6 +296,7 @@ function ProductCard({item,basket,onEditDetails,onChangeQty,onAddToCart,canSelec
           </View></View>
           {onEditPrice&&variant.active?<Pressable accessibilityRole="button" onPress={()=>onEditPrice(variant)} style={styles.reload}><Text style={styles.reloadText}>Edit price</Text></Pressable>:null}
           {onStock&&variant.active?<PremiumButton label="Adjust stock" secondary disabled={manageBusy} onPress={()=>onStock(variant)}/>:null}
+          <View style={styles.variantActions}>
           {canSelect&&item.productKind==='GOODS'&&variant.active&&(basket[variant.id]??0)>0?<View style={styles.qtyGroup}>
             <Pressable accessibilityRole="button" accessibilityLabel={'Remove one '+variant.title}
               disabled={selectionLocked||!(basket[variant.id]??0)} style={[styles.qtyButton,(selectionLocked||!(basket[variant.id]??0))&&styles.qtyDisabled]}
@@ -306,7 +307,8 @@ function ProductCard({item,basket,onEditDetails,onChangeQty,onAddToCart,canSelec
               style={[styles.qtyButton,(selectionLocked||!canAddBasketUnit(basket,variant.id,variant.available))&&styles.qtyDisabled]}
               onPress={()=>onChangeQty(variant.id,(basket[variant.id]??0)+1,variant.available)}><Text style={styles.qtyGlyph}>+</Text></Pressable>
           </View>:null}
-          {canSelect&&item.productKind==='GOODS'&&variant.active?<Pressable accessibilityRole="button" accessibilityLabel={'Add to cart: '+item.name+', '+variant.title} disabled={selectionLocked||!canAddBasketUnit(basket,variant.id,variant.available)} onPress={()=>onAddToCart(variant)} style={[styles.cartAction,(selectionLocked||!canAddBasketUnit(basket,variant.id,variant.available))&&styles.quoteDisabled]}><Text style={styles.quoteButtonText}>{variant.available<=0?'Out of stock':basket[variant.id]?'Add another':'Add to cart'}</Text></Pressable>:null}
+          {canSelect&&item.productKind==='GOODS'&&variant.active?<Pressable accessibilityRole="button" accessibilityLabel={'Add to cart: '+item.name+', '+variant.title} disabled={selectionLocked||!canAddBasketUnit(basket,variant.id,variant.available)} onPress={()=>onAddToCart(variant)} style={[styles.cartAction,styles.variantCartAction,(selectionLocked||!canAddBasketUnit(basket,variant.id,variant.available))&&styles.quoteDisabled]}><Text style={styles.quoteButtonText}>{variant.available<=0?'Out of stock':basket[variant.id]?'Add another':'Add to cart'}</Text></Pressable>:null}
+          </View>
         </View>)}
       </View>:null}
       {onEditDetails?<PremiumButton label="Edit product details & photos" secondary disabled={manageBusy} onPress={onEditDetails}/>:null}
@@ -367,7 +369,9 @@ const baseStyles=StyleSheet.create({
   variantName:{fontSize:14,fontWeight:'600',color:mobileDesign.ink},variantSku:{fontSize:12,color:mobileDesign.inkSoft,marginTop:3},
   variantRight:{alignItems:'flex-end'},variantPrice:{fontSize:14,color:mobileDesign.ink,fontWeight:'600'},
   variantStock:{fontSize:10,color:mobileDesign.emerald,marginTop:4},variantOut:{color:'#b34843'},
-  qtyGroup:{flexDirection:'row',alignItems:'center',gap:6,marginTop:4,justifyContent:'flex-start'},
+  variantActions:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8,marginTop:4},
+  variantCartAction:{marginLeft:'auto',alignSelf:'center',flexShrink:1},
+  qtyGroup:{flexDirection:'row',alignItems:'center',gap:6,justifyContent:'flex-start'},
   qtyButton:{height:44,width:44,borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,backgroundColor:'#f5faf7',alignItems:'center',justifyContent:'center'},
   qtyDisabled:{opacity:.35},qtyGlyph:{fontSize:21,fontWeight:'900',color:mobileDesign.emerald},
   qtyText:{fontSize:13,fontWeight:'900',color:mobileDesign.ink,minWidth:26,textAlign:'center'},

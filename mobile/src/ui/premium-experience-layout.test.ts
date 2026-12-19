@@ -46,7 +46,7 @@ test('reference-led shop keeps one tappable product surface and lightweight cata
  expect(s).toContain('neutralSurface')
  expect(art).toContain('neutralSurface&&base.neutralFallback')
  expect(art).toContain('neutralFallback:{backgroundColor:mobileDesign.forest}')
- expect(s).toContain("productCard:{flex:1,marginBottom:14}")
+ expect(s).toContain("productCard:{flex:1,marginBottom:8,backgroundColor:mobileDesign.white,borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,overflow:'hidden'}")
  expect(s).toContain("productTitle:{color:mobileDesign.ink,fontSize:13,fontWeight:'500'}")
  expect(s).toContain("productAction:{marginTop:'auto',paddingTop:4,alignItems:'flex-start'}")
  expect(s).toContain("hero:{marginBottom:2}")
