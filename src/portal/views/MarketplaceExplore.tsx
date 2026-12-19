@@ -57,8 +57,8 @@ export default function MarketplaceExplore() {
     },()=>fail('Location permission was denied or unavailable. Enable it to find stores near you.'),{enableHighAccuracy:false,timeout:12000,maximumAge:0})
   }
   return <div className="min-h-[68dvh] px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
-    <section aria-label="Marketplace introduction" className="ievx-marketplace-toolbar mx-auto max-w-6xl rounded-xl border bg-card">
-      <div className="flex items-center justify-between gap-3"><div className="min-w-0"><h1 className="text-lg font-bold tracking-tight sm:text-2xl">Marketplace</h1><p className="hidden text-sm text-muted-foreground sm:block">Discover independent stores and products.</p></div><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary" aria-hidden><ShoppingBag className="size-5"/></span></div>
+    <section aria-label="Marketplace introduction" className="ievx-marketplace-toolbar mx-auto max-w-6xl">
+      <div className="flex items-center justify-between gap-3"><div className="min-w-0"><h1 className="text-lg font-semibold tracking-tight sm:text-2xl">Marketplace</h1><p className="hidden text-sm text-muted-foreground sm:block">Discover independent stores and products.</p></div></div>
       <form className={mode==='stores'?'ievx-marketplace-search':'grid min-w-0'} onSubmit={e=>e.preventDefault()}>
         <div className="relative min-w-0"><Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
           <Input value={query} onChange={e=>changeQuery(e.target.value)} maxLength={90} placeholder={mode==='products'?'Find products or sellers…':'Find stores…'} aria-label={mode==='products'?'Search products':'Search stores'} className="h-11 pl-8 pr-9"/>
@@ -74,9 +74,9 @@ export default function MarketplaceExplore() {
       {nearby&&<div className="flex flex-wrap items-center gap-2"><Button variant="ghost" size="sm" onClick={()=>void load(query.trim())}>All stores</Button><p role="status" className="text-xs text-muted-foreground">Within 50 km · approximate straight-line distance</p></div>}
       <p className="text-xs text-muted-foreground">Online checkout, shipping and refunds are not yet enabled.</p>
     </section>
-    <div role="group" aria-label="Marketplace browsing mode" className="mx-auto mt-3 grid max-w-6xl grid-cols-2 gap-2 rounded-xl border bg-card p-2">
-      <Button aria-pressed={mode==='products'} variant={mode==='products'?'default':'outline'} className="min-h-11" onClick={()=>selectMode('products')}>Products</Button>
-      <Button aria-pressed={mode==='stores'} variant={mode==='stores'?'default':'outline'} className="min-h-11" onClick={()=>selectMode('stores')}>Storefronts</Button>
+    <div role="group" aria-label="Marketplace browsing mode" className="mx-auto mt-3 grid max-w-6xl grid-cols-2 gap-4 border-b">
+      <Button aria-pressed={mode==='products'} variant="ghost" className={"min-h-11 rounded-none border-b-2 font-medium "+(mode==='products'?'border-primary text-primary':'border-transparent text-muted-foreground')} onClick={()=>selectMode('products')}>Products</Button>
+      <Button aria-pressed={mode==='stores'} variant="ghost" className={"min-h-11 rounded-none border-b-2 font-medium "+(mode==='stores'?'border-primary text-primary':'border-transparent text-muted-foreground')} onClick={()=>selectMode('stores')}>Storefronts</Button>
     </div>
     {mode==='products'?<PublicMarketplaceCatalogue query={query} onBrowseStores={()=>selectMode('stores')}/>:<section id="marketplace-results" className="mx-auto max-w-6xl scroll-mt-20 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -86,14 +86,14 @@ export default function MarketplaceExplore() {
       <SubmissionFeedback message={error} attempt={attempt} bringIntoView={attempt>0}/>
       {loading?<div className="mt-3 grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy>{Array.from({length:6},(_,i)=><div key={i} className="h-60 animate-pulse rounded-2xl bg-muted" />)}</div>:
         stores.length?<div className="mt-3 grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {stores.map(store=><Card key={store.id} className="group flex flex-col cursor-pointer gap-0 py-0 overflow-hidden rounded-2xl border-border/70 shadow-none transition-colors hover:border-primary/40" onClick={()=>navigate('/shop/'+store.slug)} role="link" tabIndex={0} aria-label={'Open '+store.name+' storefront'} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();navigate('/shop/'+store.slug)}}}>
+          {stores.map(store=><Card key={store.id} className="group flex flex-col cursor-pointer gap-0 py-0 overflow-hidden rounded-lg border-0 shadow-none transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-primary" onClick={()=>navigate('/shop/'+store.slug)} role="link" tabIndex={0} aria-label={'Open '+store.name+' storefront'} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();navigate('/shop/'+store.slug)}}}>
             <div className="relative flex h-24 sm:h-32 items-end justify-start overflow-hidden bg-gradient-to-br from-emerald-900 to-slate-900 p-2.5">
               {store.coverUrl&&<img src={store.coverUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-65"/>}
               {store.logoUrl?<img src={store.logoUrl} alt="" loading="lazy" className="relative z-10 size-10 rounded-lg border-2 border-white bg-white object-contain shadow"/>:<Store className="relative z-10 size-9 text-emerald-200"/>}
             </div>
             <CardContent className="flex flex-1 flex-col gap-1.5 p-3">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="ievx-grid-two-line min-w-0 break-words line-clamp-2 text-sm sm:text-base font-bold">{store.name}</h3>
+                <h3 className="ievx-grid-two-line min-w-0 break-words line-clamp-2 text-sm sm:text-base font-semibold">{store.name}</h3>
                 <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1"/>
               </div>
               <p className="ievx-grid-two-line line-clamp-2 text-sm text-muted-foreground">{store.tagline||" "}</p>
