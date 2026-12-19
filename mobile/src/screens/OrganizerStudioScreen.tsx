@@ -266,13 +266,13 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
     }
    })()}})
  }
- return <View style={styles.alert}>
+ return <View style={styles.streamSection}>
   <ActionDialog prompt={prompt} onDismiss={()=>setPrompt(null)} busy={busy}/>
-  <Text style={styles.emptyTitle}>Streaming Studio</Text>
+  <Text accessibilityRole="header" style={styles.emptyTitle}>Streaming Studio</Text>
   <Text style={styles.permissionNote}>Schedule broadcasts, review status and request a provider stop. Live delivery and payment availability remain subject to provider certification.</Text>
   <View style={styles.eventActions}>
    <Pressable accessibilityRole="button" accessibilityState={{expanded,disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>setExpanded(v=>!v)}><Text style={styles.actionSecondaryText}>{expanded?'Hide broadcasts':'Manage broadcasts'}</Text></Pressable>
-   <Pressable accessibilityRole="button" style={styles.actionSecondary} onPress={()=>setCameraPreview(true)}><Text style={styles.actionSecondaryText}>Frame camera</Text></Pressable>
+   <Pressable accessibilityRole="button" style={styles.actionPrimary} onPress={()=>setCameraPreview(true)}><Text style={styles.actionPrimaryText}>Frame camera</Text></Pressable>
    <Pressable accessibilityRole="button" style={styles.actionSecondary} onPress={openWeb}><Text style={styles.actionSecondaryText}>Web studio ↗</Text></Pressable>
    {cameraPreview&&<StudioCameraPreview open={cameraPreview} onClose={()=>setCameraPreview(false)}/>}
   </View>
@@ -319,33 +319,34 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
  </View>
 }
 const baseStyles=StyleSheet.create({
+  streamSection:{paddingVertical:12,gap:10,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.colors.border},
   studioInput:{minHeight:44,borderWidth:1,borderColor:theme.colors.border,borderRadius:10,paddingHorizontal:10,paddingVertical:8,color:theme.colors.text,fontSize:16},
   screen:{flex:1,backgroundColor:theme.colors.bg},content:{paddingHorizontal:10,paddingTop:10,paddingBottom:24},
-  header:{gap:8,marginBottom:6},hero:{backgroundColor:mobileDesign.forestDeep,padding:12,borderRadius:14,marginBottom:8,overflow:'hidden',shadowColor:mobileDesign.forestDeep,shadowOpacity:.19,shadowRadius:19,shadowOffset:{width:0,height:10},elevation:5},
-  kicker:{color:'#aee7d7',fontSize:10,fontWeight:'900',letterSpacing:1.2},heroTitle:{color:'#fff',fontSize:20,lineHeight:26,fontWeight:'800',marginTop:0,letterSpacing:-.5},
+  header:{gap:8,marginBottom:6},hero:{backgroundColor:mobileDesign.forestDeep,padding:12,borderRadius:10,marginBottom:8,overflow:'hidden'},
+  kicker:{color:'#aee7d7',fontSize:10,fontWeight:'600',letterSpacing:1.2},heroTitle:{color:'#fff',fontSize:20,lineHeight:26,fontWeight:'600',marginTop:0,letterSpacing:-.5},
   heroSub:{color:'#e4f4ef',fontSize:13,lineHeight:19,marginTop:4},
-  sectionLabel:{fontSize:11,fontWeight:'900',letterSpacing:1,color:theme.colors.textMuted,marginTop:8},
+  sectionLabel:{fontSize:11,fontWeight:'600',letterSpacing:1,color:theme.colors.textMuted,marginTop:8},
   orgs:{flexDirection:'row',flexWrap:'wrap',gap:8},orgChip:{borderWidth:1,borderColor:theme.colors.border,backgroundColor:'#fff',borderRadius:10,minHeight:44,paddingHorizontal:10,paddingVertical:6,maxWidth:'100%'},
   orgActive:{borderColor:theme.colors.primary,backgroundColor:theme.web.tealSoft},
-  orgName:{fontSize:12,fontWeight:'800',color:theme.colors.text},orgNameActive:{color:theme.colors.primary},
+  orgName:{fontSize:12,fontWeight:'600',color:theme.colors.text},orgNameActive:{color:theme.colors.primary},
   orgRole:{fontSize:10,fontWeight:'700',color:theme.colors.textMuted,marginTop:4},orgRoleActive:{color:theme.colors.primary},
   create:{backgroundColor:theme.colors.primary,borderRadius:10,minHeight:44,paddingHorizontal:12,alignItems:'center',justifyContent:'center'},
-  createText:{fontSize:14,fontWeight:'900',color:'#fff'},permissionNote:{fontSize:12,color:theme.colors.textMuted,lineHeight:19},
+  createText:{fontSize:14,fontWeight:'600',color:'#fff'},permissionNote:{fontSize:12,color:theme.colors.textMuted,lineHeight:19},
   loader:{marginVertical:20},error:{fontSize:12,lineHeight:19,color:theme.colors.danger},alert:{padding:12,backgroundColor:'#fff',borderRadius:12,gap:9},
-  retry:{alignSelf:'flex-start',paddingHorizontal:14,paddingVertical:10,backgroundColor:theme.web.tealSoft,borderRadius:10},retryText:{color:theme.colors.primary,fontWeight:'800'},
+  retry:{alignSelf:'flex-start',paddingHorizontal:14,paddingVertical:10,backgroundColor:theme.web.tealSoft,borderRadius:10},retryText:{color:theme.colors.primary,fontWeight:'600'},
   empty:{borderWidth:1,borderColor:theme.colors.border,backgroundColor:'#fff',borderRadius:12,padding:10,gap:8,marginVertical:8},
-  emptyTitle:{fontSize:17,fontWeight:'900',color:theme.colors.text},emptyBody:{fontSize:12,lineHeight:20,color:theme.colors.textMuted},
-  secondaryAction:{minHeight:45,alignItems:'center',justifyContent:'center'},secondaryText:{color:theme.colors.primary,fontWeight:'800'},
-  event:{borderWidth:1,borderColor:theme.colors.border,backgroundColor:'#fff',borderRadius:12,marginBottom:8,padding:10,gap:8,shadowColor:mobileDesign.shadow,shadowOpacity:.05,shadowRadius:12,shadowOffset:{width:0,height:7},elevation:2},
+  emptyTitle:{fontSize:17,fontWeight:'600',color:theme.colors.text},emptyBody:{fontSize:12,lineHeight:20,color:theme.colors.textMuted},
+  secondaryAction:{minHeight:45,alignItems:'center',justifyContent:'center'},secondaryText:{color:theme.colors.primary,fontWeight:'600'},
+  event:{backgroundColor:'#fff',borderRadius:10,marginBottom:8,padding:10,gap:8},
   eventMain:{flexDirection:'row',gap:8},eventImage:{height:72,width:72,borderRadius:10,backgroundColor:theme.colors.border},
   eventImagePlaceholder:{justifyContent:'center',alignItems:'center',backgroundColor:theme.web.tealSoft},imagePlaceholderText:{fontSize:29,color:theme.colors.primary},
-  eventInfo:{flex:1,minWidth:0,justifyContent:'center',gap:5},eventTitle:{fontWeight:'900',fontSize:15,lineHeight:21,color:theme.colors.text},
+  eventInfo:{flex:1,minWidth:0,justifyContent:'center',gap:5},eventTitle:{fontWeight:'600',fontSize:15,lineHeight:21,color:theme.colors.text},
   eventDate:{fontSize:11,color:theme.colors.textMuted},badge:{backgroundColor:theme.web.tealSoft,alignSelf:'flex-start',borderRadius:9,paddingHorizontal:8,paddingVertical:5},
-  badgeText:{fontSize:10,fontWeight:'800',color:theme.colors.primary},eventActions:{flexDirection:'row',flexWrap:'wrap',gap:6},
+  badgeText:{fontSize:10,fontWeight:'600',color:theme.colors.primary},eventActions:{flexDirection:'row',flexWrap:'wrap',gap:6},
   actionPrimary:{flex:1,minWidth:76,minHeight:44,borderRadius:10,justifyContent:'center',alignItems:'center',backgroundColor:theme.colors.primary},
-  actionPrimaryText:{color:'#fff',fontWeight:'800',fontSize:12},
+  actionPrimaryText:{color:'#fff',fontWeight:'600',fontSize:12},
   actionSecondary:{flex:1,minWidth:76,minHeight:44,borderRadius:10,justifyContent:'center',alignItems:'center',borderColor:theme.colors.border,borderWidth:1},
-  actionSecondaryText:{color:theme.colors.text,fontWeight:'800',fontSize:12},
+  actionSecondaryText:{color:theme.colors.text,fontWeight:'600',fontSize:12},
   loadMore:{minHeight:44,borderRadius:10,backgroundColor:'#fff',borderWidth:1,borderColor:theme.colors.border,alignItems:'center',justifyContent:'center'},
-  loadMoreText:{color:theme.colors.primary,fontWeight:'900'},fullStudio:{padding:16,alignItems:'center',marginTop:4},fullStudioText:{color:theme.colors.primary,fontSize:12,fontWeight:'800',textAlign:'center'},
+  loadMoreText:{color:theme.colors.primary,fontWeight:'600'},fullStudio:{padding:16,alignItems:'center',marginTop:4},fullStudioText:{color:theme.colors.primary,fontSize:12,fontWeight:'600',textAlign:'center'},
 })
