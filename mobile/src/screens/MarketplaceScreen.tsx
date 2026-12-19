@@ -215,7 +215,7 @@ function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}
   </Pressable>
 }
 const baseStyles=StyleSheet.create({
-  gridRow:{gap:10},
+  gridRow:{gap:8},
   modeRow:{flexDirection:'row',gap:16,marginTop:2,flexWrap:'wrap'},
   modeButton:{flexGrow:1,paddingHorizontal:4,minHeight:44,borderBottomWidth:2,borderBottomColor:'transparent',alignItems:'center',justifyContent:'center'},
   modeSelected:{borderBottomColor:mobileDesign.emerald},
