@@ -339,7 +339,7 @@ function AccountView({ route }: { route: Route }) {
   const ticketRow = (t: TicketRow, opts: { countdownChip?: boolean; muted?: boolean } = {}) => (
     <button
       key={t.id}
-      className={`flex w-full items-center gap-4 rounded-2xl border border-border/70 bg-card p-4 text-left ievx-card-hover${opts.muted ? ' opacity-75 hover:opacity-100' : ''}`}
+      className={`flex w-full items-center gap-3 rounded-xl bg-card p-3 text-left ievx-card-hover${opts.muted ? ' opacity-75 hover:opacity-100' : ''}`}
       onClick={() => void openTicket(t)}
     >
       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10">
@@ -368,12 +368,12 @@ function AccountView({ route }: { route: Route }) {
 
   return (
     <div className="mx-auto max-w-5xl px-3 py-3 sm:px-5 sm:py-5">
-      <header className="relative isolate mb-3 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#102b34] via-[#0b2028] to-[#33232e] p-3 text-white sm:p-5" aria-label="Account profile">
+      <header className="relative isolate mb-3 overflow-hidden rounded-xl bg-gradient-to-br from-[#102b34] via-[#0b2028] to-[#33232e] p-3 text-white sm:p-5" aria-label="Account profile">
         {user.bannerUrl?<img src={user.bannerUrl} alt="Your profile banner" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-25"/>:null}
         <div className="flex min-w-0 items-center gap-3">
-          {user.avatarUrl?<img src={user.avatarUrl} alt="Your profile picture" className="size-14 shrink-0 rounded-2xl border-2 border-white/60 object-cover sm:size-16"/>:<span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-[#d6f9e9] text-lg font-extrabold text-[#06594f] sm:size-16" aria-hidden="true">{initials(user.displayName)}</span>}
-          <div className="min-w-0 flex-1"><h1 className="min-w-0 text-xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-2xl">{user.displayName}</h1><p className="mt-1 text-xs text-[#dfedea] [overflow-wrap:anywhere] sm:text-sm">{user.email}</p></div>
-          <button type="button" className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/25 bg-white/10 hover:bg-white/20" aria-label="Edit profile and branding" onClick={()=>{setTab('profile');navigate('/me?tab=profile',{replace:true})}}><Pencil className="size-4" aria-hidden/></button>
+          {user.avatarUrl?<img src={user.avatarUrl} alt="Your profile picture" className="size-14 shrink-0 rounded-full border border-white/60 object-cover sm:size-16"/>:<span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-[#d6f9e9] text-lg font-semibold text-[#06594f] sm:size-16" aria-hidden="true">{initials(user.displayName)}</span>}
+          <div className="min-w-0 flex-1"><h1 className="min-w-0 text-xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-2xl">{user.displayName}</h1><p className="mt-1 text-xs text-[#dfedea] [overflow-wrap:anywhere] sm:text-sm">{user.email}</p></div>
+          <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full bg-white/10 hover:bg-white/20" aria-label="Edit profile and branding" onClick={()=>{setTab('profile');navigate('/me?tab=profile',{replace:true})}}><Pencil className="size-4" aria-hidden/></button>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/20 pt-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[#dfedea]"><span className="rounded-lg bg-white/15 px-2 py-1 font-bold text-white">{memberships.length}</span><span>{memberships.length===1?'Organization':'Organizations'}</span>{user.city&&<span>· {user.city}</span>}</div>
@@ -423,7 +423,7 @@ function AccountView({ route }: { route: Route }) {
               {nextUp ? (
                 <section aria-label="Next up">
                   <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Next up</h2>
-                  <div className="rounded-2xl border-2 border-primary/40 bg-primary/5 p-4">
+                  <div className="rounded-xl border border-primary/30 bg-primary/5 p-3">
                     <button className="flex w-full items-center gap-4 text-left" onClick={() => void openTicket(nextUp)}>
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                         <Ticket className="h-6 w-6 text-primary" aria-hidden />
