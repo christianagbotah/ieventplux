@@ -55,7 +55,7 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
  const thumbRow=<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbs}>{photos.map((uri,i)=><Pressable key={uri} accessibilityRole="button" accessibilityLabel={'Show photo '+(i+1)+' of '+photos.length} accessibilityState={{selected:i===selected}} onPress={()=>choose(i)} style={[s.thumb,i===selected&&s.activeThumb]}><GalleryImage key={uri} uri={uri} thumbnail/></Pressable>)}</ScrollView>
  return <View style={s.gallery}>
   <Pressable accessibilityRole="button" accessibilityLabel={'Enlarge '+name+' photo'} disabled={!photos.length} onPress={()=>{reset();setOpen(true)}}>
-   <DiscoveryArtwork uri={photos[selected]} title={name} kind="store" style={s.main} resizeMode="contain"/>
+   <DiscoveryArtwork uri={photos[selected]} title={name} kind="store" style={s.main} resizeMode="contain" neutralSurface/>
    {!!photos.length&&<View style={s.badge}><Text style={s.badgeText}>{selected+1}/{photos.length} · Zoom ⤢</Text></View>}
   </Pressable>
   {photos.length>1?thumbRow:null}
@@ -80,10 +80,10 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
  </View>
 }
 const base=StyleSheet.create({
- gallery:{gap:8},main:{width:'100%',aspectRatio:1,backgroundColor:mobileDesign.canvas,borderRadius:12},
- badge:{position:'absolute',right:8,bottom:8,backgroundColor:mobileDesign.white,borderRadius:20,paddingVertical:7,paddingHorizontal:10},badgeText:{color:mobileDesign.ink,fontSize:12,fontWeight:'700'},
- thumbs:{gap:8,paddingHorizontal:2,paddingVertical:3},thumb:{width:64,height:64,borderWidth:1,borderColor:mobileDesign.border,borderRadius:9,overflow:'hidden',backgroundColor:mobileDesign.canvas},activeThumb:{borderWidth:2,borderColor:mobileDesign.emerald},thumbImage:{width:'100%',height:'100%'},
+ gallery:{gap:6},main:{width:'100%',aspectRatio:1,backgroundColor:mobileDesign.canvas,borderRadius:10},
+ badge:{position:'absolute',right:8,bottom:8,backgroundColor:mobileDesign.white,borderRadius:20,paddingVertical:7,paddingHorizontal:10},badgeText:{color:mobileDesign.ink,fontSize:12,fontWeight:'500'},
+ thumbs:{gap:8,paddingHorizontal:2,paddingVertical:3},thumb:{width:56,height:56,borderWidth:1,borderColor:'transparent',borderRadius:8,overflow:'hidden',backgroundColor:mobileDesign.canvas},activeThumb:{borderWidth:2,borderColor:mobileDesign.emerald},thumbImage:{width:'100%',height:'100%'},
  hint:{fontSize:12,lineHeight:18,color:mobileDesign.inkMuted,textAlign:'center',paddingHorizontal:8,paddingBottom:6},
- modal:{flex:1,backgroundColor:mobileDesign.canvas,padding:10,gap:8},toolbar:{flexDirection:'row',alignItems:'center',gap:8},modalTitle:{flex:1,fontSize:17,fontWeight:'800',color:mobileDesign.ink},
- viewer:{flex:1,overflow:'hidden',backgroundColor:mobileDesign.white,borderRadius:12},tools:{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:6},control:{minWidth:44,minHeight:44,paddingHorizontal:9,justifyContent:'center',alignItems:'center',borderWidth:1,borderColor:mobileDesign.border,borderRadius:10,backgroundColor:mobileDesign.white},controlText:{color:mobileDesign.ink,fontSize:15,fontWeight:'700'},disabled:{opacity:.4}
+ modal:{flex:1,backgroundColor:mobileDesign.canvas,padding:10,gap:8},toolbar:{flexDirection:'row',alignItems:'center',gap:8},modalTitle:{flex:1,fontSize:16,fontWeight:'600',color:mobileDesign.ink},
+ viewer:{flex:1,overflow:'hidden',backgroundColor:mobileDesign.white,borderRadius:12},tools:{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:6},control:{minWidth:44,minHeight:44,paddingHorizontal:9,justifyContent:'center',alignItems:'center',borderRadius:10,backgroundColor:mobileDesign.white},controlText:{color:mobileDesign.ink,fontSize:15,fontWeight:'500'},disabled:{opacity:.4}
 })

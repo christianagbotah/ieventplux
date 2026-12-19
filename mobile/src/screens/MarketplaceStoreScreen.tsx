@@ -276,19 +276,19 @@ function ProductCard({item,basket,onEditDetails,onChangeQty,onAddToCart,canSelec
   const specs=productSpecifications(item)
   const priced=item.variants.filter(variant=>variant.priceMinor>=0)
   const from=priced.length?priced.reduce((min,v)=>v.priceMinor<min.priceMinor?v:min,priced[0]!):null
-  return <View style={styles.card}>
+  return <View style={styles.detailCard}>
     <ProductGallery images={item.images} name={item.name}/>
     {canSelect&&item.productKind==='GOODS'&&item.status==='ACTIVE'&&<NativeProductModel id={item.id} name={item.name}/>}
     <View style={styles.cardBody}>
       <Text style={styles.productName}>{item.name}</Text>{!canSelect?<LabelPill label={item.status} tone={item.status==='ACTIVE'?'mint':'light'}/>:null}
       {item.brand?<Text style={styles.brand}>By {item.brand}</Text>:null}
-      <View style={styles.specs}><Text accessibilityRole="header" style={styles.specTitle}>Product description</Text><Text style={styles.productDescription}>{item.description?.trim()||item.shortDesc?.trim()||'The seller has not provided a product description.'}</Text></View>
       {from?<Text style={styles.price}>From {formatMinor(from.priceMinor,from.currency)}</Text>:null}
+      <View style={styles.specs}><Text accessibilityRole="header" style={styles.specTitle}>Product description</Text><Text style={styles.productDescription}>{item.description?.trim()||item.shortDesc?.trim()||'The seller has not provided a product description.'}</Text></View>
       <View style={styles.specs}><Text accessibilityRole="header" style={styles.specTitle}>Product specifications</Text>
         {specs.map(([key,value])=><View key={key} style={styles.specRow}><Text style={styles.specKey}>{key}</Text><Text style={styles.specValue}>{value}</Text></View>)}
         {!specs.some(([key])=>!['Brand','Category'].includes(key))&&<Text style={styles.productDescription}>No additional technical specifications supplied by the seller.</Text>}
       </View>
-      {item.variants.length>0?<View style={styles.variants}><Text style={styles.variantsTitle}>AVAILABLE OPTIONS</Text>
+      {item.variants.length>0?<View style={styles.variants}><Text accessibilityRole="header" style={styles.variantsTitle}>Available options</Text>
         {item.variants.map(variant=><View key={variant.id} style={styles.variant}>
           <View style={styles.variantDetails}><View style={{flex:1}}><Text style={styles.variantName}>{variant.title}</Text><Text style={styles.variantSku}>SKU {variant.sku}</Text></View>
           <View style={styles.variantRight}><Text style={styles.variantPrice}>{formatMinor(variant.priceMinor,variant.currency)}</Text>
@@ -356,16 +356,16 @@ const baseStyles=StyleSheet.create({
   productPlaceholder:{flex:1,alignItems:'center',justifyContent:'center',overflow:'hidden'},
   productCategory:{position:'absolute',top:14,left:14,backgroundColor:'#0b2737d7',paddingVertical:8,paddingHorizontal:11,borderRadius:11,borderWidth:1,borderColor:'#ffffff55'},
   productCategoryText:{fontSize:10,fontWeight:'900',color:'#fff',letterSpacing:.3},
-  cardBody:{padding:10,gap:7},productName:{fontSize:17,lineHeight:22,fontWeight:'900',color:mobileDesign.ink},
-  brand:{fontSize:11,color:mobileDesign.emerald,fontWeight:'800'},productDescription:{fontSize:12,lineHeight:20,color:mobileDesign.inkMuted},
-  price:{fontSize:20,color:mobileDesign.emerald,fontWeight:'900',marginTop:4},
-  specs:{borderRadius:10,backgroundColor:'#f5f8f7',padding:8,gap:5},specTitle:{fontSize:9,fontWeight:'900',color:mobileDesign.emerald,letterSpacing:.8},
-  specRow:{flexDirection:'row',justifyContent:'space-between',gap:14},specKey:{color:mobileDesign.inkMuted,fontSize:11,flex:1},specValue:{color:mobileDesign.ink,fontSize:11,fontWeight:'800',flex:1,textAlign:'right'},
-  variants:{gap:10,marginTop:4},variantsTitle:{fontSize:10,fontWeight:'900',letterSpacing:.8,color:mobileDesign.emerald},
+  detailCard:{gap:10},cardBody:{paddingHorizontal:2,paddingVertical:8,gap:10},productName:{fontSize:21,lineHeight:27,fontWeight:'600',color:mobileDesign.ink},
+  brand:{fontSize:12,color:mobileDesign.inkMuted,fontWeight:'500'},productDescription:{fontSize:14,lineHeight:22,color:mobileDesign.inkMuted},
+  price:{fontSize:22,color:mobileDesign.ink,fontWeight:'600',marginTop:2},
+  specs:{paddingVertical:8,gap:9,borderTopWidth:1,borderTopColor:mobileDesign.border},specTitle:{fontSize:15,lineHeight:21,fontWeight:'600',color:mobileDesign.ink},
+  specRow:{flexDirection:'row',justifyContent:'space-between',gap:14},specKey:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:19,flex:1},specValue:{color:mobileDesign.ink,fontSize:13,lineHeight:19,fontWeight:'500',flex:1,textAlign:'right'},
+  variants:{gap:10,marginTop:4},variantsTitle:{fontSize:15,lineHeight:21,fontWeight:'600',color:mobileDesign.ink},
   variant:{gap:6,borderRadius:10,borderWidth:1,borderColor:mobileDesign.border,padding:8},
   variantDetails:{flexDirection:'row',alignItems:'center',gap:12},
-  variantName:{fontSize:12,fontWeight:'900',color:mobileDesign.ink},variantSku:{fontSize:10,color:mobileDesign.inkSoft,marginTop:4},
-  variantRight:{alignItems:'flex-end'},variantPrice:{fontSize:14,color:mobileDesign.emerald,fontWeight:'900'},
+  variantName:{fontSize:14,fontWeight:'600',color:mobileDesign.ink},variantSku:{fontSize:12,color:mobileDesign.inkSoft,marginTop:3},
+  variantRight:{alignItems:'flex-end'},variantPrice:{fontSize:14,color:mobileDesign.ink,fontWeight:'600'},
   variantStock:{fontSize:10,color:mobileDesign.emerald,marginTop:4},variantOut:{color:'#b34843'},
   qtyGroup:{flexDirection:'row',alignItems:'center',gap:6,marginTop:4,justifyContent:'flex-start'},
   qtyButton:{height:44,width:44,borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,backgroundColor:'#f5faf7',alignItems:'center',justifyContent:'center'},
