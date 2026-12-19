@@ -81,7 +81,7 @@ jobs:
         run: bun test src/components/ui/ui-foundation.test.tsx
 
       - name: Event creation schedule and paid/free checkout UI regression
-        run: bun test src/portal/lib/event-editor-validation.test.ts src/portal/lib/ticket-selection.test.ts
+        run: bun test src/portal/lib/event-editor-validation.test.ts src/portal/lib/ticket-selection.test.ts src/server/cover-artwork.test.ts mobile/src/lib/cover-frame.test.ts
 
       - name: Event programme, artist appearances, souvenir validation and media files
         run: bun test src/portal/lib/event-programme-form.test.ts src/server/event-programme-policy.test.ts src/server/speaker-portfolio-policy.test.ts
