@@ -6,8 +6,8 @@ test('cover frame bounds and aspect ratio for portrait and landscape',()=>{
   expect(r.width*9).toBe(r.height*16)
   expect(r.left).toBeGreaterThanOrEqual(0)
   expect(r.top).toBeGreaterThanOrEqual(0)
-  expect(r.left+r.width).toBeLessThanOrEqual(w)
-  expect(r.top+r.height).toBeLessThanOrEqual(h)
+  expect(r.left+r.width<=w).toBe(true)
+  expect(r.top+r.height<=h).toBe(true)
  }
 })
 test('drag is bounded and malformed crop requests fail closed',()=>{
