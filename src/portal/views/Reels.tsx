@@ -140,7 +140,7 @@ function Feed({owner}:{owner?:string}){
   return (
     <div ref={containerRef} className="ievx-reel-snap ievx-scrollbar mx-auto h-[calc(100dvh-8rem)] max-w-md snap-y overflow-y-auto md:h-[calc(100dvh-4rem)]" role="feed" aria-label="Event clips feed">
       {clips.map((c, i) => (
-        <article key={c.id} data-reel-index={i} className="relative mb-3 h-[calc(100dvh-9rem)] min-h-[420px] snap-start overflow-hidden rounded-2xl bg-black lg:h-[calc(100dvh-6.5rem)]">
+        <article key={c.id} data-reel-index={i} className="relative mb-3 h-[calc(100dvh-9rem)] min-h-[420px] snap-start overflow-hidden rounded-xl bg-black lg:h-[calc(100dvh-6.5rem)]">
           <div className="absolute inset-0 overflow-hidden">
             <ReelPlayableMedia src={c.url} posterUrl={c.posterUrl} title={c.event.title}
               active={i===active} pageVisible={pageVisible&&!refreshing} />
@@ -152,7 +152,7 @@ function Feed({owner}:{owner?:string}){
             <div className="flex items-center gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{c.org.name.slice(0, 2).toUpperCase()}</span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white" style={{ textShadow: '0 1px 4px rgba(0, 0, 0, 0.55)' }}>{c.org.name}</p>
+                <p className="truncate text-sm font-medium text-white" style={{ textShadow: '0 1px 4px rgba(0, 0, 0, 0.55)' }}>{c.org.name}</p>
                 <p className="text-[11px] text-white/70">{publishedReelVideoSrc(c.url) ? 'Video moment' : 'Event preview'} · {relative(c.event.startsAt)}</p>
               </div>
               <Badge className="ml-auto border-white/25 bg-white/10 text-white backdrop-blur">{publishedReelVideoSrc(c.url)?'Video':'Preview'}</Badge>
@@ -180,7 +180,7 @@ function Feed({owner}:{owner?:string}){
                   {c.myReaction ? 'Loved' : 'Love'}
                 </span>
               </label>
-              <button className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 text-sm font-semibold text-white hover:bg-white/20" onClick={() => navigate(`/event/${c.event.slug}`)} aria-label="Open event">
+              <button className="flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-black/70 px-3 text-sm font-medium text-white hover:bg-white/20" onClick={() => navigate(`/event/${c.event.slug}`)} aria-label="Open event">
                 <MessageCircle className="h-6 w-6" aria-hidden /> Event
               </button>
               <label
@@ -229,7 +229,7 @@ function Feed({owner}:{owner?:string}){
             {/* Previous-event media → next occurrence */}
             {c.nextEvent && (
               <button
-                className="flex w-full items-center justify-between rounded-2xl bg-white/12 px-4 py-3 text-left backdrop-blur transition hover:bg-white/20"
+                className="flex w-full items-center justify-between rounded-xl bg-white/12 px-3 py-2 text-left backdrop-blur transition hover:bg-white/20"
                 onClick={() => navigate(`/event/${c.nextEvent!.slug}`)}
               >
                 <div className="min-w-0">
