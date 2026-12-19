@@ -1,12 +1,17 @@
 import {useCallback,useState} from 'react'
 import {useFocusEffect} from '@react-navigation/native'
-import {Pressable,StyleSheet,Text,View,type LayoutChangeEvent} from 'react-native'
+import {Pressable,StyleSheet,Text,View,useWindowDimensions,type LayoutChangeEvent} from 'react-native'
 import {api,formatMinor} from '../api/client'
 import {creatorDashboardSummary} from '../lib/creator-dashboard'
+import {useAdaptiveStyles} from '../ui/AppearanceProvider'
+import {mobileDesign} from '../ui/PremiumUI'
 import Svg,{Defs,LinearGradient,Rect,Stop} from 'react-native-svg'
 
 type Summary=NonNullable<ReturnType<typeof creatorDashboardSummary>>
 export function CreatorStudioSummary({orgId,orgName,role,viewer}:{orgId:string;orgName:string;role:string;viewer:string}){
+ const styles=useAdaptiveStyles(baseStyles)
+ const {width,fontScale}=useWindowDimensions()
+ const stacked=width<340||fontScale>1.25
  const [data,setData]=useState<Summary|null>(null),[error,setError]=useState(false),[attempt,retry]=useState(0)
  const [salesCard,setSalesCard]=useState({width:0,height:0})
  const measureSalesCard=useCallback(({nativeEvent}:LayoutChangeEvent)=>{
@@ -47,7 +52,7 @@ export function CreatorStudioSummary({orgId,orgName,role,viewer}:{orgId:string;o
   </View>:null}
   {data?<View style={styles.grid}>
    {([['Followers',data.followers,'♙'],['Published or scheduled',data.published,'▣'],['Draft events',data.drafts,'◇'],['Live events',data.live,'◉'],['Tickets issued',data.tickets,'◈']] as const).map(([label,value,symbol])=>value===null?null:
-    <View key={label} style={styles.stat}>
+    <View key={label} style={[styles.stat,stacked&&styles.statStack]}>
      <View style={styles.statBadge} accessibilityElementsHidden importantForAccessibility="no"><Text style={styles.statSymbol}>{symbol}</Text></View>
      <Text style={styles.statLabel}>{label}</Text><Text style={styles.statValue}>{value.toLocaleString('en-GH')}</Text>
     </View>)}
@@ -56,24 +61,25 @@ export function CreatorStudioSummary({orgId,orgName,role,viewer}:{orgId:string;o
    <Text style={styles.statLabel} accessibilityLiveRegion="polite">Loading studio totals…</Text>}
  </View>
 }
-const styles=StyleSheet.create({
- section:{gap:10,borderRadius:22,backgroundColor:'#101014',padding:14},
+const baseStyles=StyleSheet.create({
+ section:{gap:12,paddingVertical:6},
  brandRow:{flexDirection:'row',alignItems:'center',gap:9},
  brandBadge:{width:30,height:30,borderRadius:9,alignItems:'center',justifyContent:'center',backgroundColor:'#c52165'},
- brandSpark:{color:'#fff',fontSize:19,fontWeight:'900'},
- brand:{color:'#ff78aa',fontSize:19,lineHeight:25,fontWeight:'900'},
- title:{color:'#fff',fontSize:23,lineHeight:29,fontWeight:'900',marginTop:4},
- subtitle:{color:'#d8cfd9',fontSize:13,lineHeight:19},
+ brandSpark:{color:'#fff',fontSize:19,fontWeight:'600'},
+ brand:{color:mobileDesign.ink,fontSize:18,lineHeight:24,fontWeight:'600'},
+ title:{color:mobileDesign.ink,fontSize:22,lineHeight:29,fontWeight:'600',marginTop:2},
+ subtitle:{color:mobileDesign.inkMuted,fontSize:13,lineHeight:19},
  moneyBlock:{overflow:'hidden',borderRadius:16,backgroundColor:'#6b2859',padding:15,gap:5},
  moneyGradient:{position:'absolute',top:0,left:0},
- kicker:{color:'#fff',fontSize:11,lineHeight:16,fontWeight:'900',letterSpacing:.7},
- amount:{color:'#fff',fontSize:34,lineHeight:40,fontWeight:'900',fontVariant:['tabular-nums']},
+ kicker:{color:'#fff',fontSize:11,lineHeight:16,fontWeight:'600',letterSpacing:.5},
+ amount:{color:'#fff',fontSize:34,lineHeight:40,fontWeight:'700',fontVariant:['tabular-nums']},
  moneyNote:{color:'#fff',fontSize:13,lineHeight:19},
  grid:{flexDirection:'row',flexWrap:'wrap',gap:8},
- stat:{flexGrow:1,flexBasis:'42%',padding:11,gap:2,borderRadius:14,borderWidth:1,borderColor:'#39323d',backgroundColor:'#19171e'},
- statBadge:{width:26,height:26,borderRadius:9,alignItems:'center',justifyContent:'center',backgroundColor:'#332734',marginBottom:5},
- statSymbol:{color:'#ffc3da',fontWeight:'800',fontSize:14},
- statValue:{fontSize:22,lineHeight:28,fontWeight:'900',color:'#fff',fontVariant:['tabular-nums']},
- statLabel:{fontSize:13,lineHeight:19,color:'#d8cfd9'},
+ stat:{flexGrow:1,flexBasis:'42%',padding:12,gap:3,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:mobileDesign.white},
+ statStack:{flexBasis:'100%'},
+ statBadge:{width:24,height:24,alignItems:'center',justifyContent:'center',marginBottom:3},
+ statSymbol:{color:mobileDesign.emerald,fontWeight:'500',fontSize:16},
+ statValue:{fontSize:22,lineHeight:28,fontWeight:'600',color:mobileDesign.ink,fontVariant:['tabular-nums']},
+ statLabel:{fontSize:13,lineHeight:19,color:mobileDesign.inkMuted},
  retry:{minHeight:44,justifyContent:'center',paddingHorizontal:8},
 })

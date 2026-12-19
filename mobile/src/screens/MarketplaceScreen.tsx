@@ -104,11 +104,11 @@ export default function MarketplaceScreen({navigation}:MarketplaceScreenProps){
       <View style={styles.modeRow}>
         <Pressable accessibilityRole="tab" accessibilityLabel="Browse products" accessibilityState={{selected:productMode}}
           style={[styles.modeButton,productMode&&styles.modeSelected]} onPress={()=>changeMode('products')}>
-          <Text style={productMode?styles.findText:styles.modeText}>Products</Text>
+          <Text style={productMode?styles.modeSelectedText:styles.modeText}>Products</Text>
         </Pressable>
         <Pressable accessibilityRole="tab" accessibilityLabel="Browse storefronts" accessibilityState={{selected:!productMode}}
           style={[styles.modeButton,!productMode&&styles.modeSelected]} onPress={()=>changeMode('stores')}>
-          <Text style={!productMode?styles.findText:styles.modeText}>Storefronts</Text>
+          <Text style={!productMode?styles.modeSelectedText:styles.modeText}>Storefronts</Text>
         </Pressable>
       </View>
     </View>
@@ -179,11 +179,11 @@ function ProductCard({item,onPress}:{item:NativeMarketplaceCatalogueItem;onPress
   const price=range?(range.from?'From ':'')+formatMinor(range.minor,range.currency):null
   return <Pressable accessibilityRole="button" accessibilityLabel={'View product '+item.product.name}
     accessibilityHint={(price?price+' from '+item.storeName:item.storeName)+'. Open product details. Adding to your cart is a separate action.'} onPress={onPress}
-    style={({pressed})=>[styles.card,pressed&&{opacity:.82}]}>
-    <DiscoveryArtwork uri={item.product.images[0]} title={item.product.name} kind="store" style={styles.productImage} resizeMode="contain"/>
+    style={({pressed})=>[styles.productCard,pressed&&{opacity:.82}]}>
+    <DiscoveryArtwork uri={item.product.images[0]} title={item.product.name} kind="store" style={styles.productImage} resizeMode="contain" neutralSurface/>
     <View style={styles.productCopy}>
       <Text style={[styles.productPrice,{minHeight:textSlot(2,18,fontScale)}]} numberOfLines={2}>{price??'See product'}</Text>
-      <Text style={[styles.cardTitle,{minHeight:textSlot(2,19,fontScale),lineHeight:19}]} numberOfLines={2} ellipsizeMode="tail">{item.product.name}</Text>
+      <Text style={[styles.productTitle,{minHeight:textSlot(2,19,fontScale),lineHeight:19}]} numberOfLines={2} ellipsizeMode="tail">{item.product.name}</Text>
       <Text style={styles.cartSub} numberOfLines={1}>{item.storeName}</Text>
       <View style={styles.productAction}><Text style={styles.productActionText}>View product ›</Text></View>
     </View>
@@ -216,47 +216,49 @@ function StoreCard({item,onPress}:{item:NativeMarketplaceStore;onPress:()=>void}
 }
 const baseStyles=StyleSheet.create({
   gridRow:{gap:8},
-  modeRow:{flexDirection:'row',gap:8,marginTop:4,flexWrap:'wrap'},
-  modeButton:{flexGrow:1,paddingHorizontal:10,paddingVertical:8,minHeight:44,borderColor:mobileDesign.border,borderWidth:1,borderRadius:12,alignItems:'center',justifyContent:'center'},
-  modeSelected:{backgroundColor:mobileDesign.emerald,borderColor:mobileDesign.emerald},
-  modeText:{color:mobileDesign.ink,fontSize:13,fontWeight:'700'},
+  modeRow:{flexDirection:'row',gap:16,marginTop:2,flexWrap:'wrap'},
+  modeButton:{flexGrow:1,paddingHorizontal:4,minHeight:44,borderBottomWidth:2,borderBottomColor:'transparent',alignItems:'center',justifyContent:'center'},
+  modeSelected:{borderBottomColor:mobileDesign.emerald},
+  modeText:{color:mobileDesign.inkMuted,fontSize:13,fontWeight:'500'},
+  modeSelectedText:{color:mobileDesign.emerald,fontSize:13,fontWeight:'600'},
   more:{alignItems:'center',paddingVertical:4},
   productSectionHeading:{flexDirection:'row',flexWrap:'wrap',alignItems:'baseline',justifyContent:'space-between',gap:4,paddingBottom:3},
-  productSectionTitle:{color:mobileDesign.ink,fontSize:17,lineHeight:23,fontWeight:'800'},
+  productSectionTitle:{color:mobileDesign.ink,fontSize:17,lineHeight:23,fontWeight:'600'},
   cartState:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18,paddingVertical:4,paddingHorizontal:6,alignSelf:'center'},
-  productImage:{width:'100%',aspectRatio:1},
-  productCopy:{padding:9,gap:2,flex:1},
-  productAction:{marginTop:6,minHeight:44,borderWidth:1,borderColor:mobileDesign.emerald,borderRadius:10,alignItems:'center',justifyContent:'center',paddingHorizontal:4,paddingVertical:6},
-  productActionText:{fontSize:12,lineHeight:17,color:mobileDesign.emerald,fontWeight:'800',textAlign:'center'},
-  productPrice:{color:mobileDesign.emerald,fontSize:14,fontWeight:'800',lineHeight:18},
+  productCard:{flex:1,marginBottom:14},
+  productImage:{width:'100%',aspectRatio:1,borderRadius:10,backgroundColor:mobileDesign.white},
+  productCopy:{paddingHorizontal:2,paddingTop:6,gap:1,flex:1},
+  productAction:{marginTop:'auto',paddingTop:4,alignItems:'flex-start'},
+  productActionText:{fontSize:12,lineHeight:18,color:mobileDesign.emerald,fontWeight:'500'},
+  productPrice:{color:mobileDesign.ink,fontSize:14,fontWeight:'600',lineHeight:18},
+  productTitle:{color:mobileDesign.ink,fontSize:13,fontWeight:'500'},
   screen:{flex:1,backgroundColor:mobileDesign.canvas},content:{padding:12,paddingBottom:24},
-  hero:{backgroundColor:mobileDesign.white,borderWidth:1,borderColor:mobileDesign.border,borderRadius:16,overflow:'hidden',padding:6,marginBottom:2},
+  hero:{marginBottom:2},
   cartSummary:{paddingHorizontal:4,borderRadius:10,marginBottom:0},commerceLinks:{flexDirection:'row',flexWrap:'wrap',gap:8},commerceLink:{minHeight:44,justifyContent:'center',paddingHorizontal:6},cartLink:{minHeight:44,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:6},cartSub:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},
-  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:mobileDesign.canvas,paddingHorizontal:10,minHeight:44},
-  searchIcon:{fontSize:20,color:mobileDesign.emerald},search:{flex:1,color:mobileDesign.ink,fontSize:13,minHeight:44},
+  searchRow:{flexDirection:'row',alignItems:'center',gap:5,borderRadius:12,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:mobileDesign.white,paddingHorizontal:10,minHeight:44},
+  searchIcon:{fontSize:20,color:mobileDesign.inkMuted},search:{flex:1,color:mobileDesign.ink,fontSize:13,minHeight:44},
   find:{backgroundColor:mobileDesign.emerald,alignItems:'center',justifyContent:'center',borderRadius:22,paddingHorizontal:12,minHeight:44},
-  findText:{color:'#fff',fontSize:12,fontWeight:'900'},
+  findText:{color:'#fff',fontSize:12,fontWeight:'600'},
   quickLinks:{backgroundColor:'#fff',borderRadius:10,marginBottom:4},advisory:{flexDirection:'row',gap:6,paddingHorizontal:4,paddingVertical:2,marginBottom:2,alignItems:'center'},
-  advisoryIcon:{color:mobileDesign.emerald,fontWeight:'900',fontSize:17},
-  advisoryText:{flex:1,color:'#3b655c',fontSize:11,lineHeight:18},loader:{margin:16},
+  advisoryIcon:{color:mobileDesign.inkMuted,fontWeight:'500',fontSize:15},
+  advisoryText:{flex:1,color:mobileDesign.inkMuted,fontSize:12,lineHeight:18},loader:{margin:16},
   errorBox:{backgroundColor:'#fff4f0',borderRadius:13,padding:13,gap:9,marginBottom:12},error:{fontSize:12,color:theme.colors.danger},
   tryAgain:{alignSelf:'flex-start',minHeight:44,justifyContent:'center'},tryAgainText:{color:mobileDesign.emerald,fontWeight:'900'},
   empty:{alignItems:'center',backgroundColor:'#fff',padding:14,borderRadius:14,borderWidth:1,borderColor:mobileDesign.border,gap:11},
   emptyTitle:{fontSize:18,fontWeight:'900',color:mobileDesign.ink,textAlign:'center'},
   emptyBody:{fontSize:12,lineHeight:20,color:mobileDesign.inkMuted,textAlign:'center'},
   clearSearch:{backgroundColor:mobileDesign.emerald,padding:13,paddingHorizontal:22,borderRadius:13,marginTop:6},clearText:{color:'#fff',fontWeight:'800'},
-  card:{flex:1,backgroundColor:'#fff',borderRadius:16,borderColor:mobileDesign.border,borderWidth:1,overflow:'hidden',marginBottom:10,
-    elevation:0,shadowColor:mobileDesign.shadow,shadowOpacity:0,shadowRadius:8,shadowOffset:{width:0,height:2}},
+  card:{flex:1,backgroundColor:mobileDesign.white,borderRadius:10,overflow:'hidden',marginBottom:14},
   banner:{height:94,backgroundColor:mobileDesign.forestDeep},cover:{position:'absolute',height:'100%',width:'100%',opacity:.88},
   bannerChip:{alignSelf:'flex-start',margin:15,backgroundColor:'#0e263ca6',paddingVertical:8,paddingHorizontal:11,borderRadius:10,borderWidth:1,borderColor:'#ffffff55'},
   bannerChipText:{fontSize:9,letterSpacing:.8,color:'#fff',fontWeight:'900'},
   brandLogo:{position:'absolute',bottom:6,left:8,height:38,width:38,borderRadius:12,backgroundColor:'#fff',borderWidth:3,borderColor:'#ffffffbb',overflow:'hidden',alignItems:'center',justifyContent:'center'},
   logo:{height:'100%',width:'100%'},body:{padding:10,flex:1},titleRow:{flexDirection:'row',gap:10,alignItems:'center'},
-  cardTitle:{fontSize:14,color:mobileDesign.ink,fontWeight:'900',letterSpacing:-.55},
+  cardTitle:{fontSize:14,color:mobileDesign.ink,fontWeight:'600',letterSpacing:-.1},
   tagline:{fontSize:12,color:mobileDesign.inkMuted,lineHeight:19,marginTop:5},
   arrowBox:{height:40,width:40,borderRadius:13,backgroundColor:mobileDesign.mintSoft,justifyContent:'center',alignItems:'center'},
   arrowText:{color:mobileDesign.emerald,fontSize:22,fontWeight:'800'},
   metaRow:{gap:2,marginTop:5},location:{fontSize:11,color:mobileDesign.inkMuted,marginTop:3},
   cardFooter:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:'auto',paddingTop:7,borderTopWidth:1,borderTopColor:mobileDesign.border},
-  cardFooterText:{fontSize:12,fontWeight:'900',color:mobileDesign.emerald},cardFooterArrow:{fontSize:18,color:mobileDesign.emerald},
+  cardFooterText:{fontSize:12,fontWeight:'600',color:mobileDesign.emerald},cardFooterArrow:{fontSize:18,color:mobileDesign.emerald},
 })
