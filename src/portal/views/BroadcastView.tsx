@@ -265,7 +265,7 @@ function Viewer({id}:{id:string}){
 
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-extrabold sm:text-2xl">{b.title}</h1>
+              <h1 className="text-xl font-semibold sm:text-2xl">{b.title}</h1>
               <span className="relative inline-flex">
                 <Badge variant={phase.isLive?'destructive':'secondary'} className="capitalize">{phase.label}</Badge>
                 {phase.isLive && <span className="efx-badge-ping__ping" aria-hidden style={{ top: '-3px', right: '-3px', width: '8px', height: '8px' }} />}
@@ -297,9 +297,9 @@ function Viewer({id}:{id:string}){
         </div>
 
         {/* Live chat (read-only transcript for replays) */}
-        <div className="flex h-[70vh] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card lg:h-auto">
+        <div className="flex h-[70vh] flex-col overflow-hidden rounded-lg bg-card lg:h-auto">
           <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-            <p className="text-sm font-bold">{isReplay ? 'Chat transcript' : 'Live chat'}</p>
+            <p className="text-sm font-semibold">{isReplay ? 'Chat transcript' : 'Live chat'}</p>
             <span className="text-[11px] text-muted-foreground">{isReplay ? 'read-only' : 'moderated'}</span>
           </div>
           <div ref={chatRef} className="ievx-scrollbar flex-1 space-y-3 overflow-y-auto px-4 py-3">

@@ -52,7 +52,7 @@ import {
   type PlaybackIssueResponse,
 } from '../api/client'
 import { theme } from '../theme'
-import {PremiumBackdrop,TileGlyph,mobileDesign} from '../ui/PremiumUI'
+import {PremiumBackdrop,mobileDesign} from '../ui/PremiumUI'
 import { useSession } from '../store/session'
 import type { BroadcastScreenProps } from '../navigation'
 
@@ -240,7 +240,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
       <ScrollView contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={theme.colors.primary} />}>
         <View style={styles.headerCard}>
           <PremiumBackdrop mode="midnight"/>
-          <View style={styles.headerKicker}><Text style={styles.headerKickerText}>✦  iEVENTPLUX BROADCAST</Text><Text style={styles.headerKickerMark}>◎</Text></View>
+          <View style={styles.headerKicker}><Text style={styles.headerKickerText}>✦  iEVENTPLUX BROADCAST</Text></View>
           <View style={styles.badgeRow}>
             <View style={[styles.badge, isLive ? styles.badgeLive : isReplayReady ? styles.badgeReplay : styles.badgeMuted]}>
               <Text style={[styles.badgeText, { color: '#ffffff' }]}>
@@ -346,7 +346,7 @@ function Viewer({route,navigation}:BroadcastScreenProps){
 
         {/* Chat / transcript */}
         <View style={styles.chatCard}>
-          <View style={styles.chatTop}><TileGlyph kind="organizer" size={45}/>
+          <View style={styles.chatTop}>
             <View style={styles.chatTopText}><Text style={styles.chatKicker}>EVENT COMMUNITY</Text><Text style={styles.chatHeading}>
               {isLive?'Live conversation':'Event transcript'} · {messages.length} message{messages.length===1?'':'s'}
             </Text></View></View>
@@ -446,50 +446,47 @@ function SimPlayer({ title, mode, delivery, deliveryNote, onLeave }: { title:str
 const baseStyles=StyleSheet.create({
   safe:{flex:1,backgroundColor:mobileDesign.canvas},scrollContent:{padding:12,paddingBottom:28,gap:10},
   center:{flex:1,alignItems:'center',justifyContent:'center',padding:25},
-  headerCard:{backgroundColor:mobileDesign.forestDeep,borderRadius:12,padding:10,overflow:'hidden',
-    shadowColor:mobileDesign.forestDeep,shadowOpacity:.2,shadowRadius:18,shadowOffset:{width:0,height:10},elevation:5},
+  headerCard:{backgroundColor:mobileDesign.forestDeep,borderRadius:10,padding:12,overflow:'hidden'},
   headerKicker:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:6},
-  headerKickerText:{fontSize:10,color:'#c5f6e3',fontWeight:'900',letterSpacing:1.15},headerKickerMark:{fontSize:23,color:mobileDesign.gold},
+  headerKickerText:{fontSize:10,color:'#c5f6e3',fontWeight:'600',letterSpacing:1.15},headerKickerMark:{fontSize:23,color:mobileDesign.gold},
   badgeRow:{flexDirection:'row',alignItems:'center',gap:6,marginBottom:6,flexWrap:'wrap'},
   badge:{borderRadius:8,paddingHorizontal:8,paddingVertical:4},badgeLive:{backgroundColor:'#bc3335'},badgeReplay:{backgroundColor:mobileDesign.emerald},
-  badgeMuted:{backgroundColor:mobileDesign.inkMuted},badgeText:{fontSize:10,fontWeight:'900',letterSpacing:.6},
+  badgeMuted:{backgroundColor:mobileDesign.inkMuted},badgeText:{fontSize:10,fontWeight:'600',letterSpacing:.6},
   viewerMeta:{color:'#def3e9',fontSize:11,fontWeight:'700'},
-  title:{color:'#fff',fontSize:22,lineHeight:28,fontWeight:'900',letterSpacing:-.7},
-  meta:{color:'#e0f4e9',fontSize:12,marginTop:4},accessMeta:{color:'#c9f8e2',fontSize:12,marginTop:4,fontWeight:'900'},
-  playCard:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,padding:10,
-    shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:12,shadowOffset:{width:0,height:7},elevation:1},
-  playTitle:{color:mobileDesign.ink,fontSize:18,fontWeight:'900'},
+  title:{color:'#fff',fontSize:22,lineHeight:28,fontWeight:'600',letterSpacing:-.7},
+  meta:{color:'#e0f4e9',fontSize:12,marginTop:4},accessMeta:{color:'#c9f8e2',fontSize:12,marginTop:4,fontWeight:'600'},
+  playCard:{paddingVertical:10,gap:4},
+  playTitle:{color:mobileDesign.ink,fontSize:18,fontWeight:'600'},
   playBody:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:20,marginTop:5,marginBottom:8},
   primaryButton:{backgroundColor:mobileDesign.emerald,borderRadius:15,minHeight:51,paddingHorizontal:20,alignItems:'center',justifyContent:'center'},
-  primaryButtonText:{color:'#fff',fontWeight:'900',fontSize:13},
+  primaryButtonText:{color:'#fff',fontWeight:'600',fontSize:13},
   secondaryButton:{marginTop:13,borderWidth:1,borderColor:'#c4e6d5',backgroundColor:mobileDesign.mintSoft,borderRadius:15,minHeight:48,
     paddingHorizontal:16,alignItems:'center',justifyContent:'center',alignSelf:'flex-start'},
-  secondaryButtonText:{color:mobileDesign.emerald,fontWeight:'900',fontSize:12},buttonDisabled:{opacity:.53},
+  secondaryButtonText:{color:mobileDesign.emerald,fontWeight:'600',fontSize:12},buttonDisabled:{opacity:.53},
   gateBox:{backgroundColor:'#fff4e1',borderWidth:1,borderColor:'#f1dfb9',borderRadius:16,padding:14,marginBottom:12,gap:7},
-  gateTitle:{color:'#88531b',fontSize:14,fontWeight:'900'},gateBody:{color:'#88531b',fontSize:12,lineHeight:20},
-  playerCard:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,padding:10,
-    shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:13,shadowOffset:{width:0,height:7},elevation:1},
-  playerSurface:{width:'100%',aspectRatio:3/4,maxHeight:440,borderRadius:16,backgroundColor:mobileDesign.forestDeep,alignItems:'center',justifyContent:'center',overflow:'hidden'},
-  previewExit:{position:'absolute',right:10,top:10,width:44,height:44,borderRadius:22,backgroundColor:'#b93744',alignItems:'center',justifyContent:'center'},previewExitText:{color:'#fff',fontSize:23,fontWeight:'700'},previewCaption:{position:'absolute',bottom:0,left:0,right:0,padding:14,backgroundColor:'#081822e6',gap:4},previewTitle:{color:'#fff',fontSize:18,fontWeight:'800'},previewDisclaimer:{color:'#d9e9ea',fontSize:12,lineHeight:17},
+  gateTitle:{color:'#88531b',fontSize:14,fontWeight:'600'},gateBody:{color:'#88531b',fontSize:12,lineHeight:20},
+  playerCard:{gap:8},
+  playerSurface:{width:'100%',aspectRatio:3/4,maxHeight:440,borderRadius:10,backgroundColor:mobileDesign.forestDeep,alignItems:'center',justifyContent:'center',overflow:'hidden'},
+  previewExit:{position:'absolute',right:10,top:10,width:44,height:44,borderRadius:22,backgroundColor:'#b93744',alignItems:'center',justifyContent:'center'},previewExitText:{color:'#fff',fontSize:23,fontWeight:'700'},previewCaption:{position:'absolute',bottom:0,left:0,right:0,padding:14,backgroundColor:'#081822e6',gap:4},previewTitle:{color:'#fff',fontSize:18,fontWeight:'600'},previewDisclaimer:{color:'#d9e9ea',fontSize:12,lineHeight:17},
   playerPulse:{width:130,height:130,borderRadius:65,backgroundColor:'#69cda8'},
   playerTag:{position:'absolute',top:13,left:13,backgroundColor:'#0f2636da',borderRadius:12,paddingHorizontal:11,paddingVertical:8,borderColor:'#ffffff4d',borderWidth:1},
-  playerTagText:{color:'#fff',fontSize:10,fontWeight:'900',letterSpacing:.55},
+  playerTagText:{color:'#fff',fontSize:10,fontWeight:'600',letterSpacing:.55},
   playerNote:{color:mobileDesign.inkMuted,fontSize:11,lineHeight:18,marginTop:13},
   playerDelivery:{color:mobileDesign.inkMuted,fontSize:10,lineHeight:17,marginTop:5},
   deliveryNote:{color:mobileDesign.inkMuted,fontSize:11,lineHeight:19,paddingHorizontal:5},
-  chatCard:{backgroundColor:'#fff',borderWidth:1,borderColor:mobileDesign.border,borderRadius:12,padding:10},
+  chatCard:{paddingVertical:8,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:mobileDesign.border},
   chatTop:{flexDirection:'row',alignItems:'center',gap:6,marginBottom:8},chatTopText:{flex:1},
-  chatKicker:{fontSize:9,color:mobileDesign.emerald,fontWeight:'900',letterSpacing:.8},
-  chatHeading:{color:mobileDesign.ink,fontSize:15,fontWeight:'900',marginTop:4,lineHeight:21},
+  chatKicker:{fontSize:9,color:mobileDesign.emerald,fontWeight:'600',letterSpacing:.8},
+  chatHeading:{color:mobileDesign.ink,fontSize:15,fontWeight:'600',marginTop:4,lineHeight:21},
   chatClosedNote:{color:mobileDesign.inkMuted,fontSize:11,lineHeight:18,marginBottom:10},
   chatError:{color:theme.colors.danger,fontSize:11,marginBottom:10},chatEmpty:{color:mobileDesign.inkMuted,fontSize:12,lineHeight:19,paddingVertical:13},
-  chatRow:{marginBottom:6,padding:8,backgroundColor:'#f6f8f8',borderRadius:10},
-  chatAuthor:{color:mobileDesign.emerald,fontSize:11,fontWeight:'900'},chatBody:{color:mobileDesign.ink,fontSize:12,lineHeight:19,marginTop:5},
+  chatRow:{marginBottom:4,paddingVertical:8,paddingHorizontal:4},
+  chatAuthor:{color:mobileDesign.emerald,fontSize:11,fontWeight:'600'},chatBody:{color:mobileDesign.ink,fontSize:14,lineHeight:21,marginTop:3},
   chatInputRow:{flexDirection:'row',gap:8,marginTop:12},
   chatInput:{flex:1,backgroundColor:'#f7f9f8',borderWidth:1,borderColor:mobileDesign.border,borderRadius:14,paddingHorizontal:12,minHeight:50,color:mobileDesign.ink,fontSize:13},
   chatSend:{backgroundColor:mobileDesign.emerald,borderRadius:14,paddingHorizontal:16,minHeight:50,justifyContent:'center'},
-  chatSendText:{color:'#fff',fontWeight:'900',fontSize:12},
+  chatSendText:{color:'#fff',fontWeight:'600',fontSize:12},
   retryButton:{marginTop:21,backgroundColor:mobileDesign.emerald,borderRadius:15,paddingHorizontal:22,minHeight:49,justifyContent:'center'},
-  retryButtonText:{color:'#fff',fontWeight:'900'},errorTitle:{color:mobileDesign.ink,fontSize:18,fontWeight:'900',marginBottom:10},
+  retryButtonText:{color:'#fff',fontWeight:'600'},errorTitle:{color:mobileDesign.ink,fontSize:18,fontWeight:'600',marginBottom:10},
   mutedCenter:{color:mobileDesign.inkMuted,fontSize:12,textAlign:'center',lineHeight:19},
 })
