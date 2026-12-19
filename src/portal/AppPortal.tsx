@@ -342,7 +342,7 @@ export default function AppPortal() {
                 aria-current={activeNav(item.path) ? 'page' : undefined}
                 aria-label={item.label}
                 title={item.label}
-                className={`flex items-center gap-1.5 ievx-primary-nav-item rounded-xl px-3 py-2 text-sm font-semibold transition-colors ievx-press ${
+                className={`flex items-center gap-1.5 ievx-primary-nav-item rounded-lg px-3 py-2 text-sm font-medium transition-colors ievx-press ${
                   activeNav(item.path) ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                 }`}
               >
@@ -529,8 +529,8 @@ export default function AppPortal() {
                 onClick={() => navigate(item.path)}
                 aria-current={active ? 'page' : undefined}
                 aria-label={item.label}
-                className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 ievx-mobile-nav-item rounded-lg px-0 min-[360px]:px-0.5 py-1 text-[10px] font-semibold transition-colors min-[360px]:text-[11px] sm:text-xs ievx-press ${
-                  active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 ievx-mobile-nav-item rounded-md px-0 min-[360px]:px-0.5 py-1 text-[10px] font-medium transition-colors min-[360px]:text-[11px] sm:text-xs ievx-press ${
+                  active ? 'text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                 }`}
               >
                 <item.icon className="h-5 w-5" aria-hidden />
