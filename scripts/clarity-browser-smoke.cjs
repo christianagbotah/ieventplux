@@ -490,13 +490,22 @@ async function main(){
     await page.getByRole('button',{name:'Incoming requests',exact:true}).waitFor()
     await page.screenshot({path:path.join(output,'purchase-history-'+width+'.png'),animations:'disabled'})
   }
-  // Isolated synthetic catalogue with a short and long product title.
-  // These are fixture responses only, not production media or payment data.
-  const catalogueItems=[
-    {storeSlug:'qa-store',storeName:'QA Boutique',product:{id:'qa-short',name:'QA Event Bag',images:[],variants:[{active:true,priceMinor:4500,currency:'GHS'}]}},
-    {storeSlug:'qa-store',storeName:'QA Boutique',product:{id:'qa-long',name:'QA Professional Lightweight Conference Accessories Bag',images:[],variants:[{active:true,priceMinor:6900,currency:'GHS'}]}}
-  ]
-  await page.route('**/api/v1/marketplace/catalogue?*',route=>{
+  // Same committed synthetic photographs as native visual QA. Disposable CI only.
+   const cataloguePhotos=[]
+   for(const asset of ['shop-event-bag.jpg','shop-accessories-case.jpg']){
+     const filename=randomUUID()+'.png',url='/uploads/'+filename
+     const bytes=await sharp(path.join(__dirname,'android-visual-assets',asset)).resize(600,600,{fit:'contain',background:'#f4f4f4'}).png().toBuffer()
+     fs.writeFileSync(path.join(mediaDir,filename),bytes,{flag:'wx',mode:0o600})
+     const served=await fetch(base+url)
+     assert(served.ok&&served.headers.get('content-type')==='image/png','Catalogue fixture must use actual public media route')
+     assert(Buffer.from(await served.arrayBuffer()).equals(bytes),'Catalogue fixture media bytes must match')
+     cataloguePhotos.push(url)
+   }
+   const catalogueItems=[
+     {storeSlug:'qa-store',storeName:'QA Boutique',product:{id:'qa-short',name:'QA Event Bag',images:[cataloguePhotos[0]],variants:[{active:true,priceMinor:4500,currency:'GHS'}]}},
+     {storeSlug:'qa-store',storeName:'QA Boutique',product:{id:'qa-long',name:'QA Professional Lightweight Conference Accessories Bag',images:[cataloguePhotos[1]],variants:[{active:true,priceMinor:6900,currency:'GHS'}]}}
+   ]
+   await page.route('**/api/v1/marketplace/catalogue?*',route=>{
     const query=new URL(route.request().url()).searchParams.get('q')||''
     return route.fulfill({json:{items:catalogueItems.filter(item=>item.product.name.toLowerCase().includes(query.toLowerCase())),nextCursor:null}})
   })
@@ -508,11 +517,32 @@ async function main(){
       const first=page.getByRole('link',{name:'View product QA Event Bag',exact:true})
       const second=page.getByRole('link',{name:'View product QA Professional Lightweight Conference Accessories Bag',exact:true})
       await first.waitFor();await second.waitFor()
+       for(const [link,expected] of [[first,cataloguePhotos[0]],[second,cataloguePhotos[1]]]){
+         const image=link.locator('img')
+         await image.waitFor({state:'visible'})
+         const photo=await image.evaluate(async(el,expected)=>{
+           await el.decode()
+           const box=el.getBoundingClientRect()
+           return {correctSource:new URL(el.currentSrc).pathname===expected,width:el.naturalWidth,height:el.naturalHeight,fit:getComputedStyle(el).objectFit,square:Math.abs(box.width-box.height)<=2}
+         },expected)
+         assert(photo.correctSource&&photo.width===600&&photo.height===600&&photo.fit==='contain'&&photo.square,'Catalogue photography must decode and remain contained at '+width+' '+JSON.stringify(photo))
+       }
       const a=await first.boundingBox(),b=await second.boundingBox()
       assert(a&&b&&Math.abs(a.y-b.y)<=2&&Math.abs(a.height-b.height)<=2&&a.x+a.width<=b.x+2,'Web product card geometry must align at '+width)
       assert(await first.getAttribute('href')==='#/shop/qa-store?product=qa-short','Exact product target required')
       await verifyShell(page,width,'product-first catalogue')
       await page.screenshot({path:path.join(output,'web-shop-products-'+width+'.png'),animations:'disabled'})
+       if(width===390||width===1440){
+         const wasDark=await page.evaluate(()=>document.documentElement.classList.contains('dark'))
+         if(!wasDark)await page.getByRole('button',{name:'Switch to dark theme',exact:true}).click()
+         await page.waitForFunction(()=>document.documentElement.classList.contains('dark'))
+         await verifyShell(page,width,'dark product-first catalogue')
+         await page.screenshot({path:path.join(output,'web-shop-products-'+width+'-dark.png'),animations:'disabled'})
+         if(!wasDark){
+           await page.getByRole('button',{name:'Switch to light theme',exact:true}).click()
+           await page.waitForFunction(()=>!document.documentElement.classList.contains('dark'))
+         }
+       }
       await page.getByRole('textbox',{name:'Search products'}).fill('Conference')
       await first.waitFor({state:'detached'});await second.waitFor()
       assert(await second.getAttribute('href')==='#/shop/qa-store?product=qa-long','Filtered exact product target required')
