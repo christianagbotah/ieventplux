@@ -19,5 +19,8 @@ export function matchServiceArea(consent:ProviderAreaConsent|null,providerArea:S
  const km=6371*2*Math.asin(Math.sqrt(Math.max(0,Math.min(1,a))))
  if(!SERVICE_SEARCH_RADII.includes(radius)||km>radius)return null
  // Coarse estimates between registered community anchors, not people or vehicles.
- return {areaId:providerArea.id,proximity:providerArea.id===customerArea.id?'SAME_AREA' as const:km<=10?'NEARBY_AREA' as const:'EXTENDED_AREA' as const}
+ return {areaId:providerArea.id,proximity:providerArea.id===customerArea.id?'SAME_AREA' as const:km<=10?'NEARBY_AREA' as const:'EXTENDED_AREA' as const,
+  // The rounded band is about public community centres only, never a person.
+  distanceBandKm:providerArea.id===customerArea.id?0:Math.min(radius,Math.max(2,Math.ceil(km/2)*2))}
+
 }

@@ -22,13 +22,13 @@ export async function GET(req:NextRequest){
    // Ghana pilot only; no arbitrary caller GPS coordinates or exact distances.
    const areas=await tx.serviceArea.findMany({where:{country:'GH',active:true,latitude:{gte:anchor.latitude-.3,lte:anchor.latitude+.3},longitude:{gte:anchor.longitude-.3,lte:anchor.longitude+.3}},take:501,orderBy:{id:'asc'}})
    if(areas.length>500)throw errors.conflict('Community search temporarily exceeds pilot capacity.')
-   const matches=new Map(areas.flatMap(a=>{const m=matchServiceArea({areaId:a.id,country:a.country,consentedAt:now,revokedAt:null},a,anchor,now,radius);return m?[[a.id,m.proximity] as const]:[]}))
-   // Take nearest proximity tier first, then fill remaining slots from wider tiers.
-   // A single recency-limited query could hide same-community providers.
+   const matches=new Map(areas.flatMap(a=>{const m=matchServiceArea({areaId:a.id,country:a.country,consentedAt:now,revokedAt:null},a,anchor,now,radius);return m?[[a.id,m.distanceBandKm] as const]:[]}))
+   // Take nearest community-distance band first, then fill remaining slots from wider bands.
+   // At most 14 occupied bands for the supported radii; never rank by device GPS.
    const groups=new Map<string,CommunityMapGroup>()
-   const items: Array<NonNullable<ReturnType<typeof publicProvider>> & {region:string;proximity:NonNullable<ReturnType<typeof matchServiceArea>>['proximity'];locationMode:'CURRENT_COMMUNITY'|'REGISTERED_COMMUNITY'}>=[]
-   for(const proximity of ['SAME_AREA','NEARBY_AREA','EXTENDED_AREA'] as const){
-    const ids=[...matches].filter(([,tier])=>tier===proximity).map(([id])=>id)
+   const items: Array<NonNullable<ReturnType<typeof publicProvider>> & {region:string;distanceBandKm:number;proximity:NonNullable<ReturnType<typeof matchServiceArea>>['proximity'];locationMode:'CURRENT_COMMUNITY'|'REGISTERED_COMMUNITY'}>=[]
+   for(const distanceBandKm of [...new Set(matches.values())].sort((a,b)=>a-b)){
+    const ids=[...matches].filter(([,band])=>band===distanceBandKm).map(([id])=>id)
     const remaining=100-items.length
     if(!ids.length||remaining<=0)continue
     const rows=await tx.serviceProviderProfile.findMany({where:{country:'GH',category:{in:SERVICE_CATEGORIES.filter(c=>!c.regulated&&(!category||c.id===category)).map(c=>c.id)},published:true,reviewStatus:'APPROVED',jurisdictionApproved:true,owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}},areaConsent:{is:{revokedAt:null,consentedAt:{lte:now},area:{active:true,country:'GH'}}},OR:[
@@ -43,7 +43,7 @@ export async function GET(req:NextRequest){
      const area=current?current.area:c.area
      if(!area.active)continue
      const m=matchServiceArea({areaId:area.id,country:area.country,consentedAt:c.consentedAt,revokedAt:c.revokedAt},area,anchor,now,radius)
-     if(m&&m.proximity===proximity&&pub&&!items.some(x=>x.id===pub.id)){items.push({...pub,community:area.name,region:area.region,proximity:m.proximity,locationMode:current?'CURRENT_COMMUNITY':'REGISTERED_COMMUNITY'});addCommunityGroup(groups,area,p.category,pub.availability==='AVAILABLE')}
+     if(m&&m.distanceBandKm===distanceBandKm&&pub&&!items.some(x=>x.id===pub.id)){items.push({...pub,community:area.name,region:area.region,proximity:m.proximity,distanceBandKm:m.distanceBandKm,locationMode:current?'CURRENT_COMMUNITY':'REGISTERED_COMMUNITY'});addCommunityGroup(groups,area,p.category,pub.availability==='AVAILABLE')}
     }
    }
    return {items,area:{id:anchor.id,name:anchor.name,region:anchor.region},map:{anchor:{...coarseCommunityPoint(anchor),name:anchor.name},groups:[...groups.values()]}}

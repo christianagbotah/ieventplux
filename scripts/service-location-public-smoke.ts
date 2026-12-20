@@ -21,7 +21,8 @@ async function main(){
  check(nearby.status===200&&Array.isArray(nearby.data.items),'public radius discovery available')
  check(nearby.data.map&&Number.isFinite(nearby.data.map.anchor.latitude)&&Array.isArray(nearby.data.map.groups),'nearby map uses a public community anchor')
  check(nearby.data.map.groups.every((g:object)=>Object.keys(g).every(k=>['name','latitude','longitude','categories','count','available'].includes(k))),'map groups expose only public centroids and counts')
- check(nearby.data.items.every((item:object)=>Object.keys(item).every(k=>['id','displayName','category','country','community','availability','lastConfirmedAt','region','proximity','locationMode'].includes(k))),'public projection excludes private coordinates and session identifiers')
+ check(nearby.data.items.every((item:object)=>Object.keys(item).every(k=>['id','displayName','category','country','community','availability','lastConfirmedAt','region','proximity','locationMode','distanceBandKm'].includes(k))),'public projection excludes private coordinates and session identifiers')
+ check(nearby.data.items.every((x:{distanceBandKm:number},i:number,rows:{distanceBandKm:number}[])=>Number.isInteger(x.distanceBandKm)&&x.distanceBandKm>=0&&x.distanceBandKm<=5&&(i===0||rows[i-1].distanceBandKm<=x.distanceBandKm)),'public distance bands respect radius and order')
  check((await req('/service-providers/ci-synthetic-provider/presence','PATCH',{action:'START',consent:true,latitude:5.7,longitude:-.03})).status===401,'anonymous presence request denied')
  console.log('SERVICE_LOCATION_PUBLIC_SMOKE_PASS')
 }

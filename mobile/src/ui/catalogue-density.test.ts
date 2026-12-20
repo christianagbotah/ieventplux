@@ -28,5 +28,6 @@ test('nearby map uses responsive provider rows instead of the general catalogue 
  expect(source).toContain("accessibilityLabel={'Request quotation from '+p.displayName}")
  expect(source).toContain('onPress={()=>onQuote(p)}')
  expect(source).toContain('Availability unconfirmed')
- expect(source).toContain('Closest community first')
+ expect(source).toContain('Nearest community band first')
+ expect(source).toContain('communityDistanceLabel(p.distanceBandKm)')
 })
