@@ -8,10 +8,10 @@ export function rosterProofInput(eventId:string,salt:string,credential:string){
 export function rosterFingerprint(eventId:string,salt:string,credential:string){
  return createHash('sha256').update(rosterProofInput(eventId,salt,credential)).digest('hex')
 }
-export function createProofRoster(eventId:string,tickets:{id:string;code:string;status:string}[],sign:(id:string,code:string)=>string,now=Date.now()){
+export function createProofRoster(eventId:string,tickets:{id:string;code:string;status:string}[],sign:(id:string,code:string)=>string,now=Date.now(),validUntil=Infinity){
  if(tickets.length>MAX_PROOF_ROSTER)throw Error('Roster exceeds offline verification limit.')
  const salt=randomBytes(16).toString('hex')
- return {format:'proof-v1' as const,salt,expiresAt:new Date(now+PROOF_ROSTER_TTL_MS).toISOString(),rosterVersion:'proof-'+salt,count:tickets.length,tickets:tickets.map(t=>({
+ return {format:'proof-v1' as const,salt,expiresAt:new Date(Math.min(now+PROOF_ROSTER_TTL_MS,validUntil)).toISOString(),rosterVersion:'proof-'+salt,count:tickets.length,tickets:tickets.map(t=>({
   qrDigest:rosterFingerprint(eventId,salt,sign(t.id,t.code)),
   // Only high-entropy platform-issued manual codes are eligible for a
   // persisted proof. Older/custom codes require online server verification.

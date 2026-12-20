@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { handle, jsonOk, requireUser, readJson, errors, rateLimit } from '@/server/api'
 import { db } from '@/lib/db'
 import {ticketCode} from '@/server/ids'
+import {effectiveTicketStatus} from '../../../../../../../mobile/src/lib/ticket-lifecycle'
 
 type RouteContext = { params: Promise<{ token: string }> }
 
@@ -14,15 +15,15 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
     const body=await readJson<{expectedUserId?:string}>(req)
     if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.forbidden('Your account changed. Sign in again before claiming a ticket.')
     if(!/^[a-f0-9]{32}$/.test(token))throw errors.notFound('This transfer link is invalid.')
-    const ticket = await db.ticket.findFirst({ where: { transferToken: token } })
+    const ticket = await db.ticket.findFirst({ where: { transferToken: token },include:{event:{select:{status:true,endsAt:true,deletedAt:true}}} })
     if (!ticket) throw errors.notFound('This transfer link is invalid.')
-    if (ticket.status !== 'VALID') throw errors.conflict('This ticket can no longer be claimed.')
+    if (effectiveTicketStatus(ticket) !== 'VALID') throw errors.conflict('This ticket can no longer be claimed.')
     if (ticket.userId === user.id) throw errors.badRequest('This ticket already belongs to you.')
 
     // The conditional update is the claim, not a preliminary read. Admission
     // and competing claims share the same ticket state/credential boundary.
     const changed=await db.ticket.updateMany({
-      where:{id:ticket.id,userId:ticket.userId,transferToken:token,status:'VALID',code:ticket.code},
+      where:{id:ticket.id,userId:ticket.userId,transferToken:token,status:'VALID',code:ticket.code,event:{endsAt:{gt:new Date()},status:{notIn:['ENDED','CANCELLED','POSTPONED']},deletedAt:null}},
       data:{userId:user.id,holderName:user.displayName,holderEmail:user.email,
         transferToken:null,transferredFrom:ticket.userId,code:ticketCode()},
     })

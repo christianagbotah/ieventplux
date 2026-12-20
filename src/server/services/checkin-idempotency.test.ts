@@ -59,3 +59,8 @@ test('bound scan replay requires original scanner session; historical unbound ro
  expect(isSameScanContext(bound,{eventId:'e1',scannerId:'staff-1',deviceSessionId:null})).toBe(false)
  expect(isSameScanContext(before,{eventId:'e1',scannerId:'staff-1',deviceSessionId:'scanner-a'})).toBe(true)
 })
+
+test('advisory offline roster can never outlive the event end',()=>{
+ const now=Date.now(),end=now+60000
+ expect(Date.parse(createProofRoster('event',[],()=>'',now,end).expiresAt)).toBe(end)
+})

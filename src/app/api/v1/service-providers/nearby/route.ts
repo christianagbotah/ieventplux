@@ -4,6 +4,7 @@ import {handle,jsonOk,rateLimit,errors} from '@/server/api'
 import {SERVICE_CATEGORIES,publicProvider,AVAILABILITY_MAX_MS} from '@/server/service-directory-policy'
 import {discoveryRecord} from '@/server/service-provider-lifecycle'
 import {resolveServiceLocality} from '@/server/service-location-resolution'
+import {addCommunityGroup,coarseCommunityPoint,type CommunityMapGroup} from '../../../../../../mobile/src/lib/service-community-map'
 import {matchServiceArea,parseServiceSearchRadius} from '@/server/provider-location-policy'
 export const dynamic='force-dynamic'
 export async function GET(req:NextRequest){
@@ -24,6 +25,7 @@ export async function GET(req:NextRequest){
    const matches=new Map(areas.flatMap(a=>{const m=matchServiceArea({areaId:a.id,country:a.country,consentedAt:now,revokedAt:null},a,anchor,now,radius);return m?[[a.id,m.proximity] as const]:[]}))
    // Take nearest proximity tier first, then fill remaining slots from wider tiers.
    // A single recency-limited query could hide same-community providers.
+   const groups=new Map<string,CommunityMapGroup>()
    const items: Array<NonNullable<ReturnType<typeof publicProvider>> & {region:string;proximity:NonNullable<ReturnType<typeof matchServiceArea>>['proximity'];locationMode:'CURRENT_COMMUNITY'|'REGISTERED_COMMUNITY'}>=[]
    for(const proximity of ['SAME_AREA','NEARBY_AREA','EXTENDED_AREA'] as const){
     const ids=[...matches].filter(([,tier])=>tier===proximity).map(([id])=>id)
@@ -41,10 +43,10 @@ export async function GET(req:NextRequest){
      const area=current?current.area:c.area
      if(!area.active)continue
      const m=matchServiceArea({areaId:area.id,country:area.country,consentedAt:c.consentedAt,revokedAt:c.revokedAt},area,anchor,now,radius)
-     if(m&&m.proximity===proximity&&pub&&!items.some(x=>x.id===pub.id))items.push({...pub,community:area.name,region:area.region,proximity:m.proximity,locationMode:current?'CURRENT_COMMUNITY':'REGISTERED_COMMUNITY'})
+     if(m&&m.proximity===proximity&&pub&&!items.some(x=>x.id===pub.id)){items.push({...pub,community:area.name,region:area.region,proximity:m.proximity,locationMode:current?'CURRENT_COMMUNITY':'REGISTERED_COMMUNITY'});addCommunityGroup(groups,area,p.category,pub.availability==='AVAILABLE')}
     }
    }
-   return {items,area:{id:anchor.id,name:anchor.name,region:anchor.region}}
+   return {items,area:{id:anchor.id,name:anchor.name,region:anchor.region},map:{anchor:{...coarseCommunityPoint(anchor),name:anchor.name},groups:[...groups.values()]}}
   },{isolationLevel:'RepeatableRead'})
   return jsonOk({...result,radiusKm:radius,locationMode:'COMMUNITY_ANCHOR_WITH_OPTIONAL_FOREGROUND_PRESENCE',dispatchEnabled:false},{headers:{'Cache-Control':'no-store'}})
  })

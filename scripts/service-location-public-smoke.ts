@@ -19,6 +19,8 @@ async function main(){
  const area=gh.data.items.find((a:{name:string})=>a.name==='Ashaiman')
  const nearby=await req('/service-providers/nearby?radiusKm=5&areaId='+encodeURIComponent(area.id))
  check(nearby.status===200&&Array.isArray(nearby.data.items),'public radius discovery available')
+ check(nearby.data.map&&Number.isFinite(nearby.data.map.anchor.latitude)&&Array.isArray(nearby.data.map.groups),'nearby map uses a public community anchor')
+ check(nearby.data.map.groups.every((g:object)=>Object.keys(g).every(k=>['name','latitude','longitude','categories','count','available'].includes(k))),'map groups expose only public centroids and counts')
  check(nearby.data.items.every((item:object)=>Object.keys(item).every(k=>['id','displayName','category','country','community','availability','lastConfirmedAt','region','proximity','locationMode'].includes(k))),'public projection excludes private coordinates and session identifiers')
  check((await req('/service-providers/ci-synthetic-provider/presence','PATCH',{action:'START',consent:true,latitude:5.7,longitude:-.03})).status===401,'anonymous presence request denied')
  console.log('SERVICE_LOCATION_PUBLIC_SMOKE_PASS')

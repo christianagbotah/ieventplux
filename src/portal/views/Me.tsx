@@ -18,6 +18,7 @@ import { money, dateLong, relative, humanize, statusTone, initials, countdown } 
 import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../../../mobile/src/lib/ticket-artwork'
 import {ticketClaimLink} from '../../../mobile/src/lib/ticket-transfer-link'
 import {appendTicketPage} from '../../../mobile/src/lib/ticket-page'
+import {effectiveTicketStatus,ticketStatusLabel,emptyTicketFilter,ticketFilterParams,ticketFilterBounds,matchesTicketFilter,ticketFilterStatuses,type TicketFilter} from '../../../mobile/src/lib/ticket-lifecycle'
 import {nextOrderCursor} from '../../../mobile/src/lib/order-history'
 import { EmptyState } from '../components/EventCard'
 import AccountSessionOverview from '../components/AccountSessionOverview'
@@ -31,7 +32,7 @@ interface TicketRow {
   checkedInAt?: string | null
   ticketType: { name: string; kind: string; includesVirtualAccess: boolean }
   qrArtworkReady?:boolean
-  event: { id: string; title: string; slug: string; coverImageUrl?:string|null; startsAt: string; endsAt: string; timezone: string; venue?: { name: string; city?: string | null } | null; org: { name: string } }
+  event: { id: string; title: string; slug: string; coverImageUrl?:string|null; startsAt: string; endsAt: string; status?:string; timezone: string; venue?: { name: string; city?: string | null } | null; org: { name: string } }
 }
 
 interface OrderRow {
@@ -89,6 +90,8 @@ function AccountView({ route }: { route: Route }) {
   const [ticketsOffline, setTicketsOffline] = useState(false)
   const [ticketPage,setTicketPage]=useState(1),[ticketHasMore,setTicketHasMore]=useState(false)
   const [ticketBusy,setTicketBusy]=useState(false),[ticketError,setTicketError]=useState('')
+  const [filter,setFilter]=useState<TicketFilter>(emptyTicketFilter),[filterError,setFilterError]=useState('')
+  const activeFilter=useRef<TicketFilter>(emptyTicketFilter)
   const ticketLock=useRef(false),active=useRef(false)
   const owner=user?.id
   useEffect(()=>{active.current=true;return()=>{active.current=false}},[])
@@ -140,16 +143,17 @@ function AccountView({ route }: { route: Route }) {
     ticketLock.current=true;setTicketBusy(true);setTicketError('')
     const current=()=>active.current&&usePortal.getState().user?.id===owner
     try{
-      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page=1&pageSize=20')
+      const query=ticketFilterParams(activeFilter.current)
+      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page=1&pageSize=20'+(query?'&'+query:''))
       if(!current())return
       setTickets(data.items);setTicketsOffline(false);setTicketPage(data.page);setTicketHasMore(data.hasMore)
-      cacheTicketList(owner,data.items as CachedTicketRow[])
+      if(!query)cacheTicketList(owner,data.items as CachedTicketRow[])
     }catch(err){
       if(!current())return
       // A rejected or expired session is not an offline ticket entitlement.
       const cached=err instanceof ApiClientError&&err.code==='NETWORK_ERROR'?readCachedTicketList(owner):null
       setTicketHasMore(false)
-      if(cached?.rows.length){setTickets(cached.rows as TicketRow[]);setTicketsOffline(true)}
+      if(cached?.rows.length){setTickets((cached.rows as TicketRow[]).filter(t=>matchesTicketFilter(t,activeFilter.current)));setTicketsOffline(true)}
       else{setTickets([]);setTicketsOffline(false);setTicketError(err instanceof Error?err.message:'Could not load your tickets.')}
     }finally{ticketLock.current=false;if(current())setTicketBusy(false)}
   }, [owner])
@@ -157,12 +161,13 @@ function AccountView({ route }: { route: Route }) {
     if(!owner||ticketLock.current||!ticketHasMore||ticketsOffline||!tickets)return
     ticketLock.current=true;setTicketBusy(true);setTicketError('')
     try{
-      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page='+(ticketPage+1)+'&pageSize=20')
+      const query=ticketFilterParams(activeFilter.current)
+      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page='+(ticketPage+1)+'&pageSize=20'+(query?'&'+query:''))
       if(!isCurrent())return
       if(data.page!==ticketPage+1)throw Error('Unexpected ticket page. Refresh to continue.')
       const rows=appendTicketPage(tickets,data.items)
       setTickets(rows);setTicketPage(data.page);setTicketHasMore(data.hasMore)
-      cacheTicketList(owner,rows as CachedTicketRow[])
+      if(!query)cacheTicketList(owner,rows as CachedTicketRow[])
     }catch(err){if(isCurrent())setTicketError(err instanceof Error?err.message:'Could not load more tickets.')}
     finally{ticketLock.current=false;if(isCurrent())setTicketBusy(false)}
   }
@@ -233,7 +238,7 @@ function AccountView({ route }: { route: Route }) {
   const openTicket = async (row: TicketRow) => {
     if(!owner||!isCurrent())return
     try {
-      const detail = await api.get<{ ticket: TicketRow & { qrSvg: string; qrPayload: string } }>(`/tickets/${row.id}`)
+      const detail = await api.get<{ ticket: TicketRow & { qrSvg: string; qrPayload: string } }>(`/tickets/${row.id}?lifecycle=1`)
       if(!isCurrent()||detail.ticket.id!==row.id)return
       setSelectedTicket({ row: detail.ticket, qrSvg: detail.ticket.qrSvg, qrPayload: detail.ticket.qrPayload, offlineCopy: false })
       setTransferUrl(null);setTransferConfirm(false)
@@ -254,7 +259,7 @@ function AccountView({ route }: { route: Route }) {
   }
 
   const createTransfer = async () => {
-    if(!owner||!isCurrent()||!selectedTicket||selectedTicket.offlineCopy||selectedTicket.row.status!=='VALID'||transferLock.current)return
+    if(!owner||!isCurrent()||!selectedTicket||selectedTicket.offlineCopy||effectiveTicketStatus(selectedTicket.row)!=='VALID'||transferLock.current)return
     const id=selectedTicket.row.id
     transferLock.current=true;setTransferBusy(true);setTransferUrl(null)
     try {
@@ -328,10 +333,10 @@ function AccountView({ route }: { route: Route }) {
   // so the offline-cached rows group identically to the fresh ones.
   const eventEnd = (t: TicketRow) => new Date(t.event.endsAt ?? t.event.startsAt).getTime()
   const upcomingTickets = (tickets ?? [])
-    .filter((t) => eventEnd(t) > now)
+    .filter((t) => eventEnd(t) > now&&effectiveTicketStatus(t,now)==='VALID')
     .sort((a, b) => a.event.startsAt.localeCompare(b.event.startsAt))
   const pastTickets = (tickets ?? [])
-    .filter((t) => eventEnd(t) <= now)
+    .filter((t) => eventEnd(t) <= now||effectiveTicketStatus(t,now)!=='VALID')
     .sort((a, b) => b.event.startsAt.localeCompare(a.event.startsAt))
   const nextUp = upcomingTickets[0]
 
@@ -355,14 +360,19 @@ function AccountView({ route }: { route: Route }) {
           const cd = countdown(t.event.startsAt)
           return <span className="text-[11px] font-bold tabular-nums text-primary" aria-label={`Starts ${cd}`}>{cd === 'happening now' ? cd : `in ${cd}`}</span>
         })()}
-        <Badge variant={t.status === 'VALID' ? 'default' : 'secondary'} className="relative overflow-visible capitalize">
-          {humanize(t.status)}
-          {t.status === 'VALID' && !opts.muted && <span className="efx-badge-ping__ping" aria-hidden />}
+        <Badge variant={effectiveTicketStatus(t,now) === 'VALID' ? 'default' : 'secondary'} className="relative overflow-visible capitalize">
+          {ticketStatusLabel(effectiveTicketStatus(t,now))}
+          {effectiveTicketStatus(t,now) === 'VALID' && !opts.muted && <span className="efx-badge-ping__ping" aria-hidden />}
         </Badge>
       </div>
     </button>
   )
 
+  const applyFilters=(next:TicketFilter)=>{
+    if(ticketLock.current)return
+    try{ticketFilterBounds(next);activeFilter.current=next;setFilter(next);setFilterError('');void loadTickets()}catch(e){setFilterError(e instanceof Error?e.message:'Invalid filters')}
+  }
+  const setField=(key:keyof TicketFilter,value:string)=>setFilter(previous=>({...previous,[key]:value}))
   const navTrigger = (active: boolean) =>
     `efx-underline-slide-nav__link flex-none rounded-none border-0 bg-transparent shadow-none data-[state=active]:bg-transparent data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-transparent${active ? ' efx-underline-slide-nav__link--active' : ''}`
 
@@ -407,6 +417,16 @@ function AccountView({ route }: { route: Route }) {
             <p className="text-sm text-muted-foreground">Your QR tickets — saved copies may be available offline. Admission is verified at the venue.</p>
             <Button variant="outline" size="sm" className="rounded-full" disabled={ticketBusy} onClick={() => void loadTickets()}><RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh</Button>
           </div>
+          <div className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="text-sm">Event name<Input value={filter.query} maxLength={100} onChange={e=>setField('query',e.target.value)} placeholder="Search event"/></label>
+            <label className="text-sm">Status<select className="block min-h-10 w-full rounded-md border bg-background px-2" value={filter.status} onChange={e=>setField('status',e.target.value)}><option value="">All statuses</option>{ticketFilterStatuses.map(v=><option key={v} value={v}>{ticketStatusLabel(v)}</option>)}</select></label>
+            <label className="text-sm">Year<Input inputMode="numeric" maxLength={4} value={filter.year} placeholder="YYYY" onChange={e=>setField('year',e.target.value)}/></label>
+            <label className="text-sm">Month<select className="block min-h-10 w-full rounded-md border bg-background px-2" value={filter.month} onChange={e=>setField('month',e.target.value)}><option value="">All months</option>{Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(v=><option key={v}>{v}</option>)}</select></label>
+            {(['from','to'] as const).map(key=><label className="text-sm" key={key}>{key==='from'?'From date':'To date'}<Input type="date" value={filter[key]} onChange={e=>setField(key,e.target.value)}/></label>)}
+            <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">Event start dates in UTC. Choose a year before selecting a month.</p>
+            {filterError&&<p className="text-sm text-destructive" role="alert">{filterError}</p>}
+            <div className="flex gap-2 sm:col-span-2 lg:col-span-3"><Button disabled={ticketBusy} onClick={()=>applyFilters(filter)}>Apply filters</Button><Button variant="outline" disabled={ticketBusy} onClick={()=>applyFilters({...emptyTicketFilter})}>Clear</Button></div>
+          </div>
           {ticketsOffline && (
             <p role="status" className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
               Offline — showing your saved tickets.
@@ -416,7 +436,7 @@ function AccountView({ route }: { route: Route }) {
           {tickets === null ? (
             Array.from({ length: 3 }).map((_, i) => <div key={i} className="ievx-skeleton h-24 rounded-2xl" />)
           ) : tickets.length === 0 && ticketError ? <Button variant="outline" disabled={ticketBusy} onClick={()=>void loadTickets()}>Retry tickets</Button> : tickets.length === 0 ? (
-            <EmptyState title="No tickets yet" description="Your purchases and RSVPs will appear here with their QR codes." action={<Button className="rounded-full" onClick={() => navigate('/')}>Discover events</Button>} />
+            <EmptyState title={ticketFilterParams(activeFilter.current)?"No matching tickets":"No tickets yet"} description={ticketFilterParams(activeFilter.current)?"Try changing your filters.":"Your purchases and RSVPs will appear here with their QR codes."} action={<Button className="rounded-full" onClick={() => navigate('/')}>Discover events</Button>} />
           ) : (
             <>
               {/* Next up — the first un-ended event, promoted to a hero card */}
@@ -439,7 +459,7 @@ function AccountView({ route }: { route: Route }) {
                       </span>
                     </button>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-primary/15 pt-3">
-                      <p className="text-xs text-muted-foreground">Tap the card to open and save your QR. Admission remains subject to verification.</p>
+                      <div className="space-y-1"><Badge variant="default">Valid</Badge><p className="text-xs text-muted-foreground">Tap the card to open and save your QR. Admission remains subject to verification.</p></div>
                       <a
                         href={`/api/v1/events/${nextUp.event.id}/ics`}
                         download
@@ -472,7 +492,7 @@ function AccountView({ route }: { route: Route }) {
               {/* Past events — most recent first, visually settled */}
               {pastTickets.length > 0 && (
                 <section aria-label="Past events">
-                  <h2 className="mb-2 mt-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Past · {pastTickets.length}</h2>
+                  <h2 className="mb-2 mt-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Past or inactive · {pastTickets.length}</h2>
                   <div className="space-y-3">
                     {pastTickets.map((t) => ticketRow(t, { muted: true }))}
                   </div>
@@ -675,10 +695,10 @@ function AccountView({ route }: { route: Route }) {
                 </p>
               )}
               <div className="flex flex-col items-center gap-3 text-center">
-                <TicketArtworkQr key={selectedTicket.row.id} svg={selectedTicket.qrSvg} artwork={selectedTicket.row.qrArtworkReady?ticketArtworkPath(selectedTicket.row.event.coverImageUrl):null}/>
+                {effectiveTicketStatus(selectedTicket.row,now)==='VALID'&&selectedTicket.qrPayload?<TicketArtworkQr key={selectedTicket.row.id} svg={selectedTicket.qrSvg} artwork={selectedTicket.row.qrArtworkReady?ticketArtworkPath(selectedTicket.row.event.coverImageUrl):null}/>:<p className="text-sm font-semibold text-destructive">Not valid for admission.</p>}
                 <div className="w-full min-w-0">
                   <p className="break-all font-mono text-sm font-bold tracking-wider">{selectedTicket.row.code}</p>
-                  <p className="max-w-full select-all break-all text-xs leading-relaxed text-muted-foreground">{selectedTicket.qrPayload}</p>
+                  <p className="max-w-full select-all break-all text-xs leading-relaxed text-muted-foreground">{effectiveTicketStatus(selectedTicket.row,now)==='VALID'?selectedTicket.qrPayload:''}</p>
                   <p className="text-xs text-muted-foreground">{selectedTicket.row.ticketType.name} · {dateLong(selectedTicket.row.event.startsAt, selectedTicket.row.event.timezone)}</p>
                   <p className="text-xs text-muted-foreground">{selectedTicket.row.event.venue?.name ?? 'Online'} · {selectedTicket.row.event.org.name}</p>
                 </div>
@@ -713,8 +733,8 @@ function AccountView({ route }: { route: Route }) {
                 >
                   <CalendarPlus className="h-4 w-4" aria-hidden /> Add to calendar
                 </a>
-                <Badge variant={selectedTicket.row.status === 'VALID' ? 'default' : 'secondary'} className="capitalize">{humanize(selectedTicket.row.status)}</Badge>
-                {selectedTicket.row.status === 'VALID'&&!selectedTicket.offlineCopy ? (
+                <Badge variant={effectiveTicketStatus(selectedTicket.row,now) === 'VALID' ? 'default' : 'secondary'} className="capitalize">{ticketStatusLabel(effectiveTicketStatus(selectedTicket.row,now))}</Badge>
+                {effectiveTicketStatus(selectedTicket.row,now) === 'VALID'&&!selectedTicket.offlineCopy ? (
                   transferConfirm?<div className="w-full space-y-2 rounded-xl border p-3 text-left">
                     <p className="text-sm font-semibold">Create a one-time transfer link?</p>
                     <p className="text-xs text-muted-foreground">Anyone with the link can claim this ticket. Once claimed, you lose ownership and your old entry pass stops working. A new link replaces any previous unused link.</p>

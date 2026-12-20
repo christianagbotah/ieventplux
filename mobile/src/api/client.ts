@@ -478,6 +478,7 @@ export interface TicketSummary {
     slug: string
     startsAt: string
     endsAt: string
+    status?: string
     timezone: string
     venue?: { name: string; city?: string | null } | null
     org: { name: string }
@@ -1099,8 +1100,8 @@ export const api = {
       request<PaymentStatusResponse>('GET', `/payments/initiate?reference=${encodeURIComponent(reference)}`),
   },
   tickets: {
-    list: (page=1) => request<TicketsPage>('GET', '/tickets?page='+page+'&pageSize=20'),
-    get: (id: string) => request<{ ticket: TicketDetail }>('GET', `/tickets/${encodeURIComponent(id)}`),
+    list: (page=1,filter='') => request<TicketsPage>('GET', '/tickets?page='+page+'&pageSize=20'+(filter?'&'+filter:'')),
+    get: (id: string) => request<{ ticket: TicketDetail }>('GET', `/tickets/${encodeURIComponent(id)}?lifecycle=1`),
     transfer: (id:string,expectedUserId:string)=>request<{transferToken:string}>('POST','/tickets/'+encodeURIComponent(id),{action:'transfer',expectedUserId}),
     claim: (token:string,expectedUserId:string)=>request<{claimed:boolean;ticketId:string}>('POST','/tickets/transfer/'+encodeURIComponent(token),{expectedUserId}),
 
