@@ -24,7 +24,7 @@ export async function GET(req:NextRequest){
    const matches=new Map(areas.flatMap(a=>{const m=matchServiceArea({areaId:a.id,country:a.country,consentedAt:now,revokedAt:null},a,anchor,now,radius);return m?[[a.id,m.proximity] as const]:[]}))
    // Take nearest proximity tier first, then fill remaining slots from wider tiers.
    // A single recency-limited query could hide same-community providers.
-   const items=[]
+   const items: Array<NonNullable<ReturnType<typeof publicProvider>> & {region:string;proximity:NonNullable<ReturnType<typeof matchServiceArea>>['proximity']}>=[]
    for(const proximity of ['SAME_AREA','NEARBY_AREA','EXTENDED_AREA'] as const){
     const ids=[...matches].filter(([,tier])=>tier===proximity).map(([id])=>id)
     const remaining=100-items.length
