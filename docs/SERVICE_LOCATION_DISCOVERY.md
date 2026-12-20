@@ -16,3 +16,6 @@ Apply the additive location migrations first as the table owner, then run the re
 
 ### Community distance bands
 Nearby search fills the 100-result cap by same-community then increasing 2 km public-centroid distance bands (clipped at the chosen 5, 10 or 25 km radius). Within each band recent confirmations are prioritized. Web and native label the ranges as approximate distances between community centres; these are not GPS-to-provider distances, road distances or ETAs. Existing regulatory, consent, publication and availability gates remain in force.
+
+### Availability filters
+New clients default to Available now, and offer All eligible providers and Sharing current community. The server filters before the 100-row cap and uses the same filtered results for the map. The current-sharing filter requires a non-expired foreground community lease and recent availability; it never falls back to a registered community. Legacy requests without mode retain all eligible providers. The live filter still does not imply precise GPS or dispatch.

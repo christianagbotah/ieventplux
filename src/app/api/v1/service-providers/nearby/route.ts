@@ -4,7 +4,7 @@ import {handle,jsonOk,rateLimit,errors} from '@/server/api'
 import {SERVICE_CATEGORIES,publicProvider,AVAILABILITY_MAX_MS} from '@/server/service-directory-policy'
 import {discoveryRecord} from '@/server/service-provider-lifecycle'
 import {resolveServiceLocality} from '@/server/service-location-resolution'
-import {addCommunityGroup,coarseCommunityPoint,type CommunityMapGroup} from '../../../../../../mobile/src/lib/service-community-map'
+import {addCommunityGroup,coarseCommunityPoint,parseNearbyMode,matchesNearbyMode,type CommunityMapGroup} from '../../../../../../mobile/src/lib/service-community-map'
 import {matchServiceArea,parseServiceSearchRadius} from '@/server/provider-location-policy'
 export const dynamic='force-dynamic'
 export async function GET(req:NextRequest){
@@ -12,6 +12,8 @@ export async function GET(req:NextRequest){
   await rateLimit(req,'provider-nearby',30,60000)
   const areaId=req.nextUrl.searchParams.get('areaId')||'',category=req.nextUrl.searchParams.get('category')||''
   if(!/^[A-Za-z0-9_-]{1,100}$/.test(areaId)||(category&&!SERVICE_CATEGORIES.some(c=>c.id===category)))throw errors.badRequest('Choose a catalogue community.')
+  const mode=parseNearbyMode(req.nextUrl.searchParams.get('mode'))
+  if(!mode)throw errors.badRequest('Choose a supported availability filter.')
   const radius=parseServiceSearchRadius(req.nextUrl.searchParams.get('radiusKm'))
   if(radius===null)throw errors.badRequest('Choose a search radius of 5, 10 or 25 km.')
   const result=await db.$transaction(async tx=>{
@@ -31,9 +33,9 @@ export async function GET(req:NextRequest){
     const ids=[...matches].filter(([,band])=>band===distanceBandKm).map(([id])=>id)
     const remaining=100-items.length
     if(!ids.length||remaining<=0)continue
-    const rows=await tx.serviceProviderProfile.findMany({where:{country:'GH',category:{in:SERVICE_CATEGORIES.filter(c=>!c.regulated&&(!category||c.id===category)).map(c=>c.id)},published:true,reviewStatus:'APPROVED',jurisdictionApproved:true,owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}},areaConsent:{is:{revokedAt:null,consentedAt:{lte:now},area:{active:true,country:'GH'}}},OR:[
+    const rows=await tx.serviceProviderProfile.findMany({where:{country:'GH',category:{in:SERVICE_CATEGORIES.filter(c=>!c.regulated&&(!category||c.id===category)).map(c=>c.id)},published:true,reviewStatus:'APPROVED',jurisdictionApproved:true,owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}},areaConsent:{is:{revokedAt:null,consentedAt:{lte:now},area:{active:true,country:'GH'}}},...(mode!=='ALL'?{availabilityState:'AVAILABLE',availableUntil:{gt:now},lastConfirmedAt:{gte:freshAfter,lte:now}}:{}),OR:[
       {livePresence:{is:{expiresAt:{gt:now},areaId:{in:ids},area:{active:true,country:'GH'}}},availabilityState:'AVAILABLE',availableUntil:{gt:now},lastConfirmedAt:{gte:freshAfter,lte:now}},
-      {areaConsent:{is:{areaId:{in:ids}}},OR:[{livePresence:{is:null}},{livePresence:{is:{expiresAt:{lte:now}}}},{availabilityState:{not:'AVAILABLE'}},{availableUntil:null},{availableUntil:{lte:now}},{lastConfirmedAt:null},{lastConfirmedAt:{lt:freshAfter}},{lastConfirmedAt:{gt:now}}]}
+      ...(mode==='CURRENT'?[]:[{areaConsent:{is:{areaId:{in:ids}}},OR:[{livePresence:{is:null}},{livePresence:{is:{expiresAt:{lte:now}}}},{availabilityState:{not:'AVAILABLE'}},{availableUntil:null},{availableUntil:{lte:now}},{lastConfirmedAt:null},{lastConfirmedAt:{lt:freshAfter}},{lastConfirmedAt:{gt:now}}]}])
      ]},include:{areaConsent:{include:{area:true}},livePresence:{include:{area:true}}},orderBy:[{lastConfirmedAt:{sort:'desc',nulls:'last'}},{id:'asc'}],take:remaining})
     for(const p of rows){
      const c=p.areaConsent
@@ -43,11 +45,11 @@ export async function GET(req:NextRequest){
      const area=current?current.area:c.area
      if(!area.active)continue
      const m=matchServiceArea({areaId:area.id,country:area.country,consentedAt:c.consentedAt,revokedAt:c.revokedAt},area,anchor,now,radius)
-     if(m&&m.distanceBandKm===distanceBandKm&&pub&&!items.some(x=>x.id===pub.id)){items.push({...pub,community:area.name,region:area.region,proximity:m.proximity,distanceBandKm:m.distanceBandKm,locationMode:current?'CURRENT_COMMUNITY':'REGISTERED_COMMUNITY'});addCommunityGroup(groups,area,p.category,pub.availability==='AVAILABLE')}
+     if(m&&m.distanceBandKm===distanceBandKm&&pub&&matchesNearbyMode(mode,pub.availability,current?'CURRENT_COMMUNITY':'REGISTERED_COMMUNITY')&&!items.some(x=>x.id===pub.id)){items.push({...pub,community:area.name,region:area.region,proximity:m.proximity,distanceBandKm:m.distanceBandKm,locationMode:current?'CURRENT_COMMUNITY':'REGISTERED_COMMUNITY'});addCommunityGroup(groups,area,p.category,pub.availability==='AVAILABLE')}
     }
    }
    return {items,area:{id:anchor.id,name:anchor.name,region:anchor.region},map:{anchor:{...coarseCommunityPoint(anchor),name:anchor.name},groups:[...groups.values()]}}
   },{isolationLevel:'RepeatableRead'})
-  return jsonOk({...result,radiusKm:radius,locationMode:'COMMUNITY_ANCHOR_WITH_OPTIONAL_FOREGROUND_PRESENCE',dispatchEnabled:false},{headers:{'Cache-Control':'no-store'}})
+  return jsonOk({...result,radiusKm:radius,mode,locationMode:'COMMUNITY_ANCHOR_WITH_OPTIONAL_FOREGROUND_PRESENCE',dispatchEnabled:false},{headers:{'Cache-Control':'no-store'}})
  })
 }

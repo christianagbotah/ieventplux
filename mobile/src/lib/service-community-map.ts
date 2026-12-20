@@ -29,3 +29,16 @@ export function communityDistanceLabel(band:unknown):string|null{
  const lower=Math.floor((band-1)/2)*2
  return 'Approx. '+lower+'–'+band+' km between community centres'
 }
+
+export const nearbyModes=[{value:'ALL',label:'All eligible providers'},{value:'AVAILABLE',label:'Available now'},{value:'CURRENT',label:'Sharing current community'}] as const
+export type NearbyMode=typeof nearbyModes[number]['value']
+export function parseNearbyMode(value:unknown):NearbyMode|null{
+ if(value===null||value===undefined)return 'ALL'
+ return nearbyModes.find(m=>m.value===value)?.value??null
+}
+export function matchesNearbyMode(mode:NearbyMode,availability:string,locationMode:string){
+ return mode==='ALL'||availability==='AVAILABLE'&&(mode==='AVAILABLE'||locationMode==='CURRENT_COMMUNITY')
+}
+export function nearbyModeEmpty(mode:NearbyMode){
+ return mode==='CURRENT'?'No available providers are currently sharing a community here. Try Available now or choose another radius.':mode==='AVAILABLE'?'No recently confirmed available providers here. Try All eligible providers or choose another radius.':'No eligible providers near this community yet.'
+}
