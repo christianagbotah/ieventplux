@@ -1,34 +1,51 @@
 import {NextRequest} from 'next/server'
 import {db} from '@/lib/db'
 import {handle,jsonOk,rateLimit,errors} from '@/server/api'
-import {SERVICE_CATEGORIES,publicProvider} from '@/server/service-directory-policy'
+import {SERVICE_CATEGORIES,publicProvider,AVAILABILITY_MAX_MS} from '@/server/service-directory-policy'
 import {discoveryRecord} from '@/server/service-provider-lifecycle'
-import {matchServiceArea} from '@/server/provider-location-policy'
+import {resolveServiceLocality} from '@/server/service-location-resolution'
+import {matchServiceArea,parseServiceSearchRadius} from '@/server/provider-location-policy'
 export const dynamic='force-dynamic'
 export async function GET(req:NextRequest){
  return handle(async()=>{
   await rateLimit(req,'provider-nearby',30,60000)
   const areaId=req.nextUrl.searchParams.get('areaId')||'',category=req.nextUrl.searchParams.get('category')||''
   if(!/^[A-Za-z0-9_-]{1,100}$/.test(areaId)||(category&&!SERVICE_CATEGORIES.some(c=>c.id===category)))throw errors.badRequest('Choose a catalogue community.')
+  const radius=parseServiceSearchRadius(req.nextUrl.searchParams.get('radiusKm'))
+  if(radius===null)throw errors.badRequest('Choose a search radius of 5, 10 or 25 km.')
   const result=await db.$transaction(async tx=>{
-   const anchor=await tx.serviceArea.findFirst({where:{id:areaId,country:'GH',active:true}})
+   const anchor=await resolveServiceLocality(tx,areaId)
    if(!anchor)throw errors.notFound('Community unavailable.')
-   const now=new Date()
+   const now=new Date(),freshAfter=new Date(now.getTime()-AVAILABILITY_MAX_MS)
    // Bound the indexed geographic candidate window before evaluating distance.
    // Ghana pilot only; no arbitrary caller GPS coordinates or exact distances.
    const areas=await tx.serviceArea.findMany({where:{country:'GH',active:true,latitude:{gte:anchor.latitude-.3,lte:anchor.latitude+.3},longitude:{gte:anchor.longitude-.3,lte:anchor.longitude+.3}},take:501,orderBy:{id:'asc'}})
    if(areas.length>500)throw errors.conflict('Community search temporarily exceeds pilot capacity.')
-   const matches=new Map(areas.flatMap(a=>{const m=matchServiceArea({areaId:a.id,country:a.country,consentedAt:now,revokedAt:null},a,anchor,now);return m?[[a.id,m.proximity] as const]:[]}))
-   const rows=await tx.serviceProviderProfile.findMany({where:{country:'GH',category:{in:SERVICE_CATEGORIES.filter(c=>!c.regulated&&(!category||c.id===category)).map(c=>c.id)},published:true,reviewStatus:'APPROVED',jurisdictionApproved:true,owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}},areaConsent:{is:{revokedAt:null,consentedAt:{lte:now},areaId:{in:[...matches.keys()]}}}},include:{areaConsent:{include:{area:true}}},orderBy:[{lastConfirmedAt:{sort:'desc',nulls:'last'}},{id:'asc'}],take:100})
-   const items=rows.flatMap(p=>{
-    const c=p.areaConsent
-    if(!c?.area.active)return []
-    const m=matchServiceArea({...c,country:c.area.country},c.area,anchor,now)
-    const pub=publicProvider(discoveryRecord(p),'GH',now)
-    return m&&pub?[{...pub,community:c.area.name,region:c.area.region,proximity:m.proximity}]:[]
-   })
+   const matches=new Map(areas.flatMap(a=>{const m=matchServiceArea({areaId:a.id,country:a.country,consentedAt:now,revokedAt:null},a,anchor,now,radius);return m?[[a.id,m.proximity] as const]:[]}))
+   // Take nearest proximity tier first, then fill remaining slots from wider tiers.
+   // A single recency-limited query could hide same-community providers.
+   const items: Array<NonNullable<ReturnType<typeof publicProvider>> & {region:string;proximity:NonNullable<ReturnType<typeof matchServiceArea>>['proximity'];locationMode:'CURRENT_COMMUNITY'|'REGISTERED_COMMUNITY'}>=[]
+   for(const proximity of ['SAME_AREA','NEARBY_AREA','EXTENDED_AREA'] as const){
+    const ids=[...matches].filter(([,tier])=>tier===proximity).map(([id])=>id)
+    const remaining=100-items.length
+    if(!ids.length||remaining<=0)continue
+    const rows=await tx.serviceProviderProfile.findMany({where:{country:'GH',category:{in:SERVICE_CATEGORIES.filter(c=>!c.regulated&&(!category||c.id===category)).map(c=>c.id)},published:true,reviewStatus:'APPROVED',jurisdictionApproved:true,owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}},areaConsent:{is:{revokedAt:null,consentedAt:{lte:now},area:{active:true,country:'GH'}}},OR:[
+      {livePresence:{is:{expiresAt:{gt:now},areaId:{in:ids},area:{active:true,country:'GH'}}},availabilityState:'AVAILABLE',availableUntil:{gt:now},lastConfirmedAt:{gte:freshAfter,lte:now}},
+      {areaConsent:{is:{areaId:{in:ids}}},OR:[{livePresence:{is:null}},{livePresence:{is:{expiresAt:{lte:now}}}},{availabilityState:{not:'AVAILABLE'}},{availableUntil:null},{availableUntil:{lte:now}},{lastConfirmedAt:null},{lastConfirmedAt:{lt:freshAfter}},{lastConfirmedAt:{gt:now}}]}
+     ]},include:{areaConsent:{include:{area:true}},livePresence:{include:{area:true}}},orderBy:[{lastConfirmedAt:{sort:'desc',nulls:'last'}},{id:'asc'}],take:remaining})
+    for(const p of rows){
+     const c=p.areaConsent
+     if(!c?.area.active)continue
+     const pub=publicProvider(discoveryRecord(p),'GH',now)
+     const current=p.livePresence&&p.livePresence.expiresAt>now&&pub?.availability==='AVAILABLE'?p.livePresence:null
+     const area=current?current.area:c.area
+     if(!area.active)continue
+     const m=matchServiceArea({areaId:area.id,country:area.country,consentedAt:c.consentedAt,revokedAt:c.revokedAt},area,anchor,now,radius)
+     if(m&&m.proximity===proximity&&pub&&!items.some(x=>x.id===pub.id))items.push({...pub,community:area.name,region:area.region,proximity:m.proximity,locationMode:current?'CURRENT_COMMUNITY':'REGISTERED_COMMUNITY'})
+    }
+   }
    return {items,area:{id:anchor.id,name:anchor.name,region:anchor.region}}
   },{isolationLevel:'RepeatableRead'})
-  return jsonOk({...result,locationMode:'COMMUNITY_ANCHOR_ONLY',dispatchEnabled:false},{headers:{'Cache-Control':'no-store'}})
+  return jsonOk({...result,radiusKm:radius,locationMode:'COMMUNITY_ANCHOR_WITH_OPTIONAL_FOREGROUND_PRESENCE',dispatchEnabled:false},{headers:{'Cache-Control':'no-store'}})
  })
 }

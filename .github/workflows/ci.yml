@@ -105,7 +105,7 @@ jobs:
         run: bun test src/server/marketplace-catalogue-policy.test.ts src/portal/lib/public-catalogue.test.ts src/server/marketplace-payment-plan-policy.test.ts src/server/marketplace-test-checkout-policy.test.ts src/server/marketplace-finance-observation-policy.test.ts mobile/src/lib/marketplace-test-checkout.test.ts src/server/marketplace-checkout-draft-policy.test.ts src/server/organization-settlement-policy.test.ts src/server/platform-payment-intent.test.ts src/server/platform-payment-routing.test.ts src/server/marketplace-paystack-sandbox.test.ts src/server/sandbox-recipient-review.test.ts src/lib/marketplace-payment-preferences.test.ts src/server/marketplace-settlement-policy.test.ts src/server/marketplace-policy.test.ts src/server/marketplace-request-policy.test.ts src/portal/lib/marketplace-requests.test.ts mobile/src/lib/marketplace-requests.test.ts
 
       - name: Shared provider directory privacy and availability policy
-        run: bun test src/server/service-directory-policy.test.ts src/server/service-provider-enrollment.test.ts src/server/service-provider-lifecycle.test.ts src/server/service-enquiry-policy.test.ts src/server/service-enquiry-options.test.ts src/server/service-appointment-policy.test.ts src/server/provider-location-credential-policy.test.ts src/server/service-area-catalogue-policy.test.ts src/server/provider-credential-intake-policy.test.ts src/server/transport-fleet-policy.test.ts src/server/transport-driver-policy.test.ts src/server/transport-charter-policy.test.ts src/server/transport-route-policy.test.ts src/server/transport-departure-policy.test.ts
+        run: bun test src/server/service-directory-policy.test.ts src/server/service-provider-enrollment.test.ts src/server/service-provider-lifecycle.test.ts src/server/service-enquiry-policy.test.ts src/server/service-enquiry-options.test.ts src/server/service-appointment-policy.test.ts src/server/provider-location-credential-policy.test.ts src/server/service-presence-policy.test.ts src/server/service-area-catalogue-policy.test.ts src/server/service-location-catalogue.test.ts src/server/world-service-localities.test.ts src/server/service-location-request-policy.test.ts src/server/service-location-resolution.test.ts src/server/provider-credential-intake-policy.test.ts src/server/transport-fleet-policy.test.ts src/server/transport-driver-policy.test.ts src/server/transport-charter-policy.test.ts src/server/transport-route-policy.test.ts src/server/transport-departure-policy.test.ts
 
       - name: Platform Paystack sandbox checkout and verification contracts
         run: bun test src/server/souvenir-request-policy.test.ts src/server/ticket-payment-intent.test.ts src/server/payment-certification-policy.test.ts src/server/platform-paystack-transport.test.ts src/server/paystack-sandbox-ingress.test.ts src/server/paystack-amount-evidence.test.ts src/server/paystack-settlement-membership.test.ts src/server/paystack-refund-observation.test.ts src/server/platform-paystack-webhook.test.ts src/server/platform-paystack-adapter.test.ts
@@ -201,6 +201,13 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bash scripts/verify-transport-departure-migration.sh
 
+      - name: Rehearse additive service area request SQL twice
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: |
+          bash scripts/verify-service-area-request-migration.sh
+          bash scripts/verify-provider-presence-migration.sh
+
       - name: Rehearse additive push registry SQL twice
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
@@ -243,6 +250,11 @@ jobs:
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/email-verification-smoke.ts
+
+      - name: Public location lookup and ephemeral community projection
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/service-location-public-smoke.ts
 
       - name: Durable follow and ticket reservation notification privacy
         env:

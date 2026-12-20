@@ -771,7 +771,7 @@ export type ServiceEnquiry={id:string;providerId:string;description:string;commu
 export type ServiceAppointment={id:string;enquiryId:string;startsAt:string;endsAt:string;status:string;role:'CUSTOMER'|'PROVIDER';provider:{displayName:string};customer:{displayName:string}}
 export type ServiceArea={id:string;name:string;region:string}
 export type ServiceAreaConsent={consentedAt:string;revokedAt:string|null;area:ServiceArea&{active:boolean}}
-export type NearbyServiceProvider=PublicServiceProvider&{region:string;proximity:string}
+export type NearbyServiceProvider=PublicServiceProvider&{region:string;proximity:string;locationMode?:'CURRENT_COMMUNITY'|'REGISTERED_COMMUNITY'}
 export type ProviderCredentialSummary={id:string;kind:string;reviewStatus:string;uploadedAt:string}
 export type FleetVehicle={id:string;label:string;vehicleClass:string;passengerSeats:number;state:string;stationArea:ServiceArea|null}
 export type FleetClass={id:string;min:number;max:number}
@@ -829,8 +829,11 @@ export const api = {
     withdraw:(providerId:string,documentId:string)=>request<{removed:boolean}>('DELETE','/service-providers/'+encodeURIComponent(providerId)+'/credentials/'+encodeURIComponent(documentId)),
   },
   serviceAreas:{
-    list:(region:string,q:string)=>request<{items:ServiceArea[];regions:string[]}>('GET','/service-areas?region='+encodeURIComponent(region)+'&q='+encodeURIComponent(q)),
-    nearby:(areaId:string,category:string)=>request<{items:NearbyServiceProvider[]}>('GET','/service-providers/nearby?areaId='+encodeURIComponent(areaId)+'&category='+encodeURIComponent(category)),
+    list:(region:string,q:string,includePublic=false,country='GH')=>request<{items:ServiceArea[];regions:string[]}>('GET','/service-areas?region='+encodeURIComponent(region)+'&q='+encodeURIComponent(q)+(includePublic?'&includePublic=1&country='+encodeURIComponent(country):'')),
+    position:(pin:{latitude:number;longitude:number;country?:string})=>request<{items:ServiceArea[];regions:string[]}>('POST','/service-areas',pin),
+    request:(body:{name:string;region:string;latitude:number|null;longitude:number|null;attested:true})=>request<{status:string}>('POST','/service-areas/requests',body),
+    nearby:(areaId:string,category:string,radiusKm=25)=>request<{items:NearbyServiceProvider[]}>('GET','/service-providers/nearby?areaId='+encodeURIComponent(areaId)+'&category='+encodeURIComponent(category)+'&radiusKm='+encodeURIComponent(String(radiusKm))),
+    presence:(id:string,body:{action:'START';consent:true;latitude:number;longitude:number}|{action:'HEARTBEAT';sessionId:string;latitude:number;longitude:number}|{action:'STOP';sessionId:string})=>request<{sessionId:string;community:string;expiresAt:string}>('PATCH','/service-providers/'+encodeURIComponent(id)+'/presence',body),
     consent:(id:string)=>request<{consent:ServiceAreaConsent|null}>('GET','/service-providers/'+encodeURIComponent(id)+'/area'),
     save:(id:string,areaId:string)=>request<{consent:ServiceAreaConsent}>('POST','/service-providers/'+encodeURIComponent(id)+'/area',{areaId,consent:true}),
     revoke:(id:string)=>request<{revoked:boolean}>('DELETE','/service-providers/'+encodeURIComponent(id)+'/area'),
@@ -850,7 +853,7 @@ export const api = {
     featured:()=>request<{items:PublicServiceProvider[]}>('GET','/discovery/featured-services'),
     discover:(category:string,community:string)=>request<{items:PublicServiceProvider[];categories:ServiceProviderCategory[]}>('GET','/service-providers/discover?country=GH&category='+encodeURIComponent(category)+'&community='+encodeURIComponent(community)),
     mine:()=>request<{items:OwnedServiceProvider[]}>('GET','/service-providers'),
-    enroll:(body:{category:string;country:string;community:string;displayName:string;serviceDescription:string;otherCategory?:string})=>request<{item:OwnedServiceProvider}>('POST','/service-providers',body),
+    enroll:(body:{category:string;country:string;community:string;displayName:string;serviceDescription:string;otherCategory?:string;areaId?:string;areaConsent?:true})=>request<{item:OwnedServiceProvider}>('POST','/service-providers',body),
     action:(id:string,action:string)=>request<{item:OwnedServiceProvider}>('PATCH','/service-providers/'+encodeURIComponent(id),{action}),
   },
   souvenirs: {

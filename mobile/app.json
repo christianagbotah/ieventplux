@@ -57,6 +57,15 @@
         {
           "microphonePermission": "Allow iEventPlux to use your microphone when you choose to record a voice message."
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow iEventPlux to use your approximate location when you choose to find a nearby service or community.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
       ]
     ],
     "extra": {

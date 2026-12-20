@@ -9,7 +9,7 @@ export function parseServiceProviderEnrollment(raw:unknown){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Invalid enrollment')
  const x=raw as Record<string,unknown>
  const required=['category','country','community','displayName','serviceDescription']
- if(!required.every(k=>Object.prototype.hasOwnProperty.call(x,k))||Object.keys(x).some(k=>!required.includes(k)&&k!=='otherCategory'))throw new Error('Unexpected enrollment fields')
+ if(!required.every(k=>Object.prototype.hasOwnProperty.call(x,k))||Object.keys(x).some(k=>!required.includes(k)&&!['otherCategory','areaId','areaConsent'].includes(k)))throw new Error('Unexpected enrollment fields')
  if(typeof x.country!=='string'||!COUNTRIES.some(c=>c.code===x.country))throw new Error('Select a valid country')
  const field=(v:unknown,min:number,max:number)=>{
   if(typeof v!=='string')throw new Error('Invalid text')
@@ -28,5 +28,6 @@ export function parseServiceProviderEnrollment(raw:unknown){
   if(x.otherCategory!==undefined||typeof x.category!=='string'||!SERVICE_CATEGORIES.some(c=>c.id===x.category))throw new Error('Select a service category')
   category=x.category
  }
- return {category,country:x.country,community:field(x.community,2,100),displayName:field(x.displayName,2,100),serviceDescription:field(x.serviceDescription,10,1000)}
+ if((x.areaId!==undefined||x.areaConsent!==undefined)&&(x.country!=='GH'||typeof x.areaId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(x.areaId)||x.areaConsent!==true))throw new Error('Explicit Ghana service-area consent required')
+ return {category,country:x.country,community:field(x.community,2,100),displayName:field(x.displayName,2,100),serviceDescription:field(x.serviceDescription,10,1000),...(typeof x.areaId==='string'?{areaId:x.areaId}:{})}
 }
