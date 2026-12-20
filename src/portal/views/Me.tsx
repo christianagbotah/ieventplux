@@ -27,6 +27,8 @@ import { cacheTicketList, cacheTicketDetail, readCachedTicketList, readCachedTic
 
 interface TicketRow {
   id: string
+  historyOnly?:boolean
+  transferredAt?:string
   code: string
   status: string
   checkedInAt?: string | null
@@ -144,7 +146,7 @@ function AccountView({ route }: { route: Route }) {
     const current=()=>active.current&&usePortal.getState().user?.id===owner
     try{
       const query=ticketFilterParams(activeFilter.current)
-      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page=1&pageSize=20'+(query?'&'+query:''))
+      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page=1&pageSize=20&history=1'+(query?'&'+query:''))
       if(!current())return
       setTickets(data.items);setTicketsOffline(false);setTicketPage(data.page);setTicketHasMore(data.hasMore)
       if(!query)cacheTicketList(owner,data.items as CachedTicketRow[])
@@ -162,7 +164,7 @@ function AccountView({ route }: { route: Route }) {
     ticketLock.current=true;setTicketBusy(true);setTicketError('')
     try{
       const query=ticketFilterParams(activeFilter.current)
-      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page='+(ticketPage+1)+'&pageSize=20'+(query?'&'+query:''))
+      const data=await api.get<{items:TicketRow[];page:number;hasMore:boolean}>('/tickets?page='+(ticketPage+1)+'&pageSize=20&history=1'+(query?'&'+query:''))
       if(!isCurrent())return
       if(data.page!==ticketPage+1)throw Error('Unexpected ticket page. Refresh to continue.')
       const rows=appendTicketPage(tickets,data.items)
@@ -236,6 +238,7 @@ function AccountView({ route }: { route: Route }) {
   }, [notificationUserId, tab, loadNotifications])
 
   const openTicket = async (row: TicketRow) => {
+    if(row.historyOnly)return
     if(!owner||!isCurrent())return
     try {
       const detail = await api.get<{ ticket: TicketRow & { qrSvg: string; qrPayload: string } }>(`/tickets/${row.id}?lifecycle=1`)
@@ -341,7 +344,12 @@ function AccountView({ route }: { route: Route }) {
   const nextUp = upcomingTickets[0]
 
   /** One wallet row — shared by the Upcoming and Past sections. */
-  const ticketRow = (t: TicketRow, opts: { countdownChip?: boolean; muted?: boolean } = {}) => (
+  const ticketRow = (t: TicketRow, opts: { countdownChip?: boolean; muted?: boolean } = {}) => t.historyOnly?(
+    <div key={t.id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+      <div className="min-w-0 flex-1"><p className="font-semibold break-words">{t.event.title}</p><p className="text-xs text-muted-foreground">{t.ticketType.name} · {dateLong(t.event.startsAt,t.event.timezone)}</p><p className="text-xs text-muted-foreground">Transferred{t.transferredAt?' · '+dateLong(t.transferredAt,'UTC'):''} · Not valid for admission</p></div>
+      <Badge variant="secondary">Transferred</Badge>
+    </div>
+  ):(
     <button
       key={t.id}
       className={`flex w-full items-center gap-3 rounded-xl bg-card p-3 text-left ievx-card-hover${opts.muted ? ' opacity-75 hover:opacity-100' : ''}`}
