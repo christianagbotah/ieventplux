@@ -43,3 +43,41 @@ END $$;
 ROLLBACK;
 SQL
 echo 'PASS: service area request migration twice; defaults, uniqueness, coordinate pair, bounds and state checks.'
+
+# Rehearse the exact follow-up grants on a separate synthetic schema and role.
+# Neither this role nor the schema survives ROLLBACK.
+psql -X -q -v ON_ERROR_STOP=1 -d "$DATABASE_URL" <<'SQL'
+BEGIN;
+CREATE ROLE ievx_location_acl_test NOLOGIN;
+CREATE SCHEMA ievx_location_acl_test;
+SET LOCAL search_path=ievx_location_acl_test;
+CREATE TABLE "ServiceProviderProfile" ("id" TEXT PRIMARY KEY);
+CREATE TABLE "ServiceArea" ("id" TEXT PRIMARY KEY);
+INSERT INTO "ServiceProviderProfile" VALUES ('provider');
+INSERT INTO "ServiceArea" VALUES ('area');
+\i ops/migrations/20261220_service_area_requests.sql
+\i ops/migrations/20261220_provider_service_presence.sql
+GRANT USAGE ON SCHEMA ievx_location_acl_test TO ievx_location_acl_test;
+\set app_schema ievx_location_acl_test
+\set app_role ievx_location_acl_test
+\i ops/migrations/20261220_service_location_runtime_grants.sql
+\i ops/migrations/20261220_service_location_runtime_grants.sql
+DO $$
+BEGIN
+ IF has_table_privilege('ievx_location_acl_test','ievx_location_acl_test."ServiceAreaRequest"','DELETE')
+ OR has_table_privilege('ievx_location_acl_test','ievx_location_acl_test."ServiceArea"','SELECT')
+ OR has_table_privilege('ievx_location_acl_test','ievx_location_acl_test."ProviderServicePresence"','TRUNCATE')
+ THEN RAISE EXCEPTION 'overbroad grants'; END IF;
+END $$;
+SET LOCAL ROLE ievx_location_acl_test;
+INSERT INTO "ServiceAreaRequest" ("id","name","region","normalizedName","createdBy") VALUES ('acl','Test','Greater Accra','test','synthetic');
+SELECT count(*) FROM "ServiceAreaRequest";
+UPDATE "ServiceAreaRequest" SET "status"='APPROVED' WHERE "id"='acl';
+INSERT INTO "ProviderServicePresence" VALUES ('provider','session','area','2026-12-20 10:00:00','2026-12-20 10:00:00','2026-12-20 10:01:30');
+SELECT count(*) FROM "ProviderServicePresence";
+UPDATE "ProviderServicePresence" SET "lastSeenAt"='2026-12-20 10:00:30',"expiresAt"='2026-12-20 10:02:00';
+DELETE FROM "ProviderServicePresence" WHERE "providerId"='provider';
+RESET ROLE;
+ROLLBACK;
+SQL
+echo 'PASS: scoped runtime grants applied twice; application role can read and write location records without broader privileges.'
