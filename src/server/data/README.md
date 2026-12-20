@@ -1,0 +1,5 @@
+# Ghana public locality gazetteer
+Source: GeoNames country extract https://download.geonames.org/export/dump/GH.zip and https://download.geonames.org/export/dump/admin1CodesASCII.txt, retrieved 2026-12-20. GeoNames: https://www.geonames.org/ — Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Derived dataset: 14,132 named populated places across 16 regions. Only active populated-place feature classes were included; coordinates rounded to two decimals, duplicate names per region collapsed to the most populated record, and alternate names bounded. Rows: [GeoNames ID, name, region, coarse latitude, coarse longitude, population, alternate names]. Public community centroids are approximate, not private addresses or device positions. GeoNames accuracy and completeness are not guaranteed. Existing inactive moderated catalogue entries take precedence.
+
+The generated data is gzip-compressed and embedded as base64 to avoid a very large TypeScript JSON syntax tree. Regenerate with `python3 scripts/import-ghana-localities.py GH.zip admin1CodesASCII.txt`.

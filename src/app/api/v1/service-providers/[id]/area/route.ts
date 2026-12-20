@@ -2,6 +2,7 @@ import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
 import {handle,jsonOk,requireUser,rateLimit,readJson,errors} from '@/server/api'
+import {resolveServiceLocality} from '@/server/service-location-resolution'
 import {parseAreaConsent} from '@/server/service-area-catalogue-policy'
 type Context={params:Promise<{id:string}>}
 export const dynamic='force-dynamic'
@@ -24,7 +25,7 @@ export async function POST(req:NextRequest,ctx:Context){
    const p=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id},include:{owner:{select:{status:true,emailVerifiedAt:true,deletedAt:true}}}})
    if(!p)throw errors.notFound('Provider not found.')
    if(p.owner.status!=='ACTIVE'||!p.owner.emailVerifiedAt||p.owner.deletedAt)throw errors.forbidden('Active verified account required.')
-   const area=await tx.serviceArea.findFirst({where:{id:input.areaId,country:p.country,active:true}})
+   const area=p.country==='GH'?await resolveServiceLocality(tx,input.areaId,true):null
    if(!area)throw errors.notFound('Community unavailable.')
    const now=new Date()
    const consent=await tx.providerServiceAreaConsent.upsert({where:{providerId:id},create:{providerId:id,areaId:area.id,consentedAt:now},update:{areaId:area.id,consentedAt:now,revokedAt:null},select:projection})

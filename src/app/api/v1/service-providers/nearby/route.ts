@@ -3,6 +3,7 @@ import {db} from '@/lib/db'
 import {handle,jsonOk,rateLimit,errors} from '@/server/api'
 import {SERVICE_CATEGORIES,publicProvider} from '@/server/service-directory-policy'
 import {discoveryRecord} from '@/server/service-provider-lifecycle'
+import {resolveServiceLocality} from '@/server/service-location-resolution'
 import {matchServiceArea} from '@/server/provider-location-policy'
 export const dynamic='force-dynamic'
 export async function GET(req:NextRequest){
@@ -11,7 +12,7 @@ export async function GET(req:NextRequest){
   const areaId=req.nextUrl.searchParams.get('areaId')||'',category=req.nextUrl.searchParams.get('category')||''
   if(!/^[A-Za-z0-9_-]{1,100}$/.test(areaId)||(category&&!SERVICE_CATEGORIES.some(c=>c.id===category)))throw errors.badRequest('Choose a catalogue community.')
   const result=await db.$transaction(async tx=>{
-   const anchor=await tx.serviceArea.findFirst({where:{id:areaId,country:'GH',active:true}})
+   const anchor=await resolveServiceLocality(tx,areaId)
    if(!anchor)throw errors.notFound('Community unavailable.')
    const now=new Date()
    // Bound the indexed geographic candidate window before evaluating distance.
@@ -27,6 +28,8 @@ export async function GET(req:NextRequest){
     const pub=publicProvider(discoveryRecord(p),'GH',now)
     return m&&pub?[{...pub,community:c.area.name,region:c.area.region,proximity:m.proximity}]:[]
    })
+   const order={SAME_AREA:0,NEARBY_AREA:1,EXTENDED_AREA:2}
+   items.sort((a,b)=>order[a.proximity]-order[b.proximity])
    return {items,area:{id:anchor.id,name:anchor.name,region:anchor.region}}
   },{isolationLevel:'RepeatableRead'})
   return jsonOk({...result,locationMode:'COMMUNITY_ANCHOR_ONLY',dispatchEnabled:false},{headers:{'Cache-Control':'no-store'}})

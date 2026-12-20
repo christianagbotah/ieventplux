@@ -2,6 +2,7 @@ import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
 import {handle,jsonOk,requireUser,readJson,rateLimit,errors} from '@/server/api'
+import {resolveServiceLocality} from '@/server/service-location-resolution'
 import {parseServiceProviderEnrollment} from '@/server/service-provider-enrollment'
 const fields={id:true,category:true,country:true,community:true,displayName:true,serviceDescription:true,reviewStatus:true,published:true,availabilityState:true,availableUntil:true,lastConfirmedAt:true,createdAt:true} as const
 export async function GET(){
@@ -21,7 +22,11 @@ export async function POST(req:NextRequest){
    const item=await db.$transaction(async tx=>{
     const account=await tx.user.findUnique({where:{id:user.id},select:{status:true,emailVerifiedAt:true,deletedAt:true}})
     if(!account?.emailVerifiedAt||account.status!=='ACTIVE'||account.deletedAt)throw errors.forbidden('Active verified email required.')
-    const created=await tx.serviceProviderProfile.create({data:{...input,ownerId:user.id},select:fields})
+    const {areaId,...profile}=input
+    const area=areaId?await resolveServiceLocality(tx,areaId,true):null
+    if(areaId&&!area)throw errors.badRequest('Selected community is unavailable. Choose another location.')
+    const created=await tx.serviceProviderProfile.create({data:{...profile,community:area?.name??profile.community,ownerId:user.id},select:fields})
+    if(area){await tx.providerServiceAreaConsent.create({data:{providerId:created.id,areaId:area.id,consentedAt:new Date()}});await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'service-provider',action:'service-area.consent',entityType:'ServiceProviderProfile',entityId:created.id,after:JSON.stringify({areaId:area.id})}})}
     await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'service-provider',action:'service-provider.enroll',entityType:'ServiceProviderProfile',entityId:created.id,after:JSON.stringify({category:created.category,country:created.country,reviewStatus:created.reviewStatus})}})
     return created
    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})

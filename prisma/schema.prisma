@@ -2414,3 +2414,20 @@ model StreamStopWorkerReceipt {
   observedAt DateTime
   healthy Boolean
 }
+
+model ServiceAreaRequest {
+  id String @id @default(cuid())
+  name String
+  region String
+  normalizedName String
+  latitude Float?
+  longitude Float?
+  status String @default("PENDING")
+  createdBy String
+  createdAt DateTime @default(now())
+  reviewedBy String?
+  reviewedAt DateTime?
+  areaId String?
+  @@unique([region,normalizedName])
+  @@index([status,createdAt])
+}

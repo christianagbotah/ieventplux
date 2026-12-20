@@ -829,7 +829,9 @@ export const api = {
     withdraw:(providerId:string,documentId:string)=>request<{removed:boolean}>('DELETE','/service-providers/'+encodeURIComponent(providerId)+'/credentials/'+encodeURIComponent(documentId)),
   },
   serviceAreas:{
-    list:(region:string,q:string)=>request<{items:ServiceArea[];regions:string[]}>('GET','/service-areas?region='+encodeURIComponent(region)+'&q='+encodeURIComponent(q)),
+    list:(region:string,q:string,includePublic=false)=>request<{items:ServiceArea[];regions:string[]}>('GET','/service-areas?region='+encodeURIComponent(region)+'&q='+encodeURIComponent(q)+(includePublic?'&includePublic=1':'')),
+    position:(pin:{latitude:number;longitude:number})=>request<{items:ServiceArea[];regions:string[]}>('POST','/service-areas',pin),
+    request:(body:{name:string;region:string;latitude:number|null;longitude:number|null;attested:true})=>request<{status:string}>('POST','/service-areas/requests',body),
     nearby:(areaId:string,category:string)=>request<{items:NearbyServiceProvider[]}>('GET','/service-providers/nearby?areaId='+encodeURIComponent(areaId)+'&category='+encodeURIComponent(category)),
     consent:(id:string)=>request<{consent:ServiceAreaConsent|null}>('GET','/service-providers/'+encodeURIComponent(id)+'/area'),
     save:(id:string,areaId:string)=>request<{consent:ServiceAreaConsent}>('POST','/service-providers/'+encodeURIComponent(id)+'/area',{areaId,consent:true}),
@@ -850,7 +852,7 @@ export const api = {
     featured:()=>request<{items:PublicServiceProvider[]}>('GET','/discovery/featured-services'),
     discover:(category:string,community:string)=>request<{items:PublicServiceProvider[];categories:ServiceProviderCategory[]}>('GET','/service-providers/discover?country=GH&category='+encodeURIComponent(category)+'&community='+encodeURIComponent(community)),
     mine:()=>request<{items:OwnedServiceProvider[]}>('GET','/service-providers'),
-    enroll:(body:{category:string;country:string;community:string;displayName:string;serviceDescription:string;otherCategory?:string})=>request<{item:OwnedServiceProvider}>('POST','/service-providers',body),
+    enroll:(body:{category:string;country:string;community:string;displayName:string;serviceDescription:string;otherCategory?:string;areaId?:string;areaConsent?:true})=>request<{item:OwnedServiceProvider}>('POST','/service-providers',body),
     action:(id:string,action:string)=>request<{item:OwnedServiceProvider}>('PATCH','/service-providers/'+encodeURIComponent(id),{action}),
   },
   souvenirs: {
