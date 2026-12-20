@@ -2,7 +2,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 /** Input remains 16px on touch devices to prevent iOS Safari zooming the page. */
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+function Input({ className, type, onClick, ...props }: React.ComponentProps<"input">) {
   return (
     <input
       type={type}
@@ -18,6 +18,15 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         className,
       )}
       {...props}
+      onClick={event => {
+        onClick?.(event)
+        const input=event.currentTarget
+        if (!event.defaultPrevented && !input.disabled && !input.readOnly && ['date','datetime-local','month','week','time'].includes(input.type)) {
+          // Browser-native picker, from a real user gesture. Unsupported browsers
+          // retain their built-in date field and keyboard editing.
+          try { input.showPicker?.() } catch { /* native fallback */ }
+        }
+      }}
     />
   )
 }
