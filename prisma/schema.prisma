@@ -2111,6 +2111,18 @@ model ServiceProviderProfile {
 }
 
 // A non-binding enquiry and one immutable provider quotation; no booking or payment.
+// One expiring encrypted position per enquiry; never a public discovery field.
+model EnquiryPrivateLocation {
+  enquiryId String @id
+  sessionId String
+  ciphertext String
+  startedAt DateTime
+  lastSeenAt DateTime
+  expiresAt DateTime
+  enquiry ServiceEnquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  @@index([expiresAt])
+}
+
 model ServiceEnquiry {
   id String @id @default(cuid())
   providerId String
@@ -2127,6 +2139,7 @@ model ServiceEnquiry {
   provider ServiceProviderProfile @relation(fields: [providerId], references: [id], onDelete: Restrict)
   customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
   appointment ServiceAppointment?
+  privateLocation EnquiryPrivateLocation?
   @@unique([providerId,customerId,requestKey])
   @@index([providerId,createdAt])
   @@index([customerId,createdAt])
