@@ -2,7 +2,7 @@
 import {useEffect,useState,useRef} from 'react'
 import {MapPin,Bike,Car,Package,Wrench} from 'lucide-react'
 import {NearbyCommunityMap} from './NearbyCommunityMap'
-import type {CommunityMapData} from '../../../mobile/src/lib/service-community-map'
+import {communityDistanceLabel,type CommunityMapData} from '../../../mobile/src/lib/service-community-map'
 import {Button} from '@/components/ui/button'
 import {Card,CardContent} from '@/components/ui/card'
 import {api} from '../api'
@@ -10,7 +10,7 @@ import {navigate} from '../router'
 import {ServicePresencePanel} from './ServicePresencePanel'
 import {ServiceLocationPicker,type ServiceLocation as Area} from './ServiceLocationPicker'
 type Consent={consentedAt:string;revokedAt:string|null;area:Area&{active:boolean}}
-type Result={id:string;displayName:string;community:string;region:string;category:string;proximity:string;availability:string;locationMode?:'CURRENT_COMMUNITY'|'REGISTERED_COMMUNITY'}
+type Result={id:string;displayName:string;community:string;region:string;category:string;distanceBandKm?:number;proximity:string;availability:string;locationMode?:'CURRENT_COMMUNITY'|'REGISTERED_COMMUNITY'}
 export function ServiceAreaPanel({providerId,category='',onLocationChange,resetKey=0,presenceEligible=false}:{providerId?:string;presenceEligible?:boolean;category?:string;onLocationChange?:(name:string,selected:boolean)=>void;resetKey?:number}){
  const [query,setQuery]=useState(''),[selected,setSelected]=useState<Area|null>(null),[consent,setConsent]=useState<Consent|null>(null),[optIn,setOptIn]=useState(false),[items,setItems]=useState<Result[]>([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState('')
  const [radiusKm,setRadiusKm]=useState('25'),[map,setMap]=useState<CommunityMapData|null>(null)
@@ -49,9 +49,9 @@ export function ServiceAreaPanel({providerId,category='',onLocationChange,resetK
  {providerId&&<ServicePresencePanel key={consent?.area.id+':'+consent?.consentedAt} providerId={providerId} enabled={presenceEligible&&!!consent&&!consent.revokedAt&&consent.area.active}/>}
  {notice&&<p role="status" className="text-sm">{notice}</p>}
  {!providerId&&selected&&map&&<NearbyCommunityMap data={map} radius={Number(radiusKm)}/>}
- {!providerId&&selected&&<section className="space-y-2"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Nearby providers</h4><span className="text-xs text-muted-foreground">Closest community first</span></div>{items.map(p=>{
+ {!providerId&&selected&&<section className="space-y-2"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Nearby providers</h4><span className="text-xs text-muted-foreground">Nearest community band first</span></div>{items.map(p=>{
  const Glyph=/MOTORCYCLE|TRICYCLE/.test(p.category)?Bike:/TAXI|BUS|TROTRO|TRANSPORT/.test(p.category)?Car:/DELIVERY|DISPATCH/.test(p.category)?Package:Wrench
- return <div key={p.id} className="flex items-center gap-3 rounded-xl border bg-card p-3"><div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Glyph className="size-5"/></div><div className="min-w-0 flex-1"><h4 className="font-semibold break-words">{p.displayName}</h4><p className={'text-xs '+(p.availability==='AVAILABLE'?'text-emerald-700 dark:text-emerald-300':'text-muted-foreground')}>{p.availability==='AVAILABLE'?'● Recently confirmed available':'Availability unconfirmed'}</p><p className="text-xs text-muted-foreground">{p.community} · {p.proximity.toLowerCase().replaceAll('_',' ')}{p.locationMode==='CURRENT_COMMUNITY'?' · Current community':''}</p></div><Button variant="outline" size="sm" onClick={()=>navigate('/services/enquiries?provider='+encodeURIComponent(p.id))}>Request quote</Button></div>
+ return <div key={p.id} className="flex items-center gap-3 rounded-xl border bg-card p-3"><div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Glyph className="size-5"/></div><div className="min-w-0 flex-1"><h4 className="font-semibold break-words">{p.displayName}</h4><p className={'text-xs '+(p.availability==='AVAILABLE'?'text-emerald-700 dark:text-emerald-300':'text-muted-foreground')}>{p.availability==='AVAILABLE'?'● Recently confirmed available':'Availability unconfirmed'}</p><p className="text-xs text-muted-foreground">{p.community} · {communityDistanceLabel(p.distanceBandKm)??p.proximity.toLowerCase().replaceAll('_',' ')}{p.locationMode==='CURRENT_COMMUNITY'?' · Current community':''}</p></div><Button variant="outline" size="sm" onClick={()=>navigate('/services/enquiries?provider='+encodeURIComponent(p.id))}>Request quote</Button></div>
  })}</section>}
  </CardContent></Card>
 }

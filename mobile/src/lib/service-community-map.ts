@@ -20,3 +20,12 @@ export function addCommunityGroup(groups:Map<string,CommunityMapGroup>,area:Comm
  group.count++;if(available)group.available++
  groups.set(area.id,group)
 }
+
+/** Only a coarse range between public community centres. Older APIs may omit it. */
+export function communityDistanceLabel(band:unknown):string|null{
+ if(typeof band!=='number'||!Number.isInteger(band)||band<0||band>25)return null
+ if(band===0)return 'Same community'
+ if(band%2!==0&&band!==5&&band!==25)return null
+ const lower=Math.floor((band-1)/2)*2
+ return 'Approx. '+lower+'–'+band+' km between community centres'
+}
