@@ -146,6 +146,16 @@ httpServer.listen(PORT, process.env.NODE_ENV === 'production' ? '127.0.0.1' : '0
   console.log(`[worker] ${WORKER_ID} listening on :${PORT}`)
   void tick()
   setInterval(() => void tick(), 5000)
+  let presenceCleaning=false
+  const cleanPresence=async()=>{
+    if(presenceCleaning)return
+    presenceCleaning=true
+    try{await db.providerServicePresence.deleteMany({where:{expiresAt:{lte:new Date()}}})}
+    catch{console.error('[worker] expired community presence cleanup failed')}
+    finally{presenceCleaning=false}
+  }
+  void cleanPresence()
+  setInterval(()=>void cleanPresence(),60000)
   if(configuredStopWorker(process.env)){
     let stopping=false
     const stopTick=async()=>{

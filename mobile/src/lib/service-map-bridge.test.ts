@@ -11,3 +11,13 @@ test('accept only the expected HTTPS map page and coarse Ghana pin',()=>{
  expect(readServiceMapMessage('{"type":"cancel"}',url,url)).toEqual({type:'cancel'})
  expect(readServiceMapMessage('bad',url,url)).toBeNull()
 })
+
+test('international map uses an exact country-specific HTTPS route',()=>{
+ const ng=serviceMapUrl(url,'NG')!
+ expect(ng).toBe(url+'?country=NG')
+ const pin={type:'community-pin',latitude:6.45,longitude:3.39}
+ expect(readServiceMapMessage(JSON.stringify(pin),ng,ng,'NG')).toEqual(pin)
+ expect(readServiceMapMessage(JSON.stringify(pin),url,ng,'NG')).toBeNull()
+ expect(readServiceMapMessage(JSON.stringify(pin),ng,ng)).toBeNull()
+ expect(serviceMapUrl(url,'NG&x')).toBeNull()
+})

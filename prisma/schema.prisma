@@ -2080,6 +2080,7 @@ model ServiceProviderProfile {
   owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   enquiries ServiceEnquiry[]
   areaConsent ProviderServiceAreaConsent?
+  livePresence ProviderServicePresence?
   credentialDocuments ProviderCredentialDocument[]
   vehicles TransportVehicle[]
   transportRoutes TransportRouteDraft[]
@@ -2137,6 +2138,7 @@ model ServiceArea {
   createdAt DateTime @default(now())
   createdBy String
   consents ProviderServiceAreaConsent[]
+  livePresences ProviderServicePresence[]
   vehicles TransportVehicle[]
   charterOrigins TransportCharterPlan[] @relation("CharterOrigin")
   charterDestinations TransportCharterPlan[] @relation("CharterDestination")
@@ -2153,6 +2155,21 @@ model ProviderServiceAreaConsent {
   provider ServiceProviderProfile @relation(fields: [providerId], references: [id], onDelete: Restrict)
   area ServiceArea @relation(fields: [areaId], references: [id], onDelete: Restrict)
   @@index([areaId,revokedAt])
+}
+
+// Explicit foreground current-community sharing. One short-lived public anchor,
+// never raw GPS, a location trail or a background tracking record.
+model ProviderServicePresence {
+  providerId String @id
+  sessionId String @unique
+  areaId String
+  startedAt DateTime
+  lastSeenAt DateTime
+  expiresAt DateTime
+  provider ServiceProviderProfile @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  area ServiceArea @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  @@index([areaId,expiresAt])
+  @@index([expiresAt])
 }
 
 // Private evidence intake; screening is not certification or activation.

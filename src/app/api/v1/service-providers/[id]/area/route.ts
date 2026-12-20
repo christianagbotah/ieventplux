@@ -28,6 +28,7 @@ export async function POST(req:NextRequest,ctx:Context){
    const area=p.country==='GH'?await resolveServiceLocality(tx,input.areaId,true):null
    if(!area)throw errors.notFound('Community unavailable.')
    const now=new Date()
+   await tx.providerServicePresence.deleteMany({where:{providerId:id}})
    const consent=await tx.providerServiceAreaConsent.upsert({where:{providerId:id},create:{providerId:id,areaId:area.id,consentedAt:now},update:{areaId:area.id,consentedAt:now,revokedAt:null},select:projection})
    await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'service-provider',action:'service-area.consent',entityType:'ServiceProviderProfile',entityId:id,after:JSON.stringify({areaId:area.id})}})
    return jsonOk({consent})
@@ -40,6 +41,7 @@ export async function DELETE(req:NextRequest,ctx:Context){
   await rateLimit(req,'provider-area-consent',20,60000)
   return db.$transaction(async tx=>{
    if(!await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id},select:{id:true}}))throw errors.notFound('Provider not found.')
+   await tx.providerServicePresence.deleteMany({where:{providerId:id}})
    const updated=await tx.providerServiceAreaConsent.updateMany({where:{providerId:id,revokedAt:null},data:{revokedAt:new Date()}})
    if(updated.count)await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:'service-provider',action:'service-area.revoke',entityType:'ServiceProviderProfile',entityId:id}})
    return jsonOk({revoked:true})
