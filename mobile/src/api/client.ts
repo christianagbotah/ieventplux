@@ -832,7 +832,7 @@ export const api = {
     list:(region:string,q:string,includePublic=false)=>request<{items:ServiceArea[];regions:string[]}>('GET','/service-areas?region='+encodeURIComponent(region)+'&q='+encodeURIComponent(q)+(includePublic?'&includePublic=1':'')),
     position:(pin:{latitude:number;longitude:number})=>request<{items:ServiceArea[];regions:string[]}>('POST','/service-areas',pin),
     request:(body:{name:string;region:string;latitude:number|null;longitude:number|null;attested:true})=>request<{status:string}>('POST','/service-areas/requests',body),
-    nearby:(areaId:string,category:string)=>request<{items:NearbyServiceProvider[]}>('GET','/service-providers/nearby?areaId='+encodeURIComponent(areaId)+'&category='+encodeURIComponent(category)),
+    nearby:(areaId:string,category:string,radiusKm=25)=>request<{items:NearbyServiceProvider[]}>('GET','/service-providers/nearby?areaId='+encodeURIComponent(areaId)+'&category='+encodeURIComponent(category)+'&radiusKm='+encodeURIComponent(String(radiusKm))),
     consent:(id:string)=>request<{consent:ServiceAreaConsent|null}>('GET','/service-providers/'+encodeURIComponent(id)+'/area'),
     save:(id:string,areaId:string)=>request<{consent:ServiceAreaConsent}>('POST','/service-providers/'+encodeURIComponent(id)+'/area',{areaId,consent:true}),
     revoke:(id:string)=>request<{revoked:boolean}>('DELETE','/service-providers/'+encodeURIComponent(id)+'/area'),

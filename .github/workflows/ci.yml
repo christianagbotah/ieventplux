@@ -201,6 +201,11 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bash scripts/verify-transport-departure-migration.sh
 
+      - name: Rehearse additive service area request SQL twice
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bash scripts/verify-service-area-request-migration.sh
+
       - name: Rehearse additive push registry SQL twice
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
