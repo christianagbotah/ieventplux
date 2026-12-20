@@ -1,3 +1,4 @@
+import {DateField} from '../ui/DateField'
 import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../lib/ticket-artwork'
 import {ThemeToggle} from '../components/ThemeToggle'
 import {useAppearance} from '../ui/AppearanceProvider'
@@ -342,7 +343,7 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
             <TextInput style={{flex:1,borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder="Year (YYYY)" placeholderTextColor={styles.cardMeta.color} accessibilityLabel="Year" keyboardType="number-pad" maxLength={4} value={filter.year} onChangeText={v=>setField('year',v)}/>
             <TextInput style={{flex:1,borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder="Month (MM)" placeholderTextColor={styles.cardMeta.color} accessibilityLabel="Month" keyboardType="number-pad" maxLength={2} value={filter.month} onChangeText={v=>setField('month',v)}/>
           </View>
-          {(['from','to'] as const).map(field=><TextInput key={field} style={{borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder={(field==='from'?'From':'To')+' (YYYY-MM-DD)'} placeholderTextColor={styles.cardMeta.color} accessibilityLabel={field==='from'?'From date':'To date'} maxLength={10} value={filter[field]} onChangeText={v=>setField(field,v)}/>)}
+          {(['from','to'] as const).map(field=><DateField key={field} label={field==='from'?'From date':'To date'} value={filter[field]} onChange={v=>setField(field,v)} optional/>)}
           <Text style={styles.cardMeta}>Event start dates in UTC. Select a year before a month.</Text>
           {filterError?<Text accessibilityRole="alert" style={styles.cardMeta}>{filterError}</Text>:null}
           <View style={{flexDirection:'row',gap:8}}><Pressable disabled={listBusy} style={styles.retryButton} onPress={()=>applyFilters(filter)}><Text style={styles.retryButtonText}>Apply filters</Text></Pressable><Pressable disabled={listBusy} style={styles.retryButton} onPress={()=>applyFilters({...emptyTicketFilter})}><Text style={styles.retryButtonText}>Clear</Text></Pressable></View>
