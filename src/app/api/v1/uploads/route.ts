@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { handle, jsonOk, requireUser, errors, rateLimit } from '@/server/api'
 import { db } from '@/lib/db'
 import { eventOrgAccess } from '@/server/permissions'
+import { cropEventCover } from '@/server/cover-artwork'
 import { randomUUID } from 'crypto'
 import { join } from 'node:path'
 import { sanitizeText } from '@/server/api'
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
     if (video && !privateVideoIntakeEnabled()) throw errors.forbidden('Creator video submissions are not enabled on this server.')
     if (video && (!eventId || form.get('rightsConfirmed') !== 'true' || form.get('consentConfirmed') !== 'true'))
       throw errors.badRequest('Select an event and confirm your video rights and participant consent.')
-    const ext = video ? videoExt : programme && file.type === 'application/pdf' ? 'pdf' : ALLOWED.get(file.type)
+    let ext = video ? videoExt : programme && file.type === 'application/pdf' ? 'pdf' : ALLOWED.get(file.type)
     if (!ext || (programme && ext !== 'pdf') || (!programme && ext === 'pdf')) throw errors.badRequest(programme ? 'Programme outlines must be PDF files.' : 'Only PNG, JPEG or WebP images are allowed.')
     const max = video ? MAX_PRIVATE_CLIP_BYTES : programme ? 10 * 1024 * 1024 : MAX_UPLOAD_BYTES
     if (file.size === 0 || file.size > max) throw errors.badRequest(`File must be between 1 byte and ${video ? '25MB' : programme ? '10MB' : '5MB'}.`)
@@ -74,10 +75,15 @@ export async function POST(req: NextRequest) {
     }
 
     const { writeFile, mkdir, unlink } = await import('fs/promises')
-    const buffer = Buffer.from(await file.arrayBuffer())
+    let buffer = Buffer.from(await file.arrayBuffer())
     const pdfHeader = buffer.length >= 9 && buffer.subarray(0, 5).toString('latin1') === '%PDF-' && buffer.subarray(-2048).toString('latin1').includes('%%EOF')
     if (programme ? !pdfHeader : video ? !hasVideoContainerSignature(buffer,file.type) : !isSupportedImage(buffer, file.type)) {
       throw errors.badRequest(programme ? 'The PDF file is invalid or incomplete.' : video ? 'A valid MP4/WebM container of at most 25MB is required.' : 'The uploaded image is empty, corrupt, too large, or does not match its declared image type.')
+    }
+    const crop = form.get('coverCrop')
+    if(crop!==null){
+      if(kind!=='POSTER'||video||programme)throw errors.badRequest('Cover framing is available only for posters.')
+      try{buffer=Buffer.from(await cropEventCover(buffer,crop));ext='webp'}catch{throw errors.badRequest('Unable to crop this image. Use a valid static image and a supported framing.')}
     }
     const name = `${randomUUID()}.${ext}`
     let filePath: string
@@ -109,6 +115,6 @@ export async function POST(req: NextRequest) {
     }
     // Withhold the private quarantine locator even from upload responses.
     if (video) return jsonOk({ asset: { id: asset.id, eventId, kind: 'CLIP', status: asset.status, caption: asset.caption } })
-    return jsonOk({ asset: { ...asset, url: programme ? `/api/v1/events/${eventId}/programmes/${asset.id}` : asset.url } })
+    return jsonOk({ asset: { ...asset, url: programme ? `/api/v1/events/${eventId}/programmes/${asset.id}` : asset.url }, ...(crop!==null?{coverCropApplied:true}:{}) })
   })
 }

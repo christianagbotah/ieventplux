@@ -47,6 +47,8 @@ import { GroupMeetingsManager } from '../components/GroupMeetingsManager'
 import { CreatorClipsStudio } from '../components/CreatorClipsStudio'
 import { FieldError, FieldHelp } from '@/components/ui/field'
 import { eventDraftIsReady, validateEventDraftTiming } from '../lib/event-editor-validation'
+import {CoverFrameEditor} from '../components/CoverFrameEditor'
+import type {CoverFrame} from '../../../mobile/src/lib/cover-frame'
 import { OrganizerEventCover } from '../components/OrganizerEventCover'
 import { EventCopyCopilot } from '../components/EventCopyCopilot'
 import { EventOperationsEditor } from '../components/EventOperationsEditor'
@@ -1127,6 +1129,7 @@ function EventEditor({ orgId, event, onClose }: { orgId: string; event: OrgEvent
   const [uploading, setUploading] = useState(false)
   const [copyBeforeAi, setCopyBeforeAi] = useState<{ summary: string; description: string } | null>(null)
   const posterFileRef = useRef<HTMLInputElement>(null)
+  const [posterCandidate,setPosterCandidate]=useState<File|null>(null)
 
   useEffect(() => {
     if (event) {
@@ -1228,19 +1231,22 @@ function EventEditor({ orgId, event, onClose }: { orgId: string; event: OrgEvent
 
   // R23: real poster upload through the existing /uploads endpoint (previously
   // only reachable from the AI Content Studio) — no more URL-paste-only flow.
-  const onPosterFile = async (file: File) => {
+  const onPosterFile = async (file: File,frame:CoverFrame) => {
     setUploading(true)
     try {
       const fd = new FormData()
       fd.append('file', file)
       fd.append('orgId', orgId)
       fd.append('kind', 'POSTER')
+      fd.append('coverCrop',JSON.stringify(frame))
       fd.append('caption', `Poster — ${form.title || 'event'}`.slice(0, 200))
-      const res = await api.upload<{ asset: { url: string } }>('/uploads', fd)
+      const res = await api.upload<{ asset: { url: string };coverCropApplied?:boolean }>('/uploads', fd)
+      if(res.coverCropApplied!==true)throw new Error('Cover cropping is not available on this server. The current cover has not changed.')
+      setPosterCandidate(null)
       setForm((f) => ({ ...f, coverImageUrl: res.asset.url }))
       toast({ title: 'Poster uploaded', description: 'Saved to your media library and set as the cover.' })
     } catch (err) {
-      toast({ title: 'Upload failed', description: err instanceof ApiClientError ? err.message : 'Please try again.', variant: 'destructive' })
+      toast({ title: 'Upload failed', description: err instanceof Error ? err.message : 'Please try again.', variant: 'destructive' })
     } finally {
       setUploading(false)
     }
@@ -1430,13 +1436,13 @@ function EventEditor({ orgId, event, onClose }: { orgId: string; event: OrgEvent
                 <input
                   ref={posterFileRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                   tabIndex={-1}
                   aria-hidden="true"
                   onChange={(e) => {
                     const file = e.target.files?.[0]
-                    if (file) void onPosterFile(file)
+                    if(file){if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size<1||file.size>5*1024*1024)toast({title:'Choose a JPG, PNG or WebP image up to 5 MB',variant:'destructive'});else setPosterCandidate(file)}
                     e.target.value = ''
                   }}
                 />
@@ -1445,6 +1451,8 @@ function EventEditor({ orgId, event, onClose }: { orgId: string; event: OrgEvent
                   {uploading ? 'Uploading' : 'Upload poster'}
                 </Button>
               </div>
+              {posterCandidate&&<CoverFrameEditor key={posterCandidate.name+posterCandidate.lastModified} file={posterCandidate} busy={uploading} onCancel={()=>setPosterCandidate(null)} onApply={frame=>void onPosterFile(posterCandidate,frame)}/>}
+              {form.coverImageUrl&&!posterCandidate&&<OrganizerEventCover key={form.coverImageUrl} src={form.coverImageUrl} title={form.title||'Event'}/>}
               <FieldHelp>Use a clear event poster or paste a previously uploaded image URL.</FieldHelp>
             </div>
             {/* R23: the four optional policy fields collapse behind "More options"
