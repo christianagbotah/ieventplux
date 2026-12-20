@@ -69,7 +69,9 @@ import {
 } from '../lib/ticket-wallet'
 import { theme } from '../theme'
 import {ticketClaimLink,ticketTransferTokenFromInput} from '../lib/ticket-transfer-link'
+import {SelectField} from '../ui/SelectField'
 import {appendTicketPage} from '../lib/ticket-page'
+import {effectiveTicketStatus,ticketStatusLabel,emptyTicketFilter,ticketFilterParams,ticketFilterBounds,matchesTicketFilter,ticketFilterStatuses,type TicketFilter} from '../lib/ticket-lifecycle'
 import {nextOrderCursor} from '../lib/order-history'
 import { PremiumBackdrop, TileGlyph, mobileDesign } from '../ui/PremiumUI'
 import { useSession } from '../store/session'
@@ -92,7 +94,10 @@ type Segment = 'tickets' | 'orders'
 
 const STATUS_COLORS: Record<string, string> = {
   VALID: theme.colors.success,
-  CHECKED_IN: theme.colors.warning,
+  CHECKED_IN: theme.colors.textMuted,
+  EXPIRED: theme.colors.danger,
+  CANCELLED: theme.colors.danger,
+  POSTPONED: theme.colors.warning,
   REFUNDED: theme.colors.danger,
   REVOKED: theme.colors.danger,
   TRANSFERRED: theme.colors.textMuted,
@@ -159,6 +164,10 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
   const [listBusy,setListBusy]=useState(false)
   const listLock=useRef(false)
   const [claimOpen,setClaimOpen]=useState(false)
+  const [filter,setFilter]=useState<TicketFilter>(emptyTicketFilter),[filterError,setFilterError]=useState(''),[filterOpen,setFilterOpen]=useState(false)
+  const activeFilter=useRef<TicketFilter>(emptyTicketFilter)
+  const [clock,setClock]=useState(Date.now())
+  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),30000);return()=>clearInterval(timer)},[])
   const [qrTicketId, setQrTicketId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -167,9 +176,10 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
     const scope=ticketWalletScope(owner)
     setState((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     try {
-      const page = await api.tickets.list()
+      const query=ticketFilterParams(activeFilter.current)
+      const page = await api.tickets.list(1,query)
       if(!isTicketWalletScope(owner,scope))return
-      await cacheTicketList(owner,scope,page.items)
+      if(!query)await cacheTicketList(owner,scope,page.items)
       if(!isTicketWalletScope(owner,scope))return
       setPage(page.page);setHasMore(page.hasMore)
       setState(page.items.length === 0 ? { status: 'empty' } : { status: 'ready', items: page.items })
@@ -180,7 +190,7 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
         if(!isTicketWalletScope(owner,scope))return
         if (cached && cached.rows.length > 0) {
           setHasMore(false)
-          setState({ status: 'offline-cache', items: cached.rows, savedAt: cached.savedAt })
+          setState({ status: 'offline-cache', items: cached.rows.filter(t=>matchesTicketFilter(t,activeFilter.current)), savedAt: cached.savedAt })
           return
         }
       }
@@ -234,11 +244,12 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
     const scope=ticketWalletScope(owner),nextPage=page+1
     listLock.current=true;setListBusy(true);setPageError('')
     try{
-      const result=await api.tickets.list(nextPage)
+      const query=ticketFilterParams(activeFilter.current)
+      const result=await api.tickets.list(nextPage,query)
       if(!isTicketWalletScope(owner,scope))return
       if(result.page!==nextPage)throw Error('Unexpected ticket page. Refresh the wallet.')
       const items=appendTicketPage(state.items,result.items)
-      await cacheTicketList(owner,scope,items)
+      if(!query)await cacheTicketList(owner,scope,items)
       if(!isTicketWalletScope(owner,scope))return
       setState({status:'ready',items});setPage(nextPage);setHasMore(result.hasMore)
     }catch(e){if(isTicketWalletScope(owner,scope))setPageError(e instanceof Error?e.message:'Unable to load more tickets.')}
@@ -266,6 +277,11 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
     // handleSignOut captures navigation+signOut; both are stable enough here.
   }, [navigation, signOut,dark,styles])
 
+  const applyFilters=(next:TicketFilter)=>{
+   if(listLock.current)return
+   try{ticketFilterBounds(next);activeFilter.current=next;setFilter(next);setFilterError('');setFilterOpen(false);void load()}catch(e){setFilterError(e instanceof Error?e.message:'Invalid filters')}
+  }
+  const setField=(field:keyof TicketFilter,value:string)=>setFilter(previous=>({...previous,[field]:value}))
   const isOfflineCache = state.status === 'offline-cache'
 
   return (
@@ -317,6 +333,21 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
         </Pressable>
       </View>
 
+      {segment==='tickets'?<View style={{paddingHorizontal:14,paddingVertical:6,gap:6}}>
+        <Pressable style={styles.retryButton} accessibilityRole="button" onPress={()=>setFilterOpen(v=>!v)}><Text style={styles.retryButtonText}>{filterOpen?'Hide filters':'Filter tickets'}{ticketFilterParams(activeFilter.current)?' · Active':''}</Text></Pressable>
+        {filterOpen?<View style={styles.card}>
+          <TextInput style={{borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder="Event name" placeholderTextColor={styles.cardMeta.color} accessibilityLabel="Event name" value={filter.query} maxLength={100} onChangeText={v=>setField('query',v)}/>
+          <SelectField label="Ticket status" value={filter.status} onChange={v=>setField('status',v)} options={[{value:'',label:'All statuses'},...ticketFilterStatuses.map(v=>({value:v,label:ticketStatusLabel(v)}))]}/>
+          <View style={{flexDirection:'row',gap:8}}>
+            <TextInput style={{flex:1,borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder="Year (YYYY)" placeholderTextColor={styles.cardMeta.color} accessibilityLabel="Year" keyboardType="number-pad" maxLength={4} value={filter.year} onChangeText={v=>setField('year',v)}/>
+            <TextInput style={{flex:1,borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder="Month (MM)" placeholderTextColor={styles.cardMeta.color} accessibilityLabel="Month" keyboardType="number-pad" maxLength={2} value={filter.month} onChangeText={v=>setField('month',v)}/>
+          </View>
+          {(['from','to'] as const).map(field=><TextInput key={field} style={{borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder={(field==='from'?'From':'To')+' (YYYY-MM-DD)'} placeholderTextColor={styles.cardMeta.color} accessibilityLabel={field==='from'?'From date':'To date'} maxLength={10} value={filter[field]} onChangeText={v=>setField(field,v)}/>)}
+          <Text style={styles.cardMeta}>Event start dates in UTC. Select a year before a month.</Text>
+          {filterError?<Text accessibilityRole="alert" style={styles.cardMeta}>{filterError}</Text>:null}
+          <View style={{flexDirection:'row',gap:8}}><Pressable disabled={listBusy} style={styles.retryButton} onPress={()=>applyFilters(filter)}><Text style={styles.retryButtonText}>Apply filters</Text></Pressable><Pressable disabled={listBusy} style={styles.retryButton} onPress={()=>applyFilters({...emptyTicketFilter})}><Text style={styles.retryButtonText}>Clear</Text></Pressable></View>
+        </View>:null}
+      </View>:null}
       {segment==='tickets'?<Pressable style={styles.claimLink} accessibilityRole="button" onPress={()=>setClaimOpen(true)}><Text style={styles.claimLinkText}>Receive a transferred ticket</Text></Pressable>:null}
       {segment === 'tickets' ? (
         state.status === 'loading' ? (
@@ -333,7 +364,7 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
           </View>
         ) : state.status === 'empty' ? (
           <View style={styles.center}>
-            <Text style={styles.emptyTitle}>No tickets yet</Text>
+            <Text style={styles.emptyTitle}>{ticketFilterParams(activeFilter.current)?'No matching tickets':'No tickets yet'}</Text>
             <Text style={styles.mutedCenter}>
               Book your first experience to keep your event passes here.
             </Text>
@@ -345,8 +376,10 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
             contentContainerStyle={styles.listContent}
             data={state.items}
             keyExtractor={(item) => item.id}
+            extraData={clock}
+            ListEmptyComponent={<Text style={styles.mutedCenter}>No matching saved tickets.</Text>}
             renderItem={({ item }) => (
-              <TicketRow ticket={item} onPress={() => setQrTicketId(item.id)} offline={isOfflineCache} />
+              <TicketRow ticket={item} onPress={() => setQrTicketId(item.id)} offline={isOfflineCache} clock={clock} />
             )}
             ListFooterComponent={state.status==='ready'&&hasMore?<View style={{padding:8,alignItems:'center'}}>
               {pageError?<Text style={styles.mutedCenter} accessibilityRole="alert">{pageError}</Text>:null}
@@ -398,9 +431,10 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
   )
 }
 
-function TicketRow({ ticket, onPress, offline }: { ticket: TicketSummary; onPress: () => void; offline: boolean }) {
+function TicketRow({ ticket, onPress, offline,clock }: { ticket: TicketSummary; onPress: () => void; offline: boolean;clock:number }) {
  const styles=useAdaptiveStyles(baseStyles)
-  const statusColor = STATUS_COLORS[ticket.status] ?? theme.colors.textMuted
+  const status=effectiveTicketStatus(ticket,clock)
+  const statusColor = STATUS_COLORS[status] ?? theme.colors.textMuted
   return (
     <Pressable
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
@@ -423,12 +457,12 @@ function TicketRow({ ticket, onPress, offline }: { ticket: TicketSummary; onPres
           </Text>
         </View>
         <View style={[styles.statusChip, { borderColor: statusColor }]}>
-          <Text style={[styles.statusText, { color: statusColor }]}>{ticket.status.replace('_', ' ')}</Text>
+          <Text style={[styles.statusText, { color: statusColor }]}>{ticketStatusLabel(status)}</Text>
         </View>
       </View>
       <View style={styles.ticketStub}>
         <View style={styles.ticketCodeBlock}><Text style={styles.ticketCodeLabel}>ENTRY CODE</Text><Text style={styles.cardCode} selectable>{ticket.code}</Text></View>
-        <View style={styles.ticketQrAction}><Text style={styles.ticketQrIcon}>▦</Text><Text style={styles.cardHint}>{offline ? 'Saved QR' : 'Show QR'}</Text></View>
+        <View style={styles.ticketQrAction}><Text style={styles.ticketQrIcon}>▦</Text><Text style={styles.cardHint}>{status==='VALID'?(offline ? 'Saved QR' : 'Show QR'):'View details'}</Text></View>
       </View>
     </Pressable>
   )
@@ -497,6 +531,8 @@ function TicketClaimModal({owner,onClose,onClaimed}:{owner:string;onClose:()=>vo
 function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; onClose: () => void;owner:string }) {
  const styles=useAdaptiveStyles(baseStyles)
   const [detail, setDetail] = useState<TicketDetail | null>(null)
+  const [clock,setClock]=useState(Date.now())
+  useEffect(()=>{if(!ticketId)return;setClock(Date.now());const timer=setInterval(()=>setClock(Date.now()),30000);return()=>clearInterval(timer)},[ticketId])
   const [plain,setPlain]=useState(false),[artFailed,setArtFailed]=useState(false)
   const {width,height}=useWindowDimensions()
   const qrSize=Math.min(240,Math.max(120,width-100))
@@ -506,7 +542,7 @@ function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; o
   const shareLock=useRef(false),shareActive=useRef(false)
   useEffect(()=>{shareActive.current=true;return()=>{shareActive.current=false}},[])
   const createLink=async()=>{
-   if(shareLock.current||!ticketId||detail?.id!==ticketId||detail.status!=='VALID'||fromCacheAt)return
+   if(shareLock.current||!ticketId||detail?.id!==ticketId||effectiveTicketStatus(detail)!=='VALID'||fromCacheAt)return
    const scope=ticketWalletScope(owner)
    if(!isTicketWalletScope(owner,scope))return
    shareLock.current=true;setShareBusy(true);setShareMessage('');setShareLink('')
@@ -580,7 +616,7 @@ function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; o
               <Text style={styles.modalMeta}>
                 {formatDateTime(detail.event.startsAt)} · {detail.ticketType.name}
               </Text>
-              <View style={[styles.qrBox,{backgroundColor:"#ffffff"}]}>
+              {effectiveTicketStatus(detail,clock)==='VALID'&&detail.qrPayload?<><View style={[styles.qrBox,{backgroundColor:"#ffffff"}]}>
                 {/*
                   QR rendered natively from the server's qrPayload
                   ("IEVX1.<ticketId>.<hmac>"). The server also returns qrSvg —
@@ -596,9 +632,9 @@ function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; o
               <Text style={styles.modalCode} selectable>{detail.code}</Text>
               <Text style={styles.modalPayload} selectable textBreakStrategy="simple">
                 {detail.qrPayload}
-              </Text>
+              </Text></>:<Text style={styles.modalNote}>Not valid for admission.</Text>}
               <Text style={styles.modalNote}>
-                {detail.holderName} · status {detail.status}
+                {detail.holderName} · {ticketStatusLabel(effectiveTicketStatus(detail,clock))}
                 {detail.seatInfo ? ` · ${detail.seatInfo}` : ''}
               </Text>
               {fromCacheAt && (
@@ -607,7 +643,7 @@ function TicketQrModal({ ticketId, onClose,owner }: { ticketId: string | null; o
                   the venue scanner verifies; status changes need a connection.
                 </Text>
               )}
-              {detail.status==='VALID'&&!fromCacheAt?<View style={{width:'100%',marginTop:12,gap:6}}>
+              {effectiveTicketStatus(detail,clock)==='VALID'&&!fromCacheAt?<View style={{width:'100%',marginTop:12,gap:6}}>
                 {shareConfirm?<><Text style={styles.modalNote}>Anyone with this one-time link can claim your ticket. Once claimed, your old entry pass stops working. Creating a new link replaces the previous unused link.</Text>
                  <Pressable style={styles.modalClose} disabled={shareBusy} accessibilityRole="button" onPress={()=>void createLink()}><Text style={styles.modalCloseText}>{shareBusy?'Creating link…':'Confirm and create link'}</Text></Pressable>
                  <Pressable style={{minHeight:44,justifyContent:'center',alignItems:'center'}} disabled={shareBusy} accessibilityRole="button" onPress={()=>setShareConfirm(false)}><Text style={styles.returnBannerAction}>Cancel</Text></Pressable>

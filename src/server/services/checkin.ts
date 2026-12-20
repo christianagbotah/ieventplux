@@ -1,4 +1,5 @@
 import { db } from '../../lib/db'
+import {effectiveTicketStatus} from '../../../mobile/src/lib/ticket-lifecycle'
 import { errors } from '../api'
 import { verifyTicketSignature } from '../qr'
 import { isSameScanContext, isSameScanCredential, validClientScanId, validCaptureTime } from './checkin-idempotency'
@@ -123,7 +124,7 @@ export async function processScan(req: ScanRequest): Promise<ScanResult> {
     return await db.$transaction(async (tx): Promise<ScanResult> => {
       const admittedAt = new Date()
       const changed = await tx.ticket.updateMany({
-        where: { id: ticket.id, eventId: req.eventId, status: 'VALID', code:ticket.code },
+        where: { id: ticket.id, eventId: req.eventId, status: 'VALID', code:ticket.code, event:{endsAt:{gt:admittedAt},status:{notIn:['ENDED','CANCELLED','POSTPONED']},deletedAt:null} },
         data: { status: 'CHECKED_IN', checkedInAt: admittedAt, checkedInBy: req.scannerId },
       })
 
@@ -155,9 +156,10 @@ export async function processScan(req: ScanRequest): Promise<ScanResult> {
       // never overwrite the winner's checkedInAt/checkedInBy.
       const current = await tx.ticket.findUniqueOrThrow({
         where: { id: ticket.id },
-        select: { status: true, checkedInAt: true, code:true },
+        select: { status: true, checkedInAt: true, code:true,event:{select:{status:true,endsAt:true,deletedAt:true}} },
       })
       const changedCredential=current.code!==ticket.code
+      const currentStatus=effectiveTicketStatus(current,admittedAt.getTime())
       const alreadyAdmitted = !changedCredential&&current.status === 'CHECKED_IN'
       const conflict = alreadyAdmitted && req.source === 'OFFLINE_SYNC'
       const outcome = alreadyAdmitted ? (conflict ? 'CONFLICT' : 'DUPLICATE') : 'INVALID'
@@ -175,13 +177,13 @@ export async function processScan(req: ScanRequest): Promise<ScanResult> {
             ? conflict
               ? 'Offline scan conflicts with earlier admission; preserved for review'
               : 'Duplicate scan; already admitted'
-            : 'Ticket status ' + current.status,
+            : 'Ticket status ' + currentStatus,
         },
       })
       if (!alreadyAdmitted) {
         return {
           result: 'INVALID',
-          detail: changedCredential?'Ticket credential has changed. Ask the holder to refresh their pass.':'Ticket is ' + current.status.toLowerCase().replaceAll('_', ' ') + ' and cannot be admitted.',
+          detail: changedCredential?'Ticket credential has changed. Ask the holder to refresh their pass.':'Ticket is ' + currentStatus.toLowerCase().replaceAll('_', ' ') + ' and cannot be admitted.',
         }
       }
       return {
@@ -218,7 +220,7 @@ export async function manualLookup(eventId: string, query: string) {
       eventId,
       OR: [{ code: { contains: q.toUpperCase() } }, { holderName: { contains: q } }, { holderEmail: { contains: q.toLowerCase() } }],
     },
-    include: { ticketType: true },
+    include: { ticketType: true,event:{select:{status:true,endsAt:true,deletedAt:true}} },
     take: 25,
     orderBy: { issuedAt: 'desc' },
   })
@@ -227,7 +229,7 @@ export async function manualLookup(eventId: string, query: string) {
     code: t.code,
     holderName: t.holderName,
     ticketType: t.ticketType.name,
-    status: t.status,
+    status: effectiveTicketStatus(t),
     checkedInAt: t.checkedInAt?.toISOString() ?? null,
   }))
 }

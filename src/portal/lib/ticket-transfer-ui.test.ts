@@ -8,7 +8,7 @@ test('web and native claims need an explicit gesture and carry expected account'
  expect(web).toContain('{expectedUserId:account}')
  expect(native).toContain('Confirm and claim ticket')
  expect(native).toContain('api.tickets.claim(token,owner)')
- expect(native).toContain("detail.status==='VALID'&&!fromCacheAt")
+ expect(native).toContain("effectiveTicketStatus(detail,clock)==='VALID'&&!fromCacheAt")
  expect(native).toContain('Confirm and create link')
 })
 test('claim continuation is validated and share links are built from the application origin',()=>{

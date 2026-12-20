@@ -8,6 +8,7 @@ import {validClientScanId,validCaptureTime} from '@/server/services/checkin-idem
 import { mayManageScannerSession, scannerLabel } from '@/server/checkin-device-policy'
 import {createProofRoster,MAX_PROOF_ROSTER} from '@/server/checkin-roster-proof'
 import {ticketQrPayload} from '@/server/qr'
+import {effectiveTicketStatus} from '../../../../../../mobile/src/lib/ticket-lifecycle'
 
 /**
  * Check-in endpoints:
@@ -236,7 +237,10 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       const deviceSessionId=await checkOwnedDeviceSession(requestedDevice??undefined,eventId,user.id)
       const tickets=await db.ticket.findMany({where:{eventId},select:{id:true,code:true,status:true},orderBy:{id:'asc'},take:MAX_PROOF_ROSTER+1})
       if(tickets.length>MAX_PROOF_ROSTER)throw errors.conflict('This event exceeds the offline roster limit. Use online verification.')
-      const proof=createProofRoster(eventId,tickets,ticketQrPayload)
+      const event=await db.event.findUnique({where:{id:eventId},select:{status:true,endsAt:true,deletedAt:true}})
+      const now=Date.now()
+      if(!event||effectiveTicketStatus({status:'VALID',event},now)!=='VALID')throw errors.conflict('This event no longer permits new admissions.')
+      const proof=createProofRoster(eventId,tickets,ticketQrPayload,now,event.endsAt.getTime())
       // This is an advisory local capture window, not a session credential.
       // Online sync still requires current membership and a non-revoked device.
       const captureAuthorization=deviceSessionId?{userId:user.id,eventId,deviceSessionId,issuedAt:new Date().toISOString(),expiresAt:proof.expiresAt}:undefined
@@ -255,14 +259,14 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
         where: { eventId },
         select: { id: true, code: true, holderName: true, status: true },
       })
-      const event = await db.event.findUnique({ where: { id: eventId }, select: { title: true, startsAt: true } })
+      const event = await db.event.findUnique({ where: { id: eventId }, select: { title: true, startsAt: true, endsAt:true, status:true, deletedAt:true } })
       const membership = await db.membership.findFirst({ where: { userId: user.id, orgId: access.event.orgId } })
       if (!membership || !orgCan(membership.role, 'checkin:scan')) throw errors.forbidden()
       return jsonOk({
         event: { id: eventId, title: event?.title, startsAt: event?.startsAt },
         rosterVersion: `v${Date.now()}`,
         count: tickets.length,
-        tickets,
+        tickets: tickets.map(t=>({...t,status:event?effectiveTicketStatus({...t,event}):'REVOKED'})),
         note: 'Download scope is minimized for offline check-in. Offline scans queue locally and sync with conflict preservation.',
       },{headers:{'Cache-Control':'private, no-store'}})
     }
