@@ -466,6 +466,8 @@ export interface PaymentStatusResponse {
 
 export interface TicketSummary {
   id: string
+  historyOnly?: boolean
+  transferredAt?: string
   eventId: string
   code: string
   holderName: string
@@ -1100,7 +1102,7 @@ export const api = {
       request<PaymentStatusResponse>('GET', `/payments/initiate?reference=${encodeURIComponent(reference)}`),
   },
   tickets: {
-    list: (page=1,filter='') => request<TicketsPage>('GET', '/tickets?page='+page+'&pageSize=20'+(filter?'&'+filter:'')),
+    list: (page=1,filter='') => request<TicketsPage>('GET', '/tickets?page='+page+'&pageSize=20&history=1'+(filter?'&'+filter:'')),
     get: (id: string) => request<{ ticket: TicketDetail }>('GET', `/tickets/${encodeURIComponent(id)}?lifecycle=1`),
     transfer: (id:string,expectedUserId:string)=>request<{transferToken:string}>('POST','/tickets/'+encodeURIComponent(id),{action:'transfer',expectedUserId}),
     claim: (token:string,expectedUserId:string)=>request<{claimed:boolean;ticketId:string}>('POST','/tickets/transfer/'+encodeURIComponent(token),{expectedUserId}),

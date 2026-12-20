@@ -394,6 +394,11 @@ jobs:
           bun run scripts/stream-recording-binding-smoke.ts
           bun run scripts/private-stream-start-smoke.ts
 
+      - name: Rehearse credential-free ticket transfer history migration
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bash scripts/verify-ticket-transfer-history-migration.sh
+
       - name: Ticket transfer ownership and admission concurrency
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"

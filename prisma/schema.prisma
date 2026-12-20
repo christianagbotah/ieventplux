@@ -72,6 +72,7 @@ model User {
   mutesReceived       UserMute[]             @relation("Muted")
   reportsFiled        ModerationReport[]     @relation("Reporter")
   auditLogs           AuditLog[]
+  ticketTransferHistory TicketTransferHistory[]
   uploads             MediaAsset[]
   aiConversations     AiConversation[]
   viewingEntitlements ViewingEntitlement[]
@@ -862,6 +863,25 @@ model Ticket {
   @@index([eventId, status])
   @@index([ticketTypeId])
   @@index([userId])
+}
+
+// Credential-free snapshot retained for the previous holder, not a new admission ticket.
+model TicketTransferHistory {
+  id               String   @id
+  formerHolderId   String
+  sourceTicketId   String
+  eventId          String
+  eventTitle       String
+  eventStartsAt    DateTime
+  eventEndsAt      DateTime
+  eventTimezone    String
+  organizationName String
+  ticketTypeName   String
+  ticketTypeKind   String
+  transferredAt    DateTime @default(now())
+  formerHolder     User @relation(fields: [formerHolderId], references: [id], onDelete: Cascade)
+
+  @@index([formerHolderId, eventStartsAt, id])
 }
 
 model AdmissionScan {

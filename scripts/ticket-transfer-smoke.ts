@@ -36,6 +36,24 @@ async function main(){
   check(attempts.filter(r=>r.status===200).length===1,'exactly one concurrent recipient succeeds')
   const current=await db.ticket.findUniqueOrThrow({where:{id:ticket.id}})
   check(current.userId!==sender.id&&current.transferToken===null&&current.code!==ticket.code,'successful transfer rotates credential and consumes invitation')
+  const history=async(cookie:string,query='')=>{
+   const r=await fetch(base+'/tickets?history=1&status=TRANSFERRED'+query,{headers:{Cookie:cookie}})
+   check(r.status===200,'history wallet query succeeds');return await r.json()
+  }
+  const sent=await history(sender.cookie)
+  check(sent.items.length===1&&sent.total===1&&sent.items[0].status==='TRANSFERRED'&&sent.items[0].historyOnly===true&&sent.items[0].code===''&&!!sent.items[0].transferredAt,'former holder has one credential-free history row')
+  const record=sent.items[0]
+  check(!('qrPayload' in record)&&!('sourceTicketId' in record)&&!('formerHolderId' in record)&&!('transferToken' in record),'history projection excludes private identifiers and QR')
+  check((await history(a.cookie)).items.length===0&&(await history(b.cookie)).items.length===0,'other accounts cannot read former holder history')
+  const all=await fetch(base+'/tickets?history=1',{headers:{Cookie:sender.cookie}}).then(r=>r.json())
+  check(all.items.some((x:{id:string})=>x.id===record.id),'history appears in all-status wallet')
+  check((await history(sender.cookie,'&query=qa-absent-title-4182')).items.length===0,'history obeys event filter')
+  const old=await fetch(base+'/tickets?status=TRANSFERRED',{headers:{Cookie:sender.cookie}}).then(r=>r.json())
+  check(!old.items.some((x:{historyOnly?:boolean})=>x.historyOnly),'legacy wallet does not see history-only records')
+  const beyond=await history(sender.cookie,'&page=2&pageSize=1')
+  check(beyond.total===1&&beyond.items.length===0&&!beyond.hasMore,'history pagination preserves total beyond final page')
+
+  check((await fetch(base+'/tickets/'+encodeURIComponent(record.id)+'?lifecycle=1',{headers:{Cookie:sender.cookie}})).status===404,'history id cannot open an admission pass')
   const scan=(payload:string)=>processScan({eventId:ticket.eventId,scannerId:scanner.id,payload,clientScanId:'transfer-ci-'+randomUUID(),source:'ONLINE'})
   check((await scan(ticket.code)).result==='INVALID','previous entry code is no longer accepted')
   check((await scan(ticketQrPayload(ticket.id,ticket.code))).result==='INVALID','previous QR is no longer accepted')
@@ -50,6 +68,7 @@ async function main(){
   const final=await db.ticket.findUniqueOrThrow({where:{id:competing.id}})
   check((claimed.status===200&&admitted.result==='INVALID'&&final.userId===a.id&&final.status==='VALID')||
     (claimed.status!==200&&admitted.result==='ADMITTED'&&final.userId===sender.id&&final.status==='CHECKED_IN'),'admission and transfer cannot both win')
+  check((await history(sender.cookie)).total=== (claimed.status===200?2:1),'failed transfer creates no history record')
   console.log('TICKET_TRANSFER_INTEGRITY_SMOKE_PASS')
  }finally{
   await db.admissionScan.deleteMany({where:{ticketId:{in:tickets}}})

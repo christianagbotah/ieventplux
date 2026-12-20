@@ -435,6 +435,7 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
 function TicketRow({ ticket, onPress, offline,clock }: { ticket: TicketSummary; onPress: () => void; offline: boolean;clock:number }) {
  const styles=useAdaptiveStyles(baseStyles)
   const status=effectiveTicketStatus(ticket,clock)
+  if(ticket.historyOnly)return <View style={styles.card}><View style={styles.cardTop}><View style={styles.cardTitleBlock}><Text style={styles.cardTitle}>{ticket.event.title}</Text><Text style={styles.cardMeta}>{formatDate(ticket.event.startsAt)} · {ticket.ticketType.name}</Text><Text style={styles.cardMeta}>Transferred{ticket.transferredAt?' · '+formatDateTime(ticket.transferredAt):''} · Not valid for admission</Text></View><View style={styles.statusChip}><Text style={styles.statusText}>Transferred</Text></View></View></View>
   const statusColor = STATUS_COLORS[status] ?? theme.colors.textMuted
   return (
     <Pressable
