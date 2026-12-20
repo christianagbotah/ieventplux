@@ -104,6 +104,7 @@ async function privateLocationAcceptance(){
   const initial=await call(provider,'PATCH',start());check(initial.status===200&&initial.data.sessionId,'explicit provider sharing started')
   const sessionId=initial.data.sessionId
   const read=await call(customer);check(read.status===200&&read.data.point.latitude===5.712345&&read.cache?.includes('no-store'),'customer receives exact fresh fix with no-store')
+  check(Array.isArray(read.data.landmarks)&&read.data.landmarks.length<=12&&read.data.landmarks.every((p:object)=>Object.keys(p).every(k=>['name','latitude','longitude'].includes(k))),'private map receives public landmark context only')
   check((await call(provider)).status===403,'provider cannot use customer read surface')
   const stored=await db.$queryRaw<{ciphertext:string}[]>`SELECT ciphertext FROM "EnquiryPrivateLocation" WHERE "enquiryId"=${enquiryId}`
   check(stored.length===1&&!stored[0]?.ciphertext.includes('5.712345'),'point stored only as ciphertext')

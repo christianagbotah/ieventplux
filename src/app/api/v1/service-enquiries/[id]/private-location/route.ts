@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
 import {handle,jsonOk,requireUser,rateLimit,readJson,errors} from '@/server/api'
+import {nearestPublicLocalities} from '@/server/service-location-catalogue'
 import {presenceEligible} from '@/server/service-presence-policy'
 import {parsePrivateLocation,privateDeadline,sealPoint,openPoint} from '@/server/enquiry-private-location-policy'
 type Context={params:Promise<{id:string}>}
@@ -36,7 +37,7 @@ export async function GET(req:NextRequest,ctx:Context){return handle(async()=>{
   if(!await eligible(tx,row,now)){await tx.$executeRaw`DELETE FROM "EnquiryPrivateLocation" WHERE "enquiryId"=${id}`;return none()}
   const l=await lease(tx,id)
   if(!l||l.expiresAt<=now||l.lastSeenAt>now)return none()
-  try{return jsonOk({point:openPoint(l.ciphertext,process.env.APP_SECRET??'',id,l.sessionId,now.getTime()),expiresAt:l.expiresAt.toISOString()},{headers})}
+  try{const point=openPoint(l.ciphertext,process.env.APP_SECRET??'',id,l.sessionId,now.getTime());const landmarks=nearestPublicLocalities(point,12).map(({name,latitude,longitude})=>({name,latitude,longitude}));return jsonOk({point,landmarks,expiresAt:l.expiresAt.toISOString()},{headers})}
   catch{return none()}
  })
 })}

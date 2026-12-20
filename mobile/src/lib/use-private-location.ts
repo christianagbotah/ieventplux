@@ -38,5 +38,6 @@ export function usePrivateLocation(role:'CUSTOMER'|'PROVIDER',foreground:boolean
  const startViewing=()=>{if(!foregroundRef.current||role!=='CUSTOMER')return;generation.current++;viewRef.current=true;setViewing(true);setView(null);setNotice('Checking shared location…');void read()}
  useEffect(()=>{if(!sharing)return;const timer=setInterval(()=>void share(false),15000);return()=>clearInterval(timer)},[!!sharing,share])
  useEffect(()=>{if(!viewing)return;const timer=setInterval(()=>void read(),5000),clockTimer=setInterval(()=>setClock(Date.now()),1000);return()=>{clearInterval(timer);clearInterval(clockTimer)}},[viewing,read])
- return {sharing,viewing,point:foreground?freshPrivatePoint(view,clock):null,busy,notice,startSharing:()=>void share(true),startViewing,stop}
+ const point=foreground?freshPrivatePoint(view,clock):null
+ return {sharing,viewing,point,landmarks:point?view?.landmarks??[]:[],busy,notice,startSharing:()=>void share(true),startViewing,stop}
 }
