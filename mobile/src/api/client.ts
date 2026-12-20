@@ -846,6 +846,10 @@ export const api = {
     create:(body:{enquiryId:string;startsAt:string;durationMinutes:number},owner?:string)=>request<{item:{id:string;status:string}}>('POST','/service-appointments'+(owner?'?expectedUserId='+encodeURIComponent(owner):''),body),
     decide:(id:string,action:string,owner?:string)=>request<{item:{id:string;status:string}}>('PATCH','/service-appointments/'+encodeURIComponent(id)+(owner?'?expectedUserId='+encodeURIComponent(owner):''),{action}),
   },
+  privateEnquiryLocation:{
+    read:(id:string,owner:string)=>request<import('../lib/private-location').PrivateLocationView>('GET','/service-enquiries/'+encodeURIComponent(id)+'/private-location?expectedUserId='+encodeURIComponent(owner)),
+    write:(id:string,owner:string,body:import('../lib/private-location').PrivateLocationAction)=>request<import('../lib/private-location').PrivateLocationLease|{stopped:true}>('PATCH','/service-enquiries/'+encodeURIComponent(id)+'/private-location?expectedUserId='+encodeURIComponent(owner),body),
+  },
   serviceEnquiries:{
     options:(id:string,owner:string)=>request<{items:ServiceEnquiryOption[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/enquiry-options?expectedUserId='+encodeURIComponent(owner)),
     list:(owner?:string,before?:string|null)=>request<{items:ServiceEnquiry[];hasMore?:boolean;nextCursor?:string|null}>('GET','/service-enquiries?'+new URLSearchParams({pageSize:'30',...(owner?{expectedUserId:owner}:{}),...(before?{before}:{})}).toString()),

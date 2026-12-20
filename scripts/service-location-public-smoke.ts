@@ -1,5 +1,5 @@
 /** Public HTTP acceptance with synthetic fixtures, against disposable CI only. No real users or GPS. */
-import {randomUUID} from "node:crypto"
+import {randomUUID,randomBytes,createHash} from "node:crypto"
 const url=new URL(process.env.DATABASE_URL??'postgresql://invalid/invalid')
 if(process.env.CI!=='true'||process.env.IEVENTPLUX_ISOLATED_DB_TEST!=='yes'||process.env.NODE_ENV==='production'||!['localhost','127.0.0.1'].includes(url.hostname)||url.port!=='5432'||url.pathname!=='/ieventplux')throw new Error('Disposable CI database required.')
 const base='http://127.0.0.1:3000/api/v1'
@@ -33,6 +33,7 @@ async function main(){
  check((await req('/service-providers/nearby?areaId='+encodeURIComponent(area.id)+'&mode=GPS')).status===400,'invalid mode rejected')
  check((await req('/service-providers/ci-synthetic-provider/presence','PATCH',{action:'START',consent:true,latitude:5.7,longitude:-.03})).status===401,'anonymous presence request denied')
  await populatedAvailability()
+ await privateLocationAcceptance()
  console.log('SERVICE_LOCATION_PUBLIC_SMOKE_PASS')
 }
 async function populatedAvailability(){
@@ -73,6 +74,64 @@ async function populatedAvailability(){
   await db.serviceProviderProfile.deleteMany({where:{id:{in:providers}}})
   await db.serviceArea.deleteMany({where:{id:{in:areas}}})
   await db.user.deleteMany({where:{id:{in:users}}})
+  await db.$disconnect()
+ }
+}
+async function privateLocationAcceptance(){
+ const {db}=await import('../src/lib/db')
+ const ids:string[]=[];let providerId='',areaId='',enquiryId=''
+ try{
+  const now=new Date()
+  const account=async()=>{const u=await db.user.create({data:{email:randomUUID()+'@example.invalid',displayName:'Synthetic location test',passwordHash:'synthetic',emailVerifiedAt:now}});ids.push(u.id);const token=randomBytes(32).toString('hex');await db.session.create({data:{userId:u.id,tokenHash:createHash('sha256').update(token).digest('hex'),expiresAt:new Date(Date.now()+600000)}});return {id:u.id,token}}
+  const provider=await account(),customer=await account(),other=await account()
+  const area=await db.serviceArea.create({data:{country:'GH',region:'Greater Accra',name:'Private GPS CI '+randomUUID(),latitude:5.7,longitude:-.03,createdBy:'synthetic-ci'}});areaId=area.id
+  const service=await db.serviceProviderProfile.create({data:{ownerId:provider.id,category:'BARBER',country:'GH',community:'Synthetic fixture',displayName:'Synthetic provider',serviceDescription:'Synthetic private GPS fixture',reviewStatus:'APPROVED',published:true,jurisdictionApproved:true,availabilityState:'AVAILABLE',availableUntil:new Date(Date.now()+600000),lastConfirmedAt:now}});providerId=service.id
+  await db.providerServiceAreaConsent.create({data:{providerId,areaId,consentedAt:now}})
+  const enquiry=await db.serviceEnquiry.create({data:{providerId,customerId:customer.id,requestKey:randomUUID(),description:'Synthetic test only',community:'Synthetic',status:'QUOTED',quoteMinor:1000,quoteExpiresAt:new Date(Date.now()+600000)}});enquiryId=enquiry.id
+  const path='/service-enquiries/'+enquiryId+'/private-location'
+  async function call(account:{id:string;token:string},method='GET',body?:object,expected=account.id){
+   const r=await fetch(base+path+'?expectedUserId='+encodeURIComponent(expected),{method,headers:{Cookie:'ievx_session='+account.token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})})
+   return {status:r.status,data:await r.json(),cache:r.headers.get('Cache-Control')}
+  }
+  const point=()=>({latitude:5.712345,longitude:-.031234,accuracy:9,capturedAt:Date.now()})
+  const start=()=>({action:'START',consent:true,point:point()})
+  check((await req(path)).status===401,'private location anonymous denied')
+  check((await call(provider,'PATCH',start())).status===403,'unaccepted quote cannot share')
+  await db.serviceEnquiry.update({where:{id:enquiryId},data:{status:'QUOTE_ACCEPTED'}})
+  check((await call(customer,'PATCH',start())).status===403,'customer cannot write provider position')
+  check((await call(other)).status===404,'unrelated account cannot read position')
+  check((await call(provider,'PATCH',start(),customer.id)).status===409,'account mismatch denied')
+  const initial=await call(provider,'PATCH',start());check(initial.status===200&&initial.data.sessionId,'explicit provider sharing started')
+  const sessionId=initial.data.sessionId
+  const read=await call(customer);check(read.status===200&&read.data.point.latitude===5.712345&&read.cache?.includes('no-store'),'customer receives exact fresh fix with no-store')
+  check((await call(provider)).status===403,'provider cannot use customer read surface')
+  const stored=await db.$queryRaw<{ciphertext:string}[]>`SELECT ciphertext FROM "EnquiryPrivateLocation" WHERE "enquiryId"=${enquiryId}`
+  check(stored.length===1&&!stored[0]?.ciphertext.includes('5.712345'),'point stored only as ciphertext')
+  const next={...point(),latitude:5.723456}
+  check((await call(provider,'PATCH',{action:'HEARTBEAT',sessionId,point:next})).status===200,'foreground heartbeat renews lease')
+  check((await call(customer)).data.point.latitude===next.latitude,'customer receives latest fix')
+  await db.userBlock.create({data:{blockerId:customer.id,blockedId:provider.id}})
+  check((await call(customer)).data.point===null,'blocked relationship stops disclosure')
+  check((await call(provider,'PATCH',{action:'HEARTBEAT',sessionId,point:point()})).status===403,'blocked relationship stops updates')
+  await db.userBlock.deleteMany({where:{blockerId:customer.id,blockedId:provider.id}})
+  check((await call(customer)).data.point===null,'unblocking does not restore revoked sharing')
+  check((await call(provider,'PATCH',{action:'STOP',sessionId})).status===200,'provider may stop explicitly')
+  check((await call(customer)).data.point===null,'stopped position not disclosed')
+  const again=await call(provider,'PATCH',start());check(again.status===200,'new explicit session allowed')
+  const expired=new Date(Date.now()-1000),started=new Date(Date.now()-61000)
+  await db.$executeRaw`UPDATE "EnquiryPrivateLocation" SET "startedAt"=${started},"lastSeenAt"=${started},"expiresAt"=${expired} WHERE "enquiryId"=${enquiryId}`
+  check((await call(customer)).data.point===null,'expired position not disclosed')
+  check((await call(provider,'PATCH',{action:'HEARTBEAT',sessionId:again.data.sessionId,point:point()})).status===409,'expired session cannot resume')
+  check((await call(provider,'PATCH',start())).status===200,'new session after expiry requires consent')
+  await db.providerServiceAreaConsent.update({where:{providerId},data:{revokedAt:new Date()}})
+  check((await call(customer)).data.point===null,'revoked community consent stops disclosure')
+ }finally{
+  if(enquiryId)await db.serviceEnquiry.deleteMany({where:{id:enquiryId}})
+  if(providerId)await db.providerServiceAreaConsent.deleteMany({where:{providerId}})
+  if(providerId)await db.serviceProviderProfile.deleteMany({where:{id:providerId}})
+  if(areaId)await db.serviceArea.deleteMany({where:{id:areaId}})
+  await db.userBlock.deleteMany({where:{OR:[{blockerId:{in:ids}},{blockedId:{in:ids}}]}})
+  await db.user.deleteMany({where:{id:{in:ids}}})
   await db.$disconnect()
  }
 }

@@ -150,7 +150,7 @@ httpServer.listen(PORT, process.env.NODE_ENV === 'production' ? '127.0.0.1' : '0
   const cleanPresence=async()=>{
     if(presenceCleaning)return
     presenceCleaning=true
-    try{await db.providerServicePresence.deleteMany({where:{expiresAt:{lte:new Date()}}})}
+    try{await db.providerServicePresence.deleteMany({where:{expiresAt:{lte:new Date()}}});await db.$executeRaw`DELETE FROM "EnquiryPrivateLocation" WHERE "expiresAt"<=${new Date()}`}
     catch{console.error('[worker] expired community presence cleanup failed')}
     finally{presenceCleaning=false}
   }
