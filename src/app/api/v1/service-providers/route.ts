@@ -1,3 +1,4 @@
+import {hasVerifiedSignInContact,verifiedContactSelect} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
@@ -20,8 +21,8 @@ export async function POST(req:NextRequest){
   try{input=parseServiceProviderEnrollment(await readJson(req))}catch{throw errors.badRequest('Select a valid country and category (or enter your own), and enter valid community and service details.')}
   try{
    const item=await db.$transaction(async tx=>{
-    const account=await tx.user.findUnique({where:{id:user.id},select:{status:true,emailVerifiedAt:true,deletedAt:true}})
-    if(!account?.emailVerifiedAt||account.status!=='ACTIVE'||account.deletedAt)throw errors.forbidden('Active verified email required.')
+    const account=await tx.user.findUnique({where:{id:user.id},select:{status:true,...verifiedContactSelect,deletedAt:true}})
+    if(!account||!hasVerifiedSignInContact(account)||account.status!=='ACTIVE'||account.deletedAt)throw errors.forbidden('An active account with a verified sign-in contact is required.')
     const {areaId,...profile}=input
     const area=areaId?await resolveServiceLocality(tx,areaId,true):null
     if(areaId&&!area)throw errors.badRequest('Selected community is unavailable. Choose another location.')

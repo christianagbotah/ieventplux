@@ -13,7 +13,7 @@ async function main(){
  const event=await db.event.create({data:{orgId:org.id,slug:marker,title:'Synthetic checkout event',description:'Isolated CI',categorySlug:'music',status:'PUBLISHED',startsAt:new Date(Date.now()+3600000),endsAt:new Date(Date.now()+7200000)}})
  const tier=await db.ticketType.create({data:{eventId:event.id,orgId:org.id,name:'Paid',priceMinor:1000,quota:10,perBuyerLimit:10}})
  try{
-  const order=await createOrder({eventId:event.id,userId:user.id,buyerName:user.displayName,buyerEmail:user.email,items:[{ticketTypeId:tier.id,qty:1}]})
+  const order=await createOrder({eventId:event.id,userId:user.id,buyerName:user.displayName,buyerEmail:user.email!,items:[{ticketTypeId:tier.id,qty:1}]})
   const reserve=()=>prepareOrderPayment(order.orderReference,user.id,'SIMULATOR')
   const outcomes=await Promise.allSettled([reserve(),reserve()])
   check(outcomes.filter(r=>r.status==='fulfilled').length===1,'only one provider initiation reservation')

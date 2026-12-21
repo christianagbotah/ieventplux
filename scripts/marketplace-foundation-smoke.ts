@@ -480,6 +480,7 @@ try{
  assert(testIntent.intentId!==plan.intentId&&sandboxRecord.sourceId===sandboxSource&&sandboxRecord.reference.startsWith('TEST-MARKET-')&&!testIntent.executionEnabled,'test intent does not convert planning record')
  assert((await recordMarketplaceSandboxIntent(prepared.draft.id,buyerUser.id)).replayed,'test intent replay is idempotent')
  const buyerEmail=(await db.user.findUniqueOrThrow({where:{id:buyerUser.id},select:{email:true}})).email
+ if (!buyerEmail) throw new Error('Synthetic buyer fixture has no email')
  await revalidateMarketplaceSandboxInitialization(testIntent.intentId,buyerEmail)
  assert(await revalidateMarketplaceSandboxInitialization(testIntent.intentId,'unrelated@example.invalid').then(()=>false,()=>true),'test initialization requires verified buyer email')
  assert(await db.platformSandboxAttempt.count({where:{intentId:testIntent.intentId}})===0,'test preparation creates no provider attempt')

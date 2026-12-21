@@ -1,3 +1,4 @@
+import {verifiedContactWhere} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
@@ -25,7 +26,7 @@ export async function POST(req:NextRequest,ctx:Context){
   await rateLimit(req,'transport-route-create',10,60000)
   const raw=await readJson(req)
   try{return await db.$transaction(async tx=>{
-   const p=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id,reviewStatus:{in:['PENDING','APPROVED']},owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}}},select:{category:true,country:true}})
+   const p=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id,reviewStatus:{in:['PENDING','APPROVED']},owner:{status:'ACTIVE',deletedAt:null,...verifiedContactWhere}},select:{category:true,country:true}})
    if(!p||!supportsRoutePlanning(p.category))throw errors.notFound('Transport profile unavailable.')
    let input
    try{input=parseTransportRoute(p.category,raw)}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Invalid route.')}

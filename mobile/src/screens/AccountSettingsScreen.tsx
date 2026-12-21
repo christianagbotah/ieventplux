@@ -8,12 +8,13 @@ import {useSession} from '../store/session'
 import {PremiumButton,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
 import PushSettings from '../components/PushSettings'
 import AccountSessionOverview from '../components/AccountSessionOverview'
+import SignInContactSettings from '../components/SignInContactSettings'
 import PushDeviceManager from '../components/PushDeviceManager'
 
 type Props=NativeStackScreenProps<RootStackParamList,'AccountSettings'>
 export default function AccountSettingsScreen({navigation}:Props){
  const styles=useAdaptiveStyles(baseStyles)
- const {status,user}=useSession()
+ const {status,user,refresh}=useSession()
  const {preference,ready,setPreference}=useAppearance()
  const build=installedBuildIdentity(Constants.expoConfig?.version,Platform.OS==='android'?Constants.expoConfig?.extra?.androidBuildRevision:null)
 
@@ -25,10 +26,11 @@ export default function AccountSettingsScreen({navigation}:Props){
   <View style={styles.card}>
    <Pressable accessibilityRole="button" style={styles.row} onPress={()=>navigation.navigate('EditProfile')}><TileGlyph kind="organizer" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Personal information</Text><Text style={styles.copy}>Name, city, photo and banner</Text></View><Text style={styles.link}>›</Text></Pressable>
    <View style={styles.divider}/>
-   <Pressable accessibilityRole="button" style={styles.row} onPress={()=>navigation.navigate('VerifyEmail')}><TileGlyph kind="message" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Email verification</Text><Text style={styles.copy}>{user.emailVerifiedAt?'Verified':'Verification required'}</Text></View><Text style={styles.link}>›</Text></Pressable>
+   {user.email?<Pressable accessibilityRole="button" style={styles.row} onPress={()=>navigation.navigate('VerifyEmail')}><TileGlyph kind="message" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Email verification</Text><Text style={styles.copy}>{user.emailVerifiedAt?'Verified':'Verification required'}</Text></View><Text style={styles.link}>›</Text></Pressable>:user.phoneVerifiedAt?<View style={styles.row}><TileGlyph kind="message" size={34}/><View style={styles.grow}><Text style={styles.rowTitle}>Mobile number</Text><Text style={styles.copy}>Verified</Text></View></View>:null}
   </View>
   <SectionHeading title="Sign-in security"/>
   <AccountSessionOverview key={'sessions:'+user.id} owner={user.id}/>
+  {user.role==='USER'&&(!user.email||!user.phoneVerifiedAt)&&<SignInContactSettings key={'contact:'+user.id+':'+Boolean(user.email)} owner={user.id} channel={user.email?'SMS':'EMAIL'} onVerified={refresh}/>}
   <SectionHeading title="Notifications & devices"/>
   <PushSettings key={user.id} userId={user.id}/>
   <PushDeviceManager key={'devices:'+user.id} userId={user.id}/>

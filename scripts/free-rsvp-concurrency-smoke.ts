@@ -14,7 +14,7 @@ async function main() {
   const event = await db.event.create({data:{orgId:org.id,slug:marker,title:'Synthetic free RSVP',description:'Isolated test only',categorySlug:'music',status:'PUBLISHED',startsAt:new Date(Date.now()+3600000),endsAt:new Date(Date.now()+7200000)}})
   const tier = await db.ticketType.create({data:{eventId:event.id,orgId:org.id,name:'Free',priceMinor:0,quota:10,perBuyerLimit:10}})
   const reserve = async () => {
-    const result = await createOrder({eventId:event.id,userId:buyer.id,buyerName:buyer.displayName,buyerEmail:buyer.email,items:[{ticketTypeId:tier.id,qty:1}]})
+    const result = await createOrder({eventId:event.id,userId:buyer.id,buyerName:buyer.displayName,buyerEmail:buyer.email!,items:[{ticketTypeId:tier.id,qty:1}]})
     return db.order.findUniqueOrThrow({where:{reference:result.orderReference}})
   }
   try {

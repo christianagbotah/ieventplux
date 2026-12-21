@@ -1,3 +1,4 @@
+import {hasVerifiedSignInContact,verifiedContactSelect} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
@@ -12,7 +13,7 @@ export async function PATCH(req:NextRequest,ctx:Context){
   const {id}=await ctx.params
   const raw=await readJson(req)
   try{return await db.$transaction(async tx=>{
-   const p=await tx.serviceProviderProfile.findUnique({where:{id},include:{owner:{select:{status:true,emailVerifiedAt:true,deletedAt:true}}}})
+   const p=await tx.serviceProviderProfile.findUnique({where:{id},include:{owner:{select:{status:true,...verifiedContactSelect,deletedAt:true}}}})
    if(!p)throw errors.notFound('Provider not found.')
    if(p.ownerId===actor.id)throw errors.forbidden('Independent reviewer required.')
    const reviewer=await tx.user.findUnique({where:{id:actor.id},select:{status:true,role:true,deletedAt:true}})
@@ -21,7 +22,7 @@ export async function PATCH(req:NextRequest,ctx:Context){
    if(decision?.decision==='CLASSIFY'&&decision.expectedUpdatedAt!==p.updatedAt.toISOString())throw errors.conflict('Provider changed; refresh before classification.')
    let data
    try{data=reviewProvider(p,raw)}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Review unavailable.')}
-   if(data.reviewStatus==='APPROVED'&&(p.owner.status!=='ACTIVE'||!p.owner.emailVerifiedAt||p.owner.deletedAt))throw errors.conflict('Provider account is not eligible.')
+   if(data.reviewStatus==='APPROVED'&&(p.owner.status!=='ACTIVE'||!hasVerifiedSignInContact(p.owner)||p.owner.deletedAt))throw errors.conflict('Provider account is not eligible.')
    await tx.providerServicePresence.deleteMany({where:{providerId:id}})
    const updated=await tx.serviceProviderProfile.update({where:{id},data:{...data,featuredUntil:null},select:{id:true,category:true,reviewStatus:true,published:true,updatedAt:true}})
    await tx.auditLog.create({data:{actorUserId:actor.id,actorLabel:'provider-reviewer',action:decision?.decision==='CLASSIFY'?'service-provider.classify':'service-provider.review',entityType:'ServiceProviderProfile',entityId:id,before:JSON.stringify({category:p.category,reviewStatus:p.reviewStatus,published:p.published}),after:JSON.stringify({...updated,reason:(raw as {reason:string}).reason.trim()})}})

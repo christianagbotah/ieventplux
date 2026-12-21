@@ -10,11 +10,15 @@ import { env } from '@/server/env'
 import { resolveSmtpConfig } from '@/server/communications-config'
 import { verificationEmailBody } from '@/server/email-verification'
 
+import { normalizeIdentityPhone, parseRegistrationContacts, canUseMobileIdentity, canAddSignInContact } from '@/server/identity-contact'
+import { claimMobileCode, ensureMobileSmsAvailable, issueMobileCode, mobileSignupEnabled } from '@/server/mobile-identity'
+
 type RouteContext = { params: Promise<{ action: string }> }
 
 export async function GET(req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
     const { action } = await ctx.params
+    if (action === 'signup-options') return jsonOk({ mobileSignup: mobileSignupEnabled() }, {headers:{'Cache-Control':'no-store'}})
     if (action === 'me') {
       const session = await getSession()
       if (!session) return jsonOk({ user: null },{headers:{'Cache-Control':'private, no-store'}})
@@ -42,35 +46,55 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
     const { action } = await ctx.params
 
+    if (action === 'phone-signup-code') {
+      if (!mobileSignupEnabled()) throw errors.unavailable('SMS_UNAVAILABLE', 'Mobile signup is not available yet.')
+      await rateLimit(req, 'mobile-signup', 6, 10 * 60_000)
+      const body = await readJson<{ phone?: string }>(req)
+      const target = normalizeIdentityPhone(body.phone)
+      if (!target) throw errors.badRequest('Enter a valid mobile number.')
+      const simulate = await ensureMobileSmsAvailable()
+      const existing = await db.user.findFirst({where:{OR:[{phone:target},{verifiedIdentityPhone:target}]},select:{id:true}})
+      const code = existing ? null : await issueMobileCode(target,'PHONE_SIGNUP',null,simulate)
+      return jsonOk({ok:true, ...(simulate && code ? {devVerificationCode:code} : {})})
+    }
+
     if (action === 'register') {
       await rateLimit(req, 'auth', 10, 60_000)
-      const body = await readJson<{ email?: string; password?: string; displayName?: string; phone?: string; marketingSms?: boolean }>(req)
-      const email = String(body.email ?? '').trim().toLowerCase()
+      const body = await readJson<{ email?: string; password?: string; displayName?: string; phone?: string; phoneCode?: string; marketingSms?: boolean }>(req)
+      const mobileEnabled = mobileSignupEnabled()
+      const contacts = mobileEnabled ? parseRegistrationContacts(body) : null
+      const email = mobileEnabled ? contacts?.email ?? null : String(body.email ?? '').trim().toLowerCase()
+      const phone = mobileEnabled ? contacts?.phone ?? null : body.phone ? String(body.phone).trim() : null
+      const verifyPhone = mobileEnabled && phone !== null
       const password = String(body.password ?? '')
       const displayName = String(body.displayName ?? '').trim()
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw errors.badRequest('Enter a valid email address.')
+      if (mobileEnabled ? !contacts : !email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        throw errors.badRequest(mobileEnabled ? 'Enter a valid email address, mobile number, or both.' : 'Enter a valid email address.')
+      }
       if (password.length < 8) throw errors.badRequest('Password must be at least 8 characters.')
       if (displayName.length < 2) throw errors.badRequest('Enter your full name.')
-      const existing = await db.user.findFirst({ where: { OR: [{ email }, ...(body.phone ? [{ phone: String(body.phone).trim() }] : [])], deletedAt: null } })
+      const existing = await db.user.findFirst({ where: { OR: [...(email ? [{email}] : []), ...(phone ? [{phone}] : [])] } })
       if (existing) throw errors.conflict('An account with this email or phone already exists. Try signing in.')
       // Do not leave a half-created account if verification or consent storage fails:
       // the account, code and marketing preference are committed atomically.
       const code = otpCode()
       const passwordHash = await hashPassword(password)
-      const phone = body.phone ? String(body.phone).trim() : null
-      let user: Awaited<ReturnType<typeof db.user.create>>
+      let user: Awaited<ReturnType<typeof db.user.create>> | null
       try {
         user = await db.$transaction(async (tx) => {
+          if (verifyPhone && !(await claimMobileCode(tx,phone,'PHONE_SIGNUP',body.phoneCode,null))) return null
           const created = await tx.user.create({
             data: {
               email,
               passwordHash,
               displayName,
               phone,
-              notifPrefs: JSON.stringify({ email: true, sms: Boolean(phone), push: false, marketing: Boolean(body.marketingSms) }),
+              verifiedIdentityPhone: verifyPhone ? phone : null,
+              phoneVerifiedAt: verifyPhone ? new Date() : null,
+              notifPrefs: JSON.stringify({ email: Boolean(email), sms: Boolean(phone), push: false, marketing: Boolean(body.marketingSms) }),
             },
           })
-          await tx.contactVerification.create({
+          if (email) await tx.contactVerification.create({
             data: { userId: created.id, channel: 'EMAIL', target: email, codeHash: sha256(code), purpose: 'VERIFY', expiresAt: new Date(Date.now() + 30 * 60_000) },
           })
           if (phone && body.marketingSms) {
@@ -88,39 +112,42 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
         }
         throw error
       }
+      if (!user) throw errors.badRequest('Invalid or expired mobile verification code.')
       // Verification delivery is not essential for creating an account. Keep the
       // real status honest when SMTP is disabled or the outbox cannot be queued.
       let verificationQueued = false
-      try {
+      if (email) try {
         await queueMessage({ channel: 'EMAIL', target: email, userId: user.id, template: 'verify_email', subject: 'Verify your iEventPlux account', body: verificationEmailBody(env.appUrl, code), purpose: 'TRANSACTIONAL' })
         verificationQueued = (await resolveSmtpConfig()).configured
       } catch (error) {
         console.error('[auth.register] could not queue verification email', error instanceof Error ? error.name : 'unknown error')
       }
       let devCode: string | null = null
-      if (!env.isProd) devCode = code
+      if (!env.isProd && email) devCode = code
       const { token, expiresAt } = await createSession(user.id, req.headers.get('x-forwarded-for') ?? undefined, req.headers.get('user-agent') ?? undefined)
       await setSessionCookie(token, expiresAt)
-      await audit({ actorUserId: user.id, actorLabel: email, action: 'auth.register', entityType: 'User', entityId: user.id })
-      return jsonOk({ user: { id: user.id, email: user.email, displayName: user.displayName, role: user.role }, devVerificationCode: devCode, verificationEmailAvailable: verificationQueued, devNote: devCode ? 'DEV ONLY: verification code exposed because SMTP is not configured.' : null })
+      await audit({ actorUserId: user.id, actorLabel: email ?? undefined, action: 'auth.register', entityType: 'User', entityId: user.id })
+      return jsonOk({ user: { id: user.id, email: user.email, displayName: user.displayName, role: user.role, phone:user.phone, phoneVerifiedAt:user.verifiedIdentityPhone === user.phone && user.phoneVerifiedAt ? user.phoneVerifiedAt.toISOString() : null }, devVerificationCode: devCode, verificationEmailAvailable: verificationQueued, devNote: devCode ? 'DEV ONLY: verification code exposed because SMTP is not configured.' : null })
     }
 
     if (action === 'login') {
       await rateLimit(req, 'auth', 10, 60_000)
-      const body = await readJson<{ email?: string; password?: string }>(req)
-      const email = String(body.email ?? '').trim().toLowerCase()
-      const user = await db.user.findUnique({ where: { email } })
-      if (!user || user.deletedAt || user.status !== 'ACTIVE') throw errors.unauthorized('Invalid email or password.')
+      const body = await readJson<{ email?: string; identifier?: string; password?: string }>(req)
+      const email = String(body.identifier ?? body.email ?? '').trim().toLowerCase()
+      const phone = normalizeIdentityPhone(email)
+      const candidate = await db.user.findUnique({ where: phone ? {verifiedIdentityPhone:phone} : {email} })
+      const user = phone && !canUseMobileIdentity(candidate,phone) ? null : candidate
+      if (!user || user.deletedAt || user.status !== 'ACTIVE') throw errors.unauthorized('Invalid email, mobile number, or password.')
       const ok = await verifyPassword(String(body.password ?? ''), user.passwordHash)
       if (!ok) {
-        await audit({ actorLabel: email, action: 'auth.login_failed', entityType: 'User', entityId: user.id, ip: req.headers.get('x-forwarded-for') })
-        throw errors.unauthorized('Invalid email or password.')
+        await audit({ actorLabel: user.email ?? undefined, action: 'auth.login_failed', entityType: 'User', entityId: user.id, ip: req.headers.get('x-forwarded-for') })
+        throw errors.unauthorized('Invalid email, mobile number, or password.')
       }
       const { token, expiresAt } = await createSession(user.id, req.headers.get('x-forwarded-for') ?? undefined, req.headers.get('user-agent') ?? undefined)
       await setSessionCookie(token, expiresAt)
-      await audit({ actorUserId: user.id, actorLabel: email, action: 'auth.login', entityType: 'User', entityId: user.id })
+      await audit({ actorUserId: user.id, actorLabel: user.email ?? undefined, action: 'auth.login', entityType: 'User', entityId: user.id })
       const { membershipsOf } = await import('@/server/permissions')
-      return jsonOk({ user: { id: user.id, email: user.email, displayName: user.displayName, role: user.role, avatarUrl: user.avatarUrl, bannerUrl:user.bannerUrl, bio:user.bio, city:user.city, phone:user.phone, emailVerifiedAt: user.emailVerifiedAt?.toISOString() ?? null }, memberships: await membershipsOf(user.id) })
+      return jsonOk({ user: { id: user.id, email: user.email, displayName: user.displayName, role: user.role, avatarUrl: user.avatarUrl, bannerUrl:user.bannerUrl, bio:user.bio, city:user.city, phone:user.phone, emailVerifiedAt: user.emailVerifiedAt?.toISOString() ?? null, phoneVerifiedAt:user.verifiedIdentityPhone === user.phone && user.phoneVerifiedAt ? user.phoneVerifiedAt.toISOString() : null }, memberships: await membershipsOf(user.id) })
     }
 
     if (action === 'logout') {
@@ -185,21 +212,30 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const user = await requireUser()
       const body=await readJson<{expectedUserId?:string}>(req)
       if(body.expectedUserId!==undefined&&body.expectedUserId!==user.id)throw errors.conflict('The signed-in account changed.')
+      if (!user.email) throw errors.badRequest('No email address is on this account.')
+      const emailTarget = user.email
       if (user.emailVerifiedAt) return jsonOk({ queued: false, alreadyVerified: true })
       if (env.isProd && !(await resolveSmtpConfig()).configured) throw errors.unavailable('EMAIL_UNAVAILABLE', 'Email delivery is currently unavailable. Please try again later or contact support.')
       const code = otpCode()
       await db.$transaction(async (tx) => {
         await tx.contactVerification.updateMany({ where: { userId: user.id, channel: 'EMAIL', purpose: 'VERIFY', consumedAt: null }, data: { consumedAt: new Date() } })
-        await tx.contactVerification.create({ data: { userId: user.id, channel: 'EMAIL', target: user.email, codeHash: sha256(code), purpose: 'VERIFY', expiresAt: new Date(Date.now() + 30 * 60_000) } })
+        await tx.contactVerification.create({ data: { userId: user.id, channel: 'EMAIL', target: emailTarget, codeHash: sha256(code), purpose: 'VERIFY', expiresAt: new Date(Date.now() + 30 * 60_000) } })
       })
-      await queueMessage({ channel: 'EMAIL', target: user.email, userId: user.id, template: 'verify_email', subject: 'Your new iEventPlux code', body: verificationEmailBody(env.appUrl, code), purpose: 'TRANSACTIONAL' })
+      await queueMessage({ channel: 'EMAIL', target: emailTarget, userId: user.id, template: 'verify_email', subject: 'Your new iEventPlux code', body: verificationEmailBody(env.appUrl, code), purpose: 'TRANSACTIONAL' })
       return jsonOk({ queued: true, devVerificationCode: env.isProd ? null : code })
     }
 
     if (action === 'password-reset') {
       await rateLimit(req, 'pwreset', 5, 60_000)
-      const body = await readJson<{ email?: string }>(req)
-      const email = String(body.email ?? '').trim().toLowerCase()
+      const body = await readJson<{ email?: string; identifier?: string }>(req)
+      const email = String(body.identifier ?? body.email ?? '').trim().toLowerCase()
+      const phone = normalizeIdentityPhone(email)
+      if (phone) {
+        const simulate = await ensureMobileSmsAvailable()
+        const user = await db.user.findUnique({where:{verifiedIdentityPhone:phone}})
+        const code = user && canUseMobileIdentity(user,phone) ? await issueMobileCode(phone,'PHONE_RESET',user.id,simulate) : null
+        return jsonOk({ok:true,...(simulate && code ? {devResetCode:code}: {})})
+      }
       const user = await db.user.findUnique({ where: { email } })
       // Always respond ok (no account enumeration).
       if (user && user.status === 'ACTIVE' && !user.deletedAt) {
@@ -213,10 +249,26 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (action === 'password-reset-confirm') {
       await rateLimit(req, 'pwreset', 10, 60_000)
-      const body = await readJson<{ email?: string; code?: string; password?: string }>(req)
-      const email = String(body.email ?? '').trim().toLowerCase()
+      const body = await readJson<{ email?: string; identifier?: string; code?: string; password?: string }>(req)
+      const email = String(body.identifier ?? body.email ?? '').trim().toLowerCase()
       const password = String(body.password ?? '')
       if (password.length < 8) throw errors.badRequest('Password must be at least 8 characters.')
+      const phone = normalizeIdentityPhone(email)
+      if (phone) {
+        const user = await db.user.findUnique({where:{verifiedIdentityPhone:phone}})
+        if (!user || !canUseMobileIdentity(user,phone)) throw errors.badRequest('Invalid or expired reset code.')
+        const passwordHash = await hashPassword(password)
+        const done = await db.$transaction(async tx => {
+          if (!(await claimMobileCode(tx,phone,'PHONE_RESET',body.code,user.id))) return false
+          const result = await tx.user.updateMany({where:{id:user.id,verifiedIdentityPhone:phone,phone,phoneVerifiedAt:{not:null},status:'ACTIVE',role:'USER',deletedAt:null},data:{passwordHash}})
+          if (result.count !== 1) throw errors.badRequest('Invalid or expired reset code.')
+          await tx.session.updateMany({where:{userId:user.id,revokedAt:null},data:{revokedAt:new Date()}})
+          return true
+        })
+        if (!done) throw errors.badRequest('Invalid or expired reset code.')
+        await audit({actorUserId:user.id,action:'auth.password_reset',entityType:'User',entityId:user.id})
+        return jsonOk({ok:true})
+      }
       const record = await db.contactVerification.findFirst({
         where: { channel: 'EMAIL', target: email, purpose: 'PASSWORD_RESET', consumedAt: null, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: 'desc' },
@@ -248,6 +300,48 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       return jsonOk({ ok: true })
     }
 
+    if (action === 'link-contact-code' || action === 'link-contact-confirm') {
+      if (!mobileSignupEnabled()) throw errors.unavailable('CONTACT_LINK_UNAVAILABLE','Adding a sign-in contact is not available yet.')
+      const {user} = await requireSession()
+      await rateLimit(req, 'link-contact:'+user.id, 8, 10 * 60_000)
+      const body = await readJson<{expectedUserId?:string;channel?:string;target?:string;password?:string;code?:string}>(req)
+      if(body.expectedUserId!==user.id) throw errors.conflict('The signed-in account changed.')
+      const channel = body.channel==='SMS'?'SMS':body.channel==='EMAIL'?'EMAIL':null
+      const parsed = channel==='EMAIL'?parseRegistrationContacts({email:body.target}):null
+      const target = channel==='EMAIL'?parsed?.email:normalizeIdentityPhone(body.target)
+      if(!channel||!target)throw errors.badRequest('Enter a valid email address or mobile number.')
+      const purpose = channel==='SMS'?'PHONE_LINK':'EMAIL_LINK'
+      const account=await db.user.findUnique({where:{id:user.id}})
+      if(!account||!canAddSignInContact(account,channel)) throw errors.conflict('That sign-in contact cannot be added to this account.')
+      if(!(await verifyPassword(String(body.password??''),account.passwordHash)))throw errors.unauthorized('Incorrect password.')
+      if(action==='link-contact-code'){
+        const occupied=await db.user.findFirst({where:{id:{not:user.id},...(channel==='SMS'?{OR:[{phone:target},{verifiedIdentityPhone:target}]}:{email:target})},select:{id:true}})
+        if(channel==='EMAIL' && env.isProd && !(await resolveSmtpConfig()).configured) throw errors.unavailable('EMAIL_UNAVAILABLE','Email delivery is temporarily unavailable.')
+        const simulate=channel==='SMS'?await ensureMobileSmsAvailable():!env.isProd
+        const code=occupied?null:await issueMobileCode(target,purpose,user.id,simulate)
+        return jsonOk({ok:true,...(simulate&&code?{devVerificationCode:code}:{})})
+      }
+      const now=new Date()
+      let done:boolean
+      try {
+        done=await db.$transaction(async tx=>{
+          if(!(await claimMobileCode(tx,target,purpose,body.code,user.id)))return false
+          const result=await tx.user.updateMany({
+            where:{id:user.id,passwordHash:account.passwordHash,role:'USER',status:'ACTIVE',deletedAt:null,...(channel==='SMS'?{verifiedIdentityPhone:null,email:{not:null}}:{email:null,verifiedIdentityPhone:{not:null}})},
+            data:channel==='SMS'?{phone:target,verifiedIdentityPhone:target,phoneVerifiedAt:now}:{email:target,emailVerifiedAt:now},
+          })
+          if(result.count!==1)throw errors.conflict('This sign-in contact cannot be added. Reload the settings.')
+          return true
+        })
+      } catch (error) {
+        if(error&&typeof error==='object'&&'code'in error&&error.code==='P2002')throw errors.conflict('This sign-in contact cannot be added.')
+        throw error
+      }
+      if(!done)throw errors.badRequest('Invalid or expired verification code.')
+      await audit({actorUserId:user.id,action:'auth.link_contact',entityType:'User',entityId:user.id,after:{channel}})
+      return jsonOk({verified:true,channel})
+    }
+
     if (action === 'profile') {
       const user = await requireUser()
       const body = await readJson<{ displayName?: string; phone?: string; city?: string; country?: string; timezone?: string; notifPrefs?: Record<string, boolean>; expectedUserId?:string; bio?: string }>(req)
@@ -255,13 +349,22 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const data: Record<string, unknown> = {}
       if (body.displayName) data.displayName = String(body.displayName).slice(0, 80)
       if (body.bio !== undefined) data.bio = String(body.bio ?? '').slice(0, 300)
-      if (body.phone !== undefined) data.phone = body.phone ? String(body.phone).slice(0, 24) : null
       if (body.city !== undefined) data.city = String(body.city ?? '').slice(0, 60)
       if (body.country) data.country = String(body.country).slice(0, 2).toUpperCase()
       if (body.timezone) data.timezone = String(body.timezone).slice(0, 60)
       const patch=body.notifPrefs
       if(patch!==undefined&&(!patch||typeof patch!=='object'||Array.isArray(patch)||Object.entries(patch).some(([k,v])=>!['email','sms','push','marketing'].includes(k)||typeof v!=='boolean')))throw errors.badRequest('Invalid notification preferences.')
       await db.$transaction(async tx=>{
+        if(body.phone !== undefined){
+          const account = await tx.user.findUniqueOrThrow({where:{id:user.id},select:{phone:true,verifiedIdentityPhone:true}})
+          const proposed = body.phone ? String(body.phone).slice(0,24) : null
+          if (proposed !== account.phone && (!account.verifiedIdentityPhone || normalizeIdentityPhone(proposed) !== account.verifiedIdentityPhone)) {
+            if(account.verifiedIdentityPhone) throw errors.badRequest('The verified mobile sign-in number cannot be changed from profile settings.')
+            data.phone = proposed
+            data.phoneVerifiedAt = null
+            await tx.contactVerification.updateMany({where:{userId:user.id,channel:'SMS',consumedAt:null},data:{consumedAt:new Date()}})
+          }
+        }
         if(patch&&Object.keys(patch).length){
           const current=await tx.user.findUniqueOrThrow({where:{id:user.id},select:{notifPrefs:true}})
           let prior:Record<string,unknown>={}

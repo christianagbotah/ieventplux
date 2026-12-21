@@ -32,7 +32,8 @@ import * as SecureStore from 'expo-secure-store'
 
 export interface User {
   id: string
-  email: string
+  email: string | null
+  phoneVerifiedAt?: string | null
   emailVerifiedAt?: string | null
   displayName: string
   role: string
@@ -871,13 +872,16 @@ export const api = {
   auth: {
     updateProfile:(body:{expectedUserId:string;displayName:string;city:string;bio:string})=>request<{ok:boolean}>('POST','/auth/profile',body),
     uploadProfileImage:(body:FormData)=>request<{url:string}>('POST','/auth/branding',body),
-    register:(body:{displayName:string;email:string;password:string})=>request<{user:User;verificationEmailAvailable:boolean}>('POST','/auth/register',body),
+    signupOptions:()=>request<{mobileSignup:boolean}>('GET','/auth/signup-options'),
+    linkContact:(confirm:boolean,body:{expectedUserId:string;channel:'EMAIL'|'SMS';target:string;password:string;code?:string})=>request<{verified?:boolean;devVerificationCode?:string}>('POST',confirm?'/auth/link-contact-confirm':'/auth/link-contact-code',body),
+    requestPhoneSignupCode:(phone:string)=>request<{ok:boolean;devVerificationCode?:string}>('POST','/auth/phone-signup-code',{phone}),
+    register:(body:{displayName:string;email?:string;phone?:string;phoneCode?:string;password:string})=>request<{user:User;verificationEmailAvailable:boolean}>('POST','/auth/register',body),
     login: (email: string, password: string) =>
-      request<LoginResponse>('POST', '/auth/login', { email, password }),
+      request<LoginResponse>('POST', '/auth/login', { identifier:email, email, password }),
     requestReset: (email: string) =>
-      request<{ devResetCode?: string | null }>('POST', '/auth/password-reset', { email }),
+      request<{ devResetCode?: string | null }>('POST', '/auth/password-reset', { identifier:email, email }),
     confirmReset: (email: string, code: string, password: string) =>
-      request<{ message?: string }>('POST', '/auth/password-reset-confirm', { email, code, password }),
+      request<{ message?: string }>('POST', '/auth/password-reset-confirm', { identifier:email, email, code, password }),
     resendVerification: (expectedUserId?:string) => request<{queued: boolean; alreadyVerified?: boolean; devVerificationCode?: string | null}>('POST', '/auth/resend-code', {expectedUserId}),
     verifyEmail: (code: string,expectedUserId?:string) => request<{verified: boolean}>('POST', '/auth/verify-contact', { channel: 'EMAIL', code,expectedUserId }),
     me: () => request<MeResponse>('GET', '/auth/me'),

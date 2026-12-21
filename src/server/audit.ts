@@ -3,7 +3,7 @@ import { db } from '../lib/db'
 /** Append-only audit trail. Never contains secrets; payloads are trimmed. */
 export async function audit(params: {
   actorUserId?: string | null
-  actorLabel: string
+  actorLabel?: string | null
   action: string
   entityType: string
   entityId: string
@@ -23,7 +23,7 @@ export async function audit(params: {
     .create({
       data: {
         actorUserId: params.actorUserId ?? null,
-        actorLabel: params.actorLabel.slice(0, 120),
+        actorLabel: (params.actorLabel ?? (params.actorUserId ? "user:" + params.actorUserId : "unknown")).slice(0, 120),
         action: params.action.slice(0, 80),
         entityType: params.entityType.slice(0, 40),
         entityId: params.entityId.slice(0, 64),

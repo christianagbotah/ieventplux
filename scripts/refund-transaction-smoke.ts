@@ -14,7 +14,7 @@ async function main(){
  const event=await db.event.create({data:{orgId:org.id,slug:marker,title:'Synthetic refund event',description:'Isolated CI',categorySlug:'music',status:'PUBLISHED',startsAt:new Date(Date.now()+3600000),endsAt:new Date(Date.now()+7200000)}})
  const tier=await db.ticketType.create({data:{orgId:org.id,eventId:event.id,name:'Paid',priceMinor:1000,quota:10,perBuyerLimit:10}})
  const paid=async()=>{
-  const r=await createOrder({eventId:event.id,userId:user.id,buyerName:user.displayName,buyerEmail:user.email,items:[{ticketTypeId:tier.id,qty:1}]})
+  const r=await createOrder({eventId:event.id,userId:user.id,buyerName:user.displayName,buyerEmail:user.email!,items:[{ticketTypeId:tier.id,qty:1}]})
   const order=await db.order.findUniqueOrThrow({where:{reference:r.orderReference}})
   const attempt=await db.paymentAttempt.create({data:{orderId:order.id,reference:'CI-'+randomUUID(),provider:'SIMULATOR',amountMinor:1000,status:'PENDING'}})
   check((await applyProviderOutcome({attemptId:attempt.id,outcome:'SUCCESS',amountMinor:1000,source:'CALLBACK'})).outcome==='FULFILLED','synthetic receipt fulfilled')

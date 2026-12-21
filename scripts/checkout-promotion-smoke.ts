@@ -15,7 +15,7 @@ async function main() {
   // This disposable database test only reserves stock. It never initiates payment.
   const tiers = await Promise.all([1,2].map(i=>db.ticketType.create({data:{eventId:event.id,orgId:org.id,name:'Tier '+i,priceMinor:1000,quota:5}})))
   await db.discountCode.create({data:{eventId:event.id,code:'ONE',pctOff:10,maxUses:1}})
-  const checkout = (i:number)=>createOrder({eventId:event.id,userId:users[i].id,buyerName:'Synthetic buyer',buyerEmail:users[i].email,discountCode:'ONE',items:[{ticketTypeId:tiers[i].id,qty:1}]})
+  const checkout = (i:number)=>createOrder({eventId:event.id,userId:users[i].id,buyerName:'Synthetic buyer',buyerEmail:users[i].email!,discountCode:'ONE',items:[{ticketTypeId:tiers[i].id,qty:1}]})
   const outcomes=await Promise.allSettled([checkout(0),checkout(1)])
   check(outcomes.filter(r=>r.status==='fulfilled').length===1,'exactly one concurrent buyer obtains the final promotion hold')
   check(outcomes.some(r=>r.status==='rejected'&&r.reason instanceof ApiError&&r.reason.status===409),'losing buyer receives conflict')

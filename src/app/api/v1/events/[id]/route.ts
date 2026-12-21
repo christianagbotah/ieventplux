@@ -171,7 +171,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       if(typeof data.venueId==='string'&&!await tx.venue.findFirst({where:{id:data.venueId,orgId:current.orgId},select:{id:true}}))throw errors.badRequest('Choose a venue belonging to your organization.')
       if(((data.endsAt as Date|undefined)??current.endsAt)<=((data.startsAt as Date|undefined)??current.startsAt))throw errors.badRequest('End must be after start.')
       const row=await tx.event.update({where:{id:current.id},data})
-      await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:user.email.slice(0,120),action:'event.edit',entityType:'Event',entityId:row.id,after:JSON.stringify({title:row.title})}})
+      await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:(user.email ?? "user:"+user.id).slice(0,120),action:'event.edit',entityType:'Event',entityId:row.id,after:JSON.stringify({title:row.title})}})
       return row
     },{isolationLevel:'Serializable'})
     void orgCan

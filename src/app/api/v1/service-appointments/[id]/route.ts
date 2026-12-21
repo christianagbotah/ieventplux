@@ -1,3 +1,4 @@
+import {hasVerifiedSignInContact} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma,type Notification} from '@prisma/client'
 import {publishNotification} from '@/server/services/notify'
@@ -18,7 +19,7 @@ export async function PATCH(req:NextRequest,ctx:Context){
    const row=await tx.serviceAppointment.findFirst({where:{id,enquiry:{OR:[{customerId:user.id},{provider:{ownerId:user.id}}]}},include:{enquiry:{include:appointmentEnquiryInclude}}})
    if(!row)throw errors.notFound('Appointment unavailable.')
    const q=row.enquiry,role=q.customerId===user.id?'CUSTOMER':'PROVIDER',actor=role==='CUSTOMER'?q.customer:q.provider.owner
-   if(actor.status!=='ACTIVE'||actor.deletedAt||!actor.emailVerifiedAt)throw errors.forbidden('Active verified account required.')
+   if(actor.status!=='ACTIVE'||actor.deletedAt||!hasVerifiedSignInContact(actor))throw errors.forbidden('Active verified account required.')
    const now=new Date()
    let status
    try{status=appointmentDecision(role,row,raw,now)}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Decision unavailable.')}

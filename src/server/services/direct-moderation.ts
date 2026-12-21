@@ -5,7 +5,7 @@ import {removedMessageBody} from '../direct-report-policy'
 import {realtimeEmit} from './realtime'
 import {attachmentMetadata,requireAttachmentKey} from './direct-attachments'
 import {decryptAttachment,digestAttachment} from '../direct-attachment-policy'
-type Actor={id:string;email:string}
+type Actor={id:string;email:string|null}
 async function scope(tx:Prisma.TransactionClient,id:string){
  const report=await tx.moderationReport.findFirst({where:{id,targetType:'DIRECT_MESSAGE',status:{in:['OPEN','REVIEWING']}}})
  if(!report||!report.reporterId)throw errors.notFound('Open message report not found.')
@@ -22,7 +22,7 @@ async function safeTransaction<T>(fn:(tx:Prisma.TransactionClient)=>Promise<T>){
  }
 }
 async function record(tx:Prisma.TransactionClient,actor:Actor,id:string,action:string){
- await tx.auditLog.create({data:{actorUserId:actor.id,actorLabel:actor.email.slice(0,120),action,entityType:'ModerationReport',entityId:id}})
+ await tx.auditLog.create({data:{actorUserId:actor.id,actorLabel:(actor.email ?? "user:"+actor.id).slice(0,120),action,entityType:'ModerationReport',entityId:id}})
 }
 export async function viewReportedMessage(id:string,actor:Actor){
  return safeTransaction(async tx=>{

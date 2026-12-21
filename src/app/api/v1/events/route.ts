@@ -181,7 +181,7 @@ export async function POST(req: NextRequest) {
       }}):null
       const event=await tx.event.create({data:{...common,seriesId:series?.id??null}})
       if(series)await tx.event.createMany({data:occurrences.map((timing,i)=>({...common,...timing,seriesId:series.id,slug:slug+'-w'+(i+2)}))})
-      await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:user.email.slice(0,120),action:'event.create',entityType:'Event',entityId:event.id,after:JSON.stringify({title,seriesOccurrences:repeatWeeks})}})
+      await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:(user.email ?? "user:"+user.id).slice(0,120),action:'event.create',entityType:'Event',entityId:event.id,after:JSON.stringify({title,seriesOccurrences:repeatWeeks})}})
       return jsonOk({event,seriesId:series?.id??null,occurrencesCreated:repeatWeeks})
     },{isolationLevel:'Serializable'})
   })

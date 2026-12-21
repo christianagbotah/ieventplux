@@ -1,8 +1,9 @@
+import {hasVerifiedSignInContact} from './identity-contact'
 import {SERVICE_CATEGORIES} from './service-directory-policy'
 import {eligibleProvider,type ProviderState} from './service-provider-lifecycle'
-export type FeatureCandidate=ProviderState&{featuredUntil:Date|null;owner:{status:string;emailVerifiedAt:Date|null;deletedAt:Date|null}}
+export type FeatureCandidate=ProviderState&{featuredUntil:Date|null;owner:{status:string;emailVerifiedAt:Date|null;phoneVerifiedAt?:Date|null;verifiedIdentityPhone?:string|null;phone?:string|null;deletedAt:Date|null}}
 export function canFeature(p:FeatureCandidate,now:Date){
- return p.published&&eligibleProvider(p,now)&&SERVICE_CATEGORIES.some(c=>c.id===p.category&&!c.regulated)&&p.owner.status==='ACTIVE'&&!p.owner.deletedAt&&!!p.owner.emailVerifiedAt
+ return p.published&&eligibleProvider(p,now)&&SERVICE_CATEGORIES.some(c=>c.id===p.category&&!c.regulated)&&p.owner.status==='ACTIVE'&&!p.owner.deletedAt&&hasVerifiedSignInContact(p.owner)
 }
 export function featureDecision(p:FeatureCandidate,raw:unknown,now:Date){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid decision')

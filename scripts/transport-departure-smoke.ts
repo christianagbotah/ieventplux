@@ -49,7 +49,7 @@ const path='/service-providers/'+ids.provider
 try{
  const owner=await db.user.findUniqueOrThrow({where:{email:'pastor@lightworld.dev'}})
  const stranger=await db.user.findUniqueOrThrow({where:{email:'ama@example.dev'}})
- const a=await login(owner.email),b=await login(stranger.email)
+ const a=await login(owner.email!),b=await login(stranger.email!)
  await db.serviceProviderProfile.createMany({data:[
   {id:ids.provider,ownerId:owner.id,category:'BUS_CHARTER',country:'GH',community:'CI synthetic',displayName:'CI Transport '+key,serviceDescription:'Synthetic provider for isolated CI only'},
   {id:ids.other,ownerId:stranger.id,category:'BUS_CHARTER',country:'GH',community:'CI synthetic',displayName:'CI Other '+key,serviceDescription:'Synthetic other provider for isolated CI only'},

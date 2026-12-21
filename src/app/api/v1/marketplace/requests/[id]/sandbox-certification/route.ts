@@ -32,8 +32,8 @@ export async function POST(req:NextRequest,ctx:Context){return handle(async()=>{
  if(body?.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh the request.')
  if(body.action!=='INITIALIZE'&&body.action!=='VERIFY')throw errors.badRequest('Select a test checkout action.')
  await rateLimit(req,'marketplace-test-checkout-'+user.id,6,60000)
- const scoped=user.emailVerifiedAt?await scopedRequest(id,user.id):null
- if(!scoped)throw errors.notFound('Private test checkout unavailable.')
+ const scoped=user.emailVerifiedAt&&user.email?await scopedRequest(id,user.id):null
+ if(!scoped||!user.email)throw errors.notFound('Private test checkout unavailable.')
  try{
   if(body.action==='INITIALIZE'){
    if(!scoped.view.canInitialize||body.acknowledgeTest!==true||body.expectedTotalMinor!==scoped.view.totalMinor)throw errors.conflict('Review the exact test amount and current reservation.')

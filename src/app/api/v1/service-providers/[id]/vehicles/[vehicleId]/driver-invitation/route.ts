@@ -1,3 +1,4 @@
+import {verifiedContactWhere} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
@@ -11,7 +12,7 @@ export async function POST(req:NextRequest,ctx:Context){
   if(expected!==null&&expected!==user.id)throw errors.conflict('Your account changed. Refresh the vehicle roster.')
   await rateLimit(req,'fleet-driver-invite',8,60000)
   try{return await db.$transaction(async tx=>{
-   const vehicle=await tx.transportVehicle.findFirst({where:{id:vehicleId,providerId:id,state:'DRAFT',provider:{ownerId:user.id,reviewStatus:{in:['PENDING','APPROVED']},owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}}}},select:{id:true}})
+   const vehicle=await tx.transportVehicle.findFirst({where:{id:vehicleId,providerId:id,state:'DRAFT',provider:{ownerId:user.id,reviewStatus:{in:['PENDING','APPROVED']},owner:{status:'ACTIVE',deletedAt:null,...verifiedContactWhere}}},select:{id:true}})
    if(!vehicle)throw errors.notFound('Vehicle unavailable.')
    const now=new Date()
    await tx.transportDriverAssignment.updateMany({where:{vehicleId,state:'INVITED',expiresAt:{lte:now}},data:{state:'ENDED',endedAt:now}})
