@@ -175,12 +175,13 @@ function UsersAdmin(){
   const confirm=useConfirm()
   const [data,reload,loading]=useAdmin<{items:ManagedMember[];total:number}>('/admin/users?'+new URLSearchParams({q:query,status,page:String(page),pageSize:'25'}))
   async function change(member:ManagedMember){
-    if(busy)return
+    const owner=usePortal.getState().user?.id
+    if(busy||!owner)return
     const suspend=member.status==='ACTIVE'
     const decision=await confirm({title:suspend?'Suspend member?':'Reactivate member?',description:suspend?'The member will be signed out of all devices.':'The member will be able to sign in again.',confirmLabel:suspend?'Suspend':'Reactivate'})
-    if(!decision)return
+    if(!decision||usePortal.getState().user?.id!==owner)return
     setBusy(member.id)
-    try{await api.post('/admin/users/'+encodeURIComponent(member.id)+'/suspend',{suspend});toast({title:suspend?'Member suspended':'Member reactivated'});reload()}
+    try{await api.post('/admin/users/'+encodeURIComponent(member.id)+'/suspend',{suspend,expectedUserId:owner});toast({title:suspend?'Member suspended':'Member reactivated'});reload()}
     catch(e){toast({title:'Could not update member',description:e instanceof Error?e.message:'Try again.',variant:'destructive'})}
     finally{setBusy('')}
   }

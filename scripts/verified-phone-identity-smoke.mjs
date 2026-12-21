@@ -4,10 +4,11 @@ import { randomInt } from 'node:crypto'
 const base = process.env.IDENTITY_SMOKE_URL
 assert(base && /^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'Use the isolated development server only.')
 let checks = 0
-async function call(action, input, cookie) {
+// Distinct TEST-NET clients model the separate users without altering server rate limits.
+async function call(action, input, cookie, clientAddress='192.0.2.10') {
   const res = await fetch(base+'/api/v1/auth/'+action, input === undefined ?
-    {headers:cookie ? {cookie} : {}} :
-    {method:'POST',headers:{'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(input)})
+    {headers:{'x-forwarded-for':clientAddress,...(cookie?{cookie}:{})}} :
+    {method:'POST',headers:{'content-type':'application/json','x-forwarded-for':clientAddress,...(cookie?{cookie}:{})},body:JSON.stringify(input)})
   const payload = await res.json()
   return {status:res.status, data:payload.data??payload, cookie:res.headers.get('set-cookie')?.split(';')[0], payload}
 }
@@ -49,8 +50,18 @@ const dual=await call('register',{...create,email:'both-'+stamp+'@example.invali
 okay(dual,'email and verified mobile registration')
 eq(dual.data.user.email,'both-'+stamp+'@example.invalid','provided email stored')
 assert(dual.data.user.phoneVerifiedAt)
-okay(await call('login',{identifier:second,password}),'both-contact account signs in with mobile')
-okay(await call('login',{email:'both-'+stamp+'@example.invalid',password}),'both-contact account signs in with email')
+okay(await call('login',{identifier:second,password},undefined,'192.0.2.12'),'both-contact account signs in with mobile')
+const dualEmail='both-'+stamp+'@example.invalid'
+eq((await call('login',{email:dualEmail,password},undefined,'192.0.2.12')).status,401,'mobile-backed account must verify email before email sign-in')
+const withheld=await call('password-reset',{email:dualEmail},undefined,'192.0.2.12')
+okay(withheld,'unverified email recovery responds generically')
+eq(withheld.data.devResetCode,undefined,'no reset code for a pending email on a verified mobile account')
+okay(await call('verify-contact',{expectedUserId:dual.data.user.id,code:dual.data.devVerificationCode},dual.cookie),'ordinary email verification activates email contact')
+okay(await call('login',{email:dualEmail,password},undefined,'192.0.2.12'),'verified second contact can sign in')
+const dualReset=await call('password-reset',{email:dualEmail},undefined,'192.0.2.12')
+assert.match(dualReset.data.devResetCode,/^\d{6}$/,'verified second contact can recover')
+okay(await call('password-reset-confirm',{email:dualEmail,code:dualReset.data.devResetCode,password:newPassword},undefined,'192.0.2.12'),'verified email reset completes')
+eq((await call('password-reset-confirm',{email:dualEmail,code:dualReset.data.devResetCode,password:newPassword},undefined,'192.0.2.12')).status,400,'verified email reset is single use')
 const serviceProfile=await fetch(base+'/api/v1/service-providers',{method:'POST',headers:{'content-type':'application/json',cookie:afterReset.cookie},body:JSON.stringify({category:'CARPENTRY',country:'GH',community:'Synthetic community',displayName:'Synthetic service',serviceDescription:'A synthetic service record, pending approval.'})})
 eq(serviceProfile.status,201,'verified member can register a local service')
 const linkEmail = {expectedUserId:signup.data.user.id,channel:'EMAIL',target:'linked-'+stamp+'@example.invalid',password:newPassword}
@@ -64,23 +75,31 @@ eq(linked.data.user.email,linkEmail.target,'linked email is active')
 assert(linked.data.user.emailVerifiedAt)
 eq((await call('link-contact-confirm',{...linkEmail,code:emailProof.data.devVerificationCode},afterReset.cookie)).status,409,'existing contact cannot be overwritten')
 const linkPhone = {expectedUserId:emailSignup.data.user.id,channel:'SMS',target:'024'+(stamp+2),password}
+const earlierReset=await call('password-reset',{email:emailSignup.data.user.email},undefined,'192.0.2.13')
+assert.match(earlierReset.data.devResetCode,/^\d{6}$/,'legacy email-only recovery stays available')
 const mobileProof=await call('link-contact-code',linkPhone,emailSignup.cookie)
 okay(mobileProof,'mobile linking challenge')
 okay(await call('link-contact-confirm',{...linkPhone,code:mobileProof.data.devVerificationCode},emailSignup.cookie),'verified mobile added to email-only member')
 assert((await call('me',undefined,emailSignup.cookie)).data.user.phoneVerifiedAt)
+eq((await call('password-reset-confirm',{email:emailSignup.data.user.email,code:earlierReset.data.devResetCode,password:newPassword},undefined,'192.0.2.13')).status,400,'pre-link email code cannot reset newly mobile-backed account with unverified email')
 if (process.env.IDENTITY_SMOKE_ADMIN_PASSWORD) {
   const adminHeaders={'content-type':'application/json','x-forwarded-for':'192.0.2.11'}
   const adminLogin=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:adminHeaders,body:JSON.stringify({email:'admin-identity@example.invalid',password:process.env.IDENTITY_SMOKE_ADMIN_PASSWORD})})
   eq(adminLogin.status,200,'synthetic support console login')
   adminHeaders.cookie=adminLogin.headers.get('set-cookie').split(';')[0]
+  const adminBody=await adminLogin.json()
+  const expectedUserId=(adminBody.data??adminBody).user.id
   const list=await fetch(base+'/api/v1/admin/users?q='+encodeURIComponent(second),{headers:adminHeaders})
   eq(list.status,200,'admin looks up member by local mobile format')
   const listBody=await list.json()
   assert((listBody.data?.items??listBody.items).some(x=>x.id===dual.data.user.id))
   const route=base+'/api/v1/admin/users/'+signup.data.user.id+'/suspend'
-  eq((await fetch(route,{method:'POST',headers:adminHeaders,body:JSON.stringify({suspend:true})})).status,200,'support can suspend ordinary member')
+  eq((await fetch(route,{method:'POST',headers:adminHeaders,body:JSON.stringify({suspend:true})})).status,409,'missing actor fails closed')
+  eq((await fetch(route,{method:'POST',headers:adminHeaders,body:JSON.stringify({suspend:true,expectedUserId:signup.data.user.id})})).status,409,'different actor fails closed')
+  eq((await call('me',undefined,afterReset.cookie)).data.user.id,signup.data.user.id,'stale actor did not revoke sessions')
+  eq((await fetch(route,{method:'POST',headers:adminHeaders,body:JSON.stringify({suspend:true,expectedUserId})})).status,200,'support can suspend ordinary member')
   eq((await call('me',undefined,afterReset.cookie)).data.user,null,'suspension revokes prior sessions')
-  eq((await fetch(route,{method:'POST',headers:adminHeaders,body:JSON.stringify({suspend:false})})).status,200,'support can reactivate ordinary member')
+  eq((await fetch(route,{method:'POST',headers:adminHeaders,body:JSON.stringify({suspend:false,expectedUserId})})).status,200,'support can reactivate ordinary member')
   eq((await call('me',undefined,afterReset.cookie)).data.user,null,'reactivating does not restore revoked sessions')
 }
 console.log('Verified mobile identity smoke: '+checks+' checks passed (no live SMS).')

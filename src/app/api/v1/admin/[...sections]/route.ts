@@ -769,6 +769,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (root === 'users' && id && op === 'suspend') {
       if (!platformCan(user.role, 'admin:users')) throw errors.forbidden('Support role required.')
+      if(body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh the user management workspace.')
       if (typeof body.suspend!=='boolean') throw errors.badRequest('Choose suspend or reactivate.')
       const suspend = body.suspend
       const {canChangeManagedAccount}=await import('@/server/identity-contact')

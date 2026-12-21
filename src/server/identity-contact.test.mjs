@@ -61,3 +61,26 @@ test('user administration transitions only ordinary, non-deleted member accounts
   assert.equal(canChangeManagedAccount('admin',{...member,status:'DELETED'},false),false)
   assert.equal(canChangeManagedAccount('admin',{...member,deletedAt:new Date()},true),false)
 })
+
+test('email is actionable for legacy users, but a mobile-backed account requires verified email', async () => {
+  const {canUseEmailIdentity}=await import('./identity-contact.ts')
+  const legacy={email:'legacy@example.invalid',status:'ACTIVE',deletedAt:null,emailVerifiedAt:null,verifiedIdentityPhone:null}
+  assert.equal(canUseEmailIdentity(legacy),true)
+  assert.equal(canUseEmailIdentity({...legacy,verifiedIdentityPhone:'+233240000012'}),false)
+  assert.equal(canUseEmailIdentity({...legacy,verifiedIdentityPhone:'+233240000012',emailVerifiedAt:new Date()}),true)
+  assert.equal(canUseEmailIdentity({...legacy,email:null}),false)
+  assert.equal(canUseEmailIdentity({...legacy,status:'SUSPENDED'}),false)
+  assert.equal(canUseEmailIdentity({...legacy,deletedAt:new Date()}),false)
+  assert.equal(canUseEmailIdentity(null),false)
+})
+
+test('member status changes require the initiating administrator identity on the client and server', async () => {
+  const {readFileSync}=await import('node:fs')
+  const admin=readFileSync(new URL('../app/api/v1/admin/[...sections]/route.ts',import.meta.url),'utf8')
+  const actor=readFileSync(new URL('../portal/views/AdminConsole.tsx',import.meta.url),'utf8')
+  const branch=admin.split("root === 'users' && id && op === 'suspend'")[1]?.split("root === 'ops'")[0]??''
+  assert.ok(branch.indexOf('body.expectedUserId!==user.id')>=0)
+  assert.ok(branch.indexOf('body.expectedUserId!==user.id')<branch.indexOf('db.$transaction'))
+  assert.match(actor,/if\(!decision\|\|usePortal\.getState\(\)\.user\?\.id!==owner\)return/)
+  assert.match(actor,/\/suspend',\{suspend,expectedUserId:owner\}/)
+})

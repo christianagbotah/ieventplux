@@ -39,6 +39,13 @@ export function canAddSignInContact(account: {role:string;status:string;deletedA
     (channel==='EMAIL' ? !account.email && Boolean(account.verifiedIdentityPhone) : !account.verifiedIdentityPhone && Boolean(account.email))
 }
 
+/** Preserve legacy email-only access; a verified mobile owner must verify any email before it can sign in or recover the account. */
+type EmailIdentityAccount = {email:string|null;emailVerifiedAt:Date|null;verifiedIdentityPhone:string|null;status:string;deletedAt:Date|null}
+export function canUseEmailIdentity(account:EmailIdentityAccount|null):boolean {
+  return Boolean(account?.email && account.status==='ACTIVE' && !account.deletedAt &&
+    (!account.verifiedIdentityPhone || account.emailVerifiedAt))
+}
+
 type VerifiedContact = {emailVerifiedAt:Date|null;phoneVerifiedAt?:Date|null;verifiedIdentityPhone?:string|null;phone?:string|null}
 export function hasVerifiedSignInContact(account: VerifiedContact | null | undefined) {
   return Boolean(account && (account.emailVerifiedAt || (account.phoneVerifiedAt && account.verifiedIdentityPhone && account.verifiedIdentityPhone===account.phone)))

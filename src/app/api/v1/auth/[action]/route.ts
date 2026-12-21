@@ -10,7 +10,7 @@ import { env } from '@/server/env'
 import { resolveSmtpConfig } from '@/server/communications-config'
 import { verificationEmailBody } from '@/server/email-verification'
 
-import { normalizeIdentityPhone, parseRegistrationContacts, canUseMobileIdentity, canAddSignInContact } from '@/server/identity-contact'
+import { normalizeIdentityPhone, parseRegistrationContacts, canUseMobileIdentity, canUseEmailIdentity, canAddSignInContact } from '@/server/identity-contact'
 import { claimMobileCode, ensureMobileSmsAvailable, issueMobileCode, mobileSignupEnabled } from '@/server/mobile-identity'
 
 type RouteContext = { params: Promise<{ action: string }> }
@@ -136,7 +136,8 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const email = String(body.identifier ?? body.email ?? '').trim().toLowerCase()
       const phone = normalizeIdentityPhone(email)
       const candidate = await db.user.findUnique({ where: phone ? {verifiedIdentityPhone:phone} : {email} })
-      const user = phone && !canUseMobileIdentity(candidate,phone) ? null : candidate
+      const allowedContact = phone ? canUseMobileIdentity(candidate,phone) : canUseEmailIdentity(candidate)
+      const user = allowedContact ? candidate : null
       if (!user || user.deletedAt || user.status !== 'ACTIVE') throw errors.unauthorized('Invalid email, mobile number, or password.')
       const ok = await verifyPassword(String(body.password ?? ''), user.passwordHash)
       if (!ok) {
@@ -238,7 +239,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       }
       const user = await db.user.findUnique({ where: { email } })
       // Always respond ok (no account enumeration).
-      if (user && user.status === 'ACTIVE' && !user.deletedAt) {
+      if (user && canUseEmailIdentity(user)) {
         const code = otpCode()
         await db.contactVerification.create({ data: { userId: user.id, channel: 'EMAIL', target: email, codeHash: sha256(code), purpose: 'PASSWORD_RESET', expiresAt: new Date(Date.now() + 30 * 60_000) } })
         await queueMessage({ channel: 'EMAIL', target: email, userId: user.id, template: 'password_reset', subject: 'Reset your iEventPlux password', body: `Your password reset code is ${code}. It expires in 30 minutes. If you did not request this, ignore this message.`, purpose: 'TRANSACTIONAL' })
@@ -275,11 +276,22 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       })
       if (!record || record.codeHash !== sha256(String(body.code ?? '').trim())) throw errors.badRequest('Invalid or expired reset code.')
       const user = await db.user.findUnique({ where: { email } })
-      if (!user) throw errors.badRequest('Invalid or expired reset code.')
-      await db.contactVerification.update({ where: { id: record.id }, data: { consumedAt: new Date() } })
-      await db.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password) } })
-      // Session revocation: all sessions invalidated after a reset.
-      await db.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } })
+      if (!user || !canUseEmailIdentity(user)) throw errors.badRequest('Invalid or expired reset code.')
+      const passwordHash = await hashPassword(password)
+      await db.$transaction(async tx=>{
+        const now = new Date()
+        const claimed = await tx.contactVerification.updateMany({
+          where:{id:record.id,userId:user.id,consumedAt:null,expiresAt:{gt:now}},
+          data:{consumedAt:now},
+        })
+        if(claimed.count!==1)throw errors.badRequest('Invalid or expired reset code.')
+        const changed = await tx.user.updateMany({
+          where:{id:user.id,email,status:'ACTIVE',deletedAt:null,OR:[{verifiedIdentityPhone:null},{emailVerifiedAt:{not:null}}]},
+          data:{passwordHash},
+        })
+        if(changed.count!==1)throw errors.badRequest('Invalid or expired reset code.')
+        await tx.session.updateMany({where:{userId:user.id,revokedAt:null},data:{revokedAt:now}})
+      })
       await audit({ actorUserId: user.id, actorLabel: email, action: 'auth.password_reset', entityType: 'User', entityId: user.id })
       return jsonOk({ ok: true })
     }
