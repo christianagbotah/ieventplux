@@ -1,5 +1,6 @@
 import {expect,test} from 'bun:test'
 import {readFileSync} from 'node:fs'
+import {JsxEmit,transpileModule} from 'typescript'
 
 const screen=(name:string)=>readFileSync(new URL(`../screens/${name}.tsx`,import.meta.url),'utf8')
 const components=readFileSync(new URL('./PremiumUI.tsx',import.meta.url),'utf8')
@@ -90,3 +91,9 @@ test('compact storefront uses edge-to-edge cover and visible feedback across nor
 
  test('event public actions use explicit labels and compact accessible icon buttons',()=>{const p=screen('EventDetailScreen');expect(p).toContain('Share Event</Text>');expect(p).toContain('Add to Calendar</Text>');expect(p).not.toContain('Calendar (.ics)</Text>');expect(p).toContain('void sharePublicEvent()');expect(p).toContain('void downloadCalendar()');expect(p).toMatch(/publicAction:\{[^}]*minHeight:44[^}]*flexDirection:'row'/)})
  test('storefront keeps compact phone hero and expands at tablet widths',()=>{const p=screen('MarketplaceStoreScreen');expect(p).toContain('viewportWidth>=680&&styles.wideHero');expect(readFileSync(new URL('./CatalogueGrid.tsx',import.meta.url),'utf8')).toContain('width>=680');expect(p).toContain('wideHero:{minHeight:180');expect(p).toContain('cover:{...StyleSheet.absoluteFillObject}');expect(p).toContain('buyerHero:{minHeight:0')})
+
+test('native registration does not render raw JSX text before the optional phone form',()=>{
+  const output=transpileModule(screen('RegisterScreen'),{compilerOptions:{jsx:JsxEmit.React}}).outputText
+  // Inline whitespace becomes a raw string child of a React Native View.
+  expect(/,\s*" "\s*,\s*mobileEnabled/.test(output)).toBe(false)
+})

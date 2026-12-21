@@ -534,9 +534,44 @@ def seller_tools_scenario():
         flag.unlink(missing_ok=True)
 
 
+def signup_entry_scenario():
+    # Recreate the actual anonymous app navigation with both values from a
+    # loopback fixture. No signup, OTP send or other POST is performed.
+    flag=OUT/"mobile-signup-fixture.flag"
+    width,height=780,1688
+    shell("wm","size",f"{width}x{height}")
+    shell("wm","density","320")
+    shell("settings","put","system","font_scale","1.0")
+    try:
+        for enabled in (False, True):
+            if enabled:
+                flag.touch()
+            else:
+                flag.unlink(missing_ok=True)
+            launch()
+            tap(wait("Create"))
+            wait("What would you like to create?",contains=True)
+            tap(scroll_until("Create a store",width,height))
+            wait("Welcome back")
+            tap(scroll_until("Create an account",width,height))
+            within(wait("Full name",contains=True),width,height)
+            if enabled:
+                within(wait("Email address (optional if using mobile)",contains=True),width,height)
+                within(scroll_until("Mobile number (optional if using email)",width,height),width,height)
+                capture("390dp-signup-phone-on",width,height)
+            else:
+                within(wait("Email address"),width,height)
+                root=capture("390dp-signup-phone-off",width,height)
+                assert not find(root,"Mobile number (optional if using email)",True), "Disabled phone signup exposed the phone field"
+            print("ANDROID_SIGNUP_ENTRY_PHONE_"+("ON" if enabled else "OFF")+"_PASS",flush=True)
+    finally:
+        flag.unlink(missing_ok=True)
+
+
 if __name__=="__main__":
     try:
         shell("cmd","uimode","night","no")
+        signup_entry_scenario()
         scenario("320dp-normal",640,1440,1.0)
         scenario("390dp-normal",780,1688,1.0)
         scenario("390dp-large-text",780,1688,1.5)
