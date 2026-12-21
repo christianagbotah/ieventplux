@@ -205,6 +205,29 @@ def scenario(tag,width,height,font_scale):
     capture(tag+"-event",width,height)
     scroll_until("Tickets & entry",width,height)
     capture(tag+"-tickets",width,height)
+    for label in ("Share event","Add to calendar"):
+        scroll_until(label,width,height)
+        # UIAutomator reports clipped bounds when a scrollable child is only
+        # partly visible. Center the actual clickable button before measuring.
+        control=None
+        for _ in range(8):
+            control=next((n for n in tree().iter('node') if n.get('content-desc')==label and n.get('clickable')=='true' and bounds(n)),None)
+            if control is not None:
+                x1,y1,x2,y2=bounds(control)
+                if y2-y1>=88 and x2-x1>=88 and y1>=height*.20 and y2<=height*.76:
+                    break
+                # A button near the bottom needs a short upward swipe; a
+                # button near the top needs the reverse. Never shrink the gate.
+                down=(y1+y2)/2>height*.48
+            else:
+                down=True
+            shell('input','swipe',str(width//2),str(int(height*(.65 if down else .42))),str(width//2),str(int(height*(.42 if down else .65))),'350')
+            time.sleep(.5)
+        else:
+            raise AssertionError('Event action not fully visible at 44dp: '+label+' '+str(bounds(control) if control is not None else None))
+        within(control,width,height)
+    capture(tag+"-event-actions",width,height)
+    print("ANDROID_EVENT_ACTION_BUTTONS_PASS",tag,flush=True)
     # Details retain the bottom tab bar. Return to discovery, then open the
     # fixture store and measure the actual rendered cover using its a11y bounds.
     within(wait("Shop"),width,height)
@@ -371,6 +394,15 @@ def additional_viewport_scenario(tag,width,height):
     store=open_marketplace_stores(width,height)
     within(store,width,height)
     capture(tag+"-shop",width,height)
+    if tag=="768dp-tablet":
+        tap(store)
+        cover=wait("Visual QA Boutique storefront cover")
+        within(cover,width,height)
+        x1,y1,x2,y2=bounds(cover)
+        if y2-y1<360:
+            raise AssertionError("Tablet storefront banner below 180dp: "+str(bounds(cover)))
+        capture(tag+"-storefront-banner",width,height)
+        print("ANDROID_TABLET_STOREFRONT_BANNER_PASS",bounds(cover),flush=True)
     tap(wait("Create"))
     wait("What would you like to create?",contains=True)
     capture(tag+"-create",width,height)

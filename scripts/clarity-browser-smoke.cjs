@@ -78,6 +78,14 @@ async function main(){
    const detail=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth-innerWidth,titleSize:parseFloat(getComputedStyle(document.querySelector('h1')).fontSize)}))
    assert(detail.overflow<=2,'Event detail viewport overflow '+width+': '+detail.overflow)
    assert(detail.titleSize>=(width<640?26:28),'Event heading too small '+width)
+   const share=page.getByRole('button',{name:'Share event',exact:true})
+   const calendar=page.getByRole('link',{name:'Add to calendar',exact:true})
+   assert.equal((await share.innerText()).trim(),'Share Event')
+   assert.equal((await calendar.innerText()).trim(),'Add to Calendar')
+   for(const action of [share,calendar]){
+    const b=await action.boundingBox()
+    assert(b&&b.height>=44&&b.width>=44&&b.x>=0&&b.x+b.width<=width+1,'Event action geometry '+width)
+   }
    await page.screenshot({path:path.join(output,'event-'+width+'.png'),fullPage:true,animations:'disabled'})
    console.log('PASS clarity viewport '+width,check,detail)
    await page.close()
@@ -211,6 +219,16 @@ async function main(){
   const unavailable=shopper.getByRole('button',{name:'Add to cart: QA Ribbon, Standard',exact:true})
   await add.waitFor({state:'visible'})
   assert(await unavailable.isDisabled(),'Out-of-stock product cannot be added')
+  const buyerBanner=shopper.locator('div.relative.overflow-hidden.rounded-xl.bg-gradient-to-br').filter({has:shopper.getByRole('button',{name:'Marketplace',exact:true})})
+  for(const [width,expected] of [[390,96],[640,144],[768,216],[1440,216]]){
+   await shopper.setViewportSize({width,height:900})
+   const b=await buyerBanner.boundingBox()
+   assert(b&&Math.abs(b.height-expected)<1,'Buyer storefront banner height '+width+': '+JSON.stringify(b))
+   await buyerBanner.scrollIntoViewIfNeeded()
+   await shopper.screenshot({path:path.join(output,'buyer-storefront-banner-'+width+'.png'),animations:'disabled'})
+  }
+  await shopper.setViewportSize({width:390,height:844})
+  console.log('BUYER_STOREFRONT_RESPONSIVE_BANNER_PASS')
   await add.click()
   await shopper.getByText('Added to cart',{exact:true}).first().waitFor()
   await shopper.getByRole('button',{name:'My shopping cart (1)',exact:true}).waitFor()
@@ -428,6 +446,11 @@ async function main(){
     const first=await radios.nth(0).boundingBox(), second=await radios.nth(1).boundingBox()
     assert(first&&second&&Math.abs(first.y-second.y)<25&&second.x>first.x,'Settlement destination choices must share a row at '+width)
     await verifyShell(page,width,'shop detail')
+    const sellerBanner=page.locator('div.relative.overflow-hidden.rounded-xl.bg-gradient-to-br').filter({has:page.getByRole('button',{name:'Marketplace',exact:true})})
+    const banner=await sellerBanner.boundingBox(),expected=width>=768?312:width>=640?208:112
+    assert(banner&&Math.abs(banner.height-expected)<1,'Seller storefront banner height '+width+': '+JSON.stringify(banner))
+    await sellerBanner.scrollIntoViewIfNeeded()
+    await page.screenshot({path:path.join(output,'seller-storefront-banner-'+width+'.png'),animations:'disabled'})
     const optionBoxes=await settings.locator('.ievx-payment-option').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height})))
     assert(optionBoxes.every(box=>box.width<=250&&box.height>=(width<768?44:36)&&box.height<=52),'Payment options must be compact, not full-row: '+width+' '+JSON.stringify(optionBoxes))
     if(width>=1280){const a=await settings.locator('[data-payment-methods]').boundingBox(),b=await settings.locator('[data-settlement-destination]').boundingBox();assert(a&&b&&Math.abs(a.y-b.y)<5&&a.x<b.x&&a.width>b.width,'Desktop payment/settlement should share a 3:2 row')}
