@@ -20,7 +20,9 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'Overbroad privileges'; END IF;
 END $$;
 SET LOCAL ROLE ievx_private_gps_test;
-INSERT INTO "EnquiryPrivateLocation" VALUES ('test','session','ciphertext','2026-12-20 10:00:00','2026-12-20 10:00:00','2026-12-20 10:01:00');
+SET LOCAL TIME ZONE 'America/Toronto';
+INSERT INTO "EnquiryPrivateLocation" VALUES ('test','session','ciphertext',CAST('2026-12-20T10:00:00.000Z' AS timestamp(3)),CAST('2026-12-20T10:00:00.000Z' AS timestamp(3)),CAST('2026-12-20T10:01:00.000Z' AS timestamp(3)));
+DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM "EnquiryPrivateLocation" WHERE "expiresAt"=timestamp '2026-12-20 10:01:00' AND "expiresAt">CAST('2026-12-20T10:00:30.000Z' AS timestamp(3))) THEN RAISE EXCEPTION 'UTC lease shifted in non-UTC database'; END IF; END $$;
 DO $$ BEGIN
  BEGIN UPDATE "EnquiryPrivateLocation" SET "expiresAt"='2026-12-20 10:01:01'; RAISE EXCEPTION 'Overlong TTL accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
  BEGIN UPDATE "EnquiryPrivateLocation" SET "lastSeenAt"='2026-12-20 10:14:59',"expiresAt"='2026-12-20 10:15:01'; RAISE EXCEPTION 'Overlong session accepted'; EXCEPTION WHEN check_violation THEN NULL; END;

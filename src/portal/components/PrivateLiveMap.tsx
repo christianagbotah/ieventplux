@@ -1,9 +1,10 @@
 'use client'
-import {useRef} from 'react'
+import {useEffect,useState} from 'react'
 import {privateMapLayout,privateMapAnchor,mapWidth,mapHeight} from '../../../mobile/src/lib/private-map'
 import type {PrecisePoint,PrivateLocationLandmark} from '../../../mobile/src/lib/private-location'
 export function PrivateLiveMap({point,landmarks}:{point:PrecisePoint;landmarks:PrivateLocationLandmark[]}){
- const anchor=useRef(privateMapAnchor(point)),m=privateMapLayout(point,landmarks,anchor.current);anchor.current=m.anchor
+ const [anchor,setAnchor]=useState(()=>privateMapAnchor(point)),m=privateMapLayout(point,landmarks,anchor)
+ useEffect(()=>{if(m.anchor.latitude!==anchor.latitude||m.anchor.longitude!==anchor.longitude)setAnchor(m.anchor)},[m.anchor,anchor])
  return <figure className="space-y-1 rounded-xl border p-2"><svg role="img" aria-label="Private live provider position relative to public community landmarks" viewBox={`0 0 ${mapWidth} ${mapHeight}`} className="h-56 w-full">
  <rect width={320} height={220} rx={8} fill="#edf4f1"/>
  {Array.from({length:7},(_,i)=><line key={'v'+i} x1={i*50+10} y1={0} x2={i*50+10} y2={220} stroke="#d3e1db" strokeWidth={.7}/>)}

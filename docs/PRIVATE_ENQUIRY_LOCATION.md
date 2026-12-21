@@ -3,3 +3,5 @@ Ghana-only approved, available non-regulated providers may explicitly share a fr
 Deployment: apply ops/migrations/20261220_enquiry_private_location.sql as the verified owner in the app schema with -v app_role=<runtime role>, rehearse candidate and previous runtime on a restored copy first. Keep additive table on rollback. No public location expansion or regulated dispatch authorization.
 
 The customer also sees a north-up schematic live map with public GeoNames community landmarks, a moving provider marker, reported accuracy radius and a one-kilometre scale. It uses no third-party tile requests and hides the entire marker when the fix expires. It is not a street basemap; road routing and ETA are not provided.
+
+All lease timestamps are UTC timestamp-without-time-zone values. Raw SQL uses explicit ISO UTC casts for writes, comparisons and worker expiry cleanup, independent of the PostgreSQL session timezone. Migration rehearsal exercises America/Toronto.

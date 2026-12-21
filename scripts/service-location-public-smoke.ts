@@ -87,7 +87,7 @@ async function privateLocationAcceptance(){
   const area=await db.serviceArea.create({data:{country:'GH',region:'Greater Accra',name:'Private GPS CI '+randomUUID(),latitude:5.7,longitude:-.03,createdBy:'synthetic-ci'}});areaId=area.id
   const service=await db.serviceProviderProfile.create({data:{ownerId:provider.id,category:'BARBER',country:'GH',community:'Synthetic fixture',displayName:'Synthetic provider',serviceDescription:'Synthetic private GPS fixture',reviewStatus:'APPROVED',published:true,jurisdictionApproved:true,availabilityState:'AVAILABLE',availableUntil:new Date(Date.now()+600000),lastConfirmedAt:now}});providerId=service.id
   await db.providerServiceAreaConsent.create({data:{providerId,areaId,consentedAt:now}})
-  const enquiry=await db.serviceEnquiry.create({data:{providerId,customerId:customer.id,requestKey:randomUUID(),description:'Synthetic test only',community:'Synthetic',status:'QUOTED',quoteMinor:1000,quoteExpiresAt:new Date(Date.now()+600000)}});enquiryId=enquiry.id
+  const enquiry=await db.serviceEnquiry.create({data:{providerId,customerId:customer.id,requestKey:randomUUID(),description:'Synthetic test only',community:'Synthetic',status:'QUOTED',quoteMinor:1000,quoteNote:'Synthetic quotation note',quoteExpiresAt:new Date(Date.now()+600000)}});enquiryId=enquiry.id
   const path='/service-enquiries/'+enquiryId+'/private-location'
   async function call(account:{id:string;token:string},method='GET',body?:object,expected=account.id){
    const r=await fetch(base+path+'?expectedUserId='+encodeURIComponent(expected),{method,headers:{Cookie:'ievx_session='+account.token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})})
@@ -103,10 +103,10 @@ async function privateLocationAcceptance(){
   check((await call(provider,'PATCH',start(),customer.id)).status===409,'account mismatch denied')
   const initial=await call(provider,'PATCH',start());check(initial.status===200&&initial.data.sessionId,'explicit provider sharing started')
   const sessionId=initial.data.sessionId
-  const read=await call(customer);check(read.status===200&&read.data.point.latitude===5.712345&&read.cache?.includes('no-store'),'customer receives exact fresh fix with no-store')
+  const read=await call(customer);check(read.status===200&&read.data.point?.latitude===5.712345&&read.cache?.includes('no-store'),'customer receives exact fresh fix with no-store')
   check(Array.isArray(read.data.landmarks)&&read.data.landmarks.length<=12&&read.data.landmarks.every((p:object)=>Object.keys(p).every(k=>['name','latitude','longitude'].includes(k))),'private map receives public landmark context only')
   check((await call(provider)).status===403,'provider cannot use customer read surface')
-  const stored=await db.$queryRaw<{ciphertext:string}[]>`SELECT ciphertext FROM "EnquiryPrivateLocation" WHERE "enquiryId"=${enquiryId}`
+  const stored=await db.$queryRaw<{ciphertext:string}[]>`SELECT ciphertext FROM "EnquiryPrivateLocation" WHERE "enquiryId"=${enquiryId} AND "expiresAt">CAST(${new Date().toISOString()} AS timestamp(3))`
   check(stored.length===1&&!stored[0]?.ciphertext.includes('5.712345'),'point stored only as ciphertext')
   const next={...point(),latitude:5.723456}
   check((await call(provider,'PATCH',{action:'HEARTBEAT',sessionId,point:next})).status===200,'foreground heartbeat renews lease')
@@ -120,7 +120,7 @@ async function privateLocationAcceptance(){
   check((await call(customer)).data.point===null,'stopped position not disclosed')
   const again=await call(provider,'PATCH',start());check(again.status===200,'new explicit session allowed')
   const expired=new Date(Date.now()-1000),started=new Date(Date.now()-61000)
-  await db.$executeRaw`UPDATE "EnquiryPrivateLocation" SET "startedAt"=${started},"lastSeenAt"=${started},"expiresAt"=${expired} WHERE "enquiryId"=${enquiryId}`
+  await db.$executeRaw`UPDATE "EnquiryPrivateLocation" SET "startedAt"=CAST(${started.toISOString()} AS timestamp(3)),"lastSeenAt"=CAST(${started.toISOString()} AS timestamp(3)),"expiresAt"=CAST(${expired.toISOString()} AS timestamp(3)) WHERE "enquiryId"=${enquiryId}`
   check((await call(customer)).data.point===null,'expired position not disclosed')
   check((await call(provider,'PATCH',{action:'HEARTBEAT',sessionId:again.data.sessionId,point:point()})).status===409,'expired session cannot resume')
   check((await call(provider,'PATCH',start())).status===200,'new session after expiry requires consent')

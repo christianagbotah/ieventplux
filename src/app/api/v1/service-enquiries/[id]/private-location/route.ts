@@ -62,8 +62,8 @@ export async function PATCH(req:NextRequest,ctx:Context){return handle(async()=>
   const expiresAt=privateDeadline(startedAt,now,row.provider.availableUntil!,row.quoteExpiresAt!)
   if(!expiresAt)throw errors.conflict('Sharing period ended.')
   const ciphertext=sealPoint(input.point,process.env.APP_SECRET??'',id,sessionId)
-  if(input.action==='START')await tx.$executeRaw`INSERT INTO "EnquiryPrivateLocation" ("enquiryId","sessionId","ciphertext","startedAt","lastSeenAt","expiresAt") VALUES (${id},${sessionId},${ciphertext},${startedAt},${now},${expiresAt}) ON CONFLICT ("enquiryId") DO UPDATE SET "sessionId"=EXCLUDED."sessionId","ciphertext"=EXCLUDED."ciphertext","startedAt"=EXCLUDED."startedAt","lastSeenAt"=EXCLUDED."lastSeenAt","expiresAt"=EXCLUDED."expiresAt"`
-  else if(await tx.$executeRaw`UPDATE "EnquiryPrivateLocation" SET "ciphertext"=${ciphertext},"lastSeenAt"=${now},"expiresAt"=${expiresAt} WHERE "enquiryId"=${id} AND "sessionId"=${sessionId} AND "expiresAt">${now}`!==1)throw errors.conflict('Sharing stopped.')
+  if(input.action==='START')await tx.$executeRaw`INSERT INTO "EnquiryPrivateLocation" ("enquiryId","sessionId","ciphertext","startedAt","lastSeenAt","expiresAt") VALUES (${id},${sessionId},${ciphertext},CAST(${startedAt.toISOString()} AS timestamp(3)),CAST(${now.toISOString()} AS timestamp(3)),CAST(${expiresAt.toISOString()} AS timestamp(3))) ON CONFLICT ("enquiryId") DO UPDATE SET "sessionId"=EXCLUDED."sessionId","ciphertext"=EXCLUDED."ciphertext","startedAt"=EXCLUDED."startedAt","lastSeenAt"=EXCLUDED."lastSeenAt","expiresAt"=EXCLUDED."expiresAt"`
+  else if(await tx.$executeRaw`UPDATE "EnquiryPrivateLocation" SET "ciphertext"=${ciphertext},"lastSeenAt"=CAST(${now.toISOString()} AS timestamp(3)),"expiresAt"=CAST(${expiresAt.toISOString()} AS timestamp(3)) WHERE "enquiryId"=${id} AND "sessionId"=${sessionId} AND "expiresAt">CAST(${now.toISOString()} AS timestamp(3))`!==1)throw errors.conflict('Sharing stopped.')
   return jsonOk({sessionId,expiresAt:expiresAt.toISOString()},{headers})
  })
 })}

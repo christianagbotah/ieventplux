@@ -1,11 +1,12 @@
-import {useRef} from 'react'
+import {useEffect,useState} from 'react'
 import Svg,{Rect,Line,Circle,Text as SvgText,G} from 'react-native-svg'
 import {View,Text,StyleSheet} from 'react-native'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {privateMapLayout,mapWidth,mapHeight,privateMapAnchor} from '../lib/private-map'
 import type {PrecisePoint,PrivateLocationLandmark} from '../lib/private-location'
 export function PrivateLiveMap({point,landmarks}:{point:PrecisePoint;landmarks:PrivateLocationLandmark[]}){
- const s=useAdaptiveStyles(styles),anchor=useRef(privateMapAnchor(point)),m=privateMapLayout(point,landmarks,anchor.current);anchor.current=m.anchor
+ const s=useAdaptiveStyles(styles),[anchor,setAnchor]=useState(()=>privateMapAnchor(point)),m=privateMapLayout(point,landmarks,anchor)
+ useEffect(()=>{if(m.anchor.latitude!==anchor.latitude||m.anchor.longitude!==anchor.longitude)setAnchor(m.anchor)},[m.anchor,anchor])
  return <View style={s.wrap}><Svg width="100%" height={220} viewBox={`0 0 ${mapWidth} ${mapHeight}`} accessibilityLabel="Private live provider position relative to public community landmarks">
  <Rect width={320} height={220} rx={8} fill="#edf4f1"/>
  {Array.from({length:7},(_,i)=><Line key={'v'+i} x1={i*50+10} y1={0} x2={i*50+10} y2={220} stroke="#d3e1db" strokeWidth={.7}/>)}
