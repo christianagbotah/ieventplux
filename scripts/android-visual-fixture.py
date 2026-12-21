@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 BASE = "http://127.0.0.1:3137"
 SELLER_FLAG = Path("android-visual-qa/seller-tools-fixture.flag")
+SIGNUP_FLAG = Path("android-visual-qa/mobile-signup-fixture.flag")
 ASSET_DIR = Path(__file__).with_name("android-visual-assets")
 EVENT_PHOTOS = {
     f"/fixtures/{name}": (ASSET_DIR / name).read_bytes()
@@ -106,6 +107,7 @@ class Fixture(BaseHTTPRequestHandler):
               "email":"seller@example.invalid","emailVerifiedAt":NOW.isoformat()} if seller else None
         routes={
             "/api/v1/auth/me":{"user":user,"memberships":[]},
+            "/api/v1/auth/signup-options":{"mobileSignup":SIGNUP_FLAG.is_file()},
             "/api/v1/discovery/home":HOME,
             "/api/v1/discovery/products":{"items":[{"storeSlug":STORE["slug"],"storeName":STORE["name"],"product":{"id":"visual-product","name":"Visual QA Event Bag","images":["/fixtures/cover.png"],"variants":[{"priceMinor":4500,"currency":"GHS","active":True}]}},{"storeSlug":STORE["slug"],"storeName":"Visual QA Longer Independent Accessories Store","product":{"id":"visual-long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","images":[],"variants":[{"priceMinor":6900,"currency":"GHS","active":True}]}}]},
             "/api/v1/discovery/reels":{"clips":[]},
