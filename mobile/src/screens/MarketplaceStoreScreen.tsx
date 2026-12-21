@@ -174,7 +174,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
     {cartError?<View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{cartError}</Text><PremiumButton secondary label="Retry saved cart" onPress={()=>void retryCart()}/></View>:null}
     <StudioFeedback onDismiss={()=>{setManageError('');setQuoteError('');setManageNotice('')}} error={manageError||quoteError} notice={manageNotice} blocked={!!prompt||!!stockVariant||!!priceVariant}/>
     {detail&&store?<>
-      <View style={[styles.hero,!detail.canManage&&styles.buyerHero,viewportWidth>=768&&styles.wideHero]}>
+      <View style={[styles.hero,!detail.canManage&&styles.buyerHero,viewportWidth>=680&&styles.wideHero]}>
         <PremiumBackdrop mode="midnight"/>
         {cover?<Image source={{uri:cover}} style={styles.cover} resizeMode="cover" accessibilityLabel={store.name+' storefront cover'}/>:null}
         {cover?<View style={styles.coverShade}/>:null}
