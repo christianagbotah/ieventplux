@@ -206,11 +206,26 @@ def scenario(tag,width,height,font_scale):
     scroll_until("Tickets & entry",width,height)
     capture(tag+"-tickets",width,height)
     for label in ("Share event","Add to calendar"):
-        control=scroll_until(label,width,height)
+        scroll_until(label,width,height)
+        # UIAutomator reports clipped bounds when a scrollable child is only
+        # partly visible. Center the actual clickable button before measuring.
+        control=None
+        for _ in range(8):
+            control=next((n for n in tree().iter('node') if n.get('content-desc')==label and n.get('clickable')=='true' and bounds(n)),None)
+            if control is not None:
+                x1,y1,x2,y2=bounds(control)
+                if y2-y1>=88 and x2-x1>=88 and y1>=height*.20 and y2<=height*.76:
+                    break
+                # A button near the bottom needs a short upward swipe; a
+                # button near the top needs the reverse. Never shrink the gate.
+                down=(y1+y2)/2>height*.48
+            else:
+                down=True
+            shell('input','swipe',str(width//2),str(int(height*(.65 if down else .42))),str(width//2),str(int(height*(.42 if down else .65))),'350')
+            time.sleep(.5)
+        else:
+            raise AssertionError('Event action not fully visible at 44dp: '+label+' '+str(bounds(control) if control is not None else None))
         within(control,width,height)
-        x1,y1,x2,y2=bounds(control)
-        if y2-y1<88 or x2-x1<88:
-            raise AssertionError("Event action below 44dp touch target: "+label)
     capture(tag+"-event-actions",width,height)
     print("ANDROID_EVENT_ACTION_BUTTONS_PASS",tag,flush=True)
     # Details retain the bottom tab bar. Return to discovery, then open the
