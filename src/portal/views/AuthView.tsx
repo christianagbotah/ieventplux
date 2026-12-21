@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Church, Ticket, ShieldCheck, Loader2, Eye, EyeOff, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,8 +15,20 @@ import { humanize } from '../format'
 import {purchaseRequestReturn} from '../lib/marketplace-requests'
 import {ticketClaimReturn} from '../../../mobile/src/lib/ticket-transfer-link'
 import {useShopCart,countCart,copyGuestCartToAccount} from '../lib/shop-cart'
+import { signupContactFields, signupContacts, type SignupContactMode } from '../lib/signup-contact-mode'
+
+const signupModes = [
+  { value: 'email', label: 'Email only' },
+  { value: 'phone', label: 'Phone only' },
+  { value: 'both', label: 'Both' },
+] as const
+
 
 export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
+  return <AuthForm key={mode} mode={mode} />
+}
+
+function AuthForm({ mode }: { mode: 'signin' | 'register' }) {
   const { toast } = useToast()
   const route = useRoute()
   const proposedReturn = route.query.get('continue') ?? ''
@@ -45,24 +57,65 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
   const [newPassword, setNewPassword] = useState('')
   const [form, setForm] = useState({ email: '', password: '', displayName: '', phone: '', marketingSms: false })
 
-  const [mobileSignup,setMobileSignup] = useState(false)
-  const [phoneCode,setPhoneCode] = useState('')
-  const [phoneCodeFor,setPhoneCodeFor] = useState('')
-  const [sendingPhone,setSendingPhone] = useState(false)
-  const [phoneNotice,setPhoneNotice] = useState('')
-  useEffect(()=>{let active=true;api.get<{mobileSignup:boolean}>('/auth/signup-options').then(options=>{if(active)setMobileSignup(options.mobileSignup)}).catch(()=>{});return()=>{active=false}},[])
+  const [mobileSignup, setMobileSignup] = useState<boolean | null>(null)
+  const [signupMode, setSignupMode] = useState<SignupContactMode>('email')
+  const [phoneCode, setPhoneCode] = useState('')
+  const [phoneCodeFor, setPhoneCodeFor] = useState('')
+  const [sendingPhone, setSendingPhone] = useState(false)
+  const [phoneNotice, setPhoneNotice] = useState('')
+  const phoneRequestVersion = useRef(0)
+  const phoneSignupEnabled = mobileSignup === true
+  const registerFields = signupContactFields(signupMode, phoneSignupEnabled)
+  const showEmail = mode === 'signin' || registerFields?.email === true
+  const showPhone = mode === 'register' && registerFields?.phone === true
+
+  useEffect(() => {
+    if (mode !== 'register') return
+    let active = true
+    api.get<{ mobileSignup: boolean }>('/auth/signup-options')
+      .then((options) => { if (active) setMobileSignup(options.mobileSignup === true) })
+      .catch(() => { if (active) setMobileSignup(false) })
+    return () => { active = false; phoneRequestVersion.current += 1 }
+  }, [mode])
+
+  const clearPhoneProof = () => {
+    phoneRequestVersion.current += 1
+    setPhoneCodeFor('')
+    setPhoneCode('')
+    setPhoneNotice('')
+    setSendingPhone(false)
+  }
+
+  const changeSignupMode = (next: SignupContactMode) => {
+    if (busy || next === signupMode || !signupContactFields(next, phoneSignupEnabled)) return
+    setSignupMode(next)
+    setFormError(null)
+    clearPhoneProof()
+    if (next === 'email') setForm((current) => ({ ...current, phone: '', marketingSms: false }))
+    if (next === 'phone') setForm((current) => ({ ...current, email: '' }))
+  }
+
   const requestPhoneCode = async () => {
     const phone = form.phone.trim()
-    if (!phone || sendingPhone) return
+    if (!showPhone || !phone || sendingPhone || busy) return
+    const version = ++phoneRequestVersion.current
     setSendingPhone(true)
     setFormError(null)
+    setPhoneCodeFor('')
+    setPhoneCode('')
+    setPhoneNotice('')
     try {
-      const result=await api.post<{devVerificationCode?:string}>('/auth/phone-signup-code',{phone})
+      const result = await api.post<{ devVerificationCode?: string }>('/auth/phone-signup-code', { phone })
+      if (version !== phoneRequestVersion.current) return
       setPhoneCodeFor(phone)
-      setPhoneCode('')
-      setPhoneNotice(result.devVerificationCode?'Development test code: '+result.devVerificationCode:'If this number can be registered, a code will arrive by SMS.')
-    } catch (err) {setFormError(err instanceof Error?err.message:'Could not request a mobile code.')}
-    finally {setSendingPhone(false)}
+      setPhoneNotice(result.devVerificationCode
+        ? 'Development test code: ' + result.devVerificationCode
+        : 'If this number can be registered, a code will arrive by SMS.')
+    } catch (err) {
+      if (version === phoneRequestVersion.current) setFormError(err instanceof Error ? err.message : 'Could not request a mobile code.')
+    } finally {
+      if (version === phoneRequestVersion.current) setSendingPhone(false)
+    }
   }
 
   // R21: one-click demo personas — every seeded account shares the dev-only seed
@@ -140,16 +193,11 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
       if (mode === 'signin') {
         await doSignIn(form.email, form.password)
       } else {
-        if (mobileSignup && form.phone.trim() && (phoneCodeFor !== form.phone.trim() || !/^\d{6}$/.test(phoneCode.trim()))) {
-          throw new Error('Request an SMS verification code and enter all six digits.')
-        }
+        const contacts = signupContacts(signupMode, phoneSignupEnabled, form, { forPhone: phoneCodeFor, code: phoneCode })
         const result = await api.post<{ devVerificationCode: string | null; verificationEmailAvailable?: boolean }>('/auth/register', {
-          email: form.email,
+          ...contacts,
           password: form.password,
           displayName: form.displayName,
-          phone: form.phone || undefined,
-          phoneCode: mobileSignup && form.phone.trim() ? phoneCode.trim() : undefined,
-          marketingSms: form.marketingSms,
         })
         // Account creation succeeded. A failed follow-up session check must not be
         // reported as a failed registration (otherwise people create duplicates).
@@ -163,7 +211,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
         }
         if (result.devVerificationCode) {
           toast({ title: 'Account created', description: `DEV verification code: ${result.devVerificationCode}` })
-        } else if (form.email.trim() && result.verificationEmailAvailable === false) {
+        } else if (contacts.email && result.verificationEmailAvailable === false) {
           toast({
             title: 'Account created — email verification is pending',
             description: 'Email verification is not yet configured on this platform. You can sign in, but verification emails cannot be delivered until an administrator enables email sending.',
@@ -271,22 +319,52 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
                 onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))} />
             </Field>
           )}
-          <Field>
-            <FieldLabel htmlFor="email">{mode==='signin'?'Email or mobile number':mobileSignup?'Email address (optional if using mobile)':'Email address'}</FieldLabel>
-            <Input id="email" name="email" type={mode==='signin'?'text':'email'} autoComplete={mode==='signin'?'username':'email'} placeholder={mode==='signin'?'Email address or mobile number':'you@example.com'}
-              required={mode==='signin'||!mobileSignup||!form.phone.trim()} value={form.email}
-              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
-          </Field>
           {mode === 'register' && (
+            <fieldset className="min-w-0 space-y-2" aria-describedby={!phoneSignupEnabled ? 'signup-mobile-status' : undefined} disabled={busy}>
+              <legend className="text-sm font-semibold">Sign up with</legend>
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-border/70 bg-muted/50 p-1">
+                {signupModes.map(({ value, label }) => (
+                  <label key={value} className="min-w-0">
+                    <input type="radio" name="signupContactMode" value={value} checked={signupMode === value}
+                      disabled={value !== 'email' && !phoneSignupEnabled} onChange={() => changeSignupMode(value)}
+                      className="peer sr-only" />
+                    <span className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-1 text-center text-xs font-semibold text-muted-foreground peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-60 sm:text-sm">
+                      {label}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {!phoneSignupEnabled && <FieldHelp id="signup-mobile-status" role="status">
+                {mobileSignup === null ? 'Checking whether SMS verification is available.' : 'Phone signup is unavailable while SMS verification is off. You can still sign up with email.'}
+              </FieldHelp>}
+            </fieldset>
+          )}
+          {showEmail && (
             <Field>
-              <FieldLabel htmlFor="phone">Phone number <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel>
+              <FieldLabel htmlFor="email">{mode === 'signin' ? 'Email or mobile number' : 'Email address'}</FieldLabel>
+              <Input id="email" name="email" type={mode === 'signin' ? 'text' : 'email'} autoComplete={mode === 'signin' ? 'username' : 'email'} placeholder={mode === 'signin' ? 'Email address or mobile number' : 'you@example.com'}
+                required value={form.email}
+                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
+            </Field>
+          )}
+          {showPhone && (
+            <Field>
+              <FieldLabel htmlFor="phone">Phone number</FieldLabel>
               <Input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel"
-                placeholder="e.g. 024 000 0000" value={form.phone}
-                onChange={(e) => {setForm((f) => ({ ...f, phone: e.target.value }));setPhoneCodeFor('');setPhoneCode('');setPhoneNotice('')}} />
-              <FieldHelp>{mobileSignup?'Enter a mobile number, an email address, or both. Mobile numbers are verified by SMS.':'Used for ticket-related SMS when messaging is available.'}</FieldHelp>
-              {mobileSignup&&form.phone.trim()&&<Button type="button" variant="outline" disabled={sendingPhone||busy} onClick={()=>void requestPhoneCode()}>{phoneCodeFor?'Request another SMS code':'Send SMS verification code'}</Button>}
-              {phoneNotice&&<FieldHelp role="status">{phoneNotice}</FieldHelp>}
-              {mobileSignup&&phoneCodeFor===form.phone.trim()&&phoneCodeFor&&<><FieldLabel htmlFor="signup-sms-code">SMS verification code</FieldLabel><Input id="signup-sms-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneCode} onChange={e=>setPhoneCode(e.target.value)} /></>}
+                placeholder="e.g. 024 000 0000" required value={form.phone}
+                onChange={(e) => {setForm((f) => ({ ...f, phone: e.target.value }));clearPhoneProof()}} />
+              <FieldHelp>We verify your number by SMS before creating your account.</FieldHelp>
+              <Button type="button" variant="outline" disabled={!form.phone.trim() || sendingPhone || busy} onClick={() => void requestPhoneCode()}>
+                {sendingPhone ? 'Requesting SMS code…' : phoneCodeFor ? 'Request another SMS code' : 'Send SMS verification code'}
+              </Button>
+              {phoneNotice && <FieldHelp role="status">{phoneNotice}</FieldHelp>}
+              {phoneCodeFor === form.phone.trim() && phoneCodeFor && (
+                <>
+                  <FieldLabel htmlFor="signup-sms-code">SMS verification code</FieldLabel>
+                  <Input id="signup-sms-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}"
+                    required value={phoneCode} onChange={(e) => setPhoneCode(e.target.value)} />
+                </>
+              )}
             </Field>
           )}
           <Field>
@@ -314,7 +392,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
               <button type="button" className="inline-flex min-h-9 items-center rounded-md px-1 text-xs font-semibold text-primary underline-offset-4 hover:underline" onClick={() => setResetOpen(true)}>Forgot password?</button>
             </div>
           )}
-          {mode === 'register' && (
+          {showPhone && (
             <label className="mb-4 flex items-start gap-2.5 text-sm text-muted-foreground">
               <Checkbox checked={form.marketingSms} onCheckedChange={(v) => setForm((f) => ({ ...f, marketingSms: v === true }))} />
               <span>Send me event updates and offers by SMS (transactional messages like tickets are always sent; you can unsubscribe anytime).</span>
