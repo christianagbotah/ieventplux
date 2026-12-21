@@ -7,8 +7,8 @@ test('north-up local geometry moves the marker while retaining anchor',()=>{
  expect(b.anchor).toEqual(a.anchor)
  expect(b.marker.x).toBeGreaterThan(a.marker.x)
  expect(b.marker.y).toBeLessThan(a.marker.y)
- expect(a.scalePixels).toBeCloseTo(106.667,2)
- expect(a.accuracyRadius).toBeCloseTo(2.133,2)
+ expect(Math.abs(a.scalePixels-106.667)<.005).toBe(true)
+ expect(Math.abs(a.accuracyRadius-2.133)<.005).toBe(true)
 })
 test('recenter when position leaves viewport; constrain and declutter landmarks',()=>{
  const far={...p,latitude:5.75,longitude:-.08}
