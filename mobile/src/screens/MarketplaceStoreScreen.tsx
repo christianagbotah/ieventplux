@@ -30,6 +30,7 @@ import type {MarketplaceStoreScreenProps} from '../navigation'
 
 export default function MarketplaceStoreScreen({route,navigation}:MarketplaceStoreScreenProps){
  const styles=useAdaptiveStyles(baseStyles)
+ const {width:viewportWidth}=useWindowDimensions()
   const {slug}=route.params
   const [focusedProduct,setFocusedProduct]=useState(route.params.productId)
   const [catalogueQuery,setCatalogueQuery]=useState(''),[catalogueCategory,setCatalogueCategory]=useState('')
@@ -173,7 +174,7 @@ export default function MarketplaceStoreScreen({route,navigation}:MarketplaceSto
     {cartError?<View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.error}>{cartError}</Text><PremiumButton secondary label="Retry saved cart" onPress={()=>void retryCart()}/></View>:null}
     <StudioFeedback onDismiss={()=>{setManageError('');setQuoteError('');setManageNotice('')}} error={manageError||quoteError} notice={manageNotice} blocked={!!prompt||!!stockVariant||!!priceVariant}/>
     {detail&&store?<>
-      <View style={[styles.hero,!detail.canManage&&styles.buyerHero]}>
+      <View style={[styles.hero,!detail.canManage&&styles.buyerHero,viewportWidth>=768&&styles.wideHero]}>
         <PremiumBackdrop mode="midnight"/>
         {cover?<Image source={{uri:cover}} style={styles.cover} resizeMode="cover" accessibilityLabel={store.name+' storefront cover'}/>:null}
         {cover?<View style={styles.coverShade}/>:null}
@@ -337,6 +338,7 @@ const baseStyles=StyleSheet.create({
   hero:{backgroundColor:mobileDesign.forestDeep,borderRadius:14,overflow:'hidden',padding:10,minHeight:120,gap:5,
     shadowColor:mobileDesign.forestDeep,shadowOpacity:.04,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
   buyerHero:{minHeight:0,gap:4,padding:10},
+  wideHero:{minHeight:180,justifyContent:'space-between',padding:16},
   cover:{...StyleSheet.absoluteFillObject,width:'100%',height:'100%'},coverShade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(6,23,34,.48)'},
   heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{color:'#e1f7e8',fontSize:10,fontWeight:'900',letterSpacing:1.1},heroMark:{fontSize:17,color:mobileDesign.gold},
   heroIdentity:{flexDirection:'row',alignItems:'center',gap:12},
