@@ -12,7 +12,7 @@ export async function DELETE(_req: NextRequest, ctx: RouteContext) {
   return handle(async () => {
     const { id, updateId } = await ctx.params
     const user = await requireUser()
-    const result = await deleteUpdate(updateId, user.id, user.email, id)
+    const result = await deleteUpdate(updateId, user.id, user.email ?? "user:"+user.id, id)
     return jsonOk(result)
   })
 }

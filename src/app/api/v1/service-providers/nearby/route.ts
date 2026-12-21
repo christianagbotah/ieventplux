@@ -1,3 +1,4 @@
+import {verifiedContactWhere} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {db} from '@/lib/db'
 import {handle,jsonOk,rateLimit,errors} from '@/server/api'
@@ -33,7 +34,7 @@ export async function GET(req:NextRequest){
     const ids=[...matches].filter(([,band])=>band===distanceBandKm).map(([id])=>id)
     const remaining=100-items.length
     if(!ids.length||remaining<=0)continue
-    const rows=await tx.serviceProviderProfile.findMany({where:{country:'GH',category:{in:SERVICE_CATEGORIES.filter(c=>!c.regulated&&(!category||c.id===category)).map(c=>c.id)},published:true,reviewStatus:'APPROVED',jurisdictionApproved:true,owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}},areaConsent:{is:{revokedAt:null,consentedAt:{lte:now},area:{active:true,country:'GH'}}},...(mode!=='ALL'?{availabilityState:'AVAILABLE',availableUntil:{gt:now},lastConfirmedAt:{gte:freshAfter,lte:now}}:{}),OR:[
+    const rows=await tx.serviceProviderProfile.findMany({where:{country:'GH',category:{in:SERVICE_CATEGORIES.filter(c=>!c.regulated&&(!category||c.id===category)).map(c=>c.id)},published:true,reviewStatus:'APPROVED',jurisdictionApproved:true,owner:{status:'ACTIVE',deletedAt:null,...verifiedContactWhere},areaConsent:{is:{revokedAt:null,consentedAt:{lte:now},area:{active:true,country:'GH'}}},...(mode!=='ALL'?{availabilityState:'AVAILABLE',availableUntil:{gt:now},lastConfirmedAt:{gte:freshAfter,lte:now}}:{}),OR:[
       {livePresence:{is:{expiresAt:{gt:now},areaId:{in:ids},area:{active:true,country:'GH'}}},availabilityState:'AVAILABLE',availableUntil:{gt:now},lastConfirmedAt:{gte:freshAfter,lte:now}},
       ...(mode==='CURRENT'?[]:[{areaConsent:{is:{areaId:{in:ids}}},OR:[{livePresence:{is:null}},{livePresence:{is:{expiresAt:{lte:now}}}},{availabilityState:{not:'AVAILABLE'}},{availableUntil:null},{availableUntil:{lte:now}},{lastConfirmedAt:null},{lastConfirmedAt:{lt:freshAfter}},{lastConfirmedAt:{gt:now}}]}])
      ]},include:{areaConsent:{include:{area:true}},livePresence:{include:{area:true}}},orderBy:[{lastConfirmedAt:{sort:'desc',nulls:'last'}},{id:'asc'}],take:remaining})

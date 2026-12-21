@@ -21,6 +21,7 @@ import {appendTicketPage} from '../../../mobile/src/lib/ticket-page'
 import {effectiveTicketStatus,ticketStatusLabel,emptyTicketFilter,ticketFilterParams,ticketFilterBounds,matchesTicketFilter,ticketFilterStatuses,type TicketFilter} from '../../../mobile/src/lib/ticket-lifecycle'
 import {nextOrderCursor} from '../../../mobile/src/lib/order-history'
 import { EmptyState } from '../components/EventCard'
+import SignInContactSettings from '../components/SignInContactSettings'
 import AccountSessionOverview from '../components/AccountSessionOverview'
 import PushDeviceManager from '../components/PushDeviceManager'
 import { cacheTicketList, cacheTicketDetail, readCachedTicketList, readCachedTicketDetail, type CachedTicketDetail, type CachedTicketRow } from '../lib/ticket-cache'
@@ -395,7 +396,7 @@ function AccountView({ route }: { route: Route }) {
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/20 pt-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[#dfedea]"><span className="rounded-lg bg-white/15 px-2 py-1 font-bold text-white">{memberships.length}</span><span>{memberships.length===1?'Organization':'Organizations'}</span>{user.city&&<span>· {user.city}</span>}</div>
-          {user.emailVerifiedAt?<span className="ml-auto rounded-lg border border-emerald-300/30 bg-emerald-950/80 px-2 py-1 text-xs font-semibold text-emerald-200">✓ Email verified</span>:<a href="#/verify-email" className="ml-auto inline-flex min-h-11 items-center text-xs font-semibold text-amber-200">Verify email address ›</a>}
+          {user.emailVerifiedAt?<span className="ml-auto rounded-lg border border-emerald-300/30 bg-emerald-950/80 px-2 py-1 text-xs font-semibold text-emerald-200">✓ Email verified</span>:user.phoneVerifiedAt?<span className="ml-auto rounded-lg border border-emerald-300/30 bg-emerald-950/80 px-2 py-1 text-xs font-semibold text-emerald-200">✓ Mobile verified</span>:user.email?<a href="#/verify-email" className="ml-auto inline-flex min-h-11 items-center text-xs font-semibold text-amber-200">Verify email address ›</a>:null}
         </div>
       </header>
       <div className="mb-2 flex flex-wrap gap-2">{memberships.length>0?<Button variant="outline" className="min-h-11 rounded-xl" onClick={()=>navigate('/organizer')}>Organizer workspace</Button>:<Button className="min-h-11 rounded-xl" onClick={()=>navigate('/create-org')}><Sparkles className="size-4" aria-hidden/>Start organizing</Button>}</div>
@@ -669,6 +670,7 @@ function AccountView({ route }: { route: Route }) {
               </div>
               <PushDeviceManager key={user.id} userId={user.id}/>
               <AccountSessionOverview key={'sessions:'+user.id} owner={user.id}/>
+              {user.role==='USER'&&(!user.email||!user.phoneVerifiedAt)&&<SignInContactSettings key={'contact:'+user.id+':'+Boolean(user.email)} owner={user.id} channel={user.email?'SMS':'EMAIL'} onVerified={async()=>{const result=await api.get<{user:typeof user}>('/auth/me');if(result.user?.id===user.id&&usePortal.getState().user?.id===user.id)setUser(result.user)}}/>}
               <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
                 <p className="text-sm font-semibold text-amber-800">Security</p>
                 <p className="text-xs text-muted-foreground">Privileged actions (payouts, refunds) require a recent password confirmation.</p>

@@ -1,9 +1,10 @@
+import {verifiedContactSelect} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {db} from '@/lib/db'
 import {handle,jsonOk,requireUser,rateLimit,errors} from '@/server/api'
 import {canEnquireProvider,enquiryOptions} from '@/server/service-enquiry-options'
 export const dynamic='force-dynamic'
-const owner={select:{status:true,deletedAt:true,emailVerifiedAt:true}} as const
+const owner={select:{status:true,deletedAt:true,...verifiedContactSelect}} as const
 export async function GET(req:NextRequest,ctx:{params:Promise<{id:string}>}){
  return handle(async()=>{
   const user=await requireUser()

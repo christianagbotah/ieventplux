@@ -512,7 +512,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
           return {id:target.id,data}
         })
         for(const change of changes)await tx.event.update({where:{id:change.id},data:change.data})
-        await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:user.email.slice(0,120),action:'event.apply-to-series',entityType:'EventSeries',entityId:source.seriesId,after:JSON.stringify({fields:picked,adoptTime,updated:changes.length})}})
+        await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:(user.email ?? "user:"+user.id).slice(0,120),action:'event.apply-to-series',entityType:'EventSeries',entityId:source.seriesId,after:JSON.stringify({fields:picked,adoptTime,updated:changes.length})}})
         return jsonOk({updated:changes.length,fields:picked,adoptTime})
       },{isolationLevel:'Serializable'})
     }
@@ -563,7 +563,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       const result = await postUpdate({
         eventId: id,
         userId: user.id,
-        actorLabel: user.email,
+        actorLabel: user.email ?? "user:"+user.id,
         title: String(body.title ?? ''),
         body: String(body.body ?? ''),
         important: Boolean(body.important),

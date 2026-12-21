@@ -1,3 +1,4 @@
+import {hasVerifiedSignInContact,verifiedContactSelect} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {randomBytes} from 'node:crypto'
 import {Prisma} from '@prisma/client'
@@ -12,13 +13,13 @@ type Lease={sessionId:string;ciphertext:string;startedAt:Date;lastSeenAt:Date;ex
 const headers={'Cache-Control':'private, no-store, max-age=0'}
 export const dynamic='force-dynamic'
 async function participant(tx:Tx,id:string,userId:string){
- const row=await tx.serviceEnquiry.findFirst({where:{id,OR:[{customerId:userId},{provider:{ownerId:userId}}]},include:{customer:{select:{status:true,deletedAt:true,emailVerifiedAt:true}},provider:{include:{owner:{select:{status:true,deletedAt:true,emailVerifiedAt:true}},areaConsent:{include:{area:true}}}}}})
+ const row=await tx.serviceEnquiry.findFirst({where:{id,OR:[{customerId:userId},{provider:{ownerId:userId}}]},include:{customer:{select:{status:true,deletedAt:true,...verifiedContactSelect}},provider:{include:{owner:{select:{status:true,deletedAt:true,...verifiedContactSelect}},areaConsent:{include:{area:true}}}}}})
  if(!row)throw errors.notFound('Enquiry not found.')
  return row
 }
 async function eligible(tx:Tx,row:Awaited<ReturnType<typeof participant>>,now:Date){
  const p=row.provider,c=row.customer,a=p.areaConsent
- if(row.status!=='QUOTE_ACCEPTED'||!row.quoteExpiresAt||row.quoteExpiresAt<=now||!presenceEligible(p,now)||!a||a.revokedAt||a.consentedAt>now||!a.area.active||a.area.country!=='GH'||[c,p.owner].some(u=>u.status!=='ACTIVE'||u.deletedAt||!u.emailVerifiedAt))return false
+ if(row.status!=='QUOTE_ACCEPTED'||!row.quoteExpiresAt||row.quoteExpiresAt<=now||!presenceEligible(p,now)||!a||a.revokedAt||a.consentedAt>now||!a.area.active||a.area.country!=='GH'||[c,p.owner].some(u=>u.status!=='ACTIVE'||u.deletedAt||!hasVerifiedSignInContact(u)))return false
  return !await tx.userBlock.findFirst({where:{OR:[{blockerId:row.customerId,blockedId:p.ownerId},{blockerId:p.ownerId,blockedId:row.customerId}]}})
 }
 async function lease(tx:Tx,id:string){return (await tx.$queryRaw<Lease[]>`SELECT "sessionId","ciphertext","startedAt","lastSeenAt","expiresAt" FROM "EnquiryPrivateLocation" WHERE "enquiryId"=${id}`)[0]}

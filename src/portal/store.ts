@@ -6,7 +6,8 @@ import {allowOfflineScanAccount,clearUserPendingScans} from './lib/checkin-offli
 
 export interface SessionUser {
   id: string
-  email: string
+  email: string | null
+  phoneVerifiedAt?: string | null
   emailVerifiedAt?: string | null
   displayName: string
   role: string

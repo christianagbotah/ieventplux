@@ -66,6 +66,7 @@ export async function POST(req:NextRequest){
   }
   await db.auditLog.create({data:{actorUserId:user.id,actorLabel:'finance-admin',action:'payment.certification.'+input.action.toLowerCase(),entityType:'PlatformPaymentIntent',entityId:intent.id,after:JSON.stringify({environment:'test',reference:intent.reference,mode:input.mode})}})
   try{
+   if(!account.email)throw errors.conflict('A test buyer email is required.')
    const result=input.action==='INITIALIZE'?await initializePreparedSandboxCheckout(intent.id,account.email):await reconcilePreparedSandboxCollection(intent.id,account.email)
    return jsonOk({...result,reference:intent.reference,liveEnabled:false})
   }catch{throw errors.conflict('Test operation not confirmed. Inspect the case; uncertain initialization must not be retried automatically.')}

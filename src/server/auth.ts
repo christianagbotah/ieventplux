@@ -37,7 +37,8 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 
 export interface AuthUser {
   id: string
-  email: string
+  email: string | null
+  phoneVerifiedAt?: string | null
   emailVerifiedAt?: string | null
   displayName: string
   role: string
@@ -107,6 +108,7 @@ export async function getSession(): Promise<FullSession | null> {
       bannerUrl: session.user.bannerUrl,
       bio: session.user.bio,
       phone: session.user.phone,
+      phoneVerifiedAt: session.user.verifiedIdentityPhone === session.user.phone && session.user.phoneVerifiedAt ? session.user.phoneVerifiedAt.toISOString() : null,
       country: session.user.country,
       city: session.user.city,
       timezone: session.user.timezone,

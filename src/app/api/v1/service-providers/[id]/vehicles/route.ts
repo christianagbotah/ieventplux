@@ -1,3 +1,4 @@
+import {verifiedContactWhere} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
@@ -25,7 +26,7 @@ export async function POST(req:NextRequest,ctx:Context){
   await rateLimit(req,'transport-fleet-create',10,60000)
   const raw=await readJson(req)
   try{return await db.$transaction(async tx=>{
-   const p=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id,owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}}},select:{category:true,country:true,reviewStatus:true}})
+   const p=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id,owner:{status:'ACTIVE',deletedAt:null,...verifiedContactWhere}},select:{category:true,country:true,reviewStatus:true}})
    if(!p||!vehicleClasses(p.category).length)throw errors.notFound('Transport profile unavailable.')
    if(p.reviewStatus!=='PENDING'&&p.reviewStatus!=='APPROVED')throw errors.conflict('Transport profile is not eligible for fleet registration.')
    let input

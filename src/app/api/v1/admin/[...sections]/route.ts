@@ -58,8 +58,11 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
     if (root === 'users') {
       if (!platformCan(user.role, 'admin:users')) throw errors.forbidden('Support role required.')
       const { page, pageSize, offset } = pagination(req, 25, 100)
-      const q = url.searchParams.get('q')
-      const where = q ? { OR: [{ email: { contains: q } }, { displayName: { contains: q } }] } : {}
+      const q = url.searchParams.get('q')?.trim().slice(0,254)
+      const {normalizeIdentityPhone}=await import('@/server/identity-contact')
+      const canonical=q?normalizeIdentityPhone(q):null
+      const status=url.searchParams.get('status')
+      const where = {...(status==='ACTIVE'||status==='SUSPENDED'?{status}:{}),...(q?{OR:[{email:{contains:q.toLowerCase()}},{displayName:{contains:q,mode:'insensitive' as const}},{phone:{contains:q}},...(canonical?[{verifiedIdentityPhone:canonical}]:[])]}:{})}
       const items = await db.user.findMany({ where, select: { id: true, email: true, displayName: true, role: true, status: true, city: true, country: true, createdAt: true, phone: true }, orderBy: { createdAt: 'desc' }, skip: offset, take: pageSize })
       const total = await db.user.count({ where })
       return jsonList(items, total, page, pageSize)
@@ -399,7 +402,7 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
           const status=moderationStatus(action)
           const changed=await tx.moderationReport.updateMany({where:{id,status:current.status},data:{status,reviewerId:user.id,reviewedAt:now,resolutionNote:note||action}})
           if(changed.count!==1)throw errors.conflict('Report changed. Refresh the queue.')
-          await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:user.email.slice(0,120),action:'moderation.'+action.toLowerCase(),entityType:'ModerationReport',entityId:id}})
+          await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:(user.email ?? "user:"+user.id).slice(0,120),action:'moderation.'+action.toLowerCase(),entityType:'ModerationReport',entityId:id}})
           return {status}
         },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})
         return jsonOk(result,{headers:{'Cache-Control':'private, no-store'}})
@@ -766,11 +769,18 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
     if (root === 'users' && id && op === 'suspend') {
       if (!platformCan(user.role, 'admin:users')) throw errors.forbidden('Support role required.')
-      const suspend = body.suspend !== false
-      await db.user.update({ where: { id }, data: { status: suspend ? 'SUSPENDED' : 'ACTIVE' } })
-      if (suspend) await db.session.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } })
-      const { audit } = await import('@/server/audit')
-      await audit({ actorUserId: user.id, actorLabel: user.email, action: suspend ? 'user.suspend' : 'user.restore', entityType: 'User', entityId: id })
+      if(body.expectedUserId!==user.id)throw errors.conflict('Your account changed. Refresh the user management workspace.')
+      if (typeof body.suspend!=='boolean') throw errors.badRequest('Choose suspend or reactivate.')
+      const suspend = body.suspend
+      const {canChangeManagedAccount}=await import('@/server/identity-contact')
+      await db.$transaction(async tx=>{
+        const target=await tx.user.findUnique({where:{id},select:{id:true,role:true,status:true,deletedAt:true}})
+        if(!target||!canChangeManagedAccount(user.id,target,suspend))throw errors.conflict('This member is not eligible for that transition.')
+        const changed=await tx.user.updateMany({where:{id,role:'USER',deletedAt:null,status:target.status},data:{status:suspend?'SUSPENDED':'ACTIVE'}})
+        if(changed.count!==1)throw errors.conflict('The account changed. Reload and try again.')
+        if(suspend)await tx.session.updateMany({where:{userId:id,revokedAt:null},data:{revokedAt:new Date()}})
+        await tx.auditLog.create({data:{actorUserId:user.id,actorLabel:user.email??'admin:'+user.id,action:suspend?'user.suspend':'user.restore',entityType:'User',entityId:id}})
+      })
       return jsonOk({ suspended: suspend })
     }
 

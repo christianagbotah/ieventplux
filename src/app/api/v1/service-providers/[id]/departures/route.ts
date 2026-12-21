@@ -1,3 +1,4 @@
+import {verifiedContactWhere} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
@@ -30,7 +31,7 @@ export async function POST(req:NextRequest,ctx:Context){
   let input
   try{input=parseDeparture(await readJson(req),new Date())}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Invalid departure.')}
   try{return await db.$transaction(async tx=>{
-   const p=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id,reviewStatus:{in:['PENDING','APPROVED']},owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}}},select:{id:true}})
+   const p=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id,reviewStatus:{in:['PENDING','APPROVED']},owner:{status:'ACTIVE',deletedAt:null,...verifiedContactWhere}},select:{id:true}})
    if(!p)throw errors.notFound('Provider unavailable.')
    const route=await tx.transportRouteDraft.findFirst({where:{id:input.routeId,providerId:id,origin:{active:true},destination:{active:true}}})
    const vehicle=await tx.transportVehicle.findFirst({where:{id:input.vehicleId,providerId:id}})

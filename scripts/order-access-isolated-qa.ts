@@ -28,7 +28,7 @@ async function main() {
   const reference = `ORD-QA${uniq.toUpperCase()}`
   const order = await db.order.create({ data: {
     eventId: event.id, orgId: event.orgId, userId: buyer.id,
-    reference, buyerName:'Synthetic Private Buyer', buyerEmail:buyer.email,
+    reference, buyerName:'Synthetic Private Buyer', buyerEmail:buyer.email!,
     subtotalMinor: 4000, totalMinor: 4000, status:'PENDING_PAYMENT',
   } })
   const providerRef = `QA-TRX-${uniq.toUpperCase()}`
@@ -69,7 +69,7 @@ async function main() {
   console.log('PASS: permitted recommendations remain operational with private cache controls')
   const unauthorizedFree = await db.order.create({ data: {
     eventId:event.id,orgId:event.orgId,reference:`ORD-FREE-QA${uniq.toUpperCase()}`,
-    buyerName:'Guest without a verified buyer account', buyerEmail:buyer.email,
+    buyerName:'Guest without a verified buyer account', buyerEmail:buyer.email!,
     subtotalMinor:0,totalMinor:0,kind:'FREE',status:'DRAFT',userId:null,
   } })
   const freeUrl=`${base}/api/v1/orders/${unauthorizedFree.reference}`

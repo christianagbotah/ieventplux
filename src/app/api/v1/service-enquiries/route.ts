@@ -1,3 +1,4 @@
+import {hasVerifiedSignInContact,verifiedContactSelect} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma,type Notification} from '@prisma/client'
 import {publishNotification} from '@/server/services/notify'
@@ -33,9 +34,9 @@ export async function POST(req:NextRequest){
   try{input=parseEnquiry(await readJson(req))}catch{throw errors.badRequest('Enter a service description and community.')}
   try{let notice:Notification|null=null
   const response=await db.$transaction(async tx=>{
-   const customer=await tx.user.findUnique({where:{id:user.id},select:{status:true,deletedAt:true,emailVerifiedAt:true}})
-   if(customer?.status!=='ACTIVE'||customer.deletedAt||!customer.emailVerifiedAt)throw errors.forbidden('Active verified account required.')
-   const p=await tx.serviceProviderProfile.findUnique({where:{id:input.providerId},include:{owner:{select:{status:true,deletedAt:true,emailVerifiedAt:true}}}})
+   const customer=await tx.user.findUnique({where:{id:user.id},select:{status:true,deletedAt:true,...verifiedContactSelect}})
+   if(customer?.status!=='ACTIVE'||customer.deletedAt||!hasVerifiedSignInContact(customer))throw errors.forbidden('Active verified account required.')
+   const p=await tx.serviceProviderProfile.findUnique({where:{id:input.providerId},include:{owner:{select:{status:true,deletedAt:true,...verifiedContactSelect}}}})
    if(!p||!canEnquireProvider(p,user.id,new Date()))throw errors.notFound('Provider unavailable.')
    const blocked=await tx.userBlock.findFirst({where:{OR:[{blockerId:user.id,blockedId:p.ownerId},{blockerId:p.ownerId,blockedId:user.id}]}})
    if(blocked)throw errors.notFound('Provider unavailable.')

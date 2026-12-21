@@ -38,6 +38,7 @@ import { kycRequirements, type KycRequirement, type IdentityEvidence } from '@/s
 
 const SECTIONS = [
   { key: 'overview', group: 'Workspace', label: 'Overview', icon: ShieldCheck },
+  { key: 'users', group: 'Management', label: 'Users', icon: Users },
   { key: 'orgs', group: 'Management', label: 'Organizations', icon: Building2 },
   { key: 'events', group: 'Management', label: 'Events', icon: CalendarDays },
   { key: 'jobs', group: 'Management', label: 'Vacancy reviews', icon: Flag },
@@ -72,7 +73,7 @@ export default function AdminConsole({ route }: { route: Route }) {
   const contentRef = useRef<HTMLDivElement>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const rawTab = route.query.get('tab') ?? 'overview'
-  const allowedSections=SECTIONS.filter(s=>operationalReadAllowed(user?.role??'USER',s.key)&&(!['jobs','providers','taxonomy'].includes(s.key)||user?.role==='SUPER_ADMIN')&&(!['payments','refunds','payouts','fees'].includes(s.key)||['FINANCE_ADMIN','SUPER_ADMIN'].includes(user?.role??''))&&(s.key!=='moderation'||['MODERATOR','SUPER_ADMIN'].includes(user?.role??'')))
+  const allowedSections=SECTIONS.filter(s=>operationalReadAllowed(user?.role??'USER',s.key)&&(!['jobs','providers','taxonomy'].includes(s.key)||user?.role==='SUPER_ADMIN')&&(!['payments','refunds','payouts','fees'].includes(s.key)||['FINANCE_ADMIN','SUPER_ADMIN'].includes(user?.role??''))&&(s.key!=='users'||['SUPPORT','SUPER_ADMIN'].includes(user?.role??''))&&(s.key!=='moderation'||['MODERATOR','SUPER_ADMIN'].includes(user?.role??'')))
   const section = allowedSections.some((s) => s.key === rawTab) ? rawTab : 'overview'
 
   useEffect(() => {
@@ -141,6 +142,7 @@ export default function AdminConsole({ route }: { route: Route }) {
         </div>
           <div key={user.id+':'+section} className="ievx-view-enter">
             {section === 'overview' && <Overview />}
+            {section === 'users' && <UsersAdmin />}
             {section === 'orgs' && <Orgs />}
             {section === 'events' && <EventsAdmin />}
             {section === 'moderation' && <Moderation />}
@@ -160,6 +162,43 @@ export default function AdminConsole({ route }: { route: Route }) {
       </div>
     </div>
   )
+}
+
+type ManagedMember={id:string;email:string|null;phone:string|null;displayName:string;role:string;status:string}
+function UsersAdmin(){
+  const [search,setSearch]=useState('')
+  const [query,setQuery]=useState('')
+  const [status,setStatus]=useState('')
+  const [page,setPage]=useState(1)
+  const [busy,setBusy]=useState('')
+  const {toast}=useToast()
+  const confirm=useConfirm()
+  const [data,reload,loading]=useAdmin<{items:ManagedMember[];total:number}>('/admin/users?'+new URLSearchParams({q:query,status,page:String(page),pageSize:'25'}))
+  async function change(member:ManagedMember){
+    const owner=usePortal.getState().user?.id
+    if(busy||!owner)return
+    const suspend=member.status==='ACTIVE'
+    const decision=await confirm({title:suspend?'Suspend member?':'Reactivate member?',description:suspend?'The member will be signed out of all devices.':'The member will be able to sign in again.',confirmLabel:suspend?'Suspend':'Reactivate'})
+    if(!decision||usePortal.getState().user?.id!==owner)return
+    setBusy(member.id)
+    try{await api.post('/admin/users/'+encodeURIComponent(member.id)+'/suspend',{suspend,expectedUserId:owner});toast({title:suspend?'Member suspended':'Member reactivated'});reload()}
+    catch(e){toast({title:'Could not update member',description:e instanceof Error?e.message:'Try again.',variant:'destructive'})}
+    finally{setBusy('')}
+  }
+  return <div className="space-y-3">
+    <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();setPage(1);setQuery(search.trim())}}>
+      <label className="grow text-sm">Search name, email, or mobile number<Input value={search} onChange={e=>setSearch(e.target.value)} maxLength={254}/></label>
+      <label className="text-sm">Status<select className="block h-9 rounded border bg-background px-2" value={status} onChange={e=>{setPage(1);setStatus(e.target.value)}}><option value="">All</option><option value="ACTIVE">Active</option><option value="SUSPENDED">Suspended</option></select></label>
+      <Button type="submit">Search</Button>
+    </form>
+    {loading?<AdminLoader label="Loading accounts…"/>:!data?<AdminReadFailure title="Accounts unavailable" reload={reload}/>:<>
+      {!data.items.length&&<p>No matching accounts.</p>}
+      {data.items.map(member=><div key={member.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"><div className="min-w-0"><p className="font-semibold">{member.displayName}</p><p className="break-words text-sm text-muted-foreground">{[member.email,member.phone].filter(Boolean).join(' · ')||'No contact listed'}</p><p className="text-xs">{humanize(member.role)} · {humanize(member.status)}</p></div>
+        {member.role==='USER'&&['ACTIVE','SUSPENDED'].includes(member.status)&&<Button variant="outline" disabled={Boolean(busy)} onClick={()=>void change(member)}>{member.status==='ACTIVE'?'Suspend':'Reactivate'}</Button>}
+      </div>)}
+      <div className="flex items-center gap-2"><Button variant="outline" disabled={page===1} onClick={()=>setPage(p=>p-1)}>Previous</Button><span>Page {page}</span><Button variant="outline" disabled={page*25>=data.total} onClick={()=>setPage(p=>p+1)}>Next</Button></div>
+    </>}
+  </div>
 }
 
 function useAdmin<T>(path: string): [T | null, () => void, boolean] {

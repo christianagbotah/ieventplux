@@ -1,3 +1,4 @@
+import {hasVerifiedSignInContact,verifiedContactSelect} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
@@ -23,13 +24,13 @@ export async function POST(req:NextRequest){
   let inviteHash
   try{inviteHash=parseDriverAcceptance(await readJson(req))}catch{throw errors.badRequest('Enter the invitation code and confirm consent.')}
   try{return await db.$transaction(async tx=>{
-   const driver=await tx.user.findUnique({where:{id:user.id},select:{status:true,deletedAt:true,emailVerifiedAt:true}})
-   if(driver?.status!=='ACTIVE'||driver.deletedAt||!driver.emailVerifiedAt)throw errors.forbidden('Active verified account required.')
-   const row=await tx.transportDriverAssignment.findUnique({where:{inviteHash},include:{vehicle:{include:{provider:{include:{owner:{select:{status:true,deletedAt:true,emailVerifiedAt:true}}}}}}}})
+   const driver=await tx.user.findUnique({where:{id:user.id},select:{status:true,deletedAt:true,...verifiedContactSelect}})
+   if(driver?.status!=='ACTIVE'||driver.deletedAt||!hasVerifiedSignInContact(driver))throw errors.forbidden('Active verified account required.')
+   const row=await tx.transportDriverAssignment.findUnique({where:{inviteHash},include:{vehicle:{include:{provider:{include:{owner:{select:{status:true,deletedAt:true,...verifiedContactSelect}}}}}}}})
    const now=new Date()
    if(!row||!mayAcceptDriverInvitation(row,now)||row.vehicle.state!=='DRAFT')throw errors.notFound('Invitation unavailable or expired.')
    const p=row.vehicle.provider
-   if(!['PENDING','APPROVED'].includes(p.reviewStatus)||p.owner.status!=='ACTIVE'||p.owner.deletedAt||!p.owner.emailVerifiedAt)throw errors.notFound('Invitation unavailable or expired.')
+   if(!['PENDING','APPROVED'].includes(p.reviewStatus)||p.owner.status!=='ACTIVE'||p.owner.deletedAt||!hasVerifiedSignInContact(p.owner))throw errors.notFound('Invitation unavailable or expired.')
    if(await tx.userBlock.findFirst({where:{OR:[{blockerId:user.id,blockedId:p.ownerId},{blockerId:p.ownerId,blockedId:user.id}]}}))throw errors.notFound('Invitation unavailable.')
    if(await tx.transportDriverAssignment.findFirst({where:{driverId:user.id,state:'ACCEPTED'}}))throw errors.conflict('End your current private vehicle assignment first.')
    const item=await tx.transportDriverAssignment.update({where:{id:row.id},data:{driverId:user.id,state:'ACCEPTED',acceptedAt:now},select:{id:true,state:true}})

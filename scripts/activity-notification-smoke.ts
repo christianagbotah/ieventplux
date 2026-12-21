@@ -53,7 +53,7 @@ async function main() {
  assert((await call('/orders/'+reference+'?expectedUserId='+other.id,a)).response.status===409,'stale account cannot retrieve receipt')
  assert((await call('/orders/'+reference,c)).response.status===403,'unrelated account cannot retrieve receipt')
  const orderStamp=new Date(Date.now()+30000)
- const extra=Array.from({length:52},(_,i)=>({id:'order-'+key+'-'+String(i).padStart(2,'0'),reference:'CI-'+key+'-'+i,orgId:org.id,eventId:event.id,userId:actor.id,buyerName:'Synthetic buyer',buyerEmail:actor.email,createdAt:orderStamp}))
+ const extra=Array.from({length:52},(_,i)=>({id:'order-'+key+'-'+String(i).padStart(2,'0'),reference:'CI-'+key+'-'+i,orgId:org.id,eventId:event.id,userId:actor.id,buyerName:'Synthetic buyer',buyerEmail:actor.email!,createdAt:orderStamp}))
  await db.order.createMany({data:extra})
  const firstOrders=await call('/orders?pageSize=20&expectedUserId='+actor.id,a)
  assert(firstOrders.response.ok&&firstOrders.data.items.length===20&&firstOrders.data.hasMore&&firstOrders.response.headers.get('cache-control')?.includes('no-store'),'private order list is bounded and non-cacheable')

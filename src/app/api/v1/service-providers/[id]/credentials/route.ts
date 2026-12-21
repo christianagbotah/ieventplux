@@ -1,3 +1,4 @@
+import {hasVerifiedSignInContact,verifiedContactSelect,verifiedContactWhere} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
@@ -20,9 +21,9 @@ export async function POST(req:NextRequest,ctx:Context){
   const user=await requireUser(),{id}=await ctx.params
   requireProviderIntake()
   await rateLimit(req,'provider-credential-upload',6,60000)
-  const p=await db.serviceProviderProfile.findFirst({where:{id,ownerId:user.id},include:{owner:{select:{status:true,emailVerifiedAt:true,deletedAt:true}}}})
+  const p=await db.serviceProviderProfile.findFirst({where:{id,ownerId:user.id},include:{owner:{select:{status:true,...verifiedContactSelect,deletedAt:true}}}})
   if(!p)throw errors.notFound('Provider unavailable.')
-  if(p.owner.status!=='ACTIVE'||!p.owner.emailVerifiedAt||p.owner.deletedAt||p.reviewStatus!=='PENDING')throw errors.forbidden('Active pending provider account required.')
+  if(p.owner.status!=='ACTIVE'||!hasVerifiedSignInContact(p.owner)||p.owner.deletedAt||p.reviewStatus!=='PENDING')throw errors.forbidden('Active pending provider account required.')
   const form=await req.formData().catch(()=>null)
   if(!form)throw errors.badRequest('Multipart upload required.')
   let kind
@@ -35,7 +36,7 @@ export async function POST(req:NextRequest,ctx:Context){
   await saveEncryptedKyc(namespace,docId,safe.buffer)
   try{
    const item=await db.$transaction(async tx=>{
-    const current=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id,reviewStatus:'PENDING',owner:{status:'ACTIVE',deletedAt:null,emailVerifiedAt:{not:null}}},select:{category:true}})
+    const current=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id,reviewStatus:'PENDING',owner:{status:'ACTIVE',deletedAt:null,...verifiedContactWhere}},select:{category:true}})
     if(!current||current.category!==p.category)throw errors.conflict('Provider changed.')
     if(await tx.providerCredentialDocument.count({where:{providerId:id}})>=MAX_PROVIDER_DOCUMENTS)throw errors.conflict('Document limit reached.')
     const doc=await tx.providerCredentialDocument.create({data:{id:docId,providerId:id,kind,mime:safe.mime,size:safe.buffer.length},select:credentialProjection})

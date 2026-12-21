@@ -1,3 +1,4 @@
+import {hasVerifiedSignInContact,verifiedContactSelect} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
@@ -22,9 +23,9 @@ export async function POST(req:NextRequest,ctx:Context){
   let input
   try{input=parseAreaConsent(await readJson(req))}catch{throw errors.badRequest('Select a reviewed community and explicitly consent.')}
   try{return await db.$transaction(async tx=>{
-   const p=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id},include:{owner:{select:{status:true,emailVerifiedAt:true,deletedAt:true}}}})
+   const p=await tx.serviceProviderProfile.findFirst({where:{id,ownerId:user.id},include:{owner:{select:{status:true,...verifiedContactSelect,deletedAt:true}}}})
    if(!p)throw errors.notFound('Provider not found.')
-   if(p.owner.status!=='ACTIVE'||!p.owner.emailVerifiedAt||p.owner.deletedAt)throw errors.forbidden('Active verified account required.')
+   if(p.owner.status!=='ACTIVE'||!hasVerifiedSignInContact(p.owner)||p.owner.deletedAt)throw errors.forbidden('Active verified account required.')
    const area=p.country==='GH'?await resolveServiceLocality(tx,input.areaId,true):null
    if(!area)throw errors.notFound('Community unavailable.')
    const now=new Date()

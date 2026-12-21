@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Church, Ticket, ShieldCheck, Loader2, Eye, EyeOff, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -45,6 +45,26 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
   const [newPassword, setNewPassword] = useState('')
   const [form, setForm] = useState({ email: '', password: '', displayName: '', phone: '', marketingSms: false })
 
+  const [mobileSignup,setMobileSignup] = useState(false)
+  const [phoneCode,setPhoneCode] = useState('')
+  const [phoneCodeFor,setPhoneCodeFor] = useState('')
+  const [sendingPhone,setSendingPhone] = useState(false)
+  const [phoneNotice,setPhoneNotice] = useState('')
+  useEffect(()=>{let active=true;api.get<{mobileSignup:boolean}>('/auth/signup-options').then(options=>{if(active)setMobileSignup(options.mobileSignup)}).catch(()=>{});return()=>{active=false}},[])
+  const requestPhoneCode = async () => {
+    const phone = form.phone.trim()
+    if (!phone || sendingPhone) return
+    setSendingPhone(true)
+    setFormError(null)
+    try {
+      const result=await api.post<{devVerificationCode?:string}>('/auth/phone-signup-code',{phone})
+      setPhoneCodeFor(phone)
+      setPhoneCode('')
+      setPhoneNotice(result.devVerificationCode?'Development test code: '+result.devVerificationCode:'If this number can be registered, a code will arrive by SMS.')
+    } catch (err) {setFormError(err instanceof Error?err.message:'Could not request a mobile code.')}
+    finally {setSendingPhone(false)}
+  }
+
   // R21: one-click demo personas — every seeded account shares the dev-only seed
   // password (prisma/seed.ts DEV_PASSWORD); chips fill the form AND submit, so a
   // single tap signs straight into that persona's post-login destination (staff
@@ -60,7 +80,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
   ]
 
   const doSignIn = async (email: string, password: string) => {
-    await api.post('/auth/login', { email, password })
+    await api.post('/auth/login', { identifier:email, email, password })
     await finishAuth()
   }
 
@@ -89,10 +109,10 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
       return
     }
     if(personalReturn){navigate(personalReturn);return}
-    if(requestReturn){navigate(mode==='register'&&!me.user.emailVerifiedAt?'/verify-email?returnTo='+encodeURIComponent(requestReturn):requestReturn);return}
-    if(claimReturn){navigate(mode==='register'&&!me.user.emailVerifiedAt?'/verify-email?returnTo='+encodeURIComponent(claimReturn):claimReturn);return}
+    if(requestReturn){navigate(mode==='register'&&Boolean(me.user.email)&&!me.user.emailVerifiedAt?'/verify-email?returnTo='+encodeURIComponent(requestReturn):requestReturn);return}
+    if(claimReturn){navigate(mode==='register'&&Boolean(me.user.email)&&!me.user.emailVerifiedAt?'/verify-email?returnTo='+encodeURIComponent(claimReturn):claimReturn);return}
     if(cartReturn&&mode==='signin'){navigate('/cart');return}
-    if (verifyReturn || (mode === 'register' && !me.user.emailVerifiedAt)) {
+    if ((verifyReturn || mode === 'register') && me.user.email && !me.user.emailVerifiedAt) {
       navigate('/verify-email')
       return
     }
@@ -120,11 +140,15 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
       if (mode === 'signin') {
         await doSignIn(form.email, form.password)
       } else {
+        if (mobileSignup && form.phone.trim() && (phoneCodeFor !== form.phone.trim() || !/^\d{6}$/.test(phoneCode.trim()))) {
+          throw new Error('Request an SMS verification code and enter all six digits.')
+        }
         const result = await api.post<{ devVerificationCode: string | null; verificationEmailAvailable?: boolean }>('/auth/register', {
           email: form.email,
           password: form.password,
           displayName: form.displayName,
           phone: form.phone || undefined,
+          phoneCode: mobileSignup && form.phone.trim() ? phoneCode.trim() : undefined,
           marketingSms: form.marketingSms,
         })
         // Account creation succeeded. A failed follow-up session check must not be
@@ -132,14 +156,14 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
         try {
           await finishAuth()
         } catch {
-          const message = 'Your account was created, but automatic sign-in did not finish. Please use Sign in with the email and password you just registered.'
+          const message = 'Your account was created, but automatic sign-in did not finish. Please use Sign in with the email or mobile number and the password you just registered.'
           setFormError(message)
           toast({ title: 'Account created — sign in to continue', description: message, variant: 'destructive' })
           return
         }
         if (result.devVerificationCode) {
           toast({ title: 'Account created', description: `DEV verification code: ${result.devVerificationCode}` })
-        } else if (result.verificationEmailAvailable === false) {
+        } else if (form.email.trim() && result.verificationEmailAvailable === false) {
           toast({
             title: 'Account created — email verification is pending',
             description: 'Email verification is not yet configured on this platform. You can sign in, but verification emails cannot be delivered until an administrator enables email sending.',
@@ -161,7 +185,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
     setResetBusy(true)
     setResetError(null)
     try {
-      const res = await api.post<{ devResetCode: string | null }>('/auth/password-reset', { email: resetEmail })
+      const res = await api.post<{ devResetCode: string | null }>('/auth/password-reset', { identifier: resetEmail, email: resetEmail })
       setResetCodeSent(res.devResetCode ?? 'sent')
       toast({ description: res.devResetCode ? `DEV: reset code is ${res.devResetCode}` : 'If that account exists, a reset code has been sent.' })
     } catch (err) {
@@ -178,7 +202,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
     setResetBusy(true)
     setResetError(null)
     try {
-      await api.post('/auth/password-reset-confirm', { email: resetEmail, code: resetCode, password: newPassword })
+      await api.post('/auth/password-reset-confirm', { identifier: resetEmail, email: resetEmail, code: resetCode, password: newPassword })
       toast({ title: 'Password updated', description: 'Sign in with your new password.' })
       setResetOpen(false)
       navigate('/signin')
@@ -248,9 +272,9 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
             </Field>
           )}
           <Field>
-            <FieldLabel htmlFor="email">Email address</FieldLabel>
-            <Input id="email" name="email" type="email" autoComplete="email" placeholder="you@example.com"
-              required value={form.email}
+            <FieldLabel htmlFor="email">{mode==='signin'?'Email or mobile number':mobileSignup?'Email address (optional if using mobile)':'Email address'}</FieldLabel>
+            <Input id="email" name="email" type={mode==='signin'?'text':'email'} autoComplete={mode==='signin'?'username':'email'} placeholder={mode==='signin'?'Email address or mobile number':'you@example.com'}
+              required={mode==='signin'||!mobileSignup||!form.phone.trim()} value={form.email}
               onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
           </Field>
           {mode === 'register' && (
@@ -258,8 +282,11 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
               <FieldLabel htmlFor="phone">Phone number <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel>
               <Input id="phone" name="phone" type="tel" autoComplete="tel" inputMode="tel"
                 placeholder="e.g. 024 000 0000" value={form.phone}
-                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
-              <FieldHelp>Used for ticket-related SMS when messaging is available.</FieldHelp>
+                onChange={(e) => {setForm((f) => ({ ...f, phone: e.target.value }));setPhoneCodeFor('');setPhoneCode('');setPhoneNotice('')}} />
+              <FieldHelp>{mobileSignup?'Enter a mobile number, an email address, or both. Mobile numbers are verified by SMS.':'Used for ticket-related SMS when messaging is available.'}</FieldHelp>
+              {mobileSignup&&form.phone.trim()&&<Button type="button" variant="outline" disabled={sendingPhone||busy} onClick={()=>void requestPhoneCode()}>{phoneCodeFor?'Request another SMS code':'Send SMS verification code'}</Button>}
+              {phoneNotice&&<FieldHelp role="status">{phoneNotice}</FieldHelp>}
+              {mobileSignup&&phoneCodeFor===form.phone.trim()&&phoneCodeFor&&<><FieldLabel htmlFor="signup-sms-code">SMS verification code</FieldLabel><Input id="signup-sms-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneCode} onChange={e=>setPhoneCode(e.target.value)} /></>}
             </Field>
           )}
           <Field>
@@ -339,7 +366,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
           <DialogHeader>
             <DialogTitle>Reset your password</DialogTitle>
             <DialogDescription>
-              We will send a reset code to your email. All existing sessions are revoked after a successful reset.
+              Request a code using your registered email or verified mobile number. All existing sessions are revoked after a successful reset.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -349,7 +376,7 @@ export default function AuthView({ mode }: { mode: 'signin' | 'register' }) {
                 <span>{resetError}</span>
               </div>
             )}
-            <Input type="email" autoComplete="email" placeholder="you@example.com" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} aria-label="Password reset email" />
+            <Input type="text" autoComplete="username" placeholder="Email address or mobile number" value={resetEmail} onChange={(e) => {setResetEmail(e.target.value);setResetCodeSent(null);setResetCode('')}} aria-label="Password reset email or mobile number" />
             <Button className="w-full rounded-xl" disabled={resetBusy || !resetEmail.trim()} onClick={() => void requestReset()}>
               {resetBusy ? 'Sending…' : 'Send reset code'}
             </Button>

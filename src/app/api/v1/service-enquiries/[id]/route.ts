@@ -1,3 +1,4 @@
+import {hasVerifiedSignInContact,verifiedContactSelect} from '@/server/identity-contact'
 import {NextRequest} from 'next/server'
 import {Prisma,type Notification} from '@prisma/client'
 import {publishNotification} from '@/server/services/notify'
@@ -16,17 +17,17 @@ export async function PATCH(req:NextRequest,ctx:Context){
   const {id}=await ctx.params,raw=await readJson(req)
   try{let notice:Notification|null=null
   const response=await db.$transaction(async tx=>{
-   const row=await tx.serviceEnquiry.findFirst({where:{id,OR:[{customerId:user.id},{provider:{ownerId:user.id}}]},include:{customer:{select:{status:true,deletedAt:true,emailVerifiedAt:true}},provider:{include:{owner:{select:{status:true,deletedAt:true,emailVerifiedAt:true}}}}}})
+   const row=await tx.serviceEnquiry.findFirst({where:{id,OR:[{customerId:user.id},{provider:{ownerId:user.id}}]},include:{customer:{select:{status:true,deletedAt:true,...verifiedContactSelect}},provider:{include:{owner:{select:{status:true,deletedAt:true,...verifiedContactSelect}}}}}})
    if(!row)throw errors.notFound('Enquiry not found.')
    const role=row.customerId===user.id?'CUSTOMER':'PROVIDER'
    const actor=role==='CUSTOMER'?row.customer:row.provider.owner
-   if(actor.status!=='ACTIVE'||actor.deletedAt||!actor.emailVerifiedAt)throw errors.forbidden('Active verified account required.')
+   if(actor.status!=='ACTIVE'||actor.deletedAt||!hasVerifiedSignInContact(actor))throw errors.forbidden('Active verified account required.')
    let data
    try{data=enquiryDecision(role,row,raw,new Date())}catch(e){throw errors.badRequest(e instanceof Error?e.message:'Decision unavailable.')}
    const createsCommitment=['QUOTED','QUOTE_ACCEPTED'].includes(data.status)
    if(createsCommitment){
     const p=row.provider
-    if(!p.published||!eligibleProvider(p,new Date())||!SERVICE_CATEGORIES.some(c=>c.id===p.category&&!c.regulated)||p.owner.status!=='ACTIVE'||p.owner.deletedAt||!p.owner.emailVerifiedAt||row.customer.status!=='ACTIVE'||row.customer.deletedAt||!row.customer.emailVerifiedAt)throw errors.conflict('Provider or customer unavailable.')
+    if(!p.published||!eligibleProvider(p,new Date())||!SERVICE_CATEGORIES.some(c=>c.id===p.category&&!c.regulated)||p.owner.status!=='ACTIVE'||p.owner.deletedAt||!hasVerifiedSignInContact(p.owner)||row.customer.status!=='ACTIVE'||row.customer.deletedAt||!hasVerifiedSignInContact(row.customer))throw errors.conflict('Provider or customer unavailable.')
     if(await tx.userBlock.findFirst({where:{OR:[{blockerId:row.customerId,blockedId:p.ownerId},{blockerId:p.ownerId,blockedId:row.customerId}]}}))throw errors.conflict('Enquiry unavailable.')
    }
    const updated=await tx.serviceEnquiry.update({where:{id},data,select:{id:true,status:true,quoteMinor:true,quoteExpiresAt:true}})

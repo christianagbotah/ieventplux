@@ -43,7 +43,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
               </View>
             </Pressable>
           </View>
-          <Text style={styles.email} numberOfLines={1}>{user?.email || 'Signed-in member'}</Text>
+          <Text style={styles.email} numberOfLines={1}>{user?.email || user?.phone || 'Signed-in member'}</Text>
         </View>
       </View>
       <View style={styles.profileDivider}/>
@@ -52,7 +52,7 @@ export default function AccountScreen({ navigation }: AccountScreenProps) {
           <View style={styles.metricBadge}><Text style={styles.metricValue}>{memberships.length.toLocaleString('en-US')}</Text></View>
           <Text style={styles.metricCaption}>{memberships.length===1?'Organization':'Organizations'}</Text>
         </View>
-        {user?.emailVerifiedAt?<View style={styles.verifiedBadge} accessibilityLabel="Email verified"><Text style={styles.verifiedText}>✓ Email verified</Text></View>:user?<Pressable accessibilityRole="button" accessibilityLabel="Verify email address" onPress={()=>navigation.navigate('VerifyEmail')} style={({pressed})=>[styles.verifyAction,pressed&&{opacity:.7}]}><Text style={styles.verifyText}>Verify email ›</Text></Pressable>:null}
+        {user?.emailVerifiedAt?<View style={styles.verifiedBadge} accessibilityLabel="Email verified"><Text style={styles.verifiedText}>✓ Email verified</Text></View>:user?.phoneVerifiedAt?<View style={styles.verifiedBadge} accessibilityLabel="Mobile number verified"><Text style={styles.verifiedText}>✓ Mobile verified</Text></View>:user?.email?<Pressable accessibilityRole="button" accessibilityLabel="Verify email address" onPress={()=>navigation.navigate('VerifyEmail')} style={({pressed})=>[styles.verifyAction,pressed&&{opacity:.7}]}><Text style={styles.verifyText}>Verify email ›</Text></Pressable>:null}
       </View>
     </View>
 

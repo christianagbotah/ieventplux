@@ -13,7 +13,7 @@ async function main(){
  const org=await db.organization.create({data:{ownerId:buyer.id,name:'Synthetic receipt organizer',slug:marker,status:'ACTIVE'}})
  const event=await db.event.create({data:{orgId:org.id,slug:marker,title:'Synthetic receipt event',description:'Isolated test only',categorySlug:'music',status:'PUBLISHED',startsAt:new Date(Date.now()+3600000),endsAt:new Date(Date.now()+7200000)}})
  const tier=await db.ticketType.create({data:{orgId:org.id,eventId:event.id,name:'Paid',priceMinor:1000,quota:5,perBuyerLimit:10}})
- const reserve=async()=>{const r=await createOrder({eventId:event.id,userId:buyer.id,buyerName:buyer.displayName,buyerEmail:buyer.email,items:[{ticketTypeId:tier.id,qty:1}]});return db.order.findUniqueOrThrow({where:{reference:r.orderReference}})}
+ const reserve=async()=>{const r=await createOrder({eventId:event.id,userId:buyer.id,buyerName:buyer.displayName,buyerEmail:buyer.email!,items:[{ticketTypeId:tier.id,qty:1}]});return db.order.findUniqueOrThrow({where:{reference:r.orderReference}})}
  const makeAttempt=(orderId:string,n:number)=>db.paymentAttempt.create({data:{orderId,attemptNo:n,reference:'CI-'+randomUUID(),provider:'SIMULATOR',amountMinor:1000,status:'PENDING'}})
  const success=(id:string)=>applyProviderOutcome({attemptId:id,outcome:'SUCCESS',amountMinor:1000,source:'CALLBACK'})
  try{

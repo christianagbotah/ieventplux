@@ -54,7 +54,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
   const submit = async () => {
     const normalizedEmail = email.trim().toLowerCase()
     if (!normalizedEmail || !password) {
-      setError('Enter your email and password.')
+      setError('Enter your email or mobile number and password.')
       return
     }
     setBusy(true)
@@ -98,7 +98,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
   const startReset = async () => {
     const normalized = email.trim().toLowerCase()
     if (!normalized) {
-      setError('Enter your email to request a password reset.')
+      setError('Enter your email or mobile number to request a password reset.')
       return
     }
     setBusy(true)
@@ -107,7 +107,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
     try {
       const result = await api.auth.requestReset(normalized)
       setResetCodeSent(true)
-      setSuccess('If this account exists, a reset code has been sent. Check your email.')
+      setSuccess('If this account exists, a reset code has been sent. Check your email or SMS.')
       // The development API may expose a labelled test code; never fabricate a
       // code or claim email delivery when a live SMTP provider is unavailable.
       if (result.devResetCode) setSuccess(`DEV TEST CODE: ${result.devResetCode} — email delivery not configured.`)
@@ -152,7 +152,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
             <View style={styles.brandTop}><AppBrand inverted /><ThemeToggle inverted/></View>
           </View>
           <Text style={styles.formTitle}>{resetMode ? 'Reset your password' : 'Welcome back'}</Text>
-          <Text style={styles.formSub}>{resetMode ? 'Enter your registered email.' : 'Sign in to your account.'}</Text>
+          <Text style={styles.formSub}>{resetMode ? 'Enter your registered email or mobile number.' : 'Sign in to your account.'}</Text>
 
           {!isBaseUrlConfigured() ? (
             <View style={styles.warningBox}>
@@ -164,15 +164,15 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
             </View>
           ) : null}
 
-          <Text style={styles.label}>Email</Text>
+          <Text style={styles.label}>Email or mobile number</Text>
           <TextInput
             style={styles.input}
             value={email}
-            onChangeText={setEmail}
+            onChangeText={value=>{setEmail(value);setResetCodeSent(false);setResetCode('')}}
             autoCapitalize="none"
             autoCorrect={false}
-            keyboardType="email-address"
-            placeholder="you@example.com"
+            keyboardType="default"
+            placeholder="Email address or mobile number"
             placeholderTextColor={styles.formSub.color}
             editable={!busy}
           />
@@ -186,7 +186,7 @@ export default function LoginScreen({ navigation,route }: LoginScreenProps) {
                     style={styles.input}
                     value={resetCode}
                     onChangeText={setResetCode}
-                    placeholder="Enter the code from your email"
+                    placeholder="Enter the code from email or SMS"
                     placeholderTextColor={styles.formSub.color}
                     autoCapitalize="none"
                     autoCorrect={false}

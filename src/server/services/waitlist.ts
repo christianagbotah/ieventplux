@@ -66,7 +66,7 @@ export async function joinWaitlist(input: WaitlistJoinInput) {
     if (!account || account.deletedAt || account.status !== 'ACTIVE') throw errors.forbidden('An active account is required.')
     const verifiedContacts = [account.emailVerifiedAt ? account.email : null, account.phoneVerifiedAt ? account.phone : null].filter((v): v is string => Boolean(v)).map(normalizeContact)
     if (!verifiedContacts.includes(contact)) throw errors.forbidden('Use a verified contact on your own account.')
-    contact = normalizeContact(account.emailVerifiedAt ? account.email : account.phone!)
+    contact = verifiedContacts.find(value => value === contact)!
   }
   const name = input.name.trim().slice(0, 80)
   if (name.length < 2) throw errors.badRequest('Tell us your name (at least 2 characters).')
