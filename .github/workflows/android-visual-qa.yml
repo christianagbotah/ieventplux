@@ -18,6 +18,7 @@ on:
       - 'mobile/src/screens/DiscoverScreen.tsx'
       - 'mobile/src/screens/MarketplaceScreen.tsx'
       - 'mobile/src/screens/MarketplaceStoreScreen.tsx'
+      - 'mobile/src/screens/EventDetailScreen.tsx'
       - 'mobile/src/components/SellerToolsPanel.tsx'
       - 'mobile/src/lib/seller-tool-state.ts'
       - 'mobile/src/components/ProductGallery.tsx'

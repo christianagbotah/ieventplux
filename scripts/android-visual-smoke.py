@@ -205,6 +205,14 @@ def scenario(tag,width,height,font_scale):
     capture(tag+"-event",width,height)
     scroll_until("Tickets & entry",width,height)
     capture(tag+"-tickets",width,height)
+    for label in ("Share event","Add to calendar"):
+        control=scroll_until(label,width,height)
+        within(control,width,height)
+        x1,y1,x2,y2=bounds(control)
+        if y2-y1<88 or x2-x1<88:
+            raise AssertionError("Event action below 44dp touch target: "+label)
+    capture(tag+"-event-actions",width,height)
+    print("ANDROID_EVENT_ACTION_BUTTONS_PASS",tag,flush=True)
     # Details retain the bottom tab bar. Return to discovery, then open the
     # fixture store and measure the actual rendered cover using its a11y bounds.
     within(wait("Shop"),width,height)
@@ -371,6 +379,15 @@ def additional_viewport_scenario(tag,width,height):
     store=open_marketplace_stores(width,height)
     within(store,width,height)
     capture(tag+"-shop",width,height)
+    if tag=="768dp-tablet":
+        tap(store)
+        cover=wait("Visual QA Boutique storefront cover")
+        within(cover,width,height)
+        x1,y1,x2,y2=bounds(cover)
+        if y2-y1<360:
+            raise AssertionError("Tablet storefront banner below 180dp: "+str(bounds(cover)))
+        capture(tag+"-storefront-banner",width,height)
+        print("ANDROID_TABLET_STOREFRONT_BANNER_PASS",bounds(cover),flush=True)
     tap(wait("Create"))
     wait("What would you like to create?",contains=True)
     capture(tag+"-create",width,height)
