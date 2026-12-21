@@ -477,9 +477,9 @@ export default function EventDetail({ slug }: { slug: string }) {
               <Button variant="outline" size="icon" className="rounded-full" aria-label={mine.going ? 'Cancel interest' : 'Mark as going'} onClick={() => void toggleInterest('GOING')}>
                 <Heart className={`h-4 w-4 ${mine.going ? 'fill-destructive text-destructive' : ''}`} />
               </Button>
-              <Button variant="outline" size="icon" className="rounded-full" asChild>
-                <a href={`/api/v1/events/${event.id}/ics`} download aria-label="Add to calendar (downloads an .ics file)">
-                  <CalendarPlus className="h-4 w-4" />
+              <Button variant="secondary" className="min-h-11 gap-2 rounded-lg border" asChild>
+                <a href={`/api/v1/events/${event.id}/ics`} download aria-label="Add to calendar">
+                  <CalendarPlus className="h-4 w-4" aria-hidden /> Add to Calendar
                 </a>
               </Button>
               {reminder?.upcoming && !reminder.holdingTicket && (
@@ -495,8 +495,8 @@ export default function EventDetail({ slug }: { slug: string }) {
                   {reminder.active ? <BellRing className="h-4 w-4 text-primary" /> : <Bell className="h-4 w-4" />}
                 </Button>
               )}
-              <Button variant="outline" size="icon" className="rounded-full" aria-label="Share event" onClick={() => void share()}>
-                <Share2 className="h-4 w-4" />
+              <Button variant="secondary" className="min-h-11 gap-2 rounded-lg border" aria-label="Share event" onClick={() => void share()}>
+                <Share2 className="h-4 w-4" aria-hidden /> Share Event
               </Button>
               <Button variant="ghost" size="icon" className="rounded-full text-muted-foreground" aria-label="Report event" onClick={() => setReportOpen(true)}>
                 <Flag className="h-4 w-4" />

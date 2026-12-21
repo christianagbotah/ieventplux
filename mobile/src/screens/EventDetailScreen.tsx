@@ -43,6 +43,7 @@ import {
   type EventDetailResponse,
   type TicketType,
 } from '../api/client'
+import Svg,{Path,Circle,Rect} from 'react-native-svg'
 import {FeedbackDialog} from '../components/FeedbackDialog'
 import { theme } from '../theme'
 import {PremiumBackdrop,SectionHeading,TileGlyph,mobileDesign} from '../ui/PremiumUI'
@@ -267,8 +268,8 @@ export default function EventDetailScreen({ navigation, route }: EventDetailScre
       </Text>
 
       {publicLinks?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:10}}>
-        <Pressable accessibilityRole="button" style={styles.publicAction} onPress={()=>void sharePublicEvent()}><Text style={styles.publicActionText}>Share event</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Download calendar file" style={styles.publicAction} onPress={()=>void downloadCalendar()}><Text style={styles.publicActionText}>Calendar (.ics)</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Share event" style={styles.publicAction} onPress={()=>void sharePublicEvent()}><Svg width={18} height={18} viewBox="0 0 24 24" stroke={styles.publicActionText.color} fill="none" strokeWidth={1.8}><Path d="M8 12L16 7M8 12L16 17"/><Circle cx={6} cy={12} r={3}/><Circle cx={18} cy={5} r={3}/><Circle cx={18} cy={19} r={3}/></Svg><Text style={styles.publicActionText}>Share Event</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Add to calendar" style={styles.publicAction} onPress={()=>void downloadCalendar()}><Svg width={18} height={18} viewBox="0 0 24 24" stroke={styles.publicActionText.color} fill="none" strokeWidth={1.8} strokeLinecap="round"><Rect x={3} y={5} width={18} height={16} rx={2}/><Path d="M7 3V7M17 3V7M3 10H21M12 13V18M9.5 15.5H14.5"/></Svg><Text style={styles.publicActionText}>Add to Calendar</Text></Pressable>
       </View>:null}
       <EventProgrammeSections event={event} onOpenProgramme={path => void openProgramme(path)} />
 
@@ -371,7 +372,7 @@ const baseStyles=StyleSheet.create({
   modeBadge:{backgroundColor:'#eff2f8',borderRadius:9,paddingHorizontal:9,paddingVertical:5},
   modeBadgeText:{fontSize:11,fontWeight:'700',color:mobileDesign.inkMuted,letterSpacing:.3},
   title:{marginTop:6,fontSize:22,lineHeight:28,fontWeight:'700',color:mobileDesign.ink,letterSpacing:-1},
-  publicAction:{flexGrow:1,minHeight:44,justifyContent:'center',alignItems:'center',paddingHorizontal:10,borderRadius:10},publicActionText:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},
+  publicAction:{flexGrow:1,minHeight:44,flexDirection:'row',gap:7,justifyContent:'center',alignItems:'center',paddingHorizontal:12,paddingVertical:8,borderRadius:10,borderWidth:1,borderColor:mobileDesign.border,backgroundColor:mobileDesign.mintSoft},publicActionText:{fontSize:13,fontWeight:'700',color:mobileDesign.emerald},
   eventOrganizer:{marginTop:7,fontSize:13,color:mobileDesign.inkMuted,lineHeight:19},organizerName:{fontWeight:'700',color:mobileDesign.emerald},
   infoCard:{marginTop:10,backgroundColor:'#fff',borderRadius:12,paddingHorizontal:10,paddingVertical:6,borderWidth:1,borderColor:mobileDesign.border,
     shadowColor:mobileDesign.shadow,shadowOpacity:.04,shadowRadius:13,shadowOffset:{width:0,height:7},elevation:2},
