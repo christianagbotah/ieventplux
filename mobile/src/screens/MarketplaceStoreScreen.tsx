@@ -339,7 +339,7 @@ const baseStyles=StyleSheet.create({
     shadowColor:mobileDesign.forestDeep,shadowOpacity:.04,shadowRadius:8,shadowOffset:{width:0,height:2},elevation:1},
   buyerHero:{minHeight:0,gap:4,padding:10},
   wideHero:{minHeight:180,justifyContent:'space-between',padding:16},
-  cover:{...StyleSheet.absoluteFillObject,width:'100%',height:'100%'},coverShade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(6,23,34,.48)'},
+  cover:{...StyleSheet.absoluteFillObject},coverShade:{position:'absolute',top:0,bottom:0,left:0,right:0,backgroundColor:'rgba(6,23,34,.48)'},
   heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},kicker:{color:'#e1f7e8',fontSize:10,fontWeight:'900',letterSpacing:1.1},heroMark:{fontSize:17,color:mobileDesign.gold},
   heroIdentity:{flexDirection:'row',alignItems:'center',gap:12},
   logoBox:{height:52,width:52,borderRadius:14,backgroundColor:'#fff',alignItems:'center',justifyContent:'center',overflow:'hidden',borderColor:'#ffffffbd',borderWidth:3},
