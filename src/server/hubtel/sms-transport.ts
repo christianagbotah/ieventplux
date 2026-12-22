@@ -6,7 +6,14 @@ export async function sendHubtelSms(c:SmsTransportConfig,to:string,body:string,f
  const provider='HUBTEL' as const
  if(!smsTransportConfigValid(c)||!validSmsInput(to,body))return {ok:false,provider,error:'SMS_UNAVAILABLE: Invalid provider configuration or message.'}
  try{
-  const res=await fetcher(smsBaseUrl(c.base)+'/v1/messages/send',{method:'POST',headers:{...headers(c),'Content-Type':'application/json'},body:JSON.stringify({From:c.senderId,To:[to],Content:body,RegisteredDelivery:true}),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)})
+  const base=smsBaseUrl(c.base)
+  // The Business single-message endpoint accepts a scalar international recipient.
+  // Preserve the existing configured non-Business contract and never retry a send
+  // with another body or host: the first request may already have been accepted.
+  const payload=base==='https://sms.hubtel.com'
+   ? {From:c.senderId,To:to.replace(/^\+/,''),Content:body}
+   : {From:c.senderId,To:[to],Content:body,RegisteredDelivery:true}
+  const res=await fetcher(base+'/v1/messages/send',{method:'POST',headers:{...headers(c),'Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)})
   if(!res.ok)return {ok:false,provider,error:'SMS send failed (HTTP '+res.status+').'}
   const id=acceptedSmsId(await res.json())
   if(!id)return {ok:false,provider,error:'Provider did not confirm SMS acceptance with a valid message ID.'}
