@@ -1,8 +1,9 @@
 import * as React from "react"
+import { openInputPicker } from "@/lib/input-picker"
 import { cn } from "@/lib/utils"
 
 /** Input remains 16px on touch devices to prevent iOS Safari zooming the page. */
-function Input({ className, type, onClick, ...props }: React.ComponentProps<"input">) {
+function Input({ className, type, onClick, onKeyDown, ...props }: React.ComponentProps<"input">) {
   return (
     <input
       type={type}
@@ -20,11 +21,13 @@ function Input({ className, type, onClick, ...props }: React.ComponentProps<"inp
       {...props}
       onClick={event => {
         onClick?.(event)
-        const input=event.currentTarget
-        if (!event.defaultPrevented && !input.disabled && !input.readOnly && ['date','datetime-local','month','week','time'].includes(input.type)) {
-          // Browser-native picker, from a real user gesture. Unsupported browsers
-          // retain their built-in date field and keyboard editing.
-          try { input.showPicker?.() } catch { /* native fallback */ }
+        if (!event.defaultPrevented) openInputPicker(event.currentTarget)
+      }}
+      onKeyDown={event => {
+        onKeyDown?.(event)
+        if (!event.defaultPrevented && !event.repeat && (event.key === "Enter" || event.key === " ") && openInputPicker(event.currentTarget)) {
+          // Preserve native editing if this browser cannot open the picker.
+          event.preventDefault()
         }
       }}
     />

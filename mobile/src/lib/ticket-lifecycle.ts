@@ -11,6 +11,13 @@ export const ticketStatusLabel=(status:string)=>status==='CHECKED_IN'?'Used':sta
 export type TicketFilter={query:string;status:string;year:string;month:string;from:string;to:string}
 export const emptyTicketFilter:TicketFilter={query:'',status:'',year:'',month:'',from:'',to:''}
 export const ticketFilterStatuses=['VALID','CHECKED_IN','EXPIRED','CANCELLED','POSTPONED','REFUNDED','REVOKED','TRANSFERRED'] as const
+const ticketYearNow=new Date().getUTCFullYear()
+export const ticketFilterYears=Array.from({length:300},(_,i)=>1900+i).sort((a,b)=>{
+ const distance=(year:number)=>year<=ticketYearNow?ticketYearNow-year:year-ticketYearNow+300
+ return distance(a)-distance(b)
+}).map(year=>({value:String(year),label:String(year)}))
+export const ticketFilterMonths=['January','February','March','April','May','June','July','August','September','October','November','December']
+ .map((label,i)=>({value:String(i+1).padStart(2,'0'),label}))
 export function ticketFilterParams(filter:TicketFilter){return Object.entries(filter).filter(([,v])=>v.trim()).map(([k,v])=>encodeURIComponent(k)+'='+encodeURIComponent(v.trim())).join('&')}
 export function parseTicketFilter(params:URLSearchParams):TicketFilter {
  const f={...emptyTicketFilter}

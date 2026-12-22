@@ -5,6 +5,20 @@ function utc(value:string){
  const iso=slot+':00.000Z',d=new Date(iso)
  return Number.isFinite(d.getTime())&&d.toISOString()===iso?iso:null
 }
+const minute=60_000,day=86_400_000
+const wallTime=(timestamp:number)=>new Date(timestamp).toISOString().slice(0,16)
+
+/** Bounds are Ghana wall-clock minutes (UTC+0), not the handset timezone. */
+export function charterPickerLimits(departure:string,now=Date.now()){
+ const start=utc(departure)
+ const first=Math.ceil((now+60*minute)/minute)*minute,last=now+365*day
+ const selected=start?Date.parse(start):null
+ return {
+  departure:{min:wallTime(first),max:wallTime(last)},
+  returnAt:{min:wallTime(selected===null?first+minute:selected+minute),max:wallTime((selected??last)+30*day)}
+ }
+}
+
 export function charterDateFields(departure:string,returnAt:string){
  const start=utc(departure),end=returnAt?utc(returnAt):null
  if(!start||(returnAt&&!end))return null

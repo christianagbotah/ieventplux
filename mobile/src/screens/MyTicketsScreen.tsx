@@ -72,7 +72,7 @@ import { theme } from '../theme'
 import {ticketClaimLink,ticketTransferTokenFromInput} from '../lib/ticket-transfer-link'
 import {SelectField} from '../ui/SelectField'
 import {appendTicketPage} from '../lib/ticket-page'
-import {effectiveTicketStatus,ticketStatusLabel,emptyTicketFilter,ticketFilterParams,ticketFilterBounds,matchesTicketFilter,ticketFilterStatuses,type TicketFilter} from '../lib/ticket-lifecycle'
+import {effectiveTicketStatus,ticketStatusLabel,emptyTicketFilter,ticketFilterParams,ticketFilterBounds,matchesTicketFilter,ticketFilterStatuses,ticketFilterYears,ticketFilterMonths,type TicketFilter} from '../lib/ticket-lifecycle'
 import {nextOrderCursor} from '../lib/order-history'
 import { PremiumBackdrop, TileGlyph, mobileDesign } from '../ui/PremiumUI'
 import { useSession } from '../store/session'
@@ -340,8 +340,8 @@ function AccountTicketWallet({ navigation, route,owner }: MyTicketsScreenProps&{
           <TextInput style={{borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder="Event name" placeholderTextColor={styles.cardMeta.color} accessibilityLabel="Event name" value={filter.query} maxLength={100} onChangeText={v=>setField('query',v)}/>
           <SelectField label="Ticket status" value={filter.status} onChange={v=>setField('status',v)} options={[{value:'',label:'All statuses'},...ticketFilterStatuses.map(v=>({value:v,label:ticketStatusLabel(v)}))]}/>
           <View style={{flexDirection:'row',gap:8}}>
-            <TextInput style={{flex:1,borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder="Year (YYYY)" placeholderTextColor={styles.cardMeta.color} accessibilityLabel="Year" keyboardType="number-pad" maxLength={4} value={filter.year} onChangeText={v=>setField('year',v)}/>
-            <TextInput style={{flex:1,borderWidth:1,borderColor:theme.colors.border,borderRadius:10,padding:10,color:styles.cardTitle.color}} placeholder="Month (MM)" placeholderTextColor={styles.cardMeta.color} accessibilityLabel="Month" keyboardType="number-pad" maxLength={2} value={filter.month} onChangeText={v=>setField('month',v)}/>
+            <View style={{flex:1}}><SelectField label="Year" value={filter.year} searchable options={[{value:'',label:'All years'},...ticketFilterYears]} onChange={year=>setFilter(previous=>({...previous,year,month:year?previous.month:''}))}/></View>
+            <View style={{flex:1}}><SelectField label="Month" value={filter.month} disabled={!filter.year} options={[{value:'',label:'All months'},...ticketFilterMonths]} onChange={month=>setField('month',month)}/></View>
           </View>
           {(['from','to'] as const).map(field=><DateField key={field} label={field==='from'?'From date':'To date'} value={filter[field]} onChange={v=>setField(field,v)} optional/>)}
           <Text style={styles.cardMeta}>Event start dates in UTC. Select a year before a month.</Text>
