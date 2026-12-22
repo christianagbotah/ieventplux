@@ -31,3 +31,18 @@ test('delivery must bind exact provider message identity and state',async()=>{
   expect((await observeHubtelSms(cfg,'id1',f)).state).toBe(state)
  }
 })
+
+test('Hubtel business SMS sends exactly one scalar international recipient', async () => {
+ const business = {...cfg, base:'https://sms.hubtel.com'}
+ let calls = 0
+ const fetcher = (async (url:string, init:RequestInit) => {
+  calls++
+  expect(url).toBe('https://sms.hubtel.com/v1/messages/send')
+  expect(init.method).toBe('POST')
+  expect(init.redirect).toBe('error')
+  expect(JSON.parse(init.body as string)).toEqual({From:'QA',To:'233241234567',Content:'hello'})
+  return response({status:0,messageId:'business-id'})
+ }) as unknown as typeof fetch
+ expect(await sendHubtelSms(business,to,'hello',fetcher)).toEqual({ok:true,provider:'HUBTEL',messageId:'business-id'})
+ expect(calls).toBe(1)
+})

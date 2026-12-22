@@ -46,7 +46,7 @@
 | | |
 |---|---|
 | Adapter | `src/server/hubtel/sms.ts` (`sendSms`, `checkSmsDelivery`, `estimateSegments`) |
-| Endpoints used | `POST {HUBTEL_SMS_BASE}/v1/messages/send` (Basic auth; From = approved sender ID, To[], Content, RegisteredDelivery: true) · `GET {HUBTEL_SMS_BASE}/v1/messages/{messageId}` (delivery state) |
+| Endpoints used | `POST {HUBTEL_SMS_BASE}/v1/messages/send` (Basic auth; the explicit Business origin uses scalar international `To`; the existing non-Business configuration is unchanged) · `GET {HUBTEL_SMS_BASE}/v1/messages/{messageId}` (delivery state) |
 | Base URL default | `https://smsc.hubtel.com` |
 | Rules honoured | API acceptance ≠ handset delivery (SENT→ACCEPTED→DELIVERED states); GSM-7 160 / UCS-2 70 segment estimation shown pre-send; dev simulator marks ACCEPTED→DELIVERED locally with an explicit synthetic label |
 | Credentials needed | `HUBTEL_SMS_CLIENT_ID`, `HUBTEL_SMS_CLIENT_SECRET`, `HUBTEL_SMS_SENDER_ID` (approved sender ID) |
@@ -109,7 +109,7 @@ The exact steps that upgrade each integration's stage — no stage changes witho
 4. Verify the ledger journals and order states match `docs/PAYMENTS_AND_SETTLEMENTS.md` §3.1 exactly.
 5. `live-verified` only after a real transaction reconciles end-to-end on the live keys.
 
-**Hubtel SMS** (`implemented` → `sandbox-verified`): verify sender ID approval; send to a test handset; poll delivery states until DELIVERED; confirm the accepted status vocabulary maps to `checkSmsDelivery`'s patterns; confirm segment billing matches the contracted rate.
+**Hubtel SMS** (`implemented` → `sandbox-verified`): for Business SMS set `HUBTEL_SMS_BASE=https://sms.hubtel.com` explicitly in isolated staging with the Business SMS credentials; do not copy the live database or enable production signup. See [Hubtel Business SMS](https://code.hubtel.com/docs/guides/sms). Verify sender ID approval; send to a test handset; poll delivery states until DELIVERED; confirm the accepted status vocabulary maps to `checkSmsDelivery`'s patterns; confirm segment billing matches the contracted rate.
 
 **Hubtel Send Money** (`externally-blocked` → `sandbox-verified`): after credentials + merchant agreement, verify the submission endpoint path/fields, then test REQUESTED→APPROVED→SUBMITTED→PAID and the FAILED→reversal→same-reference-retry path with the provider's sandbox before enabling live payouts.
 
