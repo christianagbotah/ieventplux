@@ -18,7 +18,7 @@ import { money, dateLong, relative, humanize, statusTone, initials, countdown } 
 import {QR_ARTWORK_FRACTION,ticketArtworkPath} from '../../../mobile/src/lib/ticket-artwork'
 import {ticketClaimLink} from '../../../mobile/src/lib/ticket-transfer-link'
 import {appendTicketPage} from '../../../mobile/src/lib/ticket-page'
-import {effectiveTicketStatus,ticketStatusLabel,emptyTicketFilter,ticketFilterParams,ticketFilterBounds,matchesTicketFilter,ticketFilterStatuses,type TicketFilter} from '../../../mobile/src/lib/ticket-lifecycle'
+import {effectiveTicketStatus,ticketStatusLabel,emptyTicketFilter,ticketFilterParams,ticketFilterBounds,matchesTicketFilter,ticketFilterStatuses,ticketFilterYears,ticketFilterMonths,type TicketFilter} from '../../../mobile/src/lib/ticket-lifecycle'
 import {nextOrderCursor} from '../../../mobile/src/lib/order-history'
 import { EmptyState } from '../components/EventCard'
 import SignInContactSettings from '../components/SignInContactSettings'
@@ -429,8 +429,8 @@ function AccountView({ route }: { route: Route }) {
           <div className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-sm">Event name<Input value={filter.query} maxLength={100} onChange={e=>setField('query',e.target.value)} placeholder="Search event"/></label>
             <label className="text-sm">Status<select className="block min-h-10 w-full rounded-md border bg-background px-2" value={filter.status} onChange={e=>setField('status',e.target.value)}><option value="">All statuses</option>{ticketFilterStatuses.map(v=><option key={v} value={v}>{ticketStatusLabel(v)}</option>)}</select></label>
-            <label className="text-sm">Year<Input inputMode="numeric" maxLength={4} value={filter.year} placeholder="YYYY" onChange={e=>setField('year',e.target.value)}/></label>
-            <label className="text-sm">Month<select className="block min-h-10 w-full rounded-md border bg-background px-2" value={filter.month} onChange={e=>setField('month',e.target.value)}><option value="">All months</option>{Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(v=><option key={v}>{v}</option>)}</select></label>
+            <label className="text-sm">Year<select className="block min-h-10 w-full rounded-md border bg-background px-2" value={filter.year} onChange={e=>{const year=e.target.value;setFilter(previous=>({...previous,year,month:year?previous.month:''}))}}><option value="">All years</option>{ticketFilterYears.map(y=><option key={y.value} value={y.value}>{y.label}</option>)}</select></label>
+            <label className="text-sm">Month<select className="block min-h-10 w-full rounded-md border bg-background px-2 disabled:opacity-60" value={filter.month} disabled={!filter.year} onChange={e=>setField('month',e.target.value)}><option value="">All months</option>{ticketFilterMonths.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}</select></label>
             {(['from','to'] as const).map(key=><label className="text-sm" key={key}>{key==='from'?'From date':'To date'}<Input type="date" value={filter[key]} onChange={e=>setField(key,e.target.value)}/></label>)}
             <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">Event start dates in UTC. Choose a year before selecting a month.</p>
             {filterError&&<p className="text-sm text-destructive" role="alert">{filterError}</p>}

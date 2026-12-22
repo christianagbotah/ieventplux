@@ -97,3 +97,17 @@ test('native registration does not render raw JSX text before the optional phone
   // Inline whitespace becomes a raw string child of a React Native View.
   expect(/,\s*" "\s*,\s*mobileEnabled/.test(output)).toBe(false)
 })
+
+test('native provider history does not put raw text between profile panels after registration',()=>{
+  const output=transpileModule(screen('ServicesScreen'),{compilerOptions:{jsx:JsxEmit.React}}).outputText
+  // JSX spaces between inline expressions compile to direct raw children of
+  // the history card View, an error that only surfaces once mine is nonempty.
+  expect(/,\s*" "\s*,\s*\["TROTRO"/.test(output)).toBe(false)
+  expect(/,\s*" "\s*,\s*cats\.some\(.*?c\.regulated/s.test(output)).toBe(false)
+})
+
+test('native transport history does not render raw whitespace when a fleet item exists',()=>{
+  const source=readFileSync(new URL('../components/TransportFleetPanel.tsx',import.meta.url),'utf8')
+  const output=transpileModule(source,{compilerOptions:{jsx:JsxEmit.React}}).outputText
+  expect(/,\s*" "\s*,\s*v\.state === 'DRAFT'/.test(output)).toBe(false)
+})
