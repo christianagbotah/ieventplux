@@ -105,3 +105,9 @@ test('native provider history does not put raw text between profile panels after
   expect(/,\s*" "\s*,\s*\["TROTRO"/.test(output)).toBe(false)
   expect(/,\s*" "\s*,\s*cats\.some\(.*?c\.regulated/s.test(output)).toBe(false)
 })
+
+test('native transport history does not render raw whitespace when a fleet item exists',()=>{
+  const source=readFileSync(new URL('../components/TransportFleetPanel.tsx',import.meta.url),'utf8')
+  const output=transpileModule(source,{compilerOptions:{jsx:JsxEmit.React}}).outputText
+  expect(/,\s*" "\s*,\s*v\.state === 'DRAFT'/.test(output)).toBe(false)
+})
