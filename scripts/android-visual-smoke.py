@@ -443,6 +443,37 @@ def assert_dark_panel(label,width,height):
     dark=sum(p in (bytes.fromhex("13242b"),bytes.fromhex("0b151b")) for p in colors)/len(colors)
     if light>.16 or dark<.15:raise AssertionError("Dark panel contrast failed: "+label+" light="+str(light)+" dark="+str(dark))
 
+def assert_dark_typed_input(label, draft, screenshot, width, height):
+    field = scroll_until(label, width, height)
+    tap(field)
+    shell("input", "text", draft)
+    wait(draft)
+    raw = adb("exec-out", "screencap")
+    w, h, fmt = struct.unpack("<III", raw[:12])
+    header = len(raw) - w*h*4
+    if (w, h) != (width, height) or fmt not in (1, 2) or header not in (12, 16):
+        raise AssertionError("Unsupported input framebuffer")
+    current = wait(draft)
+    if current.attrib.get("class") != "android.widget.EditText":
+        raise AssertionError("Typed draft is not in a native text input")
+    within(current, w, h)
+    x1, y1, x2, y2 = bounds(current)
+    # Restrict the sample to inside the editable control. The filled draft
+    # replaces its placeholder; bright pixels must be glyphs, not a white fill.
+    pixels = [raw[header+(y*w+x)*4:header+(y*w+x)*4+3]
+              for y in range(y1+10, min(y2-8, y1+85))
+              for x in range(x1+14, min(x2-12, x1+340))]
+    if not pixels:
+        raise AssertionError("Typed input crop is not visible: " + label)
+    dark = sum(max(rgb) <= 70 for rgb in pixels)
+    light = sum(min(rgb) >= 205 for rgb in pixels)
+    if dark < len(pixels) * .70 or not 15 <= light < len(pixels) * .22:
+        raise AssertionError("Unreadable dark field {}: dark={}, light={}, pixels={}"
+                             .format(label, dark, light, len(pixels)))
+    capture(screenshot, width, height)
+    shell("input", "keyevent", "4")
+
+
 def dark_appearance_scenario():
     width,height=780,1688
     shell("wm","size",f"{width}x{height}")
@@ -457,6 +488,13 @@ def dark_appearance_scenario():
     for label,frame in [("No polls are available yet.","polls"),("Visual QA Speaker","speaker"),("Visual QA Community Design Session","agenda")]:
         assert_dark_panel(label,width,height)
         capture("390dp-dark-event-"+frame,width,height)
+    tap(scroll_until("Open event community discussions and replies", width, height))
+    assert_dark_typed_input("Write a community message", "VisualQAComposerText",
+                            "390dp-dark-community-typed-composer", width, height)
+    tap(scroll_until("Reply to Visual QA Member", width, height))
+    assert_dark_typed_input("Write a reply", "VisualQAReplyText",
+                            "390dp-dark-community-typed-reply", width, height)
+    print("ANDROID_DARK_COMMUNITY_TYPING_CONTRAST_PASS", flush=True)
     launch()
     wait("Search events")
     tap(wait("Open advanced event filters"))
