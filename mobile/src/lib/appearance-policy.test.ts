@@ -33,3 +33,10 @@ test('event cards, nested agenda, engagement controls and feedback use dark surf
  expect(adaptiveColor('backgroundColor','#087a6d')).toBe('#087a6d')
  expect(adaptiveColor('color','#fff')).toBe('#fff')
 })
+
+ test('community composer and reply backgrounds maintain readable dark text contrast',()=>{
+ for(const bg of ['#f8fafb','#fff','#ffffff']){
+  expect(adaptiveColor('backgroundColor',bg)).not.toBe(bg)
+  expect(adaptiveColor('color','#142231')).toBe(darkSurface.text)
+ }
+})
