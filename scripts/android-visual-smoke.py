@@ -253,10 +253,27 @@ def scenario(tag,width,height,font_scale):
         wait("Visual QA Boutique storefront cover")
         scroll_until("Product details",width,height)
         wait("0 items in total cart",contains=True)
-        tap(scroll_until("Show photo 2 of 2",width,height))
+        scroll_until("Show photo 5 of 7",width,height)
+        first_strip=tree()
+        for i in range(1,6):
+            thumb=find(first_strip,f"Show photo {i} of 7")
+            assert thumb is not None, f"Thumbnail {i} missing from initial five"
+            within(thumb,width,height)
+        assert find(first_strip,"Show photo 6 of 7") is None
+        tap(wait("Next thumbnails"))
+        wait("Show photo 6 of 7")
+        tap(wait("Next thumbnails"))
+        wait("Show photo 7 of 7")
+        assert find(tree(),"Show photo 2 of 7") is None
+        tap(wait("Previous thumbnails"))
+        wait("Show photo 2 of 7")
+        tap(wait("Next thumbnails"))
+        tap(wait("Show photo 7 of 7"))
+        capture(tag+"-product-thumbnail-strip",width,height)
         tap(scroll_until("Enlarge Visual QA Professional Lightweight Conference Accessories Bag photo",width,height,up=True))
         wait("Close product gallery")
         tap(wait("Zoom in"))
+        wait("7 of 7 photos.",contains=True)
         capture(tag+"-product-gallery-zoom",width,height)
         tap(wait("Close product gallery"))
         tap(scroll_until("View 3D model",width,height))

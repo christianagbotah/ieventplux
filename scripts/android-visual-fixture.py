@@ -34,6 +34,10 @@ if len(set(PRODUCT_PHOTOS.values())) != 2 or not all(
     photo.startswith(b"\xff\xd8\xff") for photo in PRODUCT_PHOTOS.values()
 ):
     raise ValueError("Shop fixtures require two distinct product JPEGs")
+# Unique fixture URLs exercise the thumbnail strip without adding public listings.
+EXTRA_PRODUCT_PHOTOS = [f"/fixtures/gallery-angle-{i}.jpg" for i in range(3, 8)]
+for route, source in zip(EXTRA_PRODUCT_PHOTOS, [*EVENT_PHOTOS.values(), *PRODUCT_PHOTOS.values()]):
+    PRODUCT_PHOTOS[route] = source
 NOW = dt.datetime.now(dt.timezone.utc)
 START = (NOW + dt.timedelta(days=14)).isoformat()
 END = (NOW + dt.timedelta(days=14, hours=3)).isoformat()
@@ -61,7 +65,7 @@ STORE={"id":"visual-store","slug":"visual-boutique","name":"Visual QA Boutique",
 
 PRODUCTS=[
     {"id":"visual-product","slug":"event-bag","name":"Visual QA Event Bag","shortDesc":"Conference bag","description":"Synthetic catalogue product","brand":None,"category":"Accessories","productKind":"GOODS","specifications":{},"images":["/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-variant","sku":"QA-BAG","title":"Standard","priceMinor":4500,"currency":"GHS","active":True,"available":8}]},
-    {"id":"visual-long-product","slug":"long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","shortDesc":"Professional bag","description":"Synthetic long-title product with a full technical description.","brand":"Visual QA Brand","category":"Technology","productKind":"GOODS","specifications":{"Material":"Recycled polyester","Dimensions":"32 × 22 cm"},"images":[PRODUCT_PHOTO_ROUTES["visual-long-product"],"/fixtures/cover.png"],"status":"ACTIVE","variants":[{"id":"visual-long-variant","sku":"QA-LONG","title":"Standard","priceMinor":6900,"currency":"GHS","active":True,"available":5}]},
+    {"id":"visual-long-product","slug":"long-product","name":"Visual QA Professional Lightweight Conference Accessories Bag","shortDesc":"Professional bag","description":"Synthetic long-title product with a full technical description.","brand":"Visual QA Brand","category":"Technology","productKind":"GOODS","specifications":{"Material":"Recycled polyester","Dimensions":"32 × 22 cm"},"images":[PRODUCT_PHOTO_ROUTES["visual-long-product"],"/fixtures/cover.png",*EXTRA_PRODUCT_PHOTOS],"status":"ACTIVE","variants":[{"id":"visual-long-variant","sku":"QA-LONG","title":"Standard","priceMinor":6900,"currency":"GHS","active":True,"available":5}]},
 ]
 STORE_TWO={**STORE,"id":"visual-store-two","slug":"visual-crafts","name":"Visual QA Crafts","category":"Arts and crafts","productCount":1}
 OTHER_PRODUCT={**PRODUCTS[0],"id":"visual-other-product","slug":"craft-bag","name":"Visual QA Craft Bag","variants":[{**PRODUCTS[0]["variants"][0],"id":"visual-other-variant","sku":"QA-CRAFT"}]}

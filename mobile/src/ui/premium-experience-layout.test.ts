@@ -72,8 +72,8 @@ test('product detail uses open readable sections and genuine seller information'
  for(const token of ['detailCard:{gap:10}','Product description','Product specifications','productSpecifications(item)','No additional technical specifications supplied by the seller.','onPress={()=>onAddToCart(variant)}'])expect(detail).toContain(token)
  expect(detail).toContain("specTitle:{fontSize:15,lineHeight:21,fontWeight:'600'")
  expect(detail).toContain("specValue:{color:mobileDesign.ink,fontSize:13,lineHeight:19,fontWeight:'500'")
- for(const token of ['neutralSurface','width:56,height:56','minWidth:44,minHeight:44','Pinch to zoom','Reset image zoom','clampProductZoom'])expect(gallery).toContain(token)
- for(const token of ['size-14 shrink-0','min-h-11 min-w-11','object-contain','clampProductZoom','Reset image zoom'])expect(web).toContain(token)
+ for(const token of ['neutralSurface','maxWidth:56,aspectRatio:1','Previous thumbnails','Next thumbnails','minWidth:44,minHeight:44','Pinch to zoom','Reset image zoom','clampProductZoom'])expect(gallery).toContain(token)
+ for(const token of ['max-w-14 flex-1','Previous thumbnails','Next thumbnails','min-h-11 min-w-11','object-contain','clampProductZoom','Reset image zoom'])expect(web).toContain(token)
 })
 test('full-screen camera has minimal contrast-backed preview-only overlays',()=>{
  const camera=read('../components/StudioCameraPreview.tsx')

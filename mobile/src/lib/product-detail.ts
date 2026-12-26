@@ -13,6 +13,19 @@ export function productSpecifications(product:{brand?:unknown;category?:unknown;
 }
 export const clampProductZoom=(value:number)=>Number.isFinite(value)?Math.min(4,Math.max(1,value)):1
 export function nextProductPhoto(index:number,direction:number,total:number){return Math.max(0,Math.min(total-1,index+direction))}
+const visibleProductThumbnails=5
+export function productThumbnailWindow(offset:number,total:number){
+ const last=Math.max(0,total-visibleProductThumbnails)
+ const start=Math.max(0,Math.min(last,offset))
+ return {start,end:Math.min(total,start+visibleProductThumbnails),previous:start>0,next:start<last}
+}
+export function revealProductThumbnail(offset:number,index:number,total:number){
+ const {start,end}=productThumbnailWindow(offset,total)
+ if(index<start)return productThumbnailWindow(index,total).start
+ if(index>=end)return productThumbnailWindow(index-visibleProductThumbnails+1,total).start
+ return start
+}
+
 export const laptopSpecificationSuggestions=['Model','Processor','RAM','Storage type','Storage capacity','Display size','Graphics','Operating system','Dimensions','Weight','Condition','Warranty']
 
 type PhotoOffset={x:number;y:number}
