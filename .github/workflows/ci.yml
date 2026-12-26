@@ -176,7 +176,7 @@ jobs:
         run: bun test src/server/discovery-time.test.ts src/server/discovery-sort.test.ts src/server/event-series-timing.test.ts
 
       - name: Provider health reconciles administrator-saved credentials
-        run: bun test src/server/provider-health.test.ts
+        run: bun test src/server/provider-health.test.ts src/server/ops/storage-probe.test.ts
 
       - name: Ledger amount and replay identity policy
         run: bun test src/server/ledger-line-policy.test.ts

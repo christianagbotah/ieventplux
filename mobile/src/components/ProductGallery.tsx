@@ -7,7 +7,7 @@ import {absoluteUrl} from '../api/client'
 import {useAdaptiveStyles} from '../ui/AppearanceProvider'
 import {mobileDesign,TileGlyph} from '../ui/PremiumUI'
 import {DiscoveryArtwork} from './DiscoveryArtwork'
-import {clampProductZoom,nextProductPhoto,productPhotos} from '../lib/product-detail'
+import {boundProductPan,clampProductZoom,nextProductPhoto,productGallerySwipe,productPhotos} from '../lib/product-detail'
 function GalleryImage({uri,label,thumbnail=false,transform}:{uri:string;label?:string;thumbnail?:boolean;transform?:import('react-native').ImageStyle['transform']}){
  const [failed,setFailed]=useState(false)
  const source=absoluteUrl(uri)
@@ -27,8 +27,7 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
  useEffect(()=>{setIndex(0);setOpen(false);reset()},[photoKey,reset])
  useFocusEffect(useCallback(()=>()=>{setOpen(false);reset()},[setOpen,reset]))
  const move=(z:number,p:Point)=>{
-  const next=clampProductZoom(z),maxX=frame.current.width*(next-1)/2,maxY=frame.current.height*(next-1)/2
-  const bounded={x:Math.max(-maxX,Math.min(maxX,p.x)),y:Math.max(-maxY,Math.min(maxY,p.y))}
+  const next=clampProductZoom(z),bounded=boundProductPan(p,next,frame.current)
   live.current={zoom:next,offset:bounded};setZoom(next);setOffset(bounded)
  }
  const grant=(event:GestureResponderEvent)=>{
@@ -50,7 +49,8 @@ export function ProductGallery({images,name}:{images:unknown;name:string}){
  }
  const release=(event:GestureResponderEvent)=>{
   const {pageX,pageY}=event.nativeEvent,g=gesture.current,dx=pageX-g.start.x,dy=pageY-g.start.y
-  if(!g.pinched&&live.current.zoom===1&&Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy))choose(nextProductPhoto(selected,dx<0?1:-1,photos.length))
+  const step=g.pinched?0:productGallerySwipe({x:dx,y:dy},live.current.zoom)
+  if(step)choose(nextProductPhoto(selected,step,photos.length))
  }
  const thumbRow=<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbs}>{photos.map((uri,i)=><Pressable key={uri} accessibilityRole="button" accessibilityLabel={'Show photo '+(i+1)+' of '+photos.length} accessibilityState={{selected:i===selected}} onPress={()=>choose(i)} style={[s.thumb,i===selected&&s.activeThumb]}><GalleryImage key={uri} uri={uri} thumbnail/></Pressable>)}</ScrollView>
  return <View style={s.gallery}>

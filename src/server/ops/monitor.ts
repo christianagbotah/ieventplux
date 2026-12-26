@@ -1,4 +1,5 @@
 import { db } from '@/lib/db'
+import { probeStorage } from './storage-probe'
 
 /**
  * Ops monitoring — the single check-runner shared by every surface:
@@ -16,7 +17,7 @@ import { db } from '@/lib/db'
  *  - Latency is wall-clock around the probe, reported verbatim (no smoothing).
  */
 
-export type OpsTarget = 'app' | 'worker' | 'realtime' | 'database'
+export type OpsTarget = 'app' | 'worker' | 'realtime' | 'database' | 'storage'
 export type OpsStatus = 'UP' | 'DEGRADED' | 'DOWN'
 
 export interface TargetProbe {
@@ -92,6 +93,8 @@ export async function runOpsChecks(appBase: string): Promise<TargetProbe[]> {
     probes.push({ target: 'database', status: 'DOWN', latencyMs: Date.now() - dbT0, detail: err instanceof Error ? err.message : String(err) })
   }
 
+  const storage = await probeStorage()
+  if (storage) probes.push(storage)
   return probes
 }
 

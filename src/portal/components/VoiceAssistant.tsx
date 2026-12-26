@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button'
 import { api, ApiClientError } from '../api'
 import { usePortal } from '../store'
 import { navigate } from '../router'
-import {MAX_VOICE_BYTES,MAX_VOICE_DURATION_MS,voiceFileExtension,validVoiceFile,voiceTurnCurrent} from '../lib/concierge-voice-policy'
+import {MAX_VOICE_BYTES,MAX_VOICE_DURATION_MS,voiceFileExtension,validVoiceFile,voiceTurnCurrent,validConciergeTurn} from '../lib/concierge-voice-policy'
+
+class InvalidConciergeReply extends Error {}
 
 interface Turn {
   role: 'user' | 'assistant'
@@ -29,6 +31,8 @@ function Concierge({owner}:{owner:string}){
   const [error, setError] = useState<string | null>(null)
   const [micDenied, setMicDenied] = useState(false)
   const [textDraft, setTextDraft] = useState('')
+  const [pendingVoice,setPendingVoice]=useState<Blob|null>(null)
+  const pendingVoiceRef=useRef<Blob|null>(null)
   // Text catalogue chat is independent of model and microphone capability.
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null)
   const [voiceAvailable,setVoiceAvailable]=useState(false)
@@ -57,12 +61,13 @@ function Concierge({owner}:{owner:string}){
     if(audio){audio.onended=null;audio.onerror=null;audio.pause();audio.removeAttribute('src');audio.load();audioRef.current=null}
     setSpeaking(false)
   },[])
+  const discardVoice=useCallback(()=>{pendingVoiceRef.current=null;setPendingVoice(null)},[])
   const cancel=useCallback(()=>{
     revision.current++;controller.current?.abort();controller.current=null;lock.current=false
     const recorder=recorderRef.current;recorderRef.current=null
     if(recorder){recorder.onstop=null;recorder.ondataavailable=null;recorder.onerror=null;if(recorder.state!=='inactive')try{recorder.stop()}catch{}}
-    releaseTracks();stopAudio();setListening(false);setProcessing(false);setRequesting(false)
-  },[releaseTracks,stopAudio])
+    discardVoice();releaseTracks();stopAudio();setListening(false);setProcessing(false);setRequesting(false)
+  },[discardVoice,releaseTracks,stopAudio])
   useEffect(()=>{
     if(!assistantOpen||aiAvailable!==true)cancel()
   },[assistantOpen,aiAvailable,cancel])
@@ -77,8 +82,15 @@ function Concierge({owner}:{owner:string}){
     lock.current=true;controller.current=request;setProcessing(true);setError(null)
     const timeout=window.setTimeout(()=>request.abort(),45000)
     try{const result=await send(request.signal);if(current(rev)&&!request.signal.aborted)apply(result)}
-    catch(err){if(current(rev))setError(request.signal.aborted?'Request stopped or timed out. The server may already have received it.':err instanceof ApiClientError?err.message:'The concierge is unavailable.')}
+    catch(err){if(current(rev))setError(request.signal.aborted?'Request stopped or timed out. The server may already have received it.':err instanceof ApiClientError||err instanceof InvalidConciergeReply?err.message:'The concierge is unavailable.')}
     finally{clearTimeout(timeout);if(controller.current===request){controller.current=null;lock.current=false;if(current(rev))setProcessing(false)}}
+  }
+  const sendRecording=()=>{
+    const blob=pendingVoiceRef.current
+    if(!blob||!voiceAvailable||aiAvailable!==true||lock.current||!current(revision.current))return
+    // Do not implicitly retry an upload that may already have reached the server.
+    discardVoice()
+    sendAudio(blob)
   }
   const sendAudio=(blob:Blob)=>{
     if(!validVoiceFile(blob.type,blob.size)){setError('No supported audio recorded. Try a short recording or type instead.');return}
@@ -88,13 +100,14 @@ function Concierge({owner}:{owner:string}){
     if(conversationIdRef.current)form.append('conversationId',conversationIdRef.current)
     const rev=revision.current
     void runTurn(signal=>api.upload<{transcript:string;reply:string;audioBase64:string|null;audioMime:string|null;conversationId:string|null;note?:string;ttsNote?:string;source?:'AI'|'CATALOGUE'}>('/ai/voice',form,{signal}),result=>{
-      conversationIdRef.current=result.conversationId
+      if(!validConciergeTurn(result,true))throw new InvalidConciergeReply('Reply could not be verified.')
+      if(result.conversationId)conversationIdRef.current=result.conversationId
       const next:Turn[]=[]
       if(result.transcript)next.push({role:'user',text:result.transcript})
       if(result.reply)next.push({role:'assistant',text:result.reply,source:result.source})
-      setTurns(prev=>[...prev,...next])
+      setTurns(prev=>[...prev,...next].slice(-40))
       if(result.note||result.ttsNote)setError(result.note||result.ttsNote||null)
-      if(result.audioBase64&&result.audioMime==='audio/wav'&&result.audioBase64.length<=12*1024*1024){
+      if(result.source==='AI'&&typeof result.audioBase64==='string'&&result.audioMime==='audio/wav'&&result.audioBase64.length<=12*1024*1024){
         stopAudio()
         const audio=new Audio('data:audio/wav;base64,'+result.audioBase64);audioRef.current=audio;setSpeaking(true)
         const ended=()=>{if(current(rev)&&audioRef.current===audio)stopAudio()}
@@ -104,7 +117,7 @@ function Concierge({owner}:{owner:string}){
     })
   }
   const startListening=async()=>{
-    if(permissionLock.current||lock.current||recorderRef.current||aiAvailable!==true||!voiceAvailable||!current(revision.current))return
+    if(permissionLock.current||lock.current||recorderRef.current||pendingVoiceRef.current||aiAvailable!==true||!voiceAvailable||!current(revision.current))return
     if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){setError('Audio recording is unsupported in this browser. Type instead.');return}
     stopAudio();setError(null);permissionLock.current=true;setRequesting(true)
     const rev=revision.current
@@ -128,7 +141,9 @@ function Concierge({owner}:{owner:string}){
         if(!current(rev))return
         setListening(false)
         if(discard){setError('Recording exceeded the audio size limit. Please try again.');return}
-        sendAudio(new Blob(chunks,{type:recorder.mimeType}))
+        const blob=new Blob(chunks,{type:recorder.mimeType})
+        if(!validVoiceFile(blob.type,blob.size)){setError('No supported audio recorded. Try a short recording or type instead.');return}
+        pendingVoiceRef.current=blob;setPendingVoice(blob)
       }
       recorder.onerror=()=>{if(current(rev)){cancel();setError('Recording failed. Try again or type instead.')}}
       recorder.start(250);setMicDenied(false);setListening(true)
@@ -142,11 +157,12 @@ function Concierge({owner}:{owner:string}){
     setListening(false)
   }
   const sendText=(text:string)=>{
-    if(!text.trim()||recorderRef.current||permissionLock.current||lock.current||!current(revision.current))return
+    if(text.trim().length<2||text.length>1000||aiAvailable!==true||pendingVoiceRef.current||recorderRef.current||permissionLock.current||lock.current||!current(revision.current))return
     stopAudio();setTextDraft('')
     void runTurn(signal=>api.post<{reply:string;conversationId:string;source?:'AI'|'CATALOGUE'}>('/ai/chat',{message:text,expectedUserId:owner,conversationId:conversationIdRef.current},{signal}),result=>{
+      if(!validConciergeTurn(result,false))throw new InvalidConciergeReply('Reply could not be verified.')
       conversationIdRef.current=result.conversationId
-      setTurns(prev=>[...prev,{role:'user',text},{role:'assistant',text:result.reply,source:result.source}])
+      setTurns(prev=>[...prev,{role:'user' as const,text},{role:'assistant' as const,text:result.reply,source:result.source}].slice(-40))
     })
   }
 
@@ -225,7 +241,7 @@ function Concierge({owner}:{owner:string}){
             <Sparkles className="h-4 w-4" aria-hidden />
             <div>
               <p className="text-sm font-semibold leading-none">iEventPlux Concierge</p>
-              <p className="text-[11px] opacity-80">{voiceAvailable?'Push-to-talk · public event catalogue':'Catalogue text chat · voice unavailable'}</p>
+              <p className="text-[11px] opacity-80">{voiceAvailable?'Voice or text · public event catalogue':'Catalogue text chat · voice unavailable'}</p>
             </div>
           </div>
           <Button variant="ghost" size="icon" className="h-8 w-8 text-primary-foreground hover:bg-white/15" aria-label="Close concierge" onClick={() => { cancel();setAssistantOpen(false) }}>
@@ -241,7 +257,7 @@ function Concierge({owner}:{owner:string}){
                   <span key={i} className="ievx-voice-bar" style={{ height: `${10 + (i % 3) * 10}px`, animationDelay: `${i * 0.12}s` }} />
                 ))}
               </div>
-              <p className="text-sm font-medium">{voiceAvailable?'Tap the mic or type to ask about events':'Type a question about upcoming events'}</p>
+              <p className="text-sm font-medium">{voiceAvailable?'Record a question or type to ask about events':'Type a question about upcoming events'}</p>
               <p className="text-xs text-muted-foreground">&ldquo;What gospel events are on this weekend?&rdquo;</p>
             </div>
           )}
@@ -267,8 +283,8 @@ function Concierge({owner}:{owner:string}){
               size="icon"
               variant={listening ? 'destructive' : 'default'}
               className="h-11 w-11 shrink-0 rounded-full ievx-press"
-              aria-label={listening ? 'Stop recording and send' : 'Start voice conversation'}
-              disabled={requesting||processing}
+              aria-label={listening ? 'Stop recording' : 'Start recording'}
+              disabled={requesting||processing||!!pendingVoice}
               onClick={() => (listening ? stopListening() : void startListening())}
             >
               {listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
@@ -278,26 +294,29 @@ function Concierge({owner}:{owner:string}){
             className="flex flex-1 items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault()
-              if (textDraft.trim()) {
-                void sendText(textDraft)
-
-              }
+              sendText(textDraft)
             }}
           >
             <input
               value={textDraft}
+              maxLength={1000}
+              disabled={!!pendingVoice}
               onChange={(e) => setTextDraft(e.target.value)}
-              placeholder={!voiceAvailable||micDenied ? 'Type your question…' : 'Speak, or type here…'}
+              placeholder={!voiceAvailable||micDenied ? 'Type your question…' : 'Type your question…'}
               aria-label="Message the concierge"
               className="h-11 w-full rounded-full border border-border bg-background px-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
-            <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-full ievx-press" aria-label="Send message" disabled={!textDraft.trim()||processing||listening||requesting}>
+            <Button type="submit" size="icon" className="h-11 w-11 shrink-0 rounded-full ievx-press" aria-label="Send message" disabled={textDraft.trim().length<2||processing||listening||requesting||!!pendingVoice}>
               <Send className="h-4 w-4" />
             </Button>
           </form>
         </div>
+        {pendingVoice&&<div className="mx-3 mb-2 rounded-lg border border-border px-3 py-2">
+          <p className="mb-2 text-xs text-muted-foreground" role="status">Recording ready · {Math.ceil(pendingVoice.size/1024)} KB. It is uploaded only when you send it.</p>
+          <div className="flex flex-wrap gap-2"><Button size="sm" onClick={sendRecording}>Send recording</Button><Button size="sm" variant="outline" onClick={discardVoice}>Discard recording</Button></div>
+        </div>}
         {(listening||requesting||processing||speaking)&&<div className="flex justify-center pb-2"><Button size="sm" variant="outline" onClick={cancel}>Stop / cancel</Button></div>}
-        <p className="px-3 pb-3 text-[11px] text-muted-foreground">{voiceAvailable?'Recording starts only when you tap the microphone, lasts at most 30 seconds, and is sent for processing when stopped. Messages and transcripts may be stored with your conversation. Cancel stops local recording or waiting; it cannot recall data already sent.':'Catalogue chat does not require a model. Messages may be stored with your conversation; avoid sharing sensitive information.'}</p>
+        <p className="px-3 pb-3 text-[11px] text-muted-foreground">{voiceAvailable?'Recording starts only when you tap the microphone, lasts at most 30 seconds, and is uploaded only when you choose Send recording. Messages and transcripts may be stored with your conversation. Cancel stops local recording or waiting; it cannot recall data already sent.':'Catalogue chat does not require a model. Messages may be stored with your conversation; avoid sharing sensitive information.'}</p>
         {listening && (
           <div className="flex items-center justify-center gap-1 bg-primary/5 py-1.5" aria-hidden>
             {[0, 1, 2, 3, 4, 5, 6].map((i) => (
