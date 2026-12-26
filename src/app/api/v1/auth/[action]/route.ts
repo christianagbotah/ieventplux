@@ -241,7 +241,16 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
       // Always respond ok (no account enumeration).
       if (user && canUseEmailIdentity(user)) {
         const code = otpCode()
-        await db.contactVerification.create({ data: { userId: user.id, channel: 'EMAIL', target: email, codeHash: sha256(code), purpose: 'PASSWORD_RESET', expiresAt: new Date(Date.now() + 30 * 60_000) } })
+        await db.$transaction(async tx => {
+          // Keep exactly one usable email reset challenge per account, even
+          // when multiple app instances receive simultaneous reset requests.
+          const lockKey = 'email-password-reset:' + user.id
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`
+          const now = new Date()
+          const scope = { userId: user.id, channel: 'EMAIL', target: email, purpose: 'PASSWORD_RESET' }
+          await tx.contactVerification.updateMany({ where: { ...scope, consumedAt: null }, data: { consumedAt: now } })
+          await tx.contactVerification.create({ data: { ...scope, codeHash: sha256(code), expiresAt: new Date(now.getTime() + 30 * 60_000) } })
+        })
         await queueMessage({ channel: 'EMAIL', target: email, userId: user.id, template: 'password_reset', subject: 'Reset your iEventPlux password', body: `Your password reset code is ${code}. It expires in 30 minutes. If you did not request this, ignore this message.`, purpose: 'TRANSACTIONAL' })
         return jsonOk({ ok: true, devResetCode: env.isProd ? null : code, devNote: env.isProd ? null : 'DEV ONLY: reset code exposed because SMTP is not configured.' })
       }

@@ -11,6 +11,8 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+from android_visual_input import editable_control, has_visible_dark_text
+
 PACKAGE="com.lightworld.ieventplux.visualqa"
 OUT=pathlib.Path("android-visual-qa")
 OUT.mkdir(exist_ok=True)
@@ -448,6 +450,44 @@ def assert_dark_panel(label,width,height):
     dark=sum(p in (bytes.fromhex("13242b"),bytes.fromhex("0b151b")) for p in colors)/len(colors)
     if light>.16 or dark<.15:raise AssertionError("Dark panel contrast failed: "+label+" light="+str(light)+" dark="+str(dark))
 
+def assert_dark_typed_input(label, test_id, draft, screenshot, width, height):
+    # Use the semantic label to scroll/tap, then a stable Android resource ID.
+    # UIAutomator may expose the label rather than the editable value.
+    tap(scroll_until(label, width, height))
+
+    def focused_field():
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            field = editable_control(tree(), test_id)
+            if field is not None and field.get("focused") == "true" and bounds(field):
+                within(field, width, height)
+                return field
+            time.sleep(.25)
+        raise AssertionError("Native text field did not gain focus: " + label)
+
+    def crop(field):
+        raw = adb("exec-out", "screencap")
+        w, h, fmt = struct.unpack("<III", raw[:12])
+        header = len(raw) - w*h*4
+        if (w, h) != (width, height) or fmt not in (1, 2) or header not in (12, 16):
+            raise AssertionError("Unsupported input framebuffer")
+        x1, y1, x2, y2 = bounds(field)
+        return [raw[header+(y*w+x)*4:header+(y*w+x)*4+3]
+                for y in range(y1+10, min(y2-8, y1+78))
+                for x in range(x1+14, min(x2-12, x1+350))]
+
+    before = crop(focused_field())
+    shell("input", "text", draft)
+    deadline = time.monotonic() + 12
+    while time.monotonic() < deadline:
+        if has_visible_dark_text(before, crop(focused_field())):
+            capture(screenshot, width, height)
+            shell("input", "keyevent", "4")
+            return
+        time.sleep(.25)
+    raise AssertionError("Typed glyphs were not visible against the dark field: " + label)
+
+
 def dark_appearance_scenario():
     width,height=780,1688
     shell("wm","size",f"{width}x{height}")
@@ -462,6 +502,13 @@ def dark_appearance_scenario():
     for label,frame in [("No polls are available yet.","polls"),("Visual QA Speaker","speaker"),("Visual QA Community Design Session","agenda")]:
         assert_dark_panel(label,width,height)
         capture("390dp-dark-event-"+frame,width,height)
+    tap(scroll_until("Open event community discussions and replies", width, height))
+    assert_dark_typed_input("Write a community message", "community-composer", "VisualQAComposerText",
+                            "390dp-dark-community-typed-composer", width, height)
+    tap(scroll_until("Reply to Visual QA Member", width, height))
+    assert_dark_typed_input("Write a reply", "community-reply", "VisualQAReplyText",
+                            "390dp-dark-community-typed-reply", width, height)
+    print("ANDROID_DARK_COMMUNITY_TYPING_CONTRAST_PASS", flush=True)
     launch()
     wait("Search events")
     tap(wait("Open advanced event filters"))

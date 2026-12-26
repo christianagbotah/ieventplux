@@ -1,6 +1,9 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { db } from '../src/lib/db'
-if (process.env.NODE_ENV === 'production' || process.env.IEVENTPLUX_ISOLATED_DB_TEST !== 'yes') throw new Error('Isolated development DB required.')
+import { createExpoPushTransport, discoverPushDeliveries, processPushDeliveries, type PushTransport } from '../src/server/services/push-delivery'
+if (process.env.CI !== 'true' || process.env.NODE_ENV === 'production' || process.env.IEVENTPLUX_ISOLATED_DB_TEST !== 'yes') throw new Error('Isolated development DB required.')
+const database = new URL(process.env.DATABASE_URL ?? '')
+if (!['localhost','127.0.0.1'].includes(database.hostname)||database.port!=='5432'||database.pathname!=='/ieventplux') throw new Error('Unexpected test database.')
 const base = 'http://localhost:3000/api/v1'
 const assert = (value: unknown, message: string) => { if (!value) throw new Error(message); console.log('PASS ' + message) }
 async function session(userId: string) {
@@ -12,11 +15,48 @@ async function call(path: string, cookie: string, body?: object) {
  const response = await fetch(base+path,{method:body?'POST':'GET',headers:{Cookie:cookie,'Content-Type':'application/json','x-forwarded-for':'192.0.2.70'},body:body?JSON.stringify(body):undefined})
  return {response,data:await response.json()}
 }
+const registeredKeys: string[] = []
+async function install(cookie: string, expectedUserId: string) {
+ const installationKey = randomBytes(32).toString('base64url')
+ const keyHash = createHash('sha256').update(installationKey).digest('hex')
+ registeredKeys.push(keyHash)
+ const token = 'ExpoPushToken['+randomBytes(32).toString('hex')+']'
+ const result = await call('/notifications/devices',cookie,{
+  installationKey,providerToken:token,platform:'ANDROID',permissionGranted:true,expectedUserId,enableAccountPush:true,
+ })
+ assert(result.response.ok&&result.data.registered===true&&result.data.deliveryEnabled===false,'synthetic installation registered without delivery claim')
+ return {token,keyHash}
+}
+
+async function fakePushFor(notice: {id:string}, device: Awaited<ReturnType<typeof install>>, label: string) {
+ const sends: string[] = []
+ const transport: PushTransport = {
+  send: async (token,ttl)=>{
+   if (!(ttl>0&&ttl<=300)) throw new Error('Unexpected push TTL')
+   sends.push(token)
+   return {kind:'accepted',ticketId:'activity-fixture-ticket'}
+  },
+  receipts: async ()=>({}),
+ }
+ await Promise.all([discoverPushDeliveries(),discoverPushDeliveries()])
+ await Promise.all([processPushDeliveries(transport),processPushDeliveries(transport)])
+ const rows = await db.pushDelivery.findMany({where:{notificationId:notice.id}})
+ assert(rows.length===1&&rows[0]?.installationKeyHash===device.keyHash&&rows[0]?.status==='ACCEPTED',
+  label+' became one accepted ledger entry for its intended installation')
+ assert(sends.length===1&&sends[0]===device.token,label+' submitted once to the intended fake provider token')
+}
+
 async function main() {
+ assert(createExpoPushTransport()===null,'live push transport disabled in CI')
+ // The worker discovers globally; abort before fixture setup if a previous
+ // suite left a device behind, rather than consume another fixture's notices.
+ assert(await db.pushInstallation.count()===0,'fixture starts with an isolated empty push registry')
  const key=randomBytes(8).toString('hex')
  const make=(name:string)=>db.user.create({data:{email:name+'-'+key+'@example.invalid',displayName:name,passwordHash:'synthetic-no-login'}})
  const [actor,target,other]=await Promise.all([make('Follower'),make('Recipient'),make('Unrelated')])
  const [a,b,c]=await Promise.all([session(actor.id),session(target.id),session(other.id)])
+ const recipientDevice=await install(b,target.id)
+ const outsiderDevice=await install(c,other.id)
  const follow=()=>call('/social/follow',a,{userId:target.id})
  const results=await Promise.all([follow(),follow(),follow()])
  assert(results.every(r=>r.response.ok),'concurrent follow requests succeed')
@@ -24,6 +64,8 @@ async function main() {
  assert(inbox.data.unread===1&&inbox.data.items.length===1&&inbox.data.items[0].type==='FOLLOW','exactly one durable follower alert')
  assert((inbox.response.headers.get('cache-control')??'').includes('no-store'),'notification history is private no-store')
  const id=inbox.data.items[0].id
+ await fakePushFor({id},recipientDevice,'Follower activity')
+ assert(await db.pushDelivery.count({where:{notificationId:id,installationKeyHash:outsiderDevice.keyHash}})===0,'unrelated registered device did not receive follower push')
  assert((await call('/notifications',c)).data.items.length===0,'unrelated user cannot see follower alert')
  assert((await call('/notifications',c,{id})).response.status===404,'foreign notification acknowledgement is rejected')
  assert((await call('/notifications?expectedUserId='+target.id,c)).response.status===409,'stale account inbox read is rejected')
@@ -40,8 +82,10 @@ async function main() {
  await db.userMute.create({data:{muterId:target.id,mutedId:other.id}})
  assert((await call('/social/follow',c,{userId:target.id})).response.ok,'muted account can follow')
  assert((await call('/notifications',b)).data.items.length===1,'muted sender cannot generate follow alert')
- const org=await db.organization.findUniqueOrThrow({where:{slug:'lightworld-chapel'}})
+ const owner=await make('Organizer')
+ const org=await db.organization.create({data:{ownerId:owner.id,name:'Synthetic push organizer',slug:'activity-org-'+key,status:'ACTIVE'}})
  const ownerCookie=await session(org.ownerId)
+ const organizerDevice=await install(ownerCookie,org.ownerId)
  const start=new Date(Date.now()+86400000)
  const event=await db.event.create({data:{orgId:org.id,title:'Activity smoke '+key,slug:'activity-smoke-'+key,description:'Synthetic',categorySlug:'community',status:'PUBLISHED',visibility:'PUBLIC',startsAt:start,endsAt:new Date(+start+3600000)}})
  const ticket=await db.ticketType.create({data:{orgId:org.id,eventId:event.id,name:'Free RSVP',quota:2}})
@@ -72,6 +116,7 @@ async function main() {
  assert((await call('/orders?pageSize=1.5',a)).response.status===400,'fractional order size rejected')
  const alert=await db.notification.findFirst({where:{userId:org.ownerId,type:'ORDER_CREATED',body:{contains:event.title}}})
  assert(alert&&alert.link?.includes(event.id),'organizer receives reservation alert with event destination')
+ await fakePushFor(alert!,organizerDevice,'Ticket order activity')
  assert((await call('/notifications',ownerCookie)).data.items.some((n:{id:string})=>n.id===alert?.id),'organizer can retrieve order alert')
  assert(!(await call('/notifications',c)).data.items.some((n:{id:string})=>n.id===alert?.id),'outsider cannot retrieve reservation alert')
  // Same timestamp forces the secondary ID ordering; a new alert must not shift older pages.
@@ -84,6 +129,27 @@ async function main() {
  assert(older.response.ok&&older.data.items.length===6&&!older.data.items.some((n:{id:string})=>first.data.items.some((x:{id:string})=>x.id===n.id)),'new alert does not shift the older cursor page')
  assert((await call('/notifications?before='+encodeURIComponent(first.data.nextCursor),c)).response.status===400,'another account cannot use private history cursor')
  assert((await call('/notifications?page=1.5',b)).response.status===400,'invalid fractional page rejected')
+ const requested=await call('/direct-messages',a,{action:'request',expectedUserId:actor.id,userId:target.id})
+ const conversationId=requested.data.conversation?.id
+ assert(requested.response.ok&&typeof conversationId==='string','synthetic private conversation opened')
+ const accepted=await call('/direct-messages',b,{action:'accept',expectedUserId:target.id,id:conversationId})
+ assert(accepted.response.ok,'synthetic private conversation accepted')
+ const requestNotice=await db.notification.findFirstOrThrow({where:{userId:target.id,type:'DIRECT_REQUEST',link:'#/messages/'+conversationId}})
+ assert((await call('/notifications',b,{id:requestNotice.id,expectedUserId:target.id})).response.ok,'request alert acknowledged before messaging fixture')
+ const sent=await call('/direct-messages',a,{action:'send',expectedUserId:actor.id,id:conversationId,clientKey:randomBytes(24).toString('hex'),body:'Synthetic private message'})
+ assert(sent.response.ok,'synthetic private message sent')
+ const message=await db.notification.findFirstOrThrow({where:{userId:target.id,type:'DIRECT_MESSAGE',link:'#/messages/'+conversationId}})
+ await fakePushFor(message,recipientDevice,'Private message activity')
+ const ringing=await call('/direct-calls',a,{action:'start',expectedUserId:actor.id,conversationId,kind:'VOICE',clientKey:randomBytes(24).toString('hex')})
+ assert(ringing.response.ok&&ringing.data.call.status==='RINGING','synthetic private call invitation created')
+ const callNotice=await db.notification.findFirstOrThrow({where:{userId:target.id,type:'DIRECT_CALL_INVITE',link:'#/messages/'+conversationId}})
+ await fakePushFor(callNotice,recipientDevice,'Private call activity')
+ assert(await db.pushDelivery.count({where:{notificationId:{in:[id,alert!.id,message.id,callNotice.id]},installationKeyHash:outsiderDevice.keyHash}})===0,
+  'unrelated registered device did not receive any fixture activity')
  console.log('ACTIVITY_NOTIFICATION_SMOKE_PASS')
 }
-main().finally(()=>db.$disconnect()).catch(err=>{console.error(err);process.exitCode=1})
+main().finally(async ()=>{
+ try {
+  if(registeredKeys.length)await db.pushInstallation.deleteMany({where:{keyHash:{in:registeredKeys}}})
+ }finally{await db.$disconnect()}
+}).catch(err=>{console.error(err);process.exitCode=1})

@@ -33,8 +33,8 @@ class PlannerTests(unittest.TestCase):
     def test_protects_prior_candidate_selected_as_active(self):
         self.selection['active']['unit-web'] = item('web','c'*40)
         self.assertEqual(p.propose(self.old,self.selection,self.root)['candidates'],[self.old['candidates'][1]])
-    def test_refuses_mixed_rollback_and_service_mapping(self):
-        for mutator in (lambda x:x['rollback'].__setitem__(0,item('web','f'*40)),lambda x:x['active'].__setitem__('unit-web',item('worker','e'*40)),lambda x:x.update(candidates=[]),lambda x:x['active'].__setitem__('unit-web',item('web','a'*40))):
+    def test_refuses_invalid_service_mapping(self):
+        for mutator in (lambda x:x['active'].__setitem__('unit-web',item('worker','e'*40)),lambda x:x.update(candidates=[]),lambda x:x['active'].__setitem__('unit-web',item('web','a'*40))):
             sel=copy.deepcopy(self.selection);mutator(sel)
             with self.assertRaises(ValueError):p.propose(self.old,sel,self.root)
     def test_refuses_duplicate_and_traversal(self):
@@ -114,17 +114,54 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(p.rollout_selection(out,sel,self.root),sel)
         self.assertEqual(p.propose(out,sel,self.root),out)
 
-    def test_rollout_refuses_skip_rollback_and_mixed_active(self):
+    def test_rollout_refuses_skip_rollback_and_unsafe_transitions(self):
         old,sel=self.rollout_fixture()
         for mutator in (
             lambda s:s.update(rollback=copy.deepcopy(old['rollback'])),
             lambda s:s.update(reviewed_candidates=[]),
-            lambda s:s['active'].__setitem__('ieventplux-web.service',item('web','f'*40)),
+            lambda s:s['active'].__setitem__('ieventplux-web.service',dict(item('web','a'*40),name='web-aaaaaaa-20261129')),
             lambda s:s.update(active=copy.deepcopy(old['active'])),
             lambda s:s.update(active={'ieventplux-'+i['component']+'.service':i for i in old['rollback']}),
         ):
             bad=copy.deepcopy(sel);mutator(bad)
             with self.assertRaises(ValueError):p.rollout_selection(old,bad,self.root)
+
+    def test_web_only_rollout_retains_every_other_rollback(self):
+        old,_ = self.rollout_fixture()
+        active = copy.deepcopy(old['active'])
+        active['ieventplux-web.service'] = item('web','e'*40)
+        rollback = [copy.deepcopy(old['active']['ieventplux-web.service'] if i['component']=='web' else i)
+                    for i in old['rollback']]
+        sel = dict(active=active, rollback=rollback)
+        result = p.rollout_selection(old,sel,self.root)
+        self.assertEqual(result['reviewed_candidates'],[dict(item('web','b'*40),durable=True)])
+        manifest = p.propose(old,result,self.root)
+        self.assertEqual(manifest['rollback'],rollback)
+        self.assertEqual(p.rollout_selection(manifest,sel,self.root),sel)
+
+        # Rolling an unaffected component's rollback forward is not allowed.
+        wrong = copy.deepcopy(sel)
+        idx = next(j for j,i in enumerate(rollback) if i['component']=='worker')
+        wrong['rollback'][idx] = old['active']['ieventplux-worker.service']
+        with self.assertRaises(ValueError):
+            p.rollout_selection(old,wrong,self.root)
+
+    def test_new_forward_rollout_can_start_from_mixed_active_and_rollback(self):
+        old,_ = self.rollout_fixture()
+        unit = 'ieventplux-web.service'
+        old['active'][unit] = item('web','e'*40)
+        old['rollback'] = [item('web','a'*40) if i['component']=='web' else i for i in old['rollback']]
+        for i in old['rollback']:
+            path = self.root/i['name']
+            path.mkdir(exist_ok=True)
+            (path/'.source_sha_verified').write_text(i['sha'])
+        active = copy.deepcopy(old['active'])
+        active['ieventplux-monitor.service'] = item('monitor','f'*40)
+        rollback = [old['active']['ieventplux-monitor.service'] if i['component']=='monitor' else i
+                    for i in old['rollback']]
+        sel = dict(active=active,rollback=rollback)
+        self.assertEqual(p.rollout_selection(old,sel,self.root)['reviewed_candidates'],
+                         [dict(item('monitor','b'*40),durable=True)])
 
     def test_rollout_refuses_missing_previous_rollback_even_if_already_candidate(self):
         old,sel=self.rollout_fixture()

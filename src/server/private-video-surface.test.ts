@@ -1,5 +1,6 @@
 import {expect,test} from 'bun:test'
 import {readFileSync} from 'node:fs'
+import {publicReelWhere} from './reel-reaction-policy'
 const read=(path:string)=>readFileSync(new URL(path,import.meta.url),'utf8')
 
 test('video upload is feature-gated, org-gated and quarantined as PROCESSING',()=>{
@@ -17,7 +18,8 @@ test('reels and public organizer/event pages never return private pending video 
   const reels=read('../app/api/v1/discovery/[view]/route.ts')
   const org=read('../app/api/v1/orgs/[id]/profile/route.ts')
   const event=read('../app/api/v1/events/[id]/[action]/route.ts')
-  expect(reels).toContain("kind: 'CLIP', status: 'READY'")
+  expect(reels).toMatch(/db\.mediaAsset\.findMany\(\{\s*where: publicReelWhere,/)
+  expect(publicReelWhere).toMatchObject({kind:'CLIP',status:'READY',event:{visibility:'PUBLIC'}})
   expect(org).toContain("kind: 'CLIP', status: 'READY'")
   expect(event).toContain("status: 'READY'")
 })

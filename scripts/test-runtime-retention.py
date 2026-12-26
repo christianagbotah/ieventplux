@@ -6,12 +6,54 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("retention", Path(__file__).with_name("prune-runtime-releases.py"))
 r = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(r)
 
 class RuntimeRetentionPolicy(unittest.TestCase):
+    def test_mixed_component_manifest_runs_pruner_dry_run_without_removal(self):
+        import json
+        from contextlib import ExitStack
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as mock:
+            root = Path(tmp).resolve()
+            def identity(component, prefix):
+                return dict(component=component, name=f"{component}-{prefix*7}-20261226", sha=prefix*40)
+            active = {u: identity(c, "a" if c == "web" else "b") for u,c in r.UNIT_COMPONENTS.items()}
+            rollback = [identity(c, "b" if c == "web" else "c") for c in sorted(r.COMPONENTS)]
+            candidate = dict(identity("web", "d"), durable=True)
+            for i in list(active.values()) + rollback + [candidate]:
+                path = root/i["name"]
+                path.mkdir()
+                (path/".source_sha_verified").write_text(i["sha"])
+            manifest = root/"private-manifest.json"
+            lock = root/"test.lock"
+            manifest.write_text(json.dumps(dict(repo=r.REPOSITORY, locks=[str(lock)], root=str(root),
+                active=active, rollback=rollback, candidates=[candidate], reference_paths=[], link_roots=[])))
+            manifest.chmod(0o600)
+            for key,value in {"RELEASE_ROOT":root,"LOCKS":[str(lock)]}.items():
+                mock.enter_context(patch.object(r,key,value))
+            mock.enter_context(patch.object(r.os,"geteuid",return_value=0))
+            mock.enter_context(patch.object(r,"read_manifest",side_effect=lambda path:json.loads(path.read_text())))
+            mock.enter_context(patch("sys.argv",["prune","--manifest",str(manifest)]))
+            for key,value in {"check_health":None,"release_metadata":None,"download":root/"mock.tgz",
+                              "compare_archive":2,"command":"512","process_references":[]}.items():
+                mock.enter_context(patch.object(r,key,return_value=value))
+            remove = mock.enter_context(patch.object(r.shutil,"rmtree",wraps=r.shutil.rmtree))
+            log = mock.enter_context(patch.object(r,"log"))
+            r.main()
+            self.assertTrue((root/candidate["name"]).exists())
+            self.assertTrue(any("CANDIDATE " in a.args[0] for a in log.call_args_list))
+            self.assertFalse(any(a.args[0] == root/candidate["name"] for a in remove.call_args_list))
+            old = json.loads(manifest.read_text())
+            new = dict(old,rollback=[identity(i["component"],"d") if i["component"]=="web" else i
+                                     for i in old["rollback"]])
+            with patch.object(r,"read_manifest",side_effect=[old,new]):
+                with self.assertRaisesRegex(ValueError,"changed while acquiring"):
+                    r.main()
+            self.assertTrue((root/candidate["name"]).exists())
+
     def test_rejects_wrong_component_and_path(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

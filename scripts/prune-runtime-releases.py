@@ -7,6 +7,7 @@ unrecognized local data and live references all prevent removal. No source
 checkout, database, upload directory, or credentials are ever eligible.
 """
 import argparse
+from contextlib import ExitStack
 import fcntl
 import hashlib
 import json
@@ -67,6 +68,28 @@ def entry(root, item):
     if path.is_symlink() or path.resolve() != path:
         raise ValueError("Unexpected runtime symlink")
     return path
+
+def protected_identities(root, active, rollback):
+    """Validate the exact deployed component matrix, independent of release SHAs."""
+    if (not isinstance(active, dict) or set(active) != set(UNIT_COMPONENTS)
+        or any(not isinstance(i, dict) or i.get("component") != UNIT_COMPONENTS[u]
+               for u, i in active.items())):
+        raise ValueError("Require exact five-component production service mapping")
+    if (not isinstance(rollback, list) or len(rollback) != len(COMPONENTS)
+        or any(not isinstance(i, dict) or i.get("component") not in COMPONENTS for i in rollback)
+        or {i["component"] for i in rollback} != COMPONENTS):
+        raise ValueError("Require one rollback per component")
+    active_by_component = {i["component"]: i for i in active.values()}
+    rollback_by_component = {i["component"]: i for i in rollback}
+    for i in list(active.values()) + rollback:
+        if set(i) != {"component", "name", "sha"}:
+            raise ValueError("Unexpected protected runtime fields")
+        entry(root, i)
+    for c in COMPONENTS:
+        if active_by_component[c]["name"] == rollback_by_component[c]["name"]:
+            raise ValueError("Active and rollback paths must be distinct")
+    return active_by_component, rollback_by_component
+
 
 def local_identity(path, item):
     if not path.is_dir() or path.is_symlink():
@@ -252,41 +275,45 @@ def check_health(plan, root):
 def log(message):
     print(datetime.now(timezone.utc).isoformat(), message, flush=True)
 
+def read_manifest(manifest):
+    fd = os.open(manifest, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd) as stream:
+        meta = os.fstat(stream.fileno())
+        if not stat.S_ISREG(meta.st_mode) or meta.st_uid != 0 or meta.st_mode & 0o077:
+            raise ValueError("Require a root-owned private deployment manifest")
+        return json.load(stream)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--apply", action="store_true")
     args = ap.parse_args()
     manifest = Path(args.manifest)
-    meta = manifest.stat()
-    if os.geteuid() != 0 or manifest.is_symlink() or meta.st_uid != 0 or meta.st_mode & 0o077:
-        raise SystemExit("Require a root-owned private deployment manifest")
-    plan = json.loads(manifest.read_text())
+    if os.geteuid() != 0:
+        raise SystemExit("Require an authorized root operator")
+    plan = read_manifest(manifest)
     repo = plan["repo"]
     if repo != REPOSITORY or plan["locks"] != LOCKS:
         raise ValueError("Unexpected repository or deployment locks")
     root = Path(plan["root"])
     if root != RELEASE_ROOT or root.is_symlink() or root.resolve() != root or not root.is_dir():
         raise ValueError("Invalid release root")
-    locks = []
-    for name in plan["locks"]:
-        f = open(name, "a")
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        locks.append(f)
+    with ExitStack() as locks:
+        for name in plan["locks"]:
+            f = locks.enter_context(open(name, "a"))
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if read_manifest(manifest) != plan:
+            raise ValueError("Retention manifest changed while acquiring deployment locks")
+        prune(plan, root, repo, args.apply)
+
+
+def prune(plan, root, repo, apply):
+    protected_identities(root, plan["active"], plan["rollback"])
     check_health(plan, root)
     active = list(plan["active"].values())
     rollback = plan["rollback"]
-    if {i["component"] for i in active} != COMPONENTS or {i["component"] for i in rollback} != COMPONENTS or len(active) != len(COMPONENTS) or len(rollback) != len(COMPONENTS):
-        raise ValueError("Require one active and one rollback per component")
-    if {unit: item["component"] for unit, item in plan["active"].items()} != UNIT_COMPONENTS:
-        raise ValueError("Require exact five-component production service mapping")
-    if len({i["sha"] for i in active}) != 1:
-        raise ValueError("Active runtime must be one coherent source revision")
-    if len({i["sha"] for i in rollback}) != 1:
-        raise ValueError("Rollback must be one coherent source revision")
     protected = {entry(root, i) for i in active + rollback}
-    if len(protected) != 2 * len(COMPONENTS):
-        raise ValueError("Active and rollback runtime paths must be distinct")
     tracked_uploads = plan.get("tracked_uploads", {})
     for name, value in tracked_uploads.items():
         if not re.fullmatch(r"public/(?:public/)?uploads/[A-Za-z0-9._-]+", name) or not re.fullmatch(r"[a-f0-9]{64}", value):
@@ -334,7 +361,7 @@ def main():
             check_health(plan, root)
             if referenced(path):
                 raise ValueError("New runtime reference detected")
-            if args.apply:
+            if apply:
                 before = shutil.disk_usage(root).free
                 shutil.rmtree(path)
                 if path.exists():

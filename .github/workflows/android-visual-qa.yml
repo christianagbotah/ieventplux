@@ -10,6 +10,9 @@ on:
       - 'scripts/android-visual-fixture.py'
       - 'scripts/android-visual-assets/**'
       - 'scripts/android-visual-smoke.py'
+      - 'scripts/android_visual_input.py'
+      - 'scripts/android-visual-input-test.py'
+      - 'mobile/src/screens/EventCommunityScreen.tsx'
       - 'scripts/test-android-visual-recovery.py'
       - 'scripts/android-studio-visual-*.py'
       - 'mobile/src/screens/RegisterScreen.tsx'
@@ -161,6 +164,7 @@ jobs:
           adb reverse tcp:3137 tcp:3137
           curl -fsS http://127.0.0.1:3137/api/v1/health
           adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
+          python3 scripts/android-visual-input-test.py
           python3 scripts/test-android-visual-recovery.py
           python3 scripts/android-visual-smoke.py
           grep -F 'GET /api/v1/discovery/home' android-visual-qa/fixture.log
@@ -185,7 +189,7 @@ jobs:
               test -s "android-visual-qa/$tag-$frame.xml"
             done
           done
-          for frame in 320dp-dark-seller-tools 320dp-dark-seller-appearance 390dp-normal-product-gallery-zoom 390dp-normal-product-3d-initial 390dp-normal-product-3d-orbit 390dp-normal-product-specifications 390dp-normal-cross-seller-cart 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop 390dp-dark-shop-products 390dp-dark-event-polls 390dp-dark-event-speaker 390dp-dark-event-agenda 390dp-normal-reference-feed 390dp-normal-shop-products 390dp-normal-shop-search 390dp-normal-catalogue 390dp-normal-catalogue-filter; do test -s "android-visual-qa/$frame.png"; test -s "android-visual-qa/$frame.xml"; done
+          for frame in 320dp-dark-seller-tools 320dp-dark-seller-appearance 390dp-normal-product-gallery-zoom 390dp-normal-product-3d-initial 390dp-normal-product-3d-orbit 390dp-normal-product-specifications 390dp-normal-cross-seller-cart 390dp-dark-discover 390dp-dark-discovery-filters 390dp-dark-create 390dp-dark-shop 390dp-dark-shop-products 390dp-dark-event-polls 390dp-dark-event-speaker 390dp-dark-event-agenda 390dp-dark-community-typed-composer 390dp-dark-community-typed-reply 390dp-normal-reference-feed 390dp-normal-shop-products 390dp-normal-shop-search 390dp-normal-catalogue 390dp-normal-catalogue-filter; do test -s "android-visual-qa/$frame.png"; test -s "android-visual-qa/$frame.xml"; done
 
           kill "$fixture_pid"
           wait "$fixture_pid" || true

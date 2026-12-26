@@ -16,3 +16,13 @@ GET /refund/:id (https://paystack.com/docs/api/refund/#fetch-refund) verifies te
 
 ## 2026-12-03 — Keyed full test recipient identity
 The server derives a domain-separated HMAC key from the existing high-entropy APP_SECRET, with an independent HMAC over the exact test account code, verified bank ID, settlement destination, currency and complete account digits. Store only the fingerprint and masked account, not raw digits; public DTOs and audit records omit the fingerprint. APP_SECRET rotation intentionally invalidates previous evidence, requiring independent finance re-review using the same existing claim. Legacy null fingerprints cannot initialize a new split checkout but historical reconciliation stays available. Re-review requires owner mapping attestation and unchanged request timestamp; the claim cannot be reassigned. No proof of actual account ownership, settlement or atomic provider-side destination version is implied. Real provider acceptance and the residual interval between provider read and checkout initialization remain certification gates.
+
+## Duplicate checkout link suppression
+Once an authenticated test webhook binds a provider transaction to an attempt, the
+test checkout link is no longer offered by the checkout service or marketplace
+status route. The buyer must use independent verification, even if the original
+checkout was redirected and the stock hold is still active. The signed
+notification alone does not certify collection or enable fulfillment. The
+application cannot revoke links a browser already received or detect a charge
+before notification/verification; the existing single persisted provider
+reference and provider-side duplicate protections still apply.

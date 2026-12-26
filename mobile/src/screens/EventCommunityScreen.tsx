@@ -186,8 +186,8 @@ export default function EventCommunityScreen({ route }: EventCommunityScreenProp
           </View>
           <TextInput style={styles.composer} multiline value={draft} maxLength={1000}
             onChangeText={setDraft} placeholder="Write your introduction or question…"
-            placeholderTextColor={theme.colors.textMuted}
-            accessibilityLabel="Write a community message" textAlignVertical="top" />
+            placeholderTextColor={styles.muted.color}
+            testID="community-composer" accessibilityLabel="Write a community message" textAlignVertical="top" />
           <View style={styles.composeFooter}>
             <Text style={styles.muted}>{draft.length}/1,000</Text>
             <Pressable accessibilityRole="button"
@@ -228,9 +228,9 @@ export default function EventCommunityScreen({ route }: EventCommunityScreenProp
                 {replyId === thread.id && canPost && <View style={styles.replyComposer}>
                   <TextInput style={styles.replyInput} value={replyDraft} multiline
                     placeholder={'Reply to ' + thread.user.displayName}
-                    placeholderTextColor={theme.colors.textMuted}
+                    placeholderTextColor={styles.muted.color}
                     onChangeText={setReplyDraft} maxLength={1000} textAlignVertical="top"
-                    accessibilityLabel="Write a reply" />
+                    testID="community-reply" accessibilityLabel="Write a reply" />
                   <View style={styles.composeFooter}>
                     <Pressable accessibilityRole="button" onPress={() => setReplyId(null)}>
                       <Text style={styles.mutedLink}>Cancel</Text>

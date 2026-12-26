@@ -239,7 +239,7 @@ jobs:
 
       - name: Start the stack
         run: |
-          (IEVENTPLUX_GROUP_MEETINGS_ENABLED=true IEVENTPLUX_DIRECT_CALL_TEST_MODE=yes IEVENTPLUX_DIRECT_CALL_MEDIA_TEST_MODE=yes IEVENTPLUX_DIRECT_ATTACHMENTS_ENABLED=true IEVENTPLUX_DIRECT_ATTACHMENT_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef bun run dev > dev.log 2>&1 &)
+          (PHONE_IDENTITY_SIGNUP_ENABLED=1 SMS_SIMULATOR=1 IEVENTPLUX_GROUP_MEETINGS_ENABLED=true IEVENTPLUX_DIRECT_CALL_TEST_MODE=yes IEVENTPLUX_DIRECT_CALL_MEDIA_TEST_MODE=yes IEVENTPLUX_DIRECT_ATTACHMENTS_ENABLED=true IEVENTPLUX_DIRECT_ATTACHMENT_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef bun run dev > dev.log 2>&1 &)
           (cd mini-services/worker && bun install && (bun run dev > worker.log 2>&1 &))
           (cd mini-services/realtime && bun install && (IEVENTPLUX_GROUP_MEETINGS_ENABLED=true IEVENTPLUX_TEST_SHORT_MEETING_RECHECK=true bun run dev > realtime.log 2>&1 &))
           for i in $(seq 1 40); do
@@ -255,12 +255,21 @@ jobs:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/email-verification-smoke.ts
 
+      - name: Verified phone, email and dual-contact sign-in, recovery and account management
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+          IDENTITY_SMOKE_URL: http://127.0.0.1:3000
+          IDENTITY_SMOKE_ADMIN_EMAIL: support@ieventplux.dev
+          # Deliberately synthetic identity from prisma/seed.ts, not a production credential.
+          IDENTITY_SMOKE_ADMIN_PASSWORD: Dev@12345
+        run: bun run scripts/verified-phone-identity-smoke.mjs
+
       - name: Public location lookup and ephemeral community projection
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/service-location-public-smoke.ts
 
-      - name: Durable follow and ticket reservation notification privacy
+      - name: Activity notification privacy and synthetic push (followers, orders, messages and calls)
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
         run: bun run scripts/activity-notification-smoke.ts
@@ -379,6 +388,11 @@ jobs:
 
       - name: Atomic check-in races across scanners and refund
         run: bun run scripts/checkin-concurrent-admission-smoke.ts
+
+      - name: Sold ticket tier online access, repricing and organizer cancellation permissions
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/ticket-tier-entitlement-smoke.ts
 
       - name: Organizer event tenant and invitation content privacy regression (seeded users)
         env:
