@@ -33,3 +33,9 @@ test('event cards, nested agenda, engagement controls and feedback use dark surf
  expect(adaptiveColor('backgroundColor','#087a6d')).toBe('#087a6d')
  expect(adaptiveColor('color','#fff')).toBe('#fff')
 })
+
+test('community inputs keep their light surface and map the full color pair in dark mode',()=>{
+ expect(adaptiveColor('backgroundColor','#f8fafb')).toBe(darkSurface.canvas)
+ expect(adaptiveColor('color','#162333')).toBe(darkSurface.text)
+ expect(adaptiveColor('color','#59697b')).toBe(darkSurface.muted)
+})
