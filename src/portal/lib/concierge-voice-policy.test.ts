@@ -1,5 +1,5 @@
 import {test,expect} from 'bun:test'
-import {validVoiceFile,voiceFileExtension,MAX_VOICE_BYTES,MAX_VOICE_DURATION_MS,voiceTurnCurrent,validVoiceContainer,validVoiceContentLength,MAX_VOICE_MULTIPART_BYTES} from './concierge-voice-policy'
+import {validVoiceFile,voiceFileExtension,MAX_VOICE_BYTES,MAX_VOICE_DURATION_MS,voiceTurnCurrent,validVoiceContainer,validVoiceContentLength,MAX_VOICE_MULTIPART_BYTES,validConciergeTurn} from './concierge-voice-policy'
 test('bounded supported audio uploads only',()=>{
  expect(voiceFileExtension('audio/webm;codecs=opus')).toBe('webm')
  expect(voiceFileExtension('audio/mp4')).toBe('m4a')
@@ -44,4 +44,36 @@ test('declared voice type must match the container signature and size',()=>{
  expect(validVoiceContainer('audio/wav',new Uint8Array(MAX_VOICE_BYTES+1))).toBe(false)
  expect(validVoiceContentLength(String(MAX_VOICE_MULTIPART_BYTES))).toBe(true)
  for(const length of ['0','-1','1e6','abc',String(MAX_VOICE_MULTIPART_BYTES+1)])expect(validVoiceContentLength(length)).toBe(false)
+})
+
+test('web voice capture is preview-only until the user explicitly sends it',()=>{
+ const source=readFileSync(new URL('../components/VoiceAssistant.tsx',import.meta.url),'utf8')
+ const stopHandler=source.slice(source.indexOf('recorder.onstop=()=>{'),source.indexOf('recorder.onerror=()=>{'))
+ expect(stopHandler).toContain('setPendingVoice(blob)')
+ expect(stopHandler).not.toContain('sendAudio(')
+ expect(source).toContain('Send recording')
+ expect(source).toContain('Discard recording')
+ expect(source).toContain('discardVoice();releaseTracks()')
+ expect(source).toContain('const blob=pendingVoiceRef.current')
+})
+
+test('web limits drafts and rejects malformed replies before updating conversation',()=>{
+ const source=readFileSync(new URL('../components/VoiceAssistant.tsx',import.meta.url),'utf8')
+ expect(source).toContain('maxLength={1000}')
+ expect(source).toContain('text.trim().length<2')
+ expect(source).toContain('validConciergeTurn(result,true)')
+ expect(source).toContain('validConciergeTurn(result,false)')
+})
+
+test('reply contract refuses forged conversation and keeps successful no-speech distinct',()=>{
+ expect(validConciergeTurn({conversationId:'c',reply:'Catalogue matches.',source:'CATALOGUE'},false)).toBe(true)
+ expect(validConciergeTurn({conversationId:'c',reply:'Event details',transcript:'Hello',source:'AI'},true)).toBe(true)
+ const noSpeech={conversationId:null,reply:'',transcript:'',audioBase64:null}
+ expect(validConciergeTurn(noSpeech,true)).toBe(true)
+ expect(validConciergeTurn({...noSpeech,audioBase64:'unexpected'},true)).toBe(false)
+ expect(validConciergeTurn(noSpeech,false)).toBe(false)
+ expect(validConciergeTurn({conversationId:'c',reply:'Message',source:'UNKNOWN'},false)).toBe(false)
+ expect(validConciergeTurn({conversationId:'c'.repeat(129),reply:'Message'},false)).toBe(false)
+ expect(validConciergeTurn({conversationId:'c',reply:' '},false)).toBe(false)
+ expect(validConciergeTurn({conversationId:'c',reply:'Message'},true)).toBe(false)
 })
