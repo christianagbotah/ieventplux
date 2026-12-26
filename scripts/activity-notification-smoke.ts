@@ -15,14 +15,17 @@ async function call(path: string, cookie: string, body?: object) {
  const response = await fetch(base+path,{method:body?'POST':'GET',headers:{Cookie:cookie,'Content-Type':'application/json','x-forwarded-for':'192.0.2.70'},body:body?JSON.stringify(body):undefined})
  return {response,data:await response.json()}
 }
+const registeredKeys: string[] = []
 async function install(cookie: string, expectedUserId: string) {
  const installationKey = randomBytes(32).toString('base64url')
+ const keyHash = createHash('sha256').update(installationKey).digest('hex')
+ registeredKeys.push(keyHash)
  const token = 'ExpoPushToken['+randomBytes(32).toString('hex')+']'
  const result = await call('/notifications/devices',cookie,{
   installationKey,providerToken:token,platform:'ANDROID',permissionGranted:true,expectedUserId,enableAccountPush:true,
  })
  assert(result.response.ok&&result.data.registered===true&&result.data.deliveryEnabled===false,'synthetic installation registered without delivery claim')
- return {token,keyHash:createHash('sha256').update(installationKey).digest('hex')}
+ return {token,keyHash}
 }
 
 async function fakePushFor(notice: {id:string}, device: Awaited<ReturnType<typeof install>>, label: string) {
@@ -45,6 +48,9 @@ async function fakePushFor(notice: {id:string}, device: Awaited<ReturnType<typeo
 
 async function main() {
  assert(createExpoPushTransport()===null,'live push transport disabled in CI')
+ // The worker discovers globally; abort before fixture setup if a previous
+ // suite left a device behind, rather than consume another fixture's notices.
+ assert(await db.pushInstallation.count()===0,'fixture starts with an isolated empty push registry')
  const key=randomBytes(8).toString('hex')
  const make=(name:string)=>db.user.create({data:{email:name+'-'+key+'@example.invalid',displayName:name,passwordHash:'synthetic-no-login'}})
  const [actor,target,other]=await Promise.all([make('Follower'),make('Recipient'),make('Unrelated')])
@@ -142,4 +148,8 @@ async function main() {
   'unrelated registered device did not receive any fixture activity')
  console.log('ACTIVITY_NOTIFICATION_SMOKE_PASS')
 }
-main().finally(()=>db.$disconnect()).catch(err=>{console.error(err);process.exitCode=1})
+main().finally(async ()=>{
+ try {
+  if(registeredKeys.length)await db.pushInstallation.deleteMany({where:{keyHash:{in:registeredKeys}}})
+ }finally{await db.$disconnect()}
+}).catch(err=>{console.error(err);process.exitCode=1})
