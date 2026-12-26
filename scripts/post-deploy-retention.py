@@ -23,9 +23,8 @@ SERVICE = 'ieventplux-runtime-retention.service'
 
 def check_completed(plan, receipt, root):
     planner.validate_acceptance(plan, receipt)
+    retention.protected_identities(root, plan['active'], plan['rollback'])
     protected = {retention.entry(root, i) for i in list(plan['active'].values()) + plan['rollback']}
-    if len(protected) != 2 * len(retention.COMPONENTS):
-        raise ValueError('Require two distinct coherent runtime sets')
     for i in list(plan['active'].values()) + plan['rollback']:
         retention.local_identity(retention.entry(root, i), i)
     pending = []
@@ -78,7 +77,7 @@ def run_hook(selection_path, acceptance_path, apply=False):
         if pending or unknown:
             print('RETENTION_REVIEW_REQUIRED', len(pending), len(unknown))
             return 2
-        print('RETENTION_VERIFIED_TWO_COHERENT_SETS')
+        print('RETENTION_VERIFIED_COMPONENT_PAIRS')
         return 0
     finally:
         for f in reversed(locks):

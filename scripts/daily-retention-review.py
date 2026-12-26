@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """Bounded recurring iEventPlux retention. Only existing verified pruners delete.
 Restored databases, source trees and evidence always require separate review."""
-import argparse, hashlib, json, os, re, stat, subprocess, tempfile
+import argparse, hashlib, importlib.util, json, os, re, stat, subprocess, tempfile
 from pathlib import Path
 P=Path('/home/lightworld/private/ieventplux')
 R=Path('/home/lightworld/releases/ieventplux')
 TOOL=Path('/usr/local/libexec/ieventplux-retention-tools/prune-consumed-deployment-archives.py')
-COMPONENTS={'web','worker','realtime','monitor','sfu-guard'}
+def runtime_pruner_path(script):
+ return (script.parent/'ieventplux-retention-tools'/'prune-runtime-releases.py'
+         if script.name=='ieventplux-daily-retention-review.py'
+         else script.with_name('prune-runtime-releases.py'))
+spec=importlib.util.spec_from_file_location('runtime_pruner',runtime_pruner_path(Path(__file__)))
+retention=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(retention)
+COMPONENTS=retention.COMPONENTS
 def command(*args):
  return subprocess.check_output(args,text=True,timeout=30).strip()
 def digest(path):
@@ -21,12 +28,14 @@ def private_manifest(path):
 def active_items(manifest):
  active=manifest['active']
  if set(active)!={'ieventplux-'+c+'.service' for c in COMPONENTS}:raise ValueError('Unexpected active mapping')
- if len({v['sha'] for v in active.values()})!=1:raise ValueError('Incoherent active revision')
  for unit,item in active.items():
   c=item['component'];sha=item['sha']
   if c not in COMPONENTS or unit!='ieventplux-'+c+'.service' or not re.fullmatch('[0-9a-f]{40}',sha) or not any(re.fullmatch(re.escape(c)+'-'+sha[:n]+r'-[0-9]{8}',item['name']) for n in (7,12)):raise ValueError('Unexpected release identity')
+ for unit,item in active.items():
   path=R/item['name']
-  if path.resolve()!=path or command('systemctl','show',unit,'-p','WorkingDirectory','--value')!=str(path) or command('systemctl','is-active',unit)!='active' or (path/'.source_sha_verified').read_text().strip()!=sha:raise ValueError('Stale active manifest')
+  if path.resolve()!=path or command('systemctl','show',unit,'-p','WorkingDirectory','--value')!=str(path) or command('systemctl','is-active',unit)!='active':raise ValueError('Stale active manifest')
+  try:retention.local_identity(retention.entry(R,item),item)
+  except (OSError,ValueError) as error:raise ValueError('Stale active manifest') from error
  return list(active.values())
 def review_archives(items):
  result=[]
@@ -45,7 +54,10 @@ def main():
  a=argparse.ArgumentParser();a.add_argument('--apply-consumed',action='store_true');args=a.parse_args()
  if os.geteuid()!=0:raise SystemExit('Root required')
  m=private_manifest(P/'runtime-retention-manifest.json')
+ if m['repo']!=retention.REPOSITORY or m['locks']!=retention.LOCKS or Path(m['root'])!=R:raise ValueError('Unexpected manifest scope')
+ retention.protected_identities(R,m['active'],m['rollback'])
  active=active_items(m)
+ for item in m['rollback']:retention.local_identity(retention.entry(R,item),item)
  keep={i['name'] for i in active+m['rollback']}
  print('ACTIVE_ROLLBACK_REVIEW',len(keep))
  for path in sorted(R.iterdir()):

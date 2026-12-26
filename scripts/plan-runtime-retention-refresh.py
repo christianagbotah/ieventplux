@@ -40,8 +40,6 @@ def propose(previous, selection, root):
     for unit, item in selection['active'].items():
         if unit in previous['active'] and item['component'] != previous['active'][unit]['component']:
             raise ValueError('Service component mapping changed')
-    if len({i['sha'] for i in rollback}) != 1:
-        raise ValueError('Rollback must be one coherent source revision')
     protected = {retention.entry(root, i) for i in active + rollback}
     if len(protected) != 2 * len(retention.COMPONENTS):
         raise ValueError('Active and rollback paths must be distinct')
@@ -74,44 +72,30 @@ def propose(previous, selection, root):
 
 
 def rollout_selection(previous, selection, root):
-    """Advance exactly one accepted forward rollout; never discover arbitrary paths.
-
-    The old active set is the new rollback, and only the old rollback is
-    nominated for retirement. Replaying the same receipt is idempotent.
-    """
+    """Retire only the previous rollback of each changed component."""
     if set(selection) != {'active', 'rollback'}:
         raise ValueError('Forward rollout requires only explicit active and rollback identities')
-    for mapping in (previous['active'], selection['active']):
-        if {u: i['component'] for u, i in mapping.items()} != retention.UNIT_COMPONENTS:
-            raise ValueError('Require exact five-component service mapping')
-        if len({i['sha'] for i in mapping.values()}) != 1:
-            raise ValueError('Require coherent active revision')
-    def identity(items):
-        if len(items) != len(retention.COMPONENTS) or {i['component'] for i in items} != retention.COMPONENTS:
-            raise ValueError('Require one identity for each component')
-        if len({i['sha'] for i in items}) != 1:
-            raise ValueError('Require coherent revision')
-        for i in items:
-            if set(i) != {'component', 'name', 'sha'}:
-                raise ValueError('Unexpected selected runtime fields')
-            retention.entry(root, i)
-        return {i['component']: i for i in items}
-    old_active = identity(list(previous['active'].values()))
-    old_rollback = identity(previous['rollback'])
-    new_active = identity(list(selection['active'].values()))
-    new_rollback = identity(selection['rollback'])
+    old_active, old_rollback = retention.protected_identities(root, previous['active'], previous['rollback'])
+    new_active, new_rollback = retention.protected_identities(root, selection['active'], selection['rollback'])
     result = copy.deepcopy(selection)
     if new_active == old_active and new_rollback == old_rollback:
         return result
-    if new_rollback != old_active:
-        raise ValueError('Forward rollout must retain the exact previous active set')
-    if next(iter(new_active.values()))['sha'] in {
-        next(iter(old_active.values()))['sha'], next(iter(old_rollback.values()))['sha']
-    }:
-        raise ValueError('Rollback or same-source deployment requires explicit review')
+    changed = set()
+    for component in old_active:
+        before, after = old_active[component], new_active[component]
+        backup = old_rollback[component]
+        expected = backup if before == after else before
+        if new_rollback[component] != expected:
+            raise ValueError('Forward rollout must retain the exact rollback for each component')
+        if before != after:
+            if after['sha'] in {before['sha'], backup['sha']}:
+                raise ValueError('Rollback or same-source deployment requires explicit review')
+            changed.add(component)
     known = {retention.entry(root, i): i for i in previous['candidates']}
     reviewed = []
     for i in previous['rollback']:
+        if i['component'] not in changed:
+            continue
         path = retention.entry(root, i)
         retention.local_identity(path, i)
         if path in known:
@@ -200,8 +184,7 @@ def main():
         if args.advance_rollout:
             selection = rollout_selection(previous, selection, root)
         plan = propose(previous, selection, root)
-        if {unit: item['component'] for unit, item in plan['active'].items()} != retention.UNIT_COMPONENTS or len({i['sha'] for i in plan['active'].values()}) != 1:
-            raise ValueError('Require exact coherent five-component production mapping')
+        retention.protected_identities(root, plan['active'], plan['rollback'])
         if args.activate:
             validate_acceptance(plan, private_json(args.acceptance))
         retention.check_health(plan, root)
