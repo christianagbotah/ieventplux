@@ -1,8 +1,6 @@
 name: Verify published Android in-place update
 on:
   workflow_dispatch:
-  push:
-    branches: [qa/android-upgrade-6bbe828-to-8f240f8]
 permissions:
   contents: read
 jobs:
@@ -48,7 +46,7 @@ jobs:
           pkg=com.lightworld.ieventplux
           adb shell input keyevent 82
           adb install --no-streaming previous.apk
-          installed_at() { adb shell dumpsys package "$pkg" | tr -d '\r' | grep -m1 'firstInstallTime='; }
+          installed_at() { adb shell dumpsys package "$pkg" | tr -d '\r' | awk '/firstInstallTime=/ && !seen++ { print }'; }
           stamp=$(installed_at)
           test -n "$stamp"
           adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
