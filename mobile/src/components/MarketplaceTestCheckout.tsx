@@ -40,7 +40,7 @@ export function MarketplaceTestCheckout({id,owner}:{id:string;owner:string}){
   <Text style={s.note}>TEST ONLY · {formatMinor(data.totalMinor,'GHS')}. No real sale or settlement.</Text>
   <Text style={s.note}>{testCheckoutLabel(data.state)}</Text>
   {data.canInitialize&&!url&&<PremiumButton disabled={busy} label="Prepare test checkout" onPress={()=>setPrompt({title:'Open Paystack test checkout?',description:'Test amount '+formatMinor(data.totalMinor,'GHS')+'. Use only provider test payment details. No real payment, order, fulfilment or settlement is authorized.',confirmLabel:'Prepare test checkout',onConfirm:()=>void act('INITIALIZE')})}/>}
-  {url&&<PremiumButton disabled={busy} label="Open Paystack test checkout" onPress={()=>{if(active.current)void Linking.openURL(url).catch(()=>setMessage('Unable to open provider test checkout.'))}}/>}
+  {data.canInitialize&&url&&<PremiumButton disabled={busy} label="Open Paystack test checkout" onPress={()=>{if(active.current)void Linking.openURL(url).catch(()=>setMessage('Unable to open provider test checkout.'))}}/>}
   {data.canVerify&&<PremiumButton secondary disabled={busy} label="Verify test collection" onPress={()=>void act('VERIFY')}/>}
   <PremiumButton secondary disabled={busy} label="Refresh test status" onPress={()=>setRevision(v=>v+1)}/>
   {message&&<Text accessibilityLiveRegion="polite" style={s.note}>{message}</Text>}
