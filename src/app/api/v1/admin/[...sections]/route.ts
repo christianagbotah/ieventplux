@@ -246,7 +246,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
       // written by the ops monitor loop (scripts/monitor.ts) and the backup
       // script (scripts/backup.ts); the "Run check now" POST reuses the same
       // runner. Uptime percentages are honest: null until a first check exists.
-      const targets = ['app', 'worker', 'realtime', 'database'] as const
+      const targets = ['app', 'worker', 'realtime', 'database', 'storage'] as const
       const since24h = new Date(Date.now() - 86_400_000)
       const since7d = new Date(Date.now() - 7 * 86_400_000)
       const perTarget = await Promise.all(

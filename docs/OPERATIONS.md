@@ -183,3 +183,7 @@ The per-instance in-memory limiter is RETIRED: every protected route now increme
 | Per event (major) | Confirm lifecycle transitions (SCHEDULED→PUBLISHED, LIVE→ENDED) and reminder delivery |
 | Weekly | Backup restore spot-check; audit log skim; ledger DR=CR sanity (`admin → ledger`); outbox DONE growth vs business volume |
 | Monthly | Payout reconciliation vs provider statements; fee-version review; capacity/quota review for on-sales; rotate worker/realtime secrets if exposed staff change |
+
+### Filesystem headroom
+
+Set `IEVENTPLUX_MONITOR_STORAGE_PATH` in the monitor and web service environments to a directory on the production data filesystem. Leave it unset in environments where the actual data volume is not mounted. Ops Health shows a storage check after a recorded probe and opens its normal transition-based alert at 85% usable blocks or inodes, critical at 95%. An unreadable filesystem reports a warning, not a healthy zero. This is a read-only probe: it does not delete the files that consume space or send an external notification. Verify the mount and first Ops Health result after deployment.

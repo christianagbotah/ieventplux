@@ -1347,8 +1347,8 @@ function Ops() {
                   <p className="text-xs text-muted-foreground">
                     {t.lastCheckedAt ? `checked ${relative(t.lastCheckedAt)}` : 'never checked'}
                     {t.latencyMs != null && ` · ${t.latencyMs} ms`}
-                    {t.uptime24h != null && ` · 24h uptime ${t.uptime24h}%`}
-                    {t.uptime7d != null && ` · 7d ${t.uptime7d}%`}
+                    {t.target !== 'storage' && t.uptime24h != null && ` · 24h uptime ${t.uptime24h}%`}
+                    {t.target !== 'storage' && t.uptime7d != null && ` · 7d ${t.uptime7d}%`}
                   </p>
                   {t.detail && <p className="mt-1 truncate text-xs text-destructive/80" title={t.detail}>{t.detail}</p>}
                 </div>

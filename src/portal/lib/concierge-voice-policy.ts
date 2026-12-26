@@ -29,3 +29,13 @@ export function validVoiceContentLength(raw:string|null){
  if(raw===null)return true // streaming request still requires file validation
  return /^\d{1,10}$/.test(raw)&&Number(raw)>0&&Number(raw)<=MAX_VOICE_MULTIPART_BYTES
 }
+
+/** Fail closed before retaining an unverified conversation or playing a reply. */
+export function validConciergeTurn(value:unknown,voice:boolean){
+ if(!value||typeof value!=='object')return false
+ const r=value as Record<string,unknown>
+ if(typeof r.reply!=='string'||r.reply.length>20000||(r.source!==undefined&&r.source!=='AI'&&r.source!=='CATALOGUE'))return false
+ if(voice&&(typeof r.transcript!=='string'||r.transcript.length>2000))return false
+ if(voice&&r.transcript===''&&r.reply==='')return r.conversationId===null&&!r.audioBase64
+ return typeof r.conversationId==='string'&&r.conversationId.length>0&&r.conversationId.length<=128&&r.reply.trim().length>0
+}
