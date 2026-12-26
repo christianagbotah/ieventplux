@@ -1,0 +1,65 @@
+name: Verify published Android in-place update
+on:
+  push:
+    branches: [qa/android-upgrade-6bbe828-to-8f240f8]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Download exact public APKs and verify package metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/christianagbotah/ieventplux/releases/download
+          curl -fL --retry 3 "$base/android-qa-6bbe828/app-release.apk" -o previous.apk
+          curl -fL --retry 3 "$base/android-qa-8f240f8/app-release.apk" -o candidate.apk
+          echo 'bc7f7d48cbf779dbe309f3de0a0c4daccb9b7af25682dd2e22a5d78719077235  previous.apk' | sha256sum -c
+          echo 'd0e98e553ce89ec157a2ec99d6d6f0c174ccdeff45c37332b524b87005265590  candidate.apk' | sha256sum -c
+          sdk="$ANDROID_HOME"
+          sm=$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          "$sm" --install 'platform-tools' 'emulator' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          printf '%s\n' "$(dirname "$sm")" "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
+          for f in previous candidate; do
+            "$sdk/build-tools/35.0.0/aapt" dump badging "$f.apk" | grep -E '^(package:|sdkVersion:|native-code:)'
+            "$sdk/build-tools/35.0.0/apksigner" verify --print-certs "$f.apk" | grep 'certificate SHA-256 digest:' > "$f.cert"
+          done
+          diff -u previous.cert candidate.cert
+      - name: Install previous release, then update without uninstalling
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'no\n' | avdmanager create avd --force --name upgrade-api36 --package 'system-images;android-36;default;x86_64' --device pixel_6
+          accel=(-accel off)
+          if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; if emulator -accel-check; then accel=(-accel on); fi; fi
+          emulator -avd upgrade-api36 "${accel[@]}" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ep=$!
+          trap 'adb emu kill || true; kill "$ep" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          ready=false
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell pm path android | grep -q '^package:'; then ready=true; break; fi
+            sleep 3
+          done
+          test "$ready" = true
+          pkg=com.lightworld.ieventplux
+          adb shell input keyevent 82
+          adb install --no-streaming previous.apk
+          installed_at() { adb shell dumpsys package "$pkg" | tr -d '\r' | grep -m1 'firstInstallTime='; }
+          stamp=$(installed_at)
+          test -n "$stamp"
+          adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
+          sleep 4
+          adb shell pidof "$pkg"
+          sleep 2
+          adb install --no-streaming -r candidate.apk
+          test "$(installed_at)" = "$stamp"
+          apk=$(adb shell pm path "$pkg" | tr -d '\r' | sed -n '1s/^package://p')
+          test -n "$apk"
+          adb shell sha256sum "$apk" | grep '^d0e98e553ce89ec157a2ec99d6d6f0c174ccdeff45c37332b524b87005265590 '
+          adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
+          sleep 15
+          adb shell pidof "$pkg"
+          echo EXACT_PUBLIC_APK_IN_PLACE_UPGRADE_PASS
