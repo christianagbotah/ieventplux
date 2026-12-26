@@ -1,3 +1,4 @@
+import {PrivateEncoderPreparation} from '../components/PrivateEncoderPreparation'
 import {CreatorStudioSummary} from '../components/CreatorStudioSummary'
 import {StudioCameraPreview} from '../components/StudioCameraPreview'
 import {PrivateStreamStart} from '../components/PrivateStreamStart'
@@ -134,7 +135,7 @@ function Studio({navigation}:OrganizerStudioScreenProps){
         <Text style={styles.permissionNote}>These advanced tools open the secure web workspace for {selected.orgName}. You may need to sign in there.</Text>
         <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{organizerWebLinks(selected.orgId,selected.role).map(link=><Pressable key={link.key} accessibilityRole="button" accessibilityLabel={link.label+' (opens web portal)'} onPress={()=>void openWeb(link.path)} style={styles.secondaryAction}><Text style={styles.secondaryText}>{link.label} ↗</Text></Pressable>)}</View>
       </View>}
-      {selected&&canEdit&&user&&<NativeBroadcastPanel key={user.id+':'+selected.orgId} owner={user.id} orgId={selected.orgId} events={visibleEvents} openWeb={()=>void openWeb('/organizer?tab=studio&orgId='+encodeURIComponent(selected.orgId))}/>}
+      {selected&&canEdit&&user&&<NativeBroadcastPanel key={user.id+':'+selected.orgId} owner={user.id} isOrgOwner={selected.role==='OWNER'} orgId={selected.orgId} events={visibleEvents} openWeb={()=>void openWeb('/organizer?tab=studio&orgId='+encodeURIComponent(selected.orgId))}/>}
       <Text style={styles.sectionLabel}>MANAGE EVENTS</Text>
       {scopeReady&&total>0?<Text style={styles.permissionNote}>{visibleEvents.length.toLocaleString('en-US')} of {total.toLocaleString('en-US')} events loaded</Text>:null}
       {listError?<View style={styles.alert}><Text style={styles.error} accessibilityRole="alert">{listError}</Text><Pressable accessibilityRole="button" onPress={()=>void load(1,true)} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable></View>:null}
@@ -191,7 +192,7 @@ function NativeInvitationRosterPanel({id,owner,refresh,busy,onSelect}:{id:string
  </View>
 }
 
-function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:string;events:OrganizerEventCard[];openWeb:()=>void}){
+function NativeBroadcastPanel({owner,isOrgOwner,orgId,events,openWeb}:{owner:string;isOrgOwner:boolean;orgId:string;events:OrganizerEventCard[];openWeb:()=>void}){
  const styles=useAdaptiveStyles(baseStyles)
  const [expanded,setExpanded]=useState(false),[rows,setRows]=useState<NativeStudioBroadcast[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false),[paginationAvailable,setPaginationAvailable]=useState(true)
@@ -304,6 +305,7 @@ function NativeBroadcastPanel({owner,orgId,events,openWeb}:{owner:string;orgId:s
    {rows?.map(row=><View key={row.id} style={styles.event}>
     <Text style={styles.eventTitle}>{row.title}</Text><Text style={styles.eventDate}>{row.event.title}</Text>
     <Text style={styles.permissionNote}>{nativeStreamStatus(row)}</Text>
+    {isOrgOwner&&row.status==='SCHEDULED'&&row.accessPolicy==='FREE'&&<PrivateEncoderPreparation key={'encoder:'+owner+':'+row.id} id={row.id} owner={owner} busy={busy} onPrepared={message=>{setNotice(message);void load(page)}}/>}
     {row.providerBound&&row.accessPolicy==='FREE'&&<PrivateStreamStart key={owner+':'+row.id} id={row.id} owner={owner} busy={busy}/> }
     {row.providerBound&&row.accessPolicy==='FREE'&&row.stopState==='STOPPED'&&<PrivateRecordingStudio key={'recording:'+owner+':'+row.id} id={row.id} owner={owner} busy={busy}/>} 
     {row.accessPolicy==='INVITED'&&<><Pressable accessibilityRole="button" accessibilityState={{expanded:invitationId===row.id,disabled:busy}} disabled={busy} style={styles.actionSecondary} onPress={()=>{setInvitationId(v=>v===row.id?null:row.id);setInvitationEmail('');setNotice('')}}><Text style={styles.actionSecondaryText}>Viewer access</Text></Pressable>{invitationId===row.id&&<View style={{gap:8}}><Text style={styles.permissionNote}>Use a registered verified email. Private events also require event admission. An in-app invitation appears in the viewer's notifications; no email or SMS is sent.</Text><TextInput accessibilityLabel="Invited viewer email" autoCapitalize="none" keyboardType="email-address" autoCorrect={false} maxLength={254} editable={!busy} style={styles.studioInput} value={invitationEmail} onChangeText={setInvitationEmail}/><View style={styles.eventActions}><Pressable accessibilityRole="button" disabled={busy||!invitationEmail.trim()} accessibilityState={{disabled:busy||!invitationEmail.trim()}} style={styles.actionSecondary} onPress={()=>changeInvitation(row,'GRANT')}><Text style={styles.actionSecondaryText}>Grant access</Text></Pressable><Pressable accessibilityRole="button" disabled={busy||!invitationEmail.trim()} accessibilityState={{disabled:busy||!invitationEmail.trim()}} style={styles.actionSecondary} onPress={()=>changeInvitation(row,'REVOKE')}><Text style={styles.error}>Revoke access</Text></Pressable></View><NativeInvitationRosterPanel key={owner+":"+row.id} id={row.id} owner={owner} refresh={notice} busy={busy} onSelect={email=>{setInvitationEmail(email);setNotice('')}}/></View>}</>}

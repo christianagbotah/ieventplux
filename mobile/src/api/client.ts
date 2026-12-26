@@ -944,6 +944,8 @@ export const api = {
     scheduleBroadcast:(payload:ReturnType<typeof import('../lib/native-stream-studio').nativeSchedulePayload>)=>request<unknown>('POST','/broadcasts',payload),
     broadcastInvitationRoster:(id:string,owner:string,page:number,signal?:AbortSignal)=>request<unknown>('GET','/broadcasts/'+encodeURIComponent(id)+'/invitation?'+new URLSearchParams({expectedUserId:owner,page:String(page)}).toString(),undefined,signal),
     changeBroadcastInvitation:(id:string,owner:string,email:string,action:'GRANT'|'REVOKE')=>request<{state:string}>('POST','/broadcasts/'+encodeURIComponent(id)+'/invitation',{expectedUserId:owner,email,action}),
+    privateEncoderStatus:(id:string,owner:string,signal?:AbortSignal)=>request<unknown>('GET','/broadcasts/'+encodeURIComponent(id)+'/encoder-certification?expectedUserId='+encodeURIComponent(owner),undefined,signal),
+    preparePrivateEncoder:(id:string,body:ReturnType<typeof import('../lib/private-encoder-preparation').privateEncoderPrepareBody>)=>request<unknown>('POST','/broadcasts/'+encodeURIComponent(id)+'/encoder-certification',body),
     privateRecordingStatus:(id:string,owner:string)=>request<unknown>('GET','/broadcasts/'+encodeURIComponent(id)+'/recording-certification?expectedUserId='+encodeURIComponent(owner)),
     verifyPrivateRecording:(id:string,owner:string)=>request<unknown>('POST','/broadcasts/'+encodeURIComponent(id)+'/recording-certification',{expectedUserId:owner,acknowledgePrivateTest:true}),
     privateStreamStartStatus:(id:string,owner:string)=>request<unknown>('GET','/broadcasts/'+encodeURIComponent(id)+'/start-certification?expectedUserId='+encodeURIComponent(owner)),

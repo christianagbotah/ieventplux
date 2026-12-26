@@ -1,5 +1,6 @@
 /** Isolated PostgreSQL and synthetic provider only. Never run against live media. */
 import {db} from '../src/lib/db'
+import {privateEncoderPrepareBody} from '../mobile/src/lib/private-encoder-preparation'
 import {randomUUID,randomBytes,createHash} from 'node:crypto'
 import {inputClaimTag} from '../src/server/cloudflare-stream-input'
 import {startPrivateStreamCertification} from '../src/server/services/stream-private-start'
@@ -41,11 +42,14 @@ async function main(){
     check((await post({expectedUserId:org.ownerId})).status===400,'explicit acknowledgement required')
     check((await post({expectedUserId:org.ownerId,acknowledgePrivateTest:true})).status===404,'disabled configuration cannot contact provider')
     const encoderRoute=route.replace('/start-certification','/encoder-certification')
-    const encoderView=await fetch(encoderRoute+'?expectedUserId='+encodeURIComponent(org.ownerId),{headers})
+    const encoderUrl=(owner:string)=>encoderRoute+'?expectedUserId='+encodeURIComponent(owner)
+    const encoderView=await fetch(encoderUrl(org.ownerId),{headers})
     check(encoderView.status===200&&(await encoderView.json()).available===false&&encoderView.headers.get('cache-control')?.includes('no-store'),'encoder preparation disabled by default')
-    for(const action of ['PROVISION','REVEAL']){
-     const response=await fetch(encoderRoute,{method:'POST',headers,body:JSON.stringify({action,expectedUserId:org.ownerId,acknowledgePrivateTest:true})})
-     check(response.status===404,'disabled encoder '+action+' cannot contact provider; status='+response.status)
+    check((await fetch(encoderUrl('other'),{headers})).status===409,'native encoder status is fenced to its expected account')
+    const nativeBody=privateEncoderPrepareBody(org.ownerId)
+    for(const body of [nativeBody,{...nativeBody,action:'REVEAL'}]){
+     const response=await fetch(encoderRoute,{method:'POST',headers,body:JSON.stringify(body)})
+     check(response.status===404,'disabled encoder '+body.action+' cannot contact provider; status='+response.status)
     }
    }finally{await db.session.delete({where:{id:session.id}})}
    }
