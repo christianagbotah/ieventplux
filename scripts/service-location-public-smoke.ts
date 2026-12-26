@@ -95,7 +95,10 @@ async function privateLocationAcceptance(){
   }
   const point=()=>({latitude:5.712345,longitude:-.031234,accuracy:9,capturedAt:Date.now()})
   const start=()=>({action:'START',consent:true,point:point()})
+  const road=()=>({consent:true,point:point()})
   check((await req(path)).status===401,'private location anonymous denied')
+  check((await req(path,'POST',road())).status===401,'anonymous road estimate denied')
+  check((await call(customer,'POST',road())).data.estimate===null,'unaccepted quote cannot obtain a road estimate')
   check((await call(provider,'PATCH',start())).status===403,'unaccepted quote cannot share')
   await db.serviceEnquiry.update({where:{id:enquiryId},data:{status:'QUOTE_ACCEPTED'}})
   check((await call(customer,'PATCH',start())).status===403,'customer cannot write provider position')
@@ -106,6 +109,14 @@ async function privateLocationAcceptance(){
   const read=await call(customer);check(read.status===200&&read.data.point?.latitude===5.712345&&read.cache?.includes('no-store'),'customer receives exact fresh fix with no-store')
   check(Array.isArray(read.data.landmarks)&&read.data.landmarks.length<=12&&read.data.landmarks.every((p:object)=>Object.keys(p).every(k=>['name','latitude','longitude'].includes(k))),'private map receives public landmark context only')
   check((await call(provider)).status===403,'provider cannot use customer read surface')
+  check((await call(provider,'POST',road())).status===403,'provider cannot request customer road estimate')
+  check((await call(other,'POST',road())).status===404,'unrelated account cannot request road estimate')
+  check((await call(customer,'POST',road(),other.id)).status===409,'mismatched account cannot request road estimate')
+  check((await call(customer,'POST',{...road(),consent:false})).status===400,'road estimate requires explicit one-time consent')
+  if(!process.env.PRIVATE_OSRM_ORIGIN){
+   const disabled=await call(customer,'POST',road())
+   check(read.data.canEstimateRoad===false&&disabled.status===200&&disabled.data.estimate===null&&disabled.cache?.includes('no-store'),'unconfigured road routing stays off; no fallback ETA')
+  }
   const stored=await db.$queryRaw<{ciphertext:string}[]>`SELECT ciphertext FROM "EnquiryPrivateLocation" WHERE "enquiryId"=${enquiryId} AND "expiresAt">CAST(${new Date().toISOString()} AS timestamp(3))`
   check(stored.length===1&&!stored[0]?.ciphertext.includes('5.712345'),'point stored only as ciphertext')
   const next={...point(),latitude:5.723456}
@@ -118,6 +129,7 @@ async function privateLocationAcceptance(){
   check((await call(customer)).data.point===null,'unblocking does not restore revoked sharing')
   check((await call(provider,'PATCH',{action:'STOP',sessionId})).status===200,'provider may stop explicitly')
   check((await call(customer)).data.point===null,'stopped position not disclosed')
+  check((await call(customer,'POST',road())).data.estimate===null,'stopped sharing denies road estimate')
   const again=await call(provider,'PATCH',start());check(again.status===200,'new explicit session allowed')
   const expired=new Date(Date.now()-1000),started=new Date(Date.now()-61000)
   await db.$executeRaw`UPDATE "EnquiryPrivateLocation" SET "startedAt"=CAST(${started.toISOString()} AS timestamp(3)),"lastSeenAt"=CAST(${started.toISOString()} AS timestamp(3)),"expiresAt"=CAST(${expired.toISOString()} AS timestamp(3)) WHERE "enquiryId"=${enquiryId}`

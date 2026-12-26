@@ -850,6 +850,7 @@ export const api = {
   privateEnquiryLocation:{
     read:(id:string,owner:string)=>request<import('../lib/private-location').PrivateLocationView>('GET','/service-enquiries/'+encodeURIComponent(id)+'/private-location?expectedUserId='+encodeURIComponent(owner)),
     write:(id:string,owner:string,body:import('../lib/private-location').PrivateLocationAction)=>request<import('../lib/private-location').PrivateLocationLease|{stopped:true}>('PATCH','/service-enquiries/'+encodeURIComponent(id)+'/private-location?expectedUserId='+encodeURIComponent(owner),body),
+    estimate:(id:string,owner:string,point:import('../lib/private-location').PrecisePoint)=>request<{estimate:import('../lib/private-location').RoadEstimate|null}>('POST','/service-enquiries/'+encodeURIComponent(id)+'/private-location?expectedUserId='+encodeURIComponent(owner),{consent:true,point}),
   },
   serviceEnquiries:{
     options:(id:string,owner:string)=>request<{items:ServiceEnquiryOption[]}>('GET','/service-providers/'+encodeURIComponent(id)+'/enquiry-options?expectedUserId='+encodeURIComponent(owner)),
