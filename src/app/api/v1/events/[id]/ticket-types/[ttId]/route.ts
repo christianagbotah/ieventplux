@@ -23,6 +23,17 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       if (locked.length !== 1) throw errors.notFound('Ticket type not found.')
       const tt = await tx.ticketType.findUnique({ where: { id: ttId } })
       if (!tt || tt.eventId !== id) throw errors.notFound('Ticket type not found.')
+      // Ticket playback is evaluated from the tier today; it is not copied
+      // onto the ticket. Treat changing that promise like repricing under
+      // the same inventory lock, even after reservations expire.
+      let hasHistory: boolean | undefined
+      const protectedPurchaseHistory = async () => {
+        if (hasHistory !== undefined) return hasHistory
+        hasHistory = tt.soldCount > 0 || tt.reservedCount > 0
+          || Boolean(await tx.orderItem.findFirst({ where: { ticketTypeId: ttId }, select: { id: true } }))
+          || Boolean(await tx.ticket.findFirst({ where: { ticketTypeId: ttId }, select: { id: true } }))
+        return hasHistory
+      }
       const data: Record<string, unknown> = {}
       if (body.name !== undefined) {
         const name = sanitizeText(body.name, 80)
@@ -33,10 +44,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       if (body.priceMinor !== undefined) {
         const price = boundedInt(body.priceMinor, 'Ticket price', 0, 100_000_000)
         if (price !== tt.priceMinor) {
-          // Existing order snapshots must remain immutable even when no ticket
-          // has yet been issued or a reservation has expired.
-          const history = await tx.orderItem.findFirst({ where: { ticketTypeId: tt.id }, select: { id: true } })
-          if (history || tt.soldCount > 0 || tt.reservedCount > 0) {
+          if (await protectedPurchaseHistory()) {
             throw errors.conflict('Ticket price cannot change after the first reservation or order. Create a new ticket tier instead.')
           }
           if (price > 0) {
@@ -53,6 +61,9 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       }
       if (body.includesVirtualAccess !== undefined) {
         if (typeof body.includesVirtualAccess !== 'boolean') throw errors.badRequest('Online access status must be true or false.')
+        if (body.includesVirtualAccess !== tt.includesVirtualAccess && await protectedPurchaseHistory()) {
+          throw errors.conflict('Online access cannot change after the first reservation, order or issued ticket. Create a new ticket tier instead.')
+        }
         data.includesVirtualAccess = body.includesVirtualAccess
       }
       if (['perBuyerLimit', 'saleEndsAt', 'saleStartsAt', 'groupMinQty', 'groupPctOff', 'priceMinor'].some((key) => body[key] !== undefined)) {
