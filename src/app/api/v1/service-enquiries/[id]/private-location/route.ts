@@ -7,6 +7,7 @@ import {handle,jsonOk,requireUser,rateLimit,readJson,errors} from '@/server/api'
 import {nearestPublicLocalities} from '@/server/service-location-catalogue'
 import {presenceEligible} from '@/server/service-presence-policy'
 import {parsePrivateLocation,privateDeadline,sealPoint,openPoint} from '@/server/enquiry-private-location-policy'
+import {localRouteOrigin,parseRouteDestination,requestRoadEstimate} from '@/server/private-road-estimate'
 type Context={params:Promise<{id:string}>}
 type Tx=Prisma.TransactionClient
 type Lease={sessionId:string;ciphertext:string;startedAt:Date;lastSeenAt:Date;expiresAt:Date}
@@ -38,7 +39,7 @@ export async function GET(req:NextRequest,ctx:Context){return handle(async()=>{
   if(!await eligible(tx,row,now)){await tx.$executeRaw`DELETE FROM "EnquiryPrivateLocation" WHERE "enquiryId"=${id}`;return none()}
   const l=await lease(tx,id)
   if(!l||l.expiresAt<=now||l.lastSeenAt>now)return none()
-  try{const point=openPoint(l.ciphertext,process.env.APP_SECRET??'',id,l.sessionId,now.getTime());const landmarks=nearestPublicLocalities(point,12).map(({name,latitude,longitude})=>({name,latitude,longitude}));return jsonOk({point,landmarks,expiresAt:l.expiresAt.toISOString()},{headers})}
+  try{const point=openPoint(l.ciphertext,process.env.APP_SECRET??'',id,l.sessionId,now.getTime());const landmarks=nearestPublicLocalities(point,12).map(({name,latitude,longitude})=>({name,latitude,longitude}));return jsonOk({point,landmarks,expiresAt:l.expiresAt.toISOString(),canEstimateRoad:!!localRouteOrigin(process.env.PRIVATE_OSRM_ORIGIN)},{headers})}
   catch{return none()}
  })
 })}
@@ -67,4 +68,35 @@ export async function PATCH(req:NextRequest,ctx:Context){return handle(async()=>
   else if(await tx.$executeRaw`UPDATE "EnquiryPrivateLocation" SET "ciphertext"=${ciphertext},"lastSeenAt"=CAST(${now.toISOString()} AS timestamp(3)),"expiresAt"=CAST(${expiresAt.toISOString()} AS timestamp(3)) WHERE "enquiryId"=${id} AND "sessionId"=${sessionId} AND "expiresAt">CAST(${now.toISOString()} AS timestamp(3))`!==1)throw errors.conflict('Sharing stopped.')
   return jsonOk({sessionId,expiresAt:expiresAt.toISOString()},{headers})
  })
+})}
+
+// This action is never part of the recurring location poll. The customer
+// consents to one foreground fix; neither that input nor the route is stored.
+export async function POST(req:NextRequest,ctx:Context){return handle(async()=>{
+ const user=await requireUser(),{id}=await ctx.params;expected(req,user.id)
+ await rateLimit(req,'private-enquiry-road-estimate',8,60_000)
+ let destination
+ try{destination=parseRouteDestination(await readJson(req),Date.now())}catch{throw errors.badRequest('Choose a fresh, accurate location for this one road estimate.')}
+ const origin=localRouteOrigin(process.env.PRIVATE_OSRM_ORIGIN)
+ const sharing=()=>transact(async tx=>{
+  const row=await participant(tx,id,user.id)
+  if(row.customerId!==user.id)throw errors.forbidden('Only the enquiry customer may request an estimate.')
+  const now=new Date()
+  if(!await eligible(tx,row,now))return null
+  const l=await lease(tx,id)
+  return l&&l.expiresAt>now&&l.lastSeenAt<=now?l:null
+ })
+ const none=()=>jsonOk({estimate:null},{headers})
+ const l=await sharing()
+ if(!origin||!l)return none()
+ let source
+ try{source=openPoint(l.ciphertext,process.env.APP_SECRET??'',id,l.sessionId,Date.now())}catch{return none()}
+ if(source.capturedAt<Date.now()-30_000)return none()
+ const estimate=await requestRoadEstimate(origin,source,destination)
+ if(!estimate)return none()
+ // Recheck consent/authorization and the lease after the local network call.
+ const current=await sharing()
+ if(!current||current.sessionId!==l.sessionId)return none()
+ const expiresAt=Math.min(l.expiresAt.getTime(),current.expiresAt.getTime(),source.capturedAt+30_000,destination.capturedAt+30_000)
+ return expiresAt>Date.now()?jsonOk({estimate:{...estimate,expiresAt:new Date(expiresAt).toISOString()}},{headers}):none()
 })}

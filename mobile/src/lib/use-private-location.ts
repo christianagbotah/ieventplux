@@ -39,5 +39,5 @@ export function usePrivateLocation(role:'CUSTOMER'|'PROVIDER',foreground:boolean
  useEffect(()=>{if(!sharing)return;const timer=setInterval(()=>void share(false),15000);return()=>clearInterval(timer)},[!!sharing,share])
  useEffect(()=>{if(!viewing)return;const timer=setInterval(()=>void read(),5000),clockTimer=setInterval(()=>setClock(Date.now()),1000);return()=>{clearInterval(timer);clearInterval(clockTimer)}},[viewing,read])
  const point=foreground?freshPrivatePoint(view,clock):null
- return {sharing,viewing,point,landmarks:point?view?.landmarks??[]:[],busy,notice,startSharing:()=>void share(true),startViewing,stop}
+ return {sharing,viewing,point,canEstimateRoad:!!point&&view?.canEstimateRoad===true,landmarks:point?view?.landmarks??[]:[],busy,notice,startSharing:()=>void share(true),startViewing,stop}
 }
