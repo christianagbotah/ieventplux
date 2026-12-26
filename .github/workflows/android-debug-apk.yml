@@ -1,504 +1,66 @@
-name: Android Installable Test APK
-
-# Manual release builds plus targeted native-source PR install validation.
+name: Verify published Android in-place update
 on:
-  push:
-    branches:
-      - fix/android-16-install-verification
-      - fix/android-16-install-verification-tcg
-  pull_request:
-    paths:
-      - 'mobile/**'
-      - 'bun.lock'
-      - '.github/workflows/android-debug-apk.yml'
   workflow_dispatch:
-    inputs:
-      tested_sha:
-        description: "Optional exact main SHA that passed CI (automatic builds)"
-        required: false
-        type: string
-        default: ""
-      diagnostics_only:
-        description: "Only reproduce Expo native CMake/Prefab configuration (no APK)"
-        required: false
-        type: boolean
-        default: false
-      standalone_qa:
-        description: "Standalone internal test APK with embedded JavaScript"
-        required: false
-        type: boolean
-        default: true
-      publish_public_qa:
-        description: "Publish a public GitHub Android QA prerelease (requires tested_sha)"
-        required: false
-        type: boolean
-        default: false
-
+  push:
+    branches: [qa/android-upgrade-6bbe828-to-8f240f8]
 permissions:
   contents: read
-  actions: read
-
-concurrency:
-  group: ieventplux-android-debug-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  debug-apk:
-    name: Build Android debug-signed test APK
+  upgrade:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
-    outputs:
-      source_sha: ${{ steps.source.outputs.sha }}
-    env:
-      CI: "true"
-      EXPO_NO_TELEMETRY: "1"
+    timeout-minutes: 25
     steps:
-      - name: Check out tested source
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tested_sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Validate pinned source and successful main CI
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUESTED_SHA: ${{ inputs.tested_sha }}
-        run: |
-          set -euo pipefail
-          sha="$(git rev-parse HEAD)"
-          if [ -n "$REQUESTED_SHA" ]; then
-            [[ "$REQUESTED_SHA" =~ ^[a-f0-9]{40}$ ]]
-            test "$sha" = "$REQUESTED_SHA"
-            test "$GITHUB_REF" = refs/heads/main
-          fi
-          if [ "$GITHUB_REF" = refs/heads/main ]; then
-            git merge-base --is-ancestor "$sha" origin/main
-            count="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=100" --paginate --slurp | jq --arg sha "$sha" '[.[].workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success")] | length')"
-            test "$count" -gt 0
-          fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
-      - name: Install Java 17 for Expo SDK 52
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install Node.js 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Install Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      # GitHub Ubuntu hosted runners already include a working SDK manager.
-      # Do not use setup-android@v3: in 2026 it attempts to install the removed
-      # legacy "tools" SDK package and fails before Gradle can start.
-      - name: Prepare hosted Android SDK 35 and build tools
+      - name: Download exact public APKs and verify package metadata
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          test -d "$SDK_ROOT/cmdline-tools"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
-          test -x "$SDKMANAGER"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install             "platforms;android-35" "build-tools;35.0.0"             "platform-tools" "ndk;26.1.10909125"
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --list_installed | grep -E "platforms;android-35|build-tools;35.0.0"
-
-      - name: Install exact mobile dependency lockfile
-        working-directory: mobile
-        run: bun install --frozen-lockfile
-
-      - name: Verify native tests and TypeScript
-        working-directory: mobile
-        run: |
-          bun test
-          bunx tsc --noEmit
-
-      - name: Stamp native QA build revision and time
-        if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) }}
-        working-directory: mobile
-        run: |
-          set -euo pipefail
-          node - <<'NODE'
-          const fs = require('node:fs')
-          const cp = require('node:child_process')
-          const config = JSON.parse(fs.readFileSync('app.json', 'utf8'))
-          config.expo.extra = {
-            ...config.expo.extra,
-            androidBuildRevision: cp.execFileSync('git', ['rev-parse', 'HEAD'], {encoding:'utf8'}).trim(),
-            androidBuiltAt: new Date().toISOString(),
-          }
-          fs.writeFileSync('app.json', JSON.stringify(config, null, 2))
-          NODE
-          node -e "const c=require('./app.json').expo.extra; if(!/^[0-9a-f]{40}$/.test(c.androidBuildRevision)) process.exit(1); console.log('Android build revision:',c.androidBuildRevision.slice(0,10))"
-
-      - name: Generate Android project from Expo
-        working-directory: mobile
-        run: |
-          bunx expo prebuild --platform android --no-install --clean
-          test -f android/app/src/main/AndroidManifest.xml
-          grep -q 'android.permission.CAMERA' android/app/src/main/AndroidManifest.xml
-          grep -q 'android.permission.RECORD_AUDIO' android/app/src/main/AndroidManifest.xml
-          # Verify actual generated native assets, not just the Expo configuration.
-          python3 - <<'PYBRAND'
-          import json
-          from pathlib import Path
-          cfg=json.loads(Path('app.json').read_text())['expo']
-          if cfg.get('icon') == './assets/brand/icon.png':
-              res=Path('android/app/src/main/res')
-              for name in ('ic_launcher', 'ic_launcher_foreground', 'splashscreen_logo'):
-                  files=[p for p in res.rglob(name+'.*') if p.suffix in {'.png','.webp'} and p.stat().st_size>100]
-                  assert files, 'Missing generated native branding resource: '+name
-              print('NATIVE_BRAND_RESOURCES_VERIFIED')
-          PYBRAND
-
-      # A fresh runner generates a DIFFERENT debug keystore every run. Without a
-      # persistent QA identity Android rejects in-place upgrades (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
-      # These secrets are protected in GitHub Actions and NEVER committed to git.
-      - name: Restore persistent QA signing identity
-        if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) }}
-        shell: bash
-        env:
-          QA_KEYSTORE_BASE64: ${{ secrets.IEVENTPLUX_QA_KEYSTORE_BASE64 }}
-          QA_STORE_PASSWORD: ${{ secrets.IEVENTPLUX_QA_KEYSTORE_PASSWORD }}
-          QA_KEY_ALIAS: ${{ secrets.IEVENTPLUX_QA_KEY_ALIAS }}
-          QA_KEY_PASSWORD: ${{ secrets.IEVENTPLUX_QA_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for name in QA_KEYSTORE_BASE64 QA_STORE_PASSWORD QA_KEY_ALIAS QA_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then
-              echo "Missing protected Android QA signing secret: $name"
-              exit 21
-            fi
+          base=https://github.com/christianagbotah/ieventplux/releases/download
+          curl -fL --retry 3 "$base/android-qa-6bbe828/app-release.apk" -o previous.apk
+          curl -fL --retry 3 "$base/android-qa-8f240f8/app-release.apk" -o candidate.apk
+          echo 'bc7f7d48cbf779dbe309f3de0a0c4daccb9b7af25682dd2e22a5d78719077235  previous.apk' | sha256sum -c
+          echo 'd0e98e553ce89ec157a2ec99d6d6f0c174ccdeff45c37332b524b87005265590  candidate.apk' | sha256sum -c
+          sdk="$ANDROID_HOME"
+          sm=$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          "$sm" --install 'platform-tools' 'emulator' 'build-tools;35.0.0' 'system-images;android-36;default;x86_64'
+          printf '%s\n' "$(dirname "$sm")" "$sdk/platform-tools" "$sdk/emulator" >> "$GITHUB_PATH"
+          for f in previous candidate; do
+            "$sdk/build-tools/35.0.0/aapt" dump badging "$f.apk" | grep -E '^(package:|sdkVersion:|native-code:)'
+            "$sdk/build-tools/35.0.0/apksigner" verify --print-certs "$f.apk" | grep 'certificate SHA-256 digest:' > "$f.cert"
           done
-          KEYSTORE="$RUNNER_TEMP/ieventplux-qa-release.p12"
-          printf '%s' "$QA_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
-          chmod 600 "$KEYSTORE"
-          keytool -list -storetype PKCS12 -keystore "$KEYSTORE" \
-            -storepass "$QA_STORE_PASSWORD" -alias "$QA_KEY_ALIAS" >/dev/null
-          echo "IEV_QA_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
-          echo "IEV_QA_STORE_PASSWORD=$QA_STORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "IEV_QA_KEY_ALIAS=$QA_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "IEV_QA_KEY_PASSWORD=$QA_KEY_PASSWORD" >> "$GITHUB_ENV"
-          python3 - <<'PYGRADLE'
-          from pathlib import Path
-          import re
-          path = Path('mobile/android/app/build.gradle')
-          source = path.read_text()
-          assert source.count('signingConfigs {') == 1, 'Unexpected generated Gradle signing config'
-          qa = '''signingConfigs {
-                qa {
-                    storeFile file(System.getenv('IEV_QA_KEYSTORE_PATH'))
-                    storePassword System.getenv('IEV_QA_STORE_PASSWORD')
-                    keyAlias System.getenv('IEV_QA_KEY_ALIAS')
-                    keyPassword System.getenv('IEV_QA_KEY_PASSWORD')
-                }'''
-          source = source.replace('signingConfigs {', qa, 1)
-          # Expo SDK 52 emits comments between `release {` and its signing
-          # line, so do not assume the signingConfig immediately follows `{`.
-          # Scope the replacement to release inside buildTypes; leave the
-          # debug build's signing identity unchanged.
-          build_types = source.index('buildTypes {')
-          release_block = source.index('release {', build_types)
-          old_signing = 'signingConfig signingConfigs.debug'
-          signing_line = source.find(old_signing, release_block)
-          assert signing_line != -1 and signing_line - release_block < 1800, \
-              'Could not find Expo generated release signing config'
-          source = source[:signing_line] + 'signingConfig signingConfigs.qa' + \
-              source[signing_line + len(old_signing):]
-          path.write_text(source)
-          PYGRADLE
-          grep -F 'signingConfig signingConfigs.qa' mobile/android/app/build.gradle
-
-      - name: Compile and debug-sign installable APK
-        working-directory: mobile/android
-        shell: bash
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3072m"
-        run: |
-          set +e
-          # Do not pollute Prefab stderr with JVM tool-option banners.
-          # AGP 8.6 can misclassify them as CXX1210 native-library failures.
-          unset JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS
-          chmod +x ./gradlew
-          if [ "${{ inputs.diagnostics_only }}" = "true" ]; then
-            TASK=":expo-modules-core:configureCMakeDebug[arm64-v8a]"
-          elif [ "${{ github.event_name == 'pull_request' || inputs.standalone_qa }}" = "true" ]; then
-            # Release build embeds JavaScript. Test signing only, NOT Play Store.
-            grep -q 'signingConfig signingConfigs.qa' app/build.gradle || exit 17
-            TASK=":app:assembleRelease"
-          else
-            TASK=":app:assembleDebug"
-          fi
-          echo "Gradle target: $TASK"
-          ./gradlew --no-daemon --max-workers=2 --info --stacktrace "$TASK" \
-            > "$GITHUB_WORKSPACE/android-gradle-build.log" 2>&1
-          result=$?
-          tail -n 130 "$GITHUB_WORKSPACE/android-gradle-build.log"
-          if [ "$result" -ne 0 ]; then
-            echo "=== Native CMake and Prefab root-cause context ==="
-            grep -in -C 10 -E 'CXX1210|No compatible library|NoMatchingLibraryException|Prefab|CMake Error|Build failed|Could not resolve' \
-              "$GITHUB_WORKSPACE/android-gradle-build.log" | tail -n 200 || true
-            echo "=== Versions of generated SDK/ABI configuration ==="
-            grep -E '^(newArchEnabled|reactNativeArchitectures|hermesEnabled)=' gradle.properties || true
-            find "$GITHUB_WORKSPACE/mobile/node_modules/expo-modules-core/android/.cxx" \
-              -name '*log*' -type f -maxdepth 9 -print | head -n 12 || true
-          fi
-          exit "$result"
-
-      - name: Preserve native Prefab command logs for root-cause diagnosis
-        if: failure()
+          diff -u previous.cert candidate.cert
+      - name: Install previous release, then update without uninstalling
         shell: bash
         run: |
           set -euo pipefail
-          CORE="$GITHUB_WORKSPACE/mobile/node_modules/expo-modules-core/android"
-          OUT="$GITHUB_WORKSPACE/android-native-prefab-diagnostics"
-          mkdir -p "$OUT"
-          {
-            echo "==== Native build log files ===="
-            find "$CORE/build/intermediates/cxx" "$CORE/.cxx" -type f \
-              \( -name 'prefab_command*' -o -name '*stderr*' -o -name '*stdout*' \
-                 -o -name '*command*.txt' -o -name 'CMakeCache.txt' -o -name '*.log' \) \
-              2>/dev/null | head -n 80
-            echo "==== Module ABI/Gradle flags ===="
-            grep -E '^(newArchEnabled|reactNativeArchitectures|hermesEnabled)=' \
-              "$GITHUB_WORKSPACE/mobile/android/gradle.properties" || true
-          } > "$OUT/manifest.txt"
-          if [ -d "$CORE/build/intermediates/cxx" ]; then
-            (
-              cd "$CORE"
-              find build/intermediates/cxx .cxx -type f \
-                \( -name 'prefab_command*' -o -name '*stderr*' -o -name '*stdout*' \
-                   -o -name 'CMakeCache.txt' -o -name '*.log' \) -print0 2>/dev/null |
-                tar --null -czf "$OUT/expo-cxx-logs.tar.gz" -T - 2>/dev/null
-            ) || true
-          fi
-          echo "==== Prefab stderr content (if generated) ===="
-          find "$CORE/build/intermediates/cxx" -type f \
-            \( -name 'prefab_command.stderr' -o -name '*stderr.txt' \) \
-            -exec sh -c 'echo "### $1"; tail -n 120 "$1"' _ {} \; \
-            2>/dev/null | tail -n 240 || true
-
-      - name: Upload native Prefab diagnostics on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ieventplux-android-prefab-logs
-          path: android-native-prefab-diagnostics/
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Upload Gradle diagnostics on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ieventplux-android-gradle-diagnostics
-          path: android-gradle-build.log
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Verify signed APK and offline bundle for standalone QA
-        if: ${{ !inputs.diagnostics_only }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "${{ github.event_name == 'pull_request' || inputs.standalone_qa }}" = "true" ]; then
-            APK="mobile/android/app/build/outputs/apk/release/app-release.apk"
-            test -s "$APK"
-            unzip -Z1 "$APK" | grep -F 'assets/index.android.bundle' > /dev/null
-          else
-            APK="mobile/android/app/build/outputs/apk/debug/app-debug.apk"
-            test -s "$APK"
-          fi
-          # Verify archive alignment, Android package metadata and signing schemes.
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/ieventplux-apk-badging.txt"
-          grep -F "package: name='com.lightworld.ieventplux'" "$RUNNER_TEMP/ieventplux-apk-badging.txt"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
-          if [ "${{ inputs.standalone_qa }}" = "true" ]; then
-            # Public certificate fingerprint only; never print secret passwords or keys.
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | \
-              grep -F 'Signer #1 certificate SHA-256 digest:'
-          fi
-          sha256sum "$APK"
-          ls -lh "$APK"
-
-      - name: Upload standalone Android internal QA APK
-        if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ieventplux-android-standalone-qa-apk
-          path: mobile/android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload Android debug APK for developers
-        if: ${{ !inputs.diagnostics_only && github.event_name != 'pull_request' && !inputs.standalone_qa }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ieventplux-android-debug-apk
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
-
-
-  android-install-test:
-    name: Install and launch APK on Android 16 emulator
-    needs: debug-apk
-    if: ${{ !inputs.diagnostics_only && (github.event_name == 'pull_request' || inputs.standalone_qa) && needs.debug-apk.result == 'success' }}
-    runs-on: ubuntu-22.04
-    timeout-minutes: 45
-    # GitHub-hosted Linux VMs may not expose KVM. Explicitly enable the
-    # Android emulator's supported TCG software CPU fallback in that case.
-    env:
-      ANDROID_I_WANT_MY_TCG: "yes"
-    steps:
-      - name: Download exact APK produced by build job
-        uses: actions/download-artifact@v4
-        with:
-          name: ieventplux-android-standalone-qa-apk
-          path: qa-apk
-
-      - name: Set up Java for Android SDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Locate hosted Android SDK tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
-          test -x "$SDKMANAGER"
-          dirname "$SDKMANAGER" >> "$GITHUB_PATH"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$SDK_ROOT/emulator" >> "$GITHUB_PATH"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          # Hosted images already accept SDK licenses; do not request the removed legacy tools package.
-
-      - name: Install Android 16 emulator image
-        run: |
-          set -euo pipefail
-          IMAGE="system-images;android-36;default;x86_64"
-          sdkmanager "platform-tools" "emulator" "$IMAGE"
-          printf 'no\n' | avdmanager create avd --force --name ieventplux-api36 --package "$IMAGE" --device pixel_6
-
-      - name: Install and launch on Android 16 (API 36)
-        shell: bash
-        run: |
-            set -euo pipefail
-            APK="qa-apk/app-release.apk"
-            test -s "$APK"
-            # Prefer hardware acceleration, as used by native visual QA.
-            # Software-only emulation previously killed system_server under load.
-            ACCEL=(-accel off)
-            if [ -e /dev/kvm ]; then
-              sudo chmod a+rw /dev/kvm
-              if emulator -accel-check; then ACCEL=(-accel on); fi
-            fi
-            echo "Emulator acceleration: ${ACCEL[*]}"
-            emulator -avd ieventplux-api36 "${ACCEL[@]}" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
-            EMU_PID=$!
-            trap 'adb emu kill || true; kill "$EMU_PID" 2>/dev/null || true; tail -n 100 "$RUNNER_TEMP/emulator.log"' EXIT
-            timeout 180 adb wait-for-device
-            ready=false
-            for attempt in $(seq 1 180); do
-              if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell service check input | grep -q ': found' && adb shell pm path android | grep -q '^package:'; then
-                ready=true
-                break
-              fi
-              sleep 5
-            done
-            if [ "$ready" != true ]; then
-              echo "EMULATOR_SERVICES_NOT_READY"
-              adb logcat -d -t 1000 || true
-              exit 1
-            fi
-            adb shell input keyevent 82
-            adb shell settings put global window_animation_scale 0
-            adb shell settings put global transition_animation_scale 0
-            adb shell settings put global animator_duration_scale 0
-            adb shell df -h /data
-            adb shell pidof system_server
-            SDK="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-            echo "Emulator Android API: $SDK"
-            test "$SDK" -ge 36
-            echo "Emulator ABI: $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
-            if ! adb install --no-streaming -r "$APK"; then
-              echo "INSTALL_FAILED: installation did not complete; inspect Package Manager and system_server logs"
-              adb logcat -d -t 1800 || true
-              exit 1
-            fi
-            adb shell pm path com.lightworld.ieventplux
-            adb shell monkey -p com.lightworld.ieventplux -c android.intent.category.LAUNCHER 1
-            started=false
-            for attempt in $(seq 1 25); do
-              if adb shell pidof com.lightworld.ieventplux >/dev/null 2>&1; then
-                started=true
-                break
-              fi
-              sleep 1
-            done
-            if [ "$started" != true ]; then
-              echo "APP_LAUNCH_FAILED: package installed but no process remained alive"
-              adb logcat -d -t 2400 || true
-              exit 1
-            fi
-            # Require sustained startup, not just a momentary process creation.
-            for attempt in $(seq 1 6); do
-              sleep 5
-              adb shell pidof com.lightworld.ieventplux | grep -Eq "[0-9]+"
-            done
-            adb shell dumpsys package com.lightworld.ieventplux | grep -E 'versionCode=|versionName=' | head -n 4
-            echo "ANDROID_16_INSTALL_AND_LAUNCH_VERIFIED"
-
-  publish-qa-release:
-    name: Publish verified Android QA APK prerelease
-    needs: [debug-apk, android-install-test]
-    # Private QA artifacts are automatic. Public publication is a separate opt-in.
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_public_qa == true && inputs.tested_sha != '' && !inputs.diagnostics_only && inputs.standalone_qa && needs.debug-apk.result == 'success' && needs.android-install-test.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Download verified APK from completed build job
-        uses: actions/download-artifact@v4
-        with:
-          name: ieventplux-android-standalone-qa-apk
-          path: qa-apk
-
-      - name: Verify packaged JavaScript and publish immutable QA prerelease
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.debug-apk.outputs.source_sha }}
-        run: |
-          set -euo pipefail
-          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
-          TAG="android-qa-${SHA:0:7}"
-          APK="qa-apk/app-release.apk"
-          test -s "$APK"
-          unzip -Z1 "$APK" | grep -F 'assets/index.android.bundle' > /dev/null
-          sha256sum "$APK"
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Immutable QA release $TAG already exists; not replacing prior APK"
-          else
-            gh release create "$TAG" "$APK" -R "$GITHUB_REPOSITORY" --target "$SHA" --prerelease               --title "iEventPlux Android QA $TAG"               --notes "Test-signed Android QA build for commit $SHA. Not Google Play certified. Persistent QA signing identity starts with this build. Older test APKs may require one uninstall/reinstall due to the old ephemeral key; subsequent fixed-key releases support in-place updates. Device approval remains required. Camera, mic and native meetings still require physical-device testing."
-          fi
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SHA"
-          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets             --jq '.assets[]|select(.name=="app-release.apk")|.url' |
-            grep -F "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/app-release.apk"
-          echo "Android QA APK: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/app-release.apk"
+          printf 'no\n' | avdmanager create avd --force --name upgrade-api36 --package 'system-images;android-36;default;x86_64' --device pixel_6
+          accel=(-accel off)
+          if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; if emulator -accel-check; then accel=(-accel on); fi; fi
+          emulator -avd upgrade-api36 "${accel[@]}" -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ep=$!
+          trap 'adb emu kill || true; kill "$ep" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          ready=false
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell pm path android | grep -q '^package:'; then ready=true; break; fi
+            sleep 3
+          done
+          test "$ready" = true
+          pkg=com.lightworld.ieventplux
+          adb shell input keyevent 82
+          adb install --no-streaming previous.apk
+          installed_at() { adb shell dumpsys package "$pkg" | tr -d '\r' | grep -m1 'firstInstallTime='; }
+          stamp=$(installed_at)
+          test -n "$stamp"
+          adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
+          sleep 4
+          adb shell pidof "$pkg"
+          sleep 2
+          adb install --no-streaming -r candidate.apk
+          test "$(installed_at)" = "$stamp"
+          apk=$(adb shell pm path "$pkg" | tr -d '\r' | sed -n '1s/^package://p')
+          test -n "$apk"
+          adb shell sha256sum "$apk" | grep '^d0e98e553ce89ec157a2ec99d6d6f0c174ccdeff45c37332b524b87005265590 '
+          adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
+          sleep 15
+          adb shell pidof "$pkg"
+          echo EXACT_PUBLIC_APK_IN_PLACE_UPGRADE_PASS
