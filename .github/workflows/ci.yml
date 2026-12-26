@@ -380,6 +380,11 @@ jobs:
       - name: Atomic check-in races across scanners and refund
         run: bun run scripts/checkin-concurrent-admission-smoke.ts
 
+      - name: Sold ticket tier online access, repricing and organizer cancellation permissions
+        env:
+          IEVENTPLUX_ISOLATED_DB_TEST: "yes"
+        run: bun run scripts/ticket-tier-entitlement-smoke.ts
+
       - name: Organizer event tenant and invitation content privacy regression (seeded users)
         env:
           IEVENTPLUX_ISOLATED_DB_TEST: "yes"
