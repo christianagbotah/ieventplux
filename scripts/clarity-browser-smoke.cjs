@@ -196,7 +196,7 @@ async function main(){
   assert(path.isAbsolute(mediaDir),'CI media directory must be absolute')
   fs.mkdirSync(mediaDir,{recursive:true})
   const photoUrls=[]
-  for(const color of ['#527b71','#9a634b']){
+  for(const color of ['#527b71','#9a634b','#456bac','#bc7910','#663f62','#929347','#224256']){
    const filename=randomUUID()+'.png',url='/uploads/'+filename
    const bytes=await sharp({create:{width:200,height:200,channels:3,background:color}}).png().toBuffer()
    fs.writeFileSync(path.join(mediaDir,filename),bytes,{flag:'wx',mode:0o600})
@@ -281,7 +281,21 @@ async function main(){
   await shopper.getByText('SSD',{exact:true}).waitFor()
   await shopper.getByText('32 × 22 cm',{exact:true}).waitFor()
   await shopper.getByRole('button',{name:'My shopping cart (0)',exact:true}).waitFor()
-  await shopper.getByRole('button',{name:'Show photo 2 of 2',exact:true}).click()
+  const strip=shopper.getByRole('group',{name:'Product thumbnails',exact:true})
+  await strip.getByRole('button',{name:'Show photo 5 of 7',exact:true}).waitFor()
+  const thumbButtons=strip.getByRole('button',{name:/^Show photo /})
+  assert.equal(await thumbButtons.count(),5)
+  assert(await strip.getByRole('button',{name:'Previous thumbnails',exact:true}).isDisabled())
+  assert.equal(await strip.getByRole('button',{name:'Show photo 6 of 7',exact:true}).count(),0)
+  await strip.getByRole('button',{name:'Next thumbnails',exact:true}).click()
+  await strip.getByRole('button',{name:'Show photo 6 of 7',exact:true}).waitFor()
+  await shopper.getByRole('img',{name:'QA Badge photo 1',exact:true}).waitFor()
+  await strip.getByRole('button',{name:'Next thumbnails',exact:true}).click()
+  await strip.getByRole('button',{name:'Show photo 7 of 7',exact:true}).waitFor()
+  assert(await strip.getByRole('button',{name:'Next thumbnails',exact:true}).isDisabled())
+  assert.equal(await thumbButtons.count(),5)
+  await strip.getByRole('button',{name:'Previous thumbnails',exact:true}).click()
+  await strip.getByRole('button',{name:'Show photo 2 of 7',exact:true}).click()
   await shopper.getByRole('img',{name:'QA Badge photo 2',exact:true}).waitFor()
   await shopper.getByRole('img',{name:'QA Badge photo 2',exact:true}).evaluate(async (image,expected)=>{await image.decode();if(image.naturalWidth!==200||!image.currentSrc.endsWith(expected))throw Error('Selected rear photo must decode successfully')},photoUrls[1])
   await shopper.getByRole('button',{name:'Enlarge QA Badge photo',exact:true}).click()

@@ -3,7 +3,7 @@ import {useEffect,useId,useRef,useState} from 'react'
 import {Package} from 'lucide-react'
 import {Button} from '@/components/ui/button'
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogTrigger} from '@/components/ui/dialog'
-import {boundProductPan,clampProductZoom,nextProductPhoto,productGalleryKeyboard,productGallerySwipe,productPhotos} from '../../../mobile/src/lib/product-detail'
+import {boundProductPan,clampProductZoom,nextProductPhoto,productGalleryKeyboard,productGallerySwipe,productPhotos,productThumbnailWindow,revealProductThumbnail} from '../../../mobile/src/lib/product-detail'
 function GalleryImage({url,alt,style,thumbnail=false}:{url:string;alt:string;style?:React.CSSProperties;thumbnail?:boolean}){
  const [failed,setFailed]=useState(false)
  if(failed)return <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted p-2 text-center text-muted-foreground" role={thumbnail?undefined:'status'}><Package aria-hidden className={thumbnail?'size-6':'size-10'}/>{!thumbnail&&<span className="text-sm">Photo unavailable</span>}</div>
@@ -11,15 +11,23 @@ function GalleryImage({url,alt,style,thumbnail=false}:{url:string;alt:string;sty
 }
 export function ProductGallery({images,name}:{images:unknown;name:string}){
  const photos=productPhotos(images),photoKey=JSON.stringify(photos)
- const [index,setIndex]=useState(0),[open,setOpen]=useState(false),[zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0})
+ const [index,setIndex]=useState(0),[thumbOffset,setThumbOffset]=useState(0),[open,setOpen]=useState(false),[zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0})
  const instructionsId=useId()
  const viewer=useRef<HTMLDivElement>(null),drag=useRef<{x:number;y:number;px:number;py:number}|null>(null)
  const selected=Math.min(index,Math.max(0,photos.length-1))
  const reset=()=>{setZoom(1);setPan({x:0,y:0})}
- const choose=(i:number)=>{setIndex(nextProductPhoto(i,0,photos.length));reset()}
- useEffect(()=>{setIndex(0);setOpen(false);reset()},[photoKey])
+ const choose=(i:number)=>{const next=nextProductPhoto(i,0,photos.length);setIndex(next);setThumbOffset(prev=>revealProductThumbnail(prev,next,photos.length));reset()}
+ useEffect(()=>{setIndex(0);setThumbOffset(0);setOpen(false);reset()},[photoKey])
  const moveZoom=(z:number)=>{setZoom(clampProductZoom(z));setPan({x:0,y:0})}
- const thumbs=photos.length>1?<div className="flex min-w-0 gap-2 overflow-x-auto py-1">{photos.map((url,i)=><button key={url} type="button" aria-label={'Show photo '+(i+1)+' of '+photos.length} aria-pressed={selected===i} onClick={()=>choose(i)} className={'size-14 shrink-0 overflow-hidden rounded-md bg-muted focus-visible:outline-2 focus-visible:outline-primary '+(selected===i?'ring-2 ring-primary ring-inset':'')}><GalleryImage key={url} url={url} alt="" thumbnail/></button>)}</div>:null
+ const strip=productThumbnailWindow(thumbOffset,photos.length)
+ const shift=(direction:number)=>setThumbOffset(prev=>productThumbnailWindow(prev+direction,photos.length).start)
+ const thumbs=photos.length>1?<div role="group" aria-label="Product thumbnails" className="flex w-full min-w-0 max-w-96 items-center gap-1 py-1 sm:gap-2">
+  {photos.length>5&&<Button type="button" variant="outline" size="icon" aria-label="Previous thumbnails" className="size-11 shrink-0 text-xl" disabled={!strip.previous} onClick={()=>shift(-1)}>‹</Button>}
+  <div className="flex min-w-0 flex-1 gap-1 sm:gap-2">
+   {photos.slice(strip.start,strip.end).map((url,position)=>{const i=strip.start+position;return <button key={url} type="button" aria-label={'Show photo '+(i+1)+' of '+photos.length} aria-pressed={selected===i} onClick={()=>choose(i)} className={'aspect-square min-w-0 max-w-14 flex-1 overflow-hidden rounded-md border-2 bg-muted focus-visible:outline-2 focus-visible:outline-primary '+(selected===i?'border-primary':'border-transparent')}><GalleryImage url={url} alt="" thumbnail/></button>})}
+  </div>
+  {photos.length>5&&<Button type="button" variant="outline" size="icon" aria-label="Next thumbnails" className="size-11 shrink-0 text-xl" disabled={!strip.next} onClick={()=>shift(1)}>›</Button>}
+ </div>:null
  return <div className="min-w-0 space-y-2">
   <Dialog open={open} onOpenChange={v=>{setOpen(v);reset()}}>
    <DialogTrigger asChild>

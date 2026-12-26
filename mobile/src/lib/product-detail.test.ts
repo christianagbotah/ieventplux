@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test'
-import {productPhotos,productSpecifications,clampProductZoom,nextProductPhoto,productGallerySwipe,productGalleryKeyboard,boundProductPan} from './product-detail'
+import {productPhotos,productSpecifications,clampProductZoom,nextProductPhoto,productGallerySwipe,productGalleryKeyboard,boundProductPan,productThumbnailWindow,revealProductThumbnail} from './product-detail'
 test('gallery shows unique genuine seller photos and rejects unsafe image schemes',()=>{
  expect(productPhotos(['/uploads/front.jpg','https://example.test/rear.png','/uploads/front.jpg','//evil.test/p.png','javascript:alert(1)'])).toEqual(['/uploads/front.jpg','https://example.test/rear.png'])
  expect(productPhotos(null)).toEqual([])
@@ -32,4 +32,20 @@ test('keyboard can pan an enlarged laptop photo without accidentally selecting a
  expect(productGalleryKeyboard('Escape',2)).toBeNull()
  expect(boundProductPan({x:-200,y:111},2,{width:192,height:158})).toEqual({x:-96,y:79})
  expect(boundProductPan({x:-200,y:111},1,{width:192,height:158})).toEqual({x:0,y:0})
+})
+test('thumbnail strip keeps five in view and slides without wrapping',()=>{
+ expect(productThumbnailWindow(0,0)).toEqual({start:0,end:0,previous:false,next:false})
+ expect(productThumbnailWindow(3,3)).toEqual({start:0,end:3,previous:false,next:false})
+ expect(productThumbnailWindow(0,5)).toEqual({start:0,end:5,previous:false,next:false})
+ expect(productThumbnailWindow(0,8)).toEqual({start:0,end:5,previous:false,next:true})
+ expect(productThumbnailWindow(1,8)).toEqual({start:1,end:6,previous:true,next:true})
+ expect(productThumbnailWindow(4,8)).toEqual({start:3,end:8,previous:true,next:false})
+ expect(productThumbnailWindow(-1,8)).toEqual({start:0,end:5,previous:false,next:true})
+})
+test('photo navigation reveals the selected thumbnail only when outside the current strip',()=>{
+ expect(revealProductThumbnail(0,2,8)).toBe(0)
+ expect(revealProductThumbnail(0,5,8)).toBe(1)
+ expect(revealProductThumbnail(1,7,8)).toBe(3)
+ expect(revealProductThumbnail(3,1,8)).toBe(1)
+ expect(revealProductThumbnail(6,0,2)).toBe(0)
 })
