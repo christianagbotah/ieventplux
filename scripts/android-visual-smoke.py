@@ -38,22 +38,40 @@ def find(root, label, contains=False):
             return node
     return None
 
+INFRASTRUCTURE_ANRS = {
+    "Pixel Launcher isn't responding": "launcher",
+    "com.google.android.googlesdksetup isn't responding": "sdk-setup",
+}
+
+def recover_infrastructure_anr(root, recovered):
+    title = next((n for n in root.iter("node") if n.get("package") == "android"
+                  and n.get("resource-id") == "android:id/alertTitle"
+                  and n.get("text", "").endswith(" isn't responding")), None)
+    if title is None:
+        return False
+    name = INFRASTRUCTURE_ANRS.get(title.get("text"))
+    if name is None:
+        raise AssertionError("Unexpected Android ANR: " + title.get("text"))
+    if name in recovered:
+        raise AssertionError("Emulator infrastructure ANR repeated: " + name)
+    close = next((n for n in root.iter("node") if n.get("package") == "android"
+                  and n.get("resource-id") == "android:id/aerr_close"
+                  and n.get("text") == "Close app" and bounds(n)), None)
+    if close is None:
+        raise AssertionError("Emulator infrastructure ANR missing dismiss action: " + name)
+    capture_infrastructure_anr(root, name)
+    tap(close)
+    shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
+    recovered.add(name)
+    return True
+
 def wait(label, timeout=45, contains=False):
     deadline=time.monotonic()+timeout
-    recovered=False
+    recovered=set()
     while time.monotonic()<deadline:
         try:
             root=tree()
-            if find(root,"Pixel Launcher isn't responding") is not None:
-                if recovered:
-                    raise AssertionError("Emulator launcher ANR repeated during wait")
-                close=find(root,"Close app")
-                if close is None:
-                    raise AssertionError("Launcher ANR missing dismiss action")
-                capture_launcher_anr(root)
-                tap(close)
-                shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
-                recovered=True
+            if recover_infrastructure_anr(root, recovered):
                 continue
             node=find(root,label,contains)
             if node is not None:
@@ -104,28 +122,15 @@ def launch():
     shell("am","force-stop",PACKAGE)
     # Explicit activity launch avoids monkey's extra launcher navigation.
     shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
-    # A known emulator infrastructure ANR can obscure the app even after its
-    # API requests succeed. Dismiss only the system launcher dialog, once.
-    # Application ANRs, missing controls and geometry failures remain fatal.
-    for attempt in range(2):
-        root=tree()
-        dialog=find(root,"Pixel Launcher isn't responding")
-        if dialog is None:
-            return
-        if attempt:
-            raise AssertionError("Emulator launcher ANR persisted")
-        close=find(root,"Close app")
-        if close is None:
-            raise AssertionError("Launcher ANR cannot be dismissed safely")
-        capture_launcher_anr(root)
-        tap(close)
-        shell("am","start","-W","-n",PACKAGE+"/.MainActivity")
+    # Recover only known emulator system dialogs. App ANRs remain fatal.
+    recovered=set()
+    while recover_infrastructure_anr(tree(), recovered):
         time.sleep(2)
 
-def capture_launcher_anr(root):
-    (OUT/"launcher-anr.xml").write_bytes(ET.tostring(root,encoding="utf-8"))
-    (OUT/"launcher-anr.png").write_bytes(adb("exec-out","screencap","-p"))
-    print("ANDROID_INFRASTRUCTURE_LAUNCHER_ANR",flush=True)
+def capture_infrastructure_anr(root, name):
+    (OUT/(name+"-anr.xml")).write_bytes(ET.tostring(root,encoding="utf-8"))
+    (OUT/(name+"-anr.png")).write_bytes(adb("exec-out","screencap","-p"))
+    print("ANDROID_INFRASTRUCTURE_ANR "+name,flush=True)
 
 def open_marketplace_stores(width,height):
     # Product catalogue is the default Shop tab; the explicit seller tab preserves browsing.
