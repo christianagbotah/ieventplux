@@ -3,6 +3,7 @@ import {db} from '@/lib/db'
 import {errors,handle,jsonOk,requireUser,readJson,rateLimit} from '@/server/api'
 import {marketplaceTestCheckoutScope,marketplaceTestCheckoutReady} from '@/server/marketplace-test-checkout-policy'
 import {recordMarketplaceSandboxIntent} from '@/server/services/marketplace-payment-plans'
+import {sandboxCheckoutDisposition} from '@/server/platform-sandbox-checkout-policy'
 import {initializePreparedSandboxCheckout,reconcilePreparedSandboxCollection} from '@/server/services/platform-sandbox-connectivity'
 
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}
@@ -17,8 +18,9 @@ async function scopedRequest(id:string,buyerId:string){
  if(intent&&(intent.status!=='PLANNED'||intent.currency!==row.currency||intent.totalMinor!==row.totalMinor||intent.beneficiaryKind!=='STORE'||intent.beneficiaryId!==row.storeId||intent.route!=='PROVIDER_SPLIT'||!/^TEST-MARKET-[a-f0-9]{64}$/.test(intent.reference)))throw errors.conflict('Test checkout identity requires reconciliation.')
  const attempt=intent?.sandboxAttempt,checkout=attempt?.checkout,evidence=attempt?.collectionEvidence
  const ready=marketplaceTestCheckoutReady({status:row.status,holdStatus:hold.status,expiresAt:hold.expiresAt,draftStatus:draft.status,closedAt:draft.closedAt,totalMinor:row.totalMinor,currency:row.currency},scope.maxMinor)
- const state=evidence?'COLLECTION_VERIFIED':checkout?.status==='REDIRECTED'?'TEST_CHECKOUT_READY':checkout?'RECONCILIATION_REQUIRED':ready?'READY':'HOLD_UNAVAILABLE'
- return {draft,intent,view:{available:true as const,environment:'test' as const,state,totalMinor:row.totalMinor,currency:'GHS' as const,canInitialize:ready&&!evidence&&(!checkout||checkout.status==='REDIRECTED'),canVerify:!!intent&&!!checkout&&['INITIALIZING','REDIRECTED','UNKNOWN'].includes(checkout.status)&&!evidence,allocation:evidence?'REVIEW_REQUIRED' as const:null,fulfillmentEnabled:false as const}}
+ const {mayInitialize,mayVerify}=sandboxCheckoutDisposition({checkoutStatus:checkout?.status??null,hasCollectionEvidence:!!evidence,providerTransactionId:attempt?.providerTransactionId??null})
+ const state=evidence?'COLLECTION_VERIFIED':checkout?.status==='REDIRECTED'&&mayInitialize?'TEST_CHECKOUT_READY':checkout||!mayInitialize?'RECONCILIATION_REQUIRED':ready?'READY':'HOLD_UNAVAILABLE'
+ return {draft,intent,view:{available:true as const,environment:'test' as const,state,totalMinor:row.totalMinor,currency:'GHS' as const,canInitialize:ready&&mayInitialize,canVerify:!!intent&&mayVerify,allocation:evidence?'REVIEW_REQUIRED' as const:null,fulfillmentEnabled:false as const}}
 }
 export async function GET(req:NextRequest,ctx:Context){return handle(async()=>{
  const user=await requireUser()

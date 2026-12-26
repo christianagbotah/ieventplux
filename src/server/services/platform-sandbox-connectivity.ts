@@ -5,14 +5,24 @@ import {createHash} from 'node:crypto'
 import {db} from '@/lib/db'
 import {prepareSandboxAttempt} from './platform-sandbox-attempts'
 import {revalidateMarketplaceSandboxInitialization} from './marketplace-payment-plans'
+import {sandboxCheckoutDisposition} from '../platform-sandbox-checkout-policy'
 import {initializeTestCheckout,verifyTestCollection,sandboxTransportKey} from '../platform-paystack-transport'
+async function requireUnchargedCheckout(attemptId:string){
+ const current=await db.platformSandboxAttempt.findUniqueOrThrow({
+  where:{id:attemptId},
+  select:{providerTransactionId:true,checkout:{select:{status:true,checkoutUrl:true}},collectionEvidence:{select:{attemptId:true}}},
+ })
+ const disposition=sandboxCheckoutDisposition({checkoutStatus:current.checkout?.status??null,hasCollectionEvidence:!!current.collectionEvidence,providerTransactionId:current.providerTransactionId})
+ if(!disposition.mayInitialize)throw new Error('Checkout not reusable. Reconcile the existing attempt.')
+ return current.checkout?.checkoutUrl??null
+}
 /** Internal certification entry point only. No HTTP route; no live credentials.
  * Never retry an ambiguous initialization automatically. */
 export async function initializePreparedSandboxCheckout(intentId:string,email:string){
  const key=sandboxTransportKey(process.env)
  await revalidateMarketplaceSandboxInitialization(intentId,email)
  const {attemptId,plan,recipientReview}=await prepareSandboxAttempt(intentId,email)
- if(await db.platformSandboxCollectionEvidence.findUnique({where:{attemptId},select:{attemptId:true}}))throw new Error('Collection already verified. Do not reopen checkout.')
+ await requireUnchargedCheckout(attemptId)
  // Verify before claiming or making a new provider initialization request.
  // A failed GET has no uncertain collection side effect.
  if(plan.subaccount){
@@ -29,17 +39,20 @@ export async function initializePreparedSandboxCheckout(intentId:string,email:st
   if(!e||typeof e!=='object'||!('code' in e)||e.code!=='P2002')throw e
   const existing=await db.platformSandboxCheckout.findUniqueOrThrow({where:{attemptId}})
   if(existing.requestHash!==requestHash||existing.status!=='REDIRECTED'||!existing.checkoutUrl)throw new Error('Checkout already claimed or uncertain; reconciliation required.')
-  if(await db.platformSandboxCollectionEvidence.findUnique({where:{attemptId},select:{attemptId:true}}))throw new Error('Collection already verified. Do not reopen checkout.')
-  return {attemptId,checkoutUrl:existing.checkoutUrl,environment:'test' as const,fulfillmentEnabled:false as const}
+  const checkoutUrl=await requireUnchargedCheckout(attemptId)
+  if(checkoutUrl!==existing.checkoutUrl)throw new Error('Stored checkout link not confirmed.')
+  return {attemptId,checkoutUrl,environment:'test' as const,fulfillmentEnabled:false as const}
  }
  try{
   const initialized=await initializeTestCheckout(plan,key)
   await db.platformSandboxCheckout.update({where:{attemptId},data:{status:'REDIRECTED',checkoutUrl:initialized.checkoutUrl}})
-  return {attemptId,checkoutUrl:initialized.checkoutUrl,environment:'test' as const,fulfillmentEnabled:false as const}
  }catch{
   await db.platformSandboxCheckout.updateMany({where:{attemptId,status:'INITIALIZING'},data:{status:'UNKNOWN'}})
   throw new Error('Sandbox initialization uncertain; do not retry automatically.')
  }
+ const checkoutUrl=await requireUnchargedCheckout(attemptId)
+ if(!checkoutUrl)throw new Error('Sandbox checkout URL unavailable.')
+ return {attemptId,checkoutUrl,environment:'test' as const,fulfillmentEnabled:false as const}
 }
 /** Independent provider confirmation. Evidence only; never issues tickets,
  * credits ledgers, enables plans, advertises, or claims settlement. */
