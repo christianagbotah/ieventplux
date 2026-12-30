@@ -26,3 +26,15 @@ notification alone does not certify collection or enable fulfillment. The
 application cannot revoke links a browser already received or detect a charge
 before notification/verification; the existing single persisted provider
 reference and provider-side duplicate protections still apply.
+
+
+## Direct collection group-split fence
+The Paystack transaction API distinguishes a single `subaccount` from a group
+`split_code` (https://paystack.com/docs/api/transaction/). Direct certification
+plans request neither. If the verified provider transaction or its settlement
+batch row contains non-empty or malformed `split` data or a non-empty
+`split_code`, treat the observation as unresolved rather than platform-direct.
+An absent/null/empty split object remains compatible with direct test evidence.
+This is a conservative synthetic regression fence, not proof of the provider's
+actual response or allocation semantics. Single-recipient split plans remain
+review-required; no live checkout, refund, journal or settlement is enabled.

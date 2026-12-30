@@ -1,4 +1,5 @@
 import {validatePaystackAmounts} from './paystack-amount-evidence'
+import {assertNoDirectSplitEvidence} from './paystack-direct-routing-evidence'
 /** Only observes membership in a provider-reported TEST settlement batch.
  * Membership does not prove allocation amounts, settlement status, destination
  * ownership, or bank receipt. Never posts a journal, payout or fulfillment. */
@@ -34,7 +35,10 @@ export async function observeTestSettlementMembership(settlementId:string,receip
    const amounts=validatePaystackAmounts(row,receipt.amountMinor)
    if(amounts.chargedMinor!==receipt.chargedMinor||amounts.feeMinor!==receipt.feeMinor||amounts.customerFeeMinor!==receipt.customerFeeMinor)throw new Error('Settlement amount evidence mismatch.')
    if(receipt.recipientCode!==null){if(obj(row.subaccount).subaccount_code!==receipt.recipientCode)throw new Error('Settlement transaction recipient mismatch.')}
-   else if(row.subaccount!=null&&Object.keys(obj(row.subaccount)).length)throw new Error('Unexpected settlement recipient.')
+   else{
+    if(row.subaccount!=null&&Object.keys(obj(row.subaccount)).length)throw new Error('Unexpected settlement recipient.')
+    assertNoDirectSplitEvidence(row)
+   }
    matched=true
   }
   if(page>=Math.max(1,pageCount)){
