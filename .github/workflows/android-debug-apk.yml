@@ -387,6 +387,28 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           # Hosted images already accept SDK licenses; do not request the removed legacy tools package.
 
+      - name: Verify candidate against prior public QA build
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Immutable December 22 APK: known prior update path, not a private build.
+          curl -fL --retry 3 https://github.com/christianagbotah/ieventplux/releases/download/android-qa-6bbe828/app-release.apk -o qa-apk/previous.apk
+          echo 'bc7f7d48cbf779dbe309f3de0a0c4daccb9b7af25682dd2e22a5d78719077235  qa-apk/previous.apk' | sha256sum -c
+          sdkmanager "build-tools;35.0.0"
+          TOOLS="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          for f in previous app-release; do
+            "$TOOLS/apksigner" verify --print-certs "qa-apk/$f.apk" | grep -F 'Signer #1 certificate SHA-256 digest:' > "qa-apk/$f.cert"
+            "$TOOLS/aapt" dump badging "qa-apk/$f.apk" > "qa-apk/$f.badging"
+            grep -F "package: name='com.lightworld.ieventplux'" "qa-apk/$f.badging"
+            grep -E "^native-code:.*'arm64-v8a'" "qa-apk/$f.badging"
+          done
+          diff -u qa-apk/previous.cert qa-apk/app-release.cert
+          previous_code="$(grep -o "versionCode='[0-9]*'" qa-apk/previous.badging | cut -d "'" -f 2)"
+          candidate_code="$(grep -o "versionCode='[0-9]*'" qa-apk/app-release.badging | cut -d "'" -f 2)"
+          test "$previous_code" = 1
+          test "$candidate_code" -gt "$previous_code"
+          echo "IN_PLACE_METADATA_VERIFIED old=$previous_code new=$candidate_code"
+
       - name: Install Android 16 emulator image
         run: |
           set -euo pipefail
@@ -462,6 +484,30 @@ jobs:
             done
             adb shell dumpsys package com.lightworld.ieventplux | grep -E 'versionCode=|versionName=' | head -n 4
             echo "ANDROID_16_INSTALL_AND_LAUNCH_VERIFIED"
+
+            # The emulator is disposable. Keep the clean-install proof above,
+            # and separately prove the user's upgrade path without uninstalling
+            # the previous public build between the old and new installations.
+            PKG=com.lightworld.ieventplux
+            adb uninstall "$PKG"
+            adb install --no-streaming qa-apk/previous.apk
+            installed_at() { adb shell dumpsys package "$PKG" | tr -d '\r' | awk '/firstInstallTime=/ && !seen++ { print }'; }
+            stamp="$(installed_at)"
+            test -n "$stamp"
+            adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+            sleep 5
+            adb shell pidof "$PKG"
+            adb install --no-streaming -r "$APK"
+            test "$(installed_at)" = "$stamp"
+            installed_apk="$(adb shell pm path "$PKG" | tr -d '\r' | sed -n '1s/^package://p')"
+            test -n "$installed_apk"
+            expected_sha="$(sha256sum "$APK" | awk '{print $1}')"
+            actual_sha="$(adb shell sha256sum "$installed_apk" | tr -d '\r' | awk '{print $1}')"
+            test "$actual_sha" = "$expected_sha"
+            adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+            sleep 15
+            adb shell pidof "$PKG"
+            echo "ANDROID_16_EXACT_PUBLIC_APK_UPGRADE_VERIFIED"
 
   publish-qa-release:
     name: Publish verified Android QA APK prerelease
