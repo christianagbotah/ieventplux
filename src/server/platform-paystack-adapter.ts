@@ -1,4 +1,5 @@
 import {validatePaystackAmounts} from './paystack-amount-evidence'
+import {assertNoDirectSplitEvidence} from './paystack-direct-routing-evidence'
 import {createHmac,timingSafeEqual} from 'node:crypto'
 import {paymentIntentSnapshot} from './platform-payment-intent'
 type Snapshot=ReturnType<typeof paymentIntentSnapshot>
@@ -41,7 +42,10 @@ export function parseSandboxCollection(raw:unknown,plan:SandboxCheckoutPlan){
  if(plan.subaccount){
   const sub=object(data.subaccount)
   if(sub.subaccount_code!==plan.subaccount)throw new Error('Provider recipient mismatch.')
- }else if(data.subaccount!=null&&Object.keys(object(data.subaccount)).length!==0)throw new Error('Unexpected third-party recipient.')
+ }else{
+  if(data.subaccount!=null&&Object.keys(object(data.subaccount)).length!==0)throw new Error('Unexpected third-party recipient.')
+  assertNoDirectSplitEvidence(data)
+ }
  return {reference:plan.reference,amountMinor:plan.amount,...amounts,currency:plan.currency,collection:'SANDBOX_CONFIRMED' as const,allocation:plan.subaccount?'REVIEW_REQUIRED' as const:'PLATFORM_DIRECT' as const,fulfillmentEnabled:false as const}
 }
 /** Legacy x-paystack-signature format only, on exact raw request bytes.

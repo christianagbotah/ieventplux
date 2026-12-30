@@ -28,3 +28,13 @@ test('verification checks provider identity and keeps fulfillment disabled',asyn
  await expect(verifyTestCollection(plan,key,fake(()=>Response.json({status:true,data:{...data,id:undefined}})))).rejects.toThrow()
  await expect(verifyTestCollection(plan,key,fake(()=>Response.json({status:true,data:{...data,domain:'live'}})))).rejects.toThrow()
 })
+test('direct verification refuses a provider group split even without a subaccount',async()=>{
+ const data={id:123,domain:'test',reference:plan.reference,amount:plan.amount,fees:195,requested_amount:plan.amount,currency:'GHS',status:'success',subaccount:{}}
+ const verify=(split:unknown)=>verifyTestCollection(plan,key,fake(()=>Response.json({status:true,data:{...data,split}})))
+ expect((await verify({})).allocation).toBe('PLATFORM_DIRECT')
+ expect((await verify(null)).allocation).toBe('PLATFORM_DIRECT')
+ await expect(verify({split_code:'SPL_synthetic'})).rejects.toThrow()
+ await expect(verify('SPL_synthetic')).rejects.toThrow()
+ await expect(verify([])).rejects.toThrow()
+ await expect(verifyTestCollection(plan,key,fake(()=>Response.json({status:true,data:{...data,split:{},split_code:'SPL_synthetic'}})))).rejects.toThrow()
+})

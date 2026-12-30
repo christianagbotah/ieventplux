@@ -36,3 +36,10 @@ test('complete multi-page scan checks later pages before returning a match',asyn
  const result=await observeTestSettlementMembership('456',receipt,key,fake((url)=>{calls++;return url.endsWith('page=1')?page(unrelated,1,101):page([row],2,101)}))
  expect(calls).toBe(2);expect(result.membership).toBe('TEST_TRANSACTION_LISTED')
 })
+test('direct batch membership rejects unexpected transaction group split evidence',async()=>{
+ const direct={...receipt,recipientCode:null}
+ const directRow={...row,subaccount:{}}
+ expect(await observeTestSettlementMembership('456',direct,key,fake(()=>page([{...directRow,split:{}}])))).toMatchObject({membership:'TEST_TRANSACTION_LISTED',settlementVerified:false})
+ for(const split of [{split_code:'SPL_synthetic'},'SPL_synthetic',[]])await expect(observeTestSettlementMembership('456',direct,key,fake(()=>page([{...directRow,split}])))).rejects.toThrow()
+ await expect(observeTestSettlementMembership('456',direct,key,fake(()=>page([{...directRow,split:{},split_code:'SPL_synthetic'}])))).rejects.toThrow()
+})
