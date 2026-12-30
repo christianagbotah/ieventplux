@@ -4,6 +4,7 @@ import {db} from '@/lib/db'
 import {errors} from '@/server/api'
 import {publishNotification} from './notify'
 import {checkoutDraftEnabled} from '../marketplace-checkout-draft-policy'
+import {isReadOnlyQaCatalogueStore} from '../qa-fixture-policy'
 import {checkoutDraftView} from './marketplace-checkout-drafts'
 import {holdPilotEnabled} from '../marketplace-hold-policy'
 import type {Notification} from '@prisma/client'
@@ -37,6 +38,7 @@ export async function createPurchaseRequest(slug:string,userId:string,raw:unknow
     const {result,notice}=await db.$transaction(async tx=>{
       const store=await tx.marketplaceStore.findUnique({where:{slug},select:{id:true,status:true,deletedAt:true,ownerId:true,currency:true}})
       if(!store)throw errors.notFound('Store not found.')
+      if(isReadOnlyQaCatalogueStore(store.id))throw errors.forbidden('This is a demonstration catalogue. Products are not available for purchase.')
       if(store.ownerId===userId)throw errors.forbidden('Sellers cannot submit requests to their own store.')
       const key={buyerId:userId,storeId:store.id,requestKey:input.requestKey}
       const prior=await tx.marketplacePurchaseRequest.findUnique({where:{buyerId_storeId_requestKey:key},select:{...requestSelect,fingerprint:true}})
@@ -125,3 +127,4 @@ export async function listMarketplaceActivity(userId:string,role:'buyer'|'seller
  return {requests:requests.slice(0,50),hasMore:requests.length>50,nextCursor:requests.length>50?requests[49].id:null,role,checkoutEnabled:false as const}
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead})
 }
+

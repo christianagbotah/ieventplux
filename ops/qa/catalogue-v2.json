@@ -1,0 +1,330 @@
+{
+  "stores": [
+    {
+      "key": "audio",
+      "name": "Accra Sound & Lighting",
+      "category": "Electronics",
+      "city": "Accra"
+    },
+    {
+      "key": "travel",
+      "name": "Coastline Carry Goods",
+      "category": "Bags & Accessories",
+      "city": "Tema"
+    },
+    {
+      "key": "wear",
+      "name": "Kumasi Festival Apparel",
+      "category": "Fashion & Clothing",
+      "city": "Kumasi"
+    },
+    {
+      "key": "home",
+      "name": "Harbour Home & Drinkware",
+      "category": "Home & Kitchen",
+      "city": "Takoradi"
+    },
+    {
+      "key": "decor",
+      "name": "Golden Evening Decor",
+      "category": "Events & Decor",
+      "city": "Cape Coast"
+    },
+    {
+      "key": "stationery",
+      "name": "Horizon Event Supplies",
+      "category": "Gifts & Souvenirs",
+      "city": "Ho"
+    }
+  ],
+  "products": [
+    {
+      "key": "headphones",
+      "store": "audio",
+      "name": "Studio Wireless Headphones",
+      "category": "Electronics",
+      "description": "Over-ear wireless headphones with cushioned earcups and foldable headband.",
+      "specifications": {
+        "Connectivity": "Bluetooth 5.3 / 3.5 mm",
+        "Battery": "30 hours (demo)",
+        "Weight": "245 g",
+        "Includes": "USB-C cable and pouch"
+      },
+      "priceMinor": 18500,
+      "stock": 18,
+      "images": [
+        "images/qa-catalogue-v2/headphones/01.jpg",
+        "images/qa-catalogue-v2/headphones/02.jpg",
+        "images/qa-catalogue-v2/headphones/03.jpg",
+        "images/qa-catalogue-v2/headphones/04.jpg",
+        "images/qa-catalogue-v2/headphones/05.jpg",
+        "images/qa-catalogue-v2/headphones/06.jpg",
+        "images/qa-catalogue-v2/headphones/07.jpg"
+      ]
+    },
+    {
+      "key": "ring-light",
+      "store": "audio",
+      "name": "12-inch Creator Ring Light",
+      "category": "Electronics",
+      "description": "Dimmable LED creator light with adjustable phone holder and tripod.",
+      "specifications": {
+        "Diameter": "12 in",
+        "Power": "USB 5 V",
+        "Modes": "Warm, natural, cool",
+        "Tripod": "Adjustable up to 140 cm"
+      },
+      "priceMinor": 24500,
+      "stock": 7,
+      "images": [
+        "images/qa-catalogue-v2/ring-light/01.jpg",
+        "images/qa-catalogue-v2/ring-light/02.jpg",
+        "images/qa-catalogue-v2/ring-light/03.jpg",
+        "images/qa-catalogue-v2/ring-light/04.jpg",
+        "images/qa-catalogue-v2/ring-light/05.jpg",
+        "images/qa-catalogue-v2/ring-light/06.jpg",
+        "images/qa-catalogue-v2/ring-light/07.jpg"
+      ]
+    },
+    {
+      "key": "canvas-tote",
+      "store": "travel",
+      "name": "Everyday Canvas Tote",
+      "category": "Bags & Accessories",
+      "description": "Heavy canvas shopping tote with stitched handles and interior pocket.",
+      "specifications": {
+        "Material": "12 oz cotton canvas",
+        "Dimensions": "38 × 34 × 10 cm",
+        "Capacity": "12 L",
+        "Care": "Hand wash"
+      },
+      "priceMinor": 6500,
+      "stock": 24,
+      "images": [
+        "images/qa-catalogue-v2/canvas-tote/01.jpg",
+        "images/qa-catalogue-v2/canvas-tote/02.jpg",
+        "images/qa-catalogue-v2/canvas-tote/03.jpg",
+        "images/qa-catalogue-v2/canvas-tote/04.jpg",
+        "images/qa-catalogue-v2/canvas-tote/05.jpg",
+        "images/qa-catalogue-v2/canvas-tote/06.jpg",
+        "images/qa-catalogue-v2/canvas-tote/07.jpg"
+      ]
+    },
+    {
+      "key": "backpack",
+      "store": "travel",
+      "name": "Urban Event Backpack",
+      "category": "Bags & Accessories",
+      "description": "Water-resistant commuter backpack with padded straps and laptop pocket.",
+      "specifications": {
+        "Material": "Recycled polyester",
+        "Capacity": "20 L",
+        "Laptop sleeve": "15.6 in",
+        "Closures": "Dual zip"
+      },
+      "priceMinor": 21500,
+      "stock": 3,
+      "images": [
+        "images/qa-catalogue-v2/backpack/01.jpg",
+        "images/qa-catalogue-v2/backpack/02.jpg",
+        "images/qa-catalogue-v2/backpack/03.jpg",
+        "images/qa-catalogue-v2/backpack/04.jpg",
+        "images/qa-catalogue-v2/backpack/05.jpg",
+        "images/qa-catalogue-v2/backpack/06.jpg",
+        "images/qa-catalogue-v2/backpack/07.jpg"
+      ]
+    },
+    {
+      "key": "festival-shirt",
+      "store": "wear",
+      "name": "Festival Graphic T-shirt",
+      "category": "Fashion & Clothing",
+      "description": "Relaxed-fit cotton event tee with original geometric demo print.",
+      "specifications": {
+        "Material": "100% cotton",
+        "Weight": "180 gsm",
+        "Fit": "Relaxed/unisex",
+        "Care": "Machine wash cold"
+      },
+      "priceMinor": 7900,
+      "stock": 32,
+      "images": [
+        "images/qa-catalogue-v2/festival-shirt/01.jpg",
+        "images/qa-catalogue-v2/festival-shirt/02.jpg",
+        "images/qa-catalogue-v2/festival-shirt/03.jpg",
+        "images/qa-catalogue-v2/festival-shirt/04.jpg",
+        "images/qa-catalogue-v2/festival-shirt/05.jpg",
+        "images/qa-catalogue-v2/festival-shirt/06.jpg",
+        "images/qa-catalogue-v2/festival-shirt/07.jpg"
+      ]
+    },
+    {
+      "key": "hoodie",
+      "store": "wear",
+      "name": "Cozy Event Hoodie",
+      "category": "Fashion & Clothing",
+      "description": "Soft fleece pullover hoodie with front pouch and drawstring hood.",
+      "specifications": {
+        "Material": "Cotton/polyester fleece",
+        "Weight": "300 gsm",
+        "Fit": "Regular",
+        "Care": "Wash inside out"
+      },
+      "priceMinor": 14500,
+      "stock": 10,
+      "images": [
+        "images/qa-catalogue-v2/hoodie/01.jpg",
+        "images/qa-catalogue-v2/hoodie/02.jpg",
+        "images/qa-catalogue-v2/hoodie/03.jpg",
+        "images/qa-catalogue-v2/hoodie/04.jpg",
+        "images/qa-catalogue-v2/hoodie/05.jpg",
+        "images/qa-catalogue-v2/hoodie/06.jpg",
+        "images/qa-catalogue-v2/hoodie/07.jpg"
+      ]
+    },
+    {
+      "key": "flask",
+      "store": "home",
+      "name": "Insulated Travel Bottle",
+      "category": "Home & Kitchen",
+      "description": "Double-wall stainless-steel bottle with leak-resistant screw lid.",
+      "specifications": {
+        "Capacity": "750 mL",
+        "Material": "304 stainless steel",
+        "Insulation": "Double wall",
+        "Care": "Hand wash"
+      },
+      "priceMinor": 9800,
+      "stock": 14,
+      "images": [
+        "images/qa-catalogue-v2/flask/01.jpg",
+        "images/qa-catalogue-v2/flask/02.jpg",
+        "images/qa-catalogue-v2/flask/03.jpg",
+        "images/qa-catalogue-v2/flask/04.jpg",
+        "images/qa-catalogue-v2/flask/05.jpg",
+        "images/qa-catalogue-v2/flask/06.jpg",
+        "images/qa-catalogue-v2/flask/07.jpg"
+      ]
+    },
+    {
+      "key": "mug",
+      "store": "home",
+      "name": "Ceramic Celebration Mug",
+      "category": "Home & Kitchen",
+      "description": "Glazed ceramic gift mug with a comfortable handle and original pattern.",
+      "specifications": {
+        "Capacity": "350 mL",
+        "Material": "Glazed ceramic",
+        "Finish": "Satin",
+        "Care": "Hand wash"
+      },
+      "priceMinor": 5500,
+      "stock": 0,
+      "images": [
+        "images/qa-catalogue-v2/mug/01.jpg",
+        "images/qa-catalogue-v2/mug/02.jpg",
+        "images/qa-catalogue-v2/mug/03.jpg",
+        "images/qa-catalogue-v2/mug/04.jpg",
+        "images/qa-catalogue-v2/mug/05.jpg",
+        "images/qa-catalogue-v2/mug/06.jpg",
+        "images/qa-catalogue-v2/mug/07.jpg"
+      ]
+    },
+    {
+      "key": "lantern",
+      "store": "decor",
+      "name": "Warm Table Lantern",
+      "category": "Events & Decor",
+      "description": "Decorative battery-powered lantern for table centrepieces.",
+      "specifications": {
+        "Material": "Metal / frosted acrylic",
+        "Height": "26 cm",
+        "Power": "AA batteries",
+        "Lighting": "Warm LED"
+      },
+      "priceMinor": 12000,
+      "stock": 8,
+      "images": [
+        "images/qa-catalogue-v2/lantern/01.jpg",
+        "images/qa-catalogue-v2/lantern/02.jpg",
+        "images/qa-catalogue-v2/lantern/03.jpg",
+        "images/qa-catalogue-v2/lantern/04.jpg",
+        "images/qa-catalogue-v2/lantern/05.jpg",
+        "images/qa-catalogue-v2/lantern/06.jpg",
+        "images/qa-catalogue-v2/lantern/07.jpg"
+      ]
+    },
+    {
+      "key": "gift-box",
+      "store": "decor",
+      "name": "Luxury Favour Gift Box",
+      "category": "Events & Decor",
+      "description": "Reusable favour box with ribbon closure for event keepsakes.",
+      "specifications": {
+        "Material": "Rigid paperboard",
+        "Dimensions": "16 × 16 × 9 cm",
+        "Finish": "Matte",
+        "Includes": "Ribbon and tissue"
+      },
+      "priceMinor": 4500,
+      "stock": 40,
+      "images": [
+        "images/qa-catalogue-v2/gift-box/01.jpg",
+        "images/qa-catalogue-v2/gift-box/02.jpg",
+        "images/qa-catalogue-v2/gift-box/03.jpg",
+        "images/qa-catalogue-v2/gift-box/04.jpg",
+        "images/qa-catalogue-v2/gift-box/05.jpg",
+        "images/qa-catalogue-v2/gift-box/06.jpg",
+        "images/qa-catalogue-v2/gift-box/07.jpg"
+      ]
+    },
+    {
+      "key": "notebook",
+      "store": "stationery",
+      "name": "Conference Hardcover Notebook",
+      "category": "Gifts & Souvenirs",
+      "description": "A5 hardcover journal with elastic closure and ruled pages.",
+      "specifications": {
+        "Size": "A5",
+        "Pages": "160 ruled",
+        "Paper": "90 gsm",
+        "Binding": "Hardcover"
+      },
+      "priceMinor": 5500,
+      "stock": 16,
+      "images": [
+        "images/qa-catalogue-v2/notebook/01.jpg",
+        "images/qa-catalogue-v2/notebook/02.jpg",
+        "images/qa-catalogue-v2/notebook/03.jpg",
+        "images/qa-catalogue-v2/notebook/04.jpg",
+        "images/qa-catalogue-v2/notebook/05.jpg",
+        "images/qa-catalogue-v2/notebook/06.jpg",
+        "images/qa-catalogue-v2/notebook/07.jpg"
+      ]
+    },
+    {
+      "key": "lanyard",
+      "store": "stationery",
+      "name": "Premium Badge Lanyard",
+      "category": "Gifts & Souvenirs",
+      "description": "Woven lanyard with metal clip and reusable badge holder.",
+      "specifications": {
+        "Length": "90 cm",
+        "Width": "20 mm",
+        "Material": "Polyester",
+        "Includes": "Clear badge holder"
+      },
+      "priceMinor": 2500,
+      "stock": 60,
+      "images": [
+        "images/qa-catalogue-v2/lanyard/01.jpg",
+        "images/qa-catalogue-v2/lanyard/02.jpg",
+        "images/qa-catalogue-v2/lanyard/03.jpg",
+        "images/qa-catalogue-v2/lanyard/04.jpg",
+        "images/qa-catalogue-v2/lanyard/05.jpg",
+        "images/qa-catalogue-v2/lanyard/06.jpg",
+        "images/qa-catalogue-v2/lanyard/07.jpg"
+      ]
+    }
+  ]
+}

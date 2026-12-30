@@ -329,6 +329,30 @@ try{
  assert((await send('POST',requestPath+'?expectedUserId=stale-account',stranger,{})).status===409,'stale storefront submission rejected before mutation')
  const orderBody={requestKey:'purchase-request-'+unique,expectedTotalMinor:70000,
    items:[{variantId,quantity:2,expectedUnitPriceMinor:35000}]}
+ // Public synthetic catalogue listings must remain visible but transactionally read-only.
+ const demoStore=await db.marketplaceStore.create({data:{
+   id:'qa-ievx-v1-catalog-v2-store-ci-'+unique,slug:'ci-demo-catalogue-'+unique,
+   ownerId:(await db.marketplaceStore.findUniqueOrThrow({where:{id:storeId}})).ownerId,
+   name:'[DEMO] CI catalogue',category:'Electronics',status:'ACTIVE'
+ }})
+ try{
+   const demoPhotos=Array.from({length:7},(_,i)=>'/images/qa-catalogue-v2/headphones/0'+(i+1)+'.jpg')
+   const demoProduct=await db.marketplaceProduct.create({data:{storeId:demoStore.id,slug:'demo-headphones',name:'[DEMO] headphones',
+     description:'Synthetic display-only fixture',category:'Electronics',status:'ACTIVE',images:JSON.stringify(demoPhotos),
+     specifications:JSON.stringify({Connectivity:'Bluetooth 5.3'})}})
+   const demoVariant=await db.marketplaceVariant.create({data:{storeId:demoStore.id,productId:demoProduct.id,sku:'QA-DEMO-'+unique,
+     title:'Standard',priceMinor:18500,stockOnHand:18}})
+   const demoView=await send('GET','/marketplace/stores/'+demoStore.slug)
+   assert(demoView.status===200&&demoView.data.products[0].images.length===7&&demoView.data.products[0].specifications.Connectivity==='Bluetooth 5.3','public QA product exposes all seven images and specifications')
+   for(const photo of demoPhotos){
+     const result=await fetch('http://127.0.0.1:3000'+photo)
+     assert(result.status===200&&result.headers.get('content-type')?.startsWith('image/jpeg')&&((await result.arrayBuffer()).byteLength>1000),'QA gallery JPEG '+photo)
+   }
+   const demoRequest=await send('POST','/marketplace/stores/'+demoStore.slug+'/requests',stranger,{
+     requestKey:'demo-block-'+unique,expectedTotalMinor:18500,items:[{variantId:demoVariant.id,quantity:1,expectedUnitPriceMinor:18500}]})
+   assert(demoRequest.status===403,'demo catalogue refuses purchase from real-account fixture')
+   assert(await db.marketplacePurchaseRequest.count({where:{storeId:demoStore.id}})===0,'demo request created no records')
+ }finally{await db.marketplaceStore.delete({where:{id:demoStore.id}})}
  assert((await send('POST',requestPath,undefined,orderBody)).status===401,'anonymous purchase request denied')
  assert((await send('POST',requestPath,owner,orderBody)).status===403,'seller cannot request own products')
  const submitted=await send('POST',requestPath,stranger,orderBody)
@@ -574,3 +598,4 @@ try{
  for(const filename of testMedia)await unlink(mediaFilePath(filename)).catch(()=>{})
  await db.$disconnect()
 }
+
