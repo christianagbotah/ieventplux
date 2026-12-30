@@ -82,9 +82,15 @@ export async function readDisabledIngestCredentials(c:Config,claim:BoundClaim,fe
 /** One explicitly claimed private start. Never retry an uncertain enable.
  * The caller must durably record the shutdown deadline before invoking. */
 export async function enableBoundPrivateInput(c:Config,claim:BoundClaim,mayWrite:()=>Promise<boolean>,fetcher:typeof fetch=fetch):Promise<Outcome>{
- const before=await observeBoundInput(c,claim,fetcher,false)
+ // A new input may explicitly report null (the provider's documented
+ // response). A missing, unfamiliar or reconnecting status does not prove
+ // it is safe to enable, even if the enabled flag is false.
+ if(!valid(c,claim)||!uid(claim.inputId))return denied('INVALID')
+ const observation=await call(c,'/'+claim.inputId,'GET',fetcher)
+ if('reason'in observation)return denied(observation.reason!)
+ const before=inspect(observation.data,claim,claim.inputId,false)
  if(!before.ok)return before
- if(before.evidence.status==='CONNECTED'||!await mayWrite())return denied('MISMATCH')
+ if((observation.data.status!==null&&observation.data.status!=='client_disconnect')||!await mayWrite())return denied('MISMATCH')
  const result=await call(c,'/'+claim.inputId,'PUT',fetcher,{enabled:true,recording:settings})
  if('reason'in result)return denied(result.reason!)
  const updated=inspect(result.data,claim,claim.inputId,true)
