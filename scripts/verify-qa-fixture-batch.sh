@@ -109,3 +109,14 @@ ROLLBACK;
 SQL
 } | psql -Xq -v ON_ERROR_STOP=1 -d "$fixture_url"
 echo STREAM_DURABLE_CLAIM_REHEARSAL_PASS
+
+# Read-only marketplace showcase batch. Asset and database rehearsal; no provider calls.
+bun scripts/verify-qa-catalogue-assets.ts
+load_catalogue(){ { printf 'SET ROLE ieventplux_app;\n'; cat ops/qa/load-catalogue-v2.sql; } | psql -Xq -v ON_ERROR_STOP=1 -v expected_database="$1" -v qa_mode=isolated -v qa_origin=https://qa.example.invalid -v qa_manifest="$(cat ops/qa/catalogue-v2.json)" -d "$fixture_url"; }
+if result=$(load_catalogue not-the-fixture-db 2>&1); then echo 'Wrong QA catalogue database accepted'; exit 1; fi
+[[ "$result" == *QA_CATALOGUE_TARGET_MISMATCH* ]] || { printf '%s\n' "$result"; exit 1; }
+load_catalogue "$fixture_db"
+if result=$(load_catalogue "$fixture_db" 2>&1); then echo 'Duplicate QA catalogue accepted'; exit 1; fi
+[[ "$result" == *QA_CATALOGUE_V2_ALREADY_EXISTS* ]] || { printf '%s\n' "$result"; exit 1; }
+echo QA_CATALOGUE_V2_REHEARSAL_PASS
+
