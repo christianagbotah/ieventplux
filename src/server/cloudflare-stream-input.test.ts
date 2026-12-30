@@ -56,7 +56,7 @@ test('ingest reveal only for exact disabled private input and fixed RTMPS origin
 test('provider status follows documented connection values; ambiguous states never prove shutdown',async()=>{
  for(const status of ['connected','reconnected'])expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status}))))).toMatchObject({ok:true,evidence:{status:'CONNECTED'}})
  expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status:'client_disconnect'}))))).toMatchObject({ok:true,evidence:{status:'NOT_CONNECTED'}})
- for(const status of [null,'disconnected','reconnecting','new_configuration_accepted','ttl_exceeded','failed_to_connect','failed_to_reconnect',undefined])expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status}))))).toMatchObject({ok:true,evidence:{status:'UNKNOWN'}})
+ for(const status of [null,'disconnected','reconnecting','disconnected','new_configuration_accepted','ttl_exceeded','failed_to_connect','failed_to_reconnect',undefined])expect(await observeBoundInput(config,bound,fake(()=>envelope(input(false,{status}))))).toMatchObject({ok:true,evidence:{status:'UNKNOWN'}})
 })
 
 test('private enable independently checks identity and a fresh write fence before one PUT',async()=>{
@@ -67,4 +67,20 @@ test('private enable independently checks identity and a fresh write fence befor
  calls=0;expect((await enableBoundPrivateInput(config,bound,async()=>false,f)).ok).toBe(false);expect(calls).toBe(1)
  calls=0;expect((await enableBoundPrivateInput(config,bound,async()=>true,fake(()=>{calls++;return envelope(input(false,{meta:{ieventpluxClaim:'other'}}))}))).ok).toBe(false);expect(calls).toBe(1)
  calls=0;expect((await enableBoundPrivateInput(config,bound,async()=>true,fake(()=>++calls===1?envelope(input()):new Response('',{status:503})))).ok).toBe(false);expect(calls).toBe(2)
+})
+
+
+test('private enable denies reconnecting, missing and ambiguous provider connection states without a PUT',async()=>{
+ for(const status of ['connected','reconnected','reconnecting','new_configuration_accepted','ttl_exceeded','failed_to_connect','failed_to_reconnect','unexpected',undefined,123]){
+  let calls=0,fences=0
+  const result=await enableBoundPrivateInput(config,bound,async()=>{fences++;return true},fake(()=>{calls++;return envelope(input(false,{status}))}))
+  expect(result.ok).toBe(false);expect(calls).toBe(1);expect(fences).toBe(0)
+ }
+})
+test('private enable permits explicit null status from a newly created disabled provider input',async()=>{
+ let calls=0
+ const result=await enableBoundPrivateInput(config,bound,async()=>true,fake((url,init)=>{
+  expect(url).toBe(base+'/'+bound.inputId);calls++;expect(init.method).toBe(calls===2?'PUT':'GET');return envelope(input(calls>1,{status:null}))
+ }))
+ expect(result.ok).toBe(true);expect(calls).toBe(3)
 })
