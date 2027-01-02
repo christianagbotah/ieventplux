@@ -33,6 +33,7 @@ async function main(){
  check((await req('/service-providers/nearby?areaId='+encodeURIComponent(area.id)+'&mode=GPS')).status===400,'invalid mode rejected')
  check((await req('/service-providers/ci-synthetic-provider/presence','PATCH',{action:'START',consent:true,latitude:5.7,longitude:-.03})).status===401,'anonymous presence request denied')
  await distinctModeration()
+ await concurrentModeration()
  await populatedAvailability()
  await privateLocationAcceptance()
  console.log('SERVICE_LOCATION_PUBLIC_SMOKE_PASS')
@@ -52,6 +53,37 @@ async function distinctModeration(){
   check((await req('/service-areas?includePublic=1&country=NG&q=Lagos')).data.locationMode==='REGISTRATION_ONLY','international registration scope remains unchanged')
  }finally{
   await db.serviceArea.delete({where:{id:inactive.id}})
+  await db.$disconnect()
+ }
+}
+async function concurrentModeration(){
+ const {db}=await import('../src/lib/db')
+ const {loadServiceAreaModeration,canonicalServiceArea}=await import('../src/server/service-location-resolution')
+ const prefix='CI '+randomUUID(),region='Greater Accra',names=[prefix+' Ashaiman',prefix+' Áshaiman']
+ let ready=0,release!:()=>void
+ const gate=new Promise<void>(resolve=>{release=resolve})
+ try{
+  // Both independent SERIALIZABLE transactions read the same region
+  // before either inserts. Exact DB uniqueness alone cannot detect this
+  // normalization-equivalent race: the predicate read must serialize it.
+  const results=await Promise.allSettled(names.map(name=>db.$transaction(async tx=>{
+   const candidate={name,region}
+   const state=canonicalServiceArea(await loadServiceAreaModeration(tx,[candidate]),candidate)
+   if(++ready===2)release()
+   await gate
+   if(state.status!=='MISSING')throw new Error('Unexpected pre-existing fixture')
+   return tx.serviceArea.create({data:{country:'GH',region,name,latitude:5.7,longitude:-.03,createdBy:'synthetic-ci'}})
+  },{isolationLevel:'Serializable',timeout:10000,maxWait:5000})))
+  check(results.filter(r=>r.status==='fulfilled').length===1,'only one concurrent equivalent reviewer anchor committed')
+  const rejected=results.find(r=>r.status==='rejected')
+  check(rejected?.status==='rejected'&&rejected.reason?.code==='P2034','competing normalized insert fails with a serialization conflict')
+  const saved=await db.serviceArea.findMany({where:{country:'GH',region,name:{in:names}}})
+  check(saved.length===1,'no duplicate canonical anchor persisted')
+  const legacy=await req('/service-areas?q='+encodeURIComponent(prefix))
+  check(legacy.status===200&&legacy.data.locationMode==='COMMUNITY_ANCHOR_ONLY'&&legacy.data.items.length===1&&legacy.data.items[0].id===saved[0].id,'legacy reviewed location list remains compatible')
+  check(Object.keys(legacy.data.items[0]).sort().join(',')==='country,id,name,region','legacy reviewed location projection has no coordinates or private fields')
+ }finally{
+  await db.serviceArea.deleteMany({where:{country:'GH',region,name:{in:names},createdBy:'synthetic-ci'}})
   await db.$disconnect()
  }
 }
