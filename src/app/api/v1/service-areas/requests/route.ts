@@ -4,6 +4,7 @@ import {handle,jsonOk,rateLimit,readJson,requireUser,errors} from '@/server/api'
 import {searchPublicLocalities,localityKey} from '@/server/service-location-catalogue'
 import {parseLocalityRequest} from '@/server/service-location-request-policy'
 import {Prisma} from '@prisma/client'
+import {loadServiceAreaModeration,canonicalServiceArea} from '@/server/service-location-resolution'
 export const dynamic='force-dynamic'
 export async function POST(req:NextRequest){
  return handle(async()=>{
@@ -14,8 +15,8 @@ export async function POST(req:NextRequest){
   try{return await db.$transaction(async tx=>{
    const account=await tx.user.findUnique({where:{id:user.id},select:{status:true,deletedAt:true}})
    if(account?.status!=='ACTIVE'||account.deletedAt)throw errors.forbidden('Active account required.')
-   const existing=await tx.serviceArea.findFirst({where:{country:'GH',region:input.region,name:{equals:input.name,mode:'insensitive'}},select:{active:true}})
-   if(existing?.active||!existing&&searchPublicLocalities(input.name,input.region,40).some(a=>localityKey(a)===localityKey(input)))return jsonOk({status:'ALREADY_AVAILABLE'})
+   const existing=canonicalServiceArea(await loadServiceAreaModeration(tx,[input]),input)
+   if(existing.status==='AVAILABLE'||existing.status==='MISSING'&&searchPublicLocalities(input.name,input.region,40).some(a=>localityKey(a)===localityKey(input)))return jsonOk({status:'ALREADY_AVAILABLE'})
    const prior=await tx.serviceAreaRequest.findUnique({where:{region_normalizedName:{region:input.region,normalizedName:input.normalizedName}},select:{status:true}})
    if(prior)return jsonOk({status:prior.status==='PENDING'?'ALREADY_PENDING':'PREVIOUSLY_REVIEWED'})
    const item=await tx.serviceAreaRequest.create({data:{...input,createdBy:user.id},select:{id:true}})

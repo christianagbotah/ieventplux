@@ -3,6 +3,7 @@ import {Prisma} from '@prisma/client'
 import {db} from '@/lib/db'
 import {handle,jsonOk,requirePlatformRole,requireElevated,rateLimit,readJson,errors} from '@/server/api'
 import {parseServiceArea} from '@/server/service-area-catalogue-policy'
+import {loadServiceAreaModeration,canonicalServiceArea} from '@/server/service-location-resolution'
 export const dynamic='force-dynamic'
 export async function GET(req:NextRequest){
  return handle(async()=>{
@@ -34,9 +35,9 @@ export async function PATCH(req:NextRequest){
    if(approve){
     let input
     try{input=parseServiceArea({name:request.name,region:request.region,latitude:x.latitude,longitude:x.longitude,attested:x.attested})}catch{throw errors.badRequest('Independently verify the public centroid before approval.')}
-    const existing=await tx.serviceArea.findFirst({where:{country:'GH',region:input.region,name:{equals:input.name,mode:'insensitive'}}})
-    if(existing&&!existing.active)throw errors.conflict('Inactive catalogue entry requires separate moderation.')
-    const area=existing??await tx.serviceArea.create({data:{...input,createdBy:actor.id}})
+    const existing=canonicalServiceArea(await loadServiceAreaModeration(tx,[input]),input)
+    if(existing.status==='BLOCKED')throw errors.conflict('Inactive or ambiguous catalogue entry requires separate moderation.')
+    const area=existing.status==='AVAILABLE'?existing.area:await tx.serviceArea.create({data:{...input,createdBy:actor.id}})
     areaId=area.id
    }
    const status=approve?'APPROVED':'REJECTED'

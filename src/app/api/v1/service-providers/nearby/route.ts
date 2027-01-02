@@ -4,7 +4,7 @@ import {db} from '@/lib/db'
 import {handle,jsonOk,rateLimit,errors} from '@/server/api'
 import {SERVICE_CATEGORIES,publicProvider,AVAILABILITY_MAX_MS} from '@/server/service-directory-policy'
 import {discoveryRecord} from '@/server/service-provider-lifecycle'
-import {resolveServiceLocality} from '@/server/service-location-resolution'
+import {resolveServiceLocality,loadServiceAreaModeration,canonicalServiceArea} from '@/server/service-location-resolution'
 import {addCommunityGroup,coarseCommunityPoint,parseNearbyMode,matchesNearbyMode,type CommunityMapGroup} from '../../../../../../mobile/src/lib/service-community-map'
 import {matchServiceArea,parseServiceSearchRadius} from '@/server/provider-location-policy'
 export const dynamic='force-dynamic'
@@ -25,7 +25,10 @@ export async function GET(req:NextRequest){
    // Ghana pilot only; no arbitrary caller GPS coordinates or exact distances.
    const areas=await tx.serviceArea.findMany({where:{country:'GH',active:true,latitude:{gte:anchor.latitude-.3,lte:anchor.latitude+.3},longitude:{gte:anchor.longitude-.3,lte:anchor.longitude+.3}},take:501,orderBy:{id:'asc'}})
    if(areas.length>500)throw errors.conflict('Community search temporarily exceeds pilot capacity.')
-   const matches=new Map(areas.flatMap(a=>{const m=matchServiceArea({areaId:a.id,country:a.country,consentedAt:now,revokedAt:null},a,anchor,now,radius);return m?[[a.id,m.distanceBandKm] as const]:[]}))
+   const moderated=await loadServiceAreaModeration(tx,areas)
+   if(!moderated)throw errors.conflict('Community search temporarily exceeds pilot capacity.')
+   const eligibleAreas=areas.filter(a=>{const state=canonicalServiceArea(moderated,a);return state.status==='AVAILABLE'&&state.area.id===a.id})
+   const matches=new Map(eligibleAreas.flatMap(a=>{const m=matchServiceArea({areaId:a.id,country:a.country,consentedAt:now,revokedAt:null},a,anchor,now,radius);return m?[[a.id,m.distanceBandKm] as const]:[]}))
    // Take nearest community-distance band first, then fill remaining slots from wider bands.
    // At most 14 occupied bands for the supported radii; never rank by device GPS.
    const groups=new Map<string,CommunityMapGroup>()

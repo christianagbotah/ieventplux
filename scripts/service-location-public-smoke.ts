@@ -32,9 +32,28 @@ async function main(){
  }
  check((await req('/service-providers/nearby?areaId='+encodeURIComponent(area.id)+'&mode=GPS')).status===400,'invalid mode rejected')
  check((await req('/service-providers/ci-synthetic-provider/presence','PATCH',{action:'START',consent:true,latitude:5.7,longitude:-.03})).status===401,'anonymous presence request denied')
+ await distinctModeration()
  await populatedAvailability()
  await privateLocationAcceptance()
  console.log('SERVICE_LOCATION_PUBLIC_SMOKE_PASS')
+}
+async function distinctModeration(){
+ const {db}=await import('../src/lib/db')
+ // Different public spelling and a deliberately different coarse centroid.
+ // Neither a case-insensitive name query nor the GPS window may be used
+ // as evidence that the independently reviewed inactive anchor is absent.
+ const inactive=await db.serviceArea.create({data:{country:'GH',region:'Greater Accra',name:'Áshaiman',latitude:5.95,longitude:.2,active:false,createdBy:'synthetic-ci'}})
+ try{
+  const listed=await req('/service-areas?includePublic=1&q=Ashai')
+  check(listed.status===200&&!listed.data.items.some((a:{id:string;name:string})=>a.id==='geo-gh-2304121'||a.name==='Ashaiman'||a.id===inactive.id),'inactive accent-equivalent locality suppresses public autocomplete fallback')
+  const positioned=await req('/service-areas','POST',{latitude:5.7,longitude:-.03})
+  check(positioned.status===200&&!positioned.data.items.some((a:{id:string;name:string})=>a.id==='geo-gh-2304121'||a.name==='Ashaiman'||a.id===inactive.id),'inactive accent-equivalent locality suppresses position lookup fallback')
+  check((await req('/service-providers/nearby?areaId=geo-gh-2304121&radiusKm=5')).status===404,'inactive equivalent locality cannot be resolved by public gazetteer ID')
+  check((await req('/service-areas?includePublic=1&country=NG&q=Lagos')).data.locationMode==='REGISTRATION_ONLY','international registration scope remains unchanged')
+ }finally{
+  await db.serviceArea.delete({where:{id:inactive.id}})
+  await db.$disconnect()
+ }
 }
 async function populatedAvailability(){
  const {db}=await import('../src/lib/db')
