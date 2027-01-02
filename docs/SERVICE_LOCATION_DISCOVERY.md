@@ -19,3 +19,6 @@ Nearby search fills the 100-result cap by same-community then increasing 2 km pu
 
 ### Availability filters
 New clients default to Available now, and offer All eligible providers and Sharing current community. The server filters before the 100-row cap and uses the same filtered results for the map. The current-sharing filter requires a non-expired foreground community lease and recent availability; it never falls back to a registered community. Legacy requests without mode retain all eligible providers. The live filter still does not imply precise GPS or dispatch.
+
+## Canonical moderation safety
+Use the same accent-folded, region-scoped locality key for public text/GPS suggestions, reviewed anchor resolution, new anchor review and proximity filtering. A bounded regional moderation read is required before presenting or materializing a fallback, because PostgreSQL case-insensitive exact matching cannot rule out a reviewed equivalent spelling. Inactive or ambiguous equivalent entries remain unavailable for discovery; explicit IDs do not bypass the hold. If the bounded snapshot exceeds 20,000 rows, refuse the operation instead of treating omissions as unreviewed locations. Before expanding the Ghana pilot above that bound, add a reviewed indexed canonical-name schema and collision migration. This does not enable international proximity or new jurisdictions.
